@@ -23,6 +23,14 @@ func parseAutoID(id string) (uint64, bool) {
 	return n, true
 }
 
+// Dropzone installs these operations to transfer drafts without exposing their ownership.
+var (
+	StashDraftFiles    func(source, owner any) uint64
+	RestoreDraftStash  func(source, owner any, id uint64) bool
+	DraftOwnsSelection func(source, owner any) bool
+	RestoreDraftFiles  func(source, items, owner any, transfer bool)
+)
+
 // Entry represents one selected file occurrence with an opaque UI preview attachment.
 type Entry struct {
 	ID         string

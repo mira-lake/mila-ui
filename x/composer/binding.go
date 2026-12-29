@@ -158,7 +158,6 @@ type composerFrame struct {
 }
 
 type composerBinding struct {
-	fileConfig    uint64
 	ctx           *ui.Context
 	state         *State
 	gate          *composerface.HostGate
@@ -332,7 +331,7 @@ func Composer(state *State, o Options) ui.Element {
 			alive = false
 			b.holdAnchors = false
 			o = Options{}
-			b.o = Options{}
+			defer func() { b.o = Options{} }()
 			if st.changes != changes {
 				return
 			}
@@ -353,13 +352,6 @@ func Composer(state *State, o Options) ui.Element {
 		st.preserveSelection()
 		st.changes = changes
 		st.mountedOptions = &b.o
-		// Signals can reconcile a new file before the host inserts its label.
-		// Keep the last presented selection until this frame has finished.
-		ui.AfterFrame(func() {
-			if b.current() {
-				st.att.presentedFileIDs = st.att.knownFileIDs
-			}
-		})
 		st.queueChanges = ui.NewSignal(uint64(0))
 		st.deferAnchors = func() {
 			if !b.current() || b.holdAnchors {
@@ -473,6 +465,14 @@ func (b *composerBinding) observe() {
 func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 	st, o, c := b.state, f.o, b.ctx
 	if o.disabled || f.paused {
+		// Native read-only mode cancels marked text. Blur first so the
+		// editor can deliver its pending composition to the owning draft.
+		if editor := b.editor; editor != nil && editor.Valid() && editor.Composing() {
+			mount.Blur(editor.Element)
+			if !b.current() {
+				return false
+			}
+		}
 		st.retireTransientUI()
 		if ctx := o.Toolbar.Context.State; ctx != nil {
 			ctx.Dismiss()

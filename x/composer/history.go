@@ -57,7 +57,7 @@ func (s *State) recordMaterialEdit(text, display string, refs []composercore.Tra
 }
 
 func (h *materialHistory) capture(s *State, refs []composercore.TrackedRef) {
-	files := s.draftFiles()
+	files := s.anchorFiles()
 	if h.source.Value() == nil && s.currentFileSelection(files) {
 		h.source = weak.Make(files)
 		h.epoch = files.Epoch()
@@ -135,7 +135,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	rev := s.ed.draftRevision
 	enabled := files != nil
 	if !enabled {
-		files = s.draftFiles()
+		files = s.anchorFiles()
 	}
 	current := s.currentFileSelection(files) && (!s.HasActiveCheckout() || s.checkoutFilesAvailable())
 	same := current && h.sameSource(files)
@@ -172,7 +172,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 		h.files = nil
 	}
 	if len(remove) > 0 || len(h.files) > 0 {
-		publish = dropzonecore.ApplyHistoryItems(files, remove, h.files)
+		publish = dropzonecore.ApplyHistoryItems(files, weak.Make(s), remove, h.files)
 		s.att.knownFileIDs = fileIDs(files)
 	}
 	for _, ref := range s.ed.refs {
@@ -192,6 +192,9 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	if invalid != nil {
 		editAttachmentAnchors(s, func(id string) bool { return invalid[id] }, "")
 	}
+	// Observers can read the selection before the next frame. Refresh
+	// its map without rewriting the native snapshot or losing redo.
+	syncDisplayProjection(s, o)
 	text := s.Text
 	live := func() bool { return !s.closed && s.ed.draftRevision == rev && s.Text == text }
 	if publish != nil {
@@ -245,14 +248,14 @@ func (s *State) archivedAttachmentAnchorRestorable(ref composercore.TrackedRef, 
 	if _, ok := s.att.attachmentAnchors[ref.ID]; ok {
 		return true
 	}
-	if anchorFromRef(ref).Category != "paste" && s.draftCardIndex(ref.ID) < 0 && h.hadFiles && !h.sameSource(s.draftFiles()) {
+	if anchorFromRef(ref).Category != "paste" && s.draftCardIndex(ref.ID) < 0 && h.hadFiles && !h.sameSource(s.anchorFiles()) {
 		return false
 	}
 	cat := ref.Category
 	if cat == "" {
 		cat = ref.Meta["anchor_kind"]
 	}
-	return s.hasBackingAnchorTarget(s.draftFiles(), ref.ID, cat)
+	return s.hasBackingAnchorTarget(s.anchorFiles(), ref.ID, cat)
 }
 
 // A keyboard completion can replace a selection with an identically
@@ -332,9 +335,19 @@ func (s *State) restoreArchivedRefsIfMatched() {
 	}
 }
 
-func (s *State) retireReferencedDraft() {
-	if len(s.ed.refs) > 0 || len(s.ed.refArchive) > 0 || len(s.att.pastedSnippets) > 0 || len(s.att.draftAttachments) > 0 || s.draftFiles().Len() > 0 {
+// Unlabeled files never entered the native text buffer. Clearing them
+// must leave the current caret and prose undo stack alone.
+func (s *State) clearAttachmentHistory() {
+	hasLabel := func(ref composercore.TrackedRef) bool { return ref.Trigger == composercore.TriggerAttachment }
+	if slices.ContainsFunc(s.ed.refs, hasLabel) {
 		s.retireMaterialHistory()
+		return
+	}
+	for _, entry := range s.ed.refArchive {
+		if slices.ContainsFunc(entry.refs, hasLabel) || len(entry.materials.files) != 0 || len(entry.materials.snippets) != 0 {
+			s.retireMaterialHistory()
+			return
+		}
 	}
 }
 
@@ -350,6 +363,8 @@ func (s *State) retireMaterialHistory() {
 	s.ed.refArchive = nil
 	s.ed.pendingHistory = false
 	if s.ed.editorHandle.Valid() {
+		s.preserveSelection()
+		s.ed.keyTextPending = true
 		s.ed.historyEpoch++
 	}
 }

@@ -5,9 +5,11 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -272,7 +274,7 @@ type attachmentState struct {
 	transferring         *dropzone.State
 	transferInput        uint64
 	switchingSlot        bool
-	clearing             bool
+	clearing             *dropzone.State
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -290,7 +292,6 @@ type attachmentState struct {
 	viewerEpoch          uint64
 	attachmentAnchors    map[string]attachmentAnchor
 	knownFileIDs         map[string]struct{}
-	presentedFileIDs     map[string]struct{}
 	knownFilesSynced     bool
 	pendingFileAnchors   []*pendingFileAnchor
 	pendingTextAnchors   []pendingTextAnchor
@@ -318,11 +319,9 @@ type trayState struct {
 type orchestrationState struct {
 	orchestration       composercore.OrchestrationQueue
 	activeFiles         *dropzone.State
-	mountedFiles        *dropzone.State
 	checkoutFileStash   draftFileStash
 	checkoutFiles       []QueuedAttachment
 	checkoutFileVersion uint64
-	detachedSelection   *checkoutSelection
 	checkoutPendingFile []*pendingFileAnchor
 	checkoutPendingText []pendingTextAnchor
 	orchMoreOpen        bool
@@ -697,14 +696,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	return true
 }
 
-func (s *State) setPendingCaret(pos int) {
-	if s == nil {
-		return
-	}
-	s.ed.pendingSelStart = pos
-	s.ed.pendingSelEnd = pos
-	s.ed.hasPendingSel = true
-}
+func (s *State) setPendingCaret(pos int) { s.setPendingSelection(pos, pos) }
 
 func (s *State) setPendingSelection(start, end int) {
 	if s == nil {
@@ -719,43 +711,47 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
-	if s == nil || s.closed || s.att.clearing {
+	if s == nil || s.closed {
 		return
 	}
-	s.retireReferencedDraft()
+	s.clearAttachmentHistory()
 	s.retirePreparation()
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
 }
 
 func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
-	if s != nil {
-		// All draft resets can synchronously invoke attachment observers.
-		if s.att.clearing {
-			return
-		}
-		s.att.clearing = true
-		defer func() { s.att.clearing = false }()
-		s.invalidateAttachmentViewer()
-		s.att.attachmentResetEpoch++
-		removeAllAttachmentAnchors(s)
-		s.att.pastedSnippets = nil
-		s.att.expandedSnippetID = ""
-		s.att.attachmentAnchors = nil
-		s.att.knownFileIDs = nil
-		s.att.knownFilesSynced = false
-		s.att.pendingFileAnchors = nil
-		s.att.pendingTextAnchors = nil
-		s.att.nextImageAnchorSeq = 0
-		s.att.nextFileAnchorSeq = 0
-		s.att.nextPasteAnchorSeq = 0
-		if s.att.internalFiles != nil && s.att.internalFiles != files {
-			s.att.internalFiles.Clear()
-		}
+	s.invalidateAttachmentViewer()
+	s.att.attachmentResetEpoch++
+	removeAllAttachmentAnchors(s)
+	s.att.pastedSnippets = nil
+	s.att.expandedSnippetID = ""
+	s.att.attachmentAnchors = nil
+	s.att.knownFileIDs = nil
+	s.att.knownFilesSynced = false
+	s.att.pendingFileAnchors = nil
+	s.att.pendingTextAnchors = nil
+	s.att.nextImageAnchorSeq = 0
+	s.att.nextFileAnchorSeq = 0
+	s.att.nextPasteAnchorSeq = 0
+	if s.att.internalFiles != files {
+		s.clearFileSelection(s.att.internalFiles)
 	}
-	if files != nil && s.ownsFileSource(files) {
-		s.transferFileSelection(files, func() { files.Clear() })
+	s.clearFileSelection(files)
+}
+
+// Suppress only a recursive notification for the same empty source.
+// An observer can switch slots and restore new files into that source.
+func (s *State) clearFileSelection(files *dropzone.State) {
+	if files == nil || !s.ownsFileSource(files) || s.HasActiveCheckout() && s.checkoutFilesLost(files) || s.att.clearing == files && files.Len() == 0 {
+		return
 	}
+	prev := s.att.clearing
+	s.att.clearing = files
+	defer func() { s.att.clearing = prev }()
+	s.transferFileSelection(files, func() {
+		dropzonecore.RestoreDraftFiles(files, []dropzone.Item(nil), weak.Make(s), s.HasActiveCheckout())
+	})
 }
 
 func (s *State) resetCompletionPopup() {

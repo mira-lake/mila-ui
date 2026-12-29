@@ -21,6 +21,7 @@ func TestCheckoutClosedFileAnchors(t *testing.T) {
 				st := &f.state
 				st.InsertAttachmentAnchor("x", "file", "x.txt", "[X]", "", -1, -1)
 				f.Frame()
+				f.editor.SetTextSelection(1, 4)
 				block := st.EnqueueBlock("queued", nil, nil)
 				if !st.CheckoutBlock(block.ID) {
 					t.Fatal("checkout")
@@ -43,6 +44,9 @@ func TestCheckoutClosedFileAnchors(t *testing.T) {
 				}
 				f.Frame()
 				f.MustFocus("Message composer")
+				if a, z := st.TextSelection(); a != 1 || z != 4 {
+					t.Errorf("selection %d..%d", a, z)
+				}
 				f.Key(ui.Cmd, ui.KeyEnter)
 				if len(sent) != 1 || len(sent[0].References) != 0 || sent[0].Text != "hello" || len(sent[0].Attachments) != 1 || sent[0].Attachments[0].Name != "new.txt" {
 					t.Fatalf("draft=%q sent=%+v", st.Text, sent)

@@ -203,6 +203,8 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		return prev[:len(prev):len(prev)]
 	}
 
+	var oldEnds, newEnds map[string]int
+	var recovered []TrackedRef
 	shifted := make([]TrackedRef, 0, len(prev))
 	for _, span := range recordedRefSpans(oldText, prev) {
 		ref := prev[span.index]
@@ -213,28 +215,67 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 			span.end += delta
 		default:
 			// A host refresh can change the prose on both sides of an intact anchor.
-			if newCaretRune >= 0 || ref.Trigger != TriggerAttachment || uniqueTokenOffset(oldText, ref.Token) != span.start {
+			if newCaretRune >= 0 || ref.Trigger != TriggerAttachment {
 				continue
 			}
-			at := uniqueTokenOffset(newText, ref.Token)
-			if at < 0 {
+			if oldEnds == nil {
+				oldEnds, newEnds = attachmentEnds(oldText, prev), attachmentEnds(newText, prev)
+			}
+			end := newEnds[ref.Token]
+			if oldEnds[ref.Token] != span.end || end <= 0 {
 				continue
 			}
-			span.start, span.end = at, at+len(ref.Token)
+			ref.ByteStart, ref.ByteEnd = end-len(ref.Token), end
+			recovered = append(recovered, ref)
+			continue
 		}
 		ref.ByteStart, ref.ByteEnd = span.start, span.end
 		shifted = append(shifted, ref)
 	}
 
+	// A unique token can be formed from prose and a shorter file name.
+	// Leave the known locations on either side of the edit intact.
+	if len(recovered) > 0 {
+		fixed := ValidateRefs(newText, shifted)
+		shifted = fixed
+		for _, candidate := range recovered {
+			i := sort.Search(len(fixed), func(i int) bool { return fixed[i].ByteEnd > candidate.ByteStart })
+			if i == len(fixed) || fixed[i].ByteStart >= candidate.ByteEnd {
+				shifted = append(shifted, candidate)
+			}
+		}
+	}
 	return ValidateRefs(newText, shifted)
 }
 
-func uniqueTokenOffset(text, token string) int {
-	at := strings.Index(text, token)
-	if at < 0 || token == "" || strings.Contains(text[at+1:], token) {
-		return -1
+// A name contained in a longer label is not a separate occurrence.
+// Partial overlaps have no unambiguous owner, so neither label is recoverable.
+func attachmentEnds(text string, refs []TrackedRef) map[string]int {
+	ends := make(map[string]int)
+	var previous string
+	end := 0
+	for start := range text {
+		var token string
+		for i := range refs {
+			r := &refs[i]
+			if r.Trigger == TriggerAttachment && len(r.Token) > len(token) && strings.HasPrefix(text[start:], r.Token) {
+				token = r.Token
+			}
+		}
+		if token == "" || start+len(token) <= end {
+			continue
+		}
+		next := start + len(token)
+		if start < end {
+			ends[previous], ends[token] = -1, -1
+		} else if ends[token] != 0 {
+			ends[token] = -1
+		} else {
+			ends[token] = next
+		}
+		previous, end = token, next
 	}
-	return at
+	return ends
 }
 
 // refsUnchangedInPrefix reports whether prev is already canonical, sorted,

@@ -46,8 +46,8 @@ type State struct {
 	thumbs        thumbnailSelection
 	rules         Rules
 	draft         <-chan struct{}
-	draftEnabled  func() bool
-	configVersion uint64
+	actor         func() (owner any, enabled bool)
+	owner         any // The live selection has one owner even after its last row is removed.
 	focusedAction ui.Element
 	focusedID     string
 	focusedRetry  bool
@@ -58,15 +58,13 @@ type State struct {
 	revSig        *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
-	actionRevision   uint64
-	inputRevision    uint64
-	preparationInput uint64
-	preparationEpoch uint64
-	asyncDraining    bool // UI-thread only, including calls from host callbacks.
-	asyncMu          sync.Mutex
-	asyncCond        *sync.Cond
-	asyncInFlight    int
-	asyncBatches     []*asyncPreparedBatch // Admission order, including batches still preparing.
+	actionRevision uint64
+	inputRevision  uint64
+	asyncDraining  bool // UI-thread only, including calls from host callbacks.
+	asyncMu        sync.Mutex
+	asyncCond      *sync.Cond
+	asyncInFlight  int
+	asyncBatches   []*asyncPreparedBatch // Admission order, including batches still preparing.
 
 }
 
@@ -123,7 +121,7 @@ func NewState() *State {
 // Interrupted uploads become retryable failures, as in Replace.
 func NewStateWithItems(initial []Item) *State {
 	s := NewState()
-	s.setNormalizedItems(initial)
+	s.setNormalizedItems(initial, nil)
 	return s
 }
 
@@ -139,8 +137,7 @@ func (s *State) Configure(rules Rules) {
 		s.actionRevision++
 	}
 	s.rules = rules
-	s.configVersion++
-	s.draft, s.draftEnabled = nil, nil
+	s.draft, s.actor = nil, nil
 	if s.effectiveLocale() != previous {
 		changed := s.translateRows()
 		if s.bannerKey != "" && s.core.Error() != "" {
@@ -378,13 +375,21 @@ func (s *State) detachItem(id string) (dropzonecore.Entry, func(), bool) {
 // have no active attempt after replacement and become retryable failures.
 // Use StashSelection and RestoreSelection to preserve active attempts.
 func (s *State) Replace(items []Item) {
+	s.replace(items, s.activeOwner(), false)
+}
+
+func (s *State) replace(items []Item, draftOwner any, transfer bool) {
 	if s == nil || s.core.Closed() {
 		return
 	}
 	oldCancels, finish := s.core.BeginReplace()
 	defer finish()
-	s.cancelPreparation()
-	s.setNormalizedItems(items)
+	if transfer {
+		s.cancelPreparation()
+	} else {
+		s.retireSelection()
+	}
+	s.setNormalizedItems(items, draftOwner)
 	s.bump()
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
@@ -416,11 +421,11 @@ func (s *State) Close() {
 	if s == nil || !s.core.MarkClosed() {
 		return
 	}
-	s.cancelPreparation()
+	s.retireSelection()
 	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}
-	s.draft, s.draftEnabled = nil, nil
+	s.draft, s.actor = nil, nil
 	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
 	s.bump()

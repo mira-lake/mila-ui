@@ -93,7 +93,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 					categoryPrefix := trig.RawQuery[:len(trig.RawQuery)-len(trig.Query)]
 					replaceMentionPath(state, trig, liveText, categoryPrefix+parent, func(string) {
 						commitCanonicalKeyText(k, state, o)
-					}, o.OnTextChange)
+					})
 					state.comp.returnFolder = exited
 					return true
 				}
@@ -179,7 +179,7 @@ func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o
 			return
 		}
 	}
-	applyFolderDrillDown(state, trig, edit.match, state.Text, nil, o.OnTextChange)
+	applyFolderDrillDown(state, trig, edit.match, state.Text, nil)
 	syncDisplayProjection(state, o)
 }
 
@@ -200,7 +200,7 @@ func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o reso
 		return
 	}
 	beforeRunes := utf8.RuneCountInString(state.ed.editorText)
-	applyFolderDrillDown(state, edit.trigger, edit.match, edit.before, nil, o.OnTextChange)
+	applyFolderDrillDown(state, edit.trigger, edit.match, edit.before, nil)
 	next := syncDisplayProjection(state, o).Display
 	// Tab is an explicit edit with its own undo step.
 	editor.ReplaceText(0, beforeRunes, next)
@@ -284,7 +284,7 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 		if k.Mods&ui.Shift != 0 {
 			delta = -1
 		}
-		cycleCompletionCategory(state, session, delta, setDraft, o.OnTextChange)
+		cycleCompletionCategory(state, session, delta, setDraft)
 		return true
 	}
 
@@ -295,7 +295,7 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 		return (session.trigger.Explicit || pendingMention) && k.Key == ui.KeyEnter && k.Mods == 0
 	}
 	if plainTab && folder && !o.Completion.DisableFolderDrillDown {
-		applyFolderDrillDown(state, session.trigger, m, liveText, setDraft, o.OnTextChange)
+		applyFolderDrillDown(state, session.trigger, m, liveText, setDraft)
 		return true
 	}
 	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
@@ -309,7 +309,7 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 	return false
 }
 
-func cycleCompletionCategory(state *State, session completionSession, delta int, setText func(string), onTextChange func(string)) {
+func cycleCompletionCategory(state *State, session completionSession, delta int, setText func(string)) {
 	if state == nil || len(session.categories) == 0 {
 		return
 	}
@@ -327,14 +327,14 @@ func cycleCompletionCategory(state *State, session completionSession, delta int,
 	if next > 0 {
 		nextID = session.categories[next-1].ID
 	}
-	selectCompletionCategory(state, session, nextID, setText, onTextChange)
+	selectCompletionCategory(state, session, nextID, setText)
 }
 
-func selectCompletionCategory(state *State, session completionSession, catID string, setText func(string), onTextChange func(string)) {
+func selectCompletionCategory(state *State, session completionSession, catID string, setText func(string)) {
 	// If a shorthand prefix like "#s:" or "@d:" is present in the text and the user
 	// switches to a different category tab, strip the shorthand prefix cleanly.
 	if session.trigger.CategoryFilter != "" && !strings.EqualFold(session.trigger.CategoryFilter, catID) {
-		stripCategoryPrefix(state, session, setText, onTextChange)
+		stripCategoryPrefix(state, session, setText)
 	}
 	state.comp.activeCategory = catID
 	state.comp.activeIndex = 0
@@ -342,7 +342,7 @@ func selectCompletionCategory(state *State, session completionSession, catID str
 	state.comp.scrollToActive = true
 }
 
-func stripCategoryPrefix(state *State, session completionSession, setText func(string), onTextChange func(string)) {
+func stripCategoryPrefix(state *State, session completionSession, setText func(string)) {
 	text, trig := state.Text, session.trigger
 	prefix, query, ok := strings.Cut(trig.RawQuery, ":")
 	if trig.Explicit || !ok || text != session.buildText || !utf8.ValidString(text) || !composercore.ValidateTrigger(text, trig) {
@@ -360,7 +360,7 @@ func stripCategoryPrefix(state *State, session completionSession, setText func(s
 	if setText != nil {
 		setText(state.Text)
 	}
-	notifyTextChange(text, state, onTextChange)
+	state.notifyCurrentTextChange(text)
 }
 
 func nextVariant(variants []string, current string) string {
@@ -381,7 +381,6 @@ func applyFolderDrillDown(
 	m completionMatch,
 	currentText string,
 	setText func(string),
-	onTextChange func(string),
 ) {
 	if !composercore.ValidateTrigger(currentText, trig) {
 		return
@@ -393,11 +392,11 @@ func applyFolderDrillDown(
 		}
 		return
 	}
-	replaceMentionPath(state, trig, currentText, folderDrillPath(m.item), setText, onTextChange)
+	replaceMentionPath(state, trig, currentText, folderDrillPath(m.item), setText)
 	state.comp.activeCategory = ""
 }
 
-func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentText, path string, setText func(string), onTextChange func(string)) {
+func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentText, path string, setText func(string)) {
 	replaceEnd := max(trig.ByteEnd, trig.ReplaceByteEnd)
 	prefix := string(trig.Rune) + path
 	nextText := currentText[:trig.ByteStart] + prefix + currentText[replaceEnd:]
@@ -419,12 +418,12 @@ func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentTe
 	state.comp.activeItemKey = composercore.ItemKey{}
 	state.comp.activeRowManual = false
 	state.comp.scrollToActive = true
-	notifyTextChange(prevText, state, onTextChange)
+	state.notifyCurrentTextChange(prevText)
 }
 
-func notifyCompletionEdit(prev string, state *State, o resolvedOptions) bool {
+func notifyCompletionEdit(prev string, state *State) bool {
 	text, rev, changes := state.Text, state.ed.draftRevision, state.changes
-	notifyTextChange(prev, state, o.OnTextChange)
+	state.notifyCurrentTextChange(prev)
 	return !state.closed && state.ed.draftRevision == rev && state.changes == changes && state.Text == text
 }
 
@@ -497,7 +496,7 @@ func applyCompletionSelection(
 		if setText != nil {
 			setText(newText)
 		}
-		if !notifyCompletionEdit(prevText, state, o) {
+		if !notifyCompletionEdit(prevText, state) {
 			return
 		}
 		if o.Completion.OnCommand != nil {
@@ -553,7 +552,7 @@ func applyCompletionSelection(
 	if setText != nil {
 		setText(newText)
 	}
-	if !notifyCompletionEdit(prevText, state, o) {
+	if !notifyCompletionEdit(prevText, state) {
 		return
 	}
 

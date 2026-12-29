@@ -7,21 +7,17 @@ import (
 
 func init() {
 	dropzonecore.SelectionInputRevision = func(source any) uint64 { return source.(*State).inputRevision }
-	dropzonecore.PreparedFrom = func(source any, epoch uint64) bool {
-		s := source.(*State)
-		return s.preparationInput != 0 && s.preparationInput == s.inputRevision && s.preparationEpoch == epoch
-	}
 	dropzonecore.CaptureHistoryItem = func(source any, id string) (dropzonecore.HistoryItem, bool) {
 		return source.(*State).core.HistoryItem(id)
 	}
-	dropzonecore.ApplyHistoryItems = func(source any, remove []string, items []dropzonecore.HistoryItem) func() {
-		return source.(*State).applyHistoryItems(remove, items)
+	dropzonecore.ApplyHistoryItems = func(source, owner any, remove []string, items []dropzonecore.HistoryItem) func() {
+		return source.(*State).applyHistoryItems(owner, remove, items)
 	}
 }
 
 // Detach before admission so a replacement can reuse the departing row's
 // capacity. Leave all host callbacks until the draft has settled too.
-func (s *State) applyHistoryItems(remove []string, items []dropzonecore.HistoryItem) func() {
+func (s *State) applyHistoryItems(owner any, remove []string, items []dropzonecore.HistoryItem) func() {
 	if s.core.Closed() {
 		return nil
 	}
@@ -61,6 +57,7 @@ func (s *State) applyHistoryItems(remove []string, items []dropzonecore.HistoryI
 		}
 		s.translateRow(e)
 		s.core.InsertHistoryItem(item)
+		s.owner = owner
 		s.inputRevision++
 		changed = true
 		if item.Preview || e.Category == dropzonecore.CategoryImage {

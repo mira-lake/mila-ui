@@ -367,7 +367,7 @@ func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovere
 	mount.BindGuardedClick(drill, func() bool {
 		return session.popupAvailable() && state.Text == session.buildText
 	}, func() {
-		applyFolderDrillDown(state, session.trigger, *m, state.Text, nil, rows.options.OnTextChange)
+		applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
 		state.Refresh()
 		if session.trigger.Explicit {
 			state.comp.chooserFilterInput.Focus()

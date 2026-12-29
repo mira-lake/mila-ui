@@ -177,13 +177,16 @@ func renderPastedSnippetChip(
 			open.Set(state.att.expandedSnippetID == sn.ID)
 		}
 	}
-	remove := func() {
+	remove := func(keyboard bool) bool {
 		prevText := state.Text
 		if !state.RemovePastedSnippet(sn.ID) {
-			return
+			return false
 		}
-		schedulePostRemoveFocus(state, chipOrder, chipIndex)
+		if keyboard {
+			schedulePostRemoveFocus(state, chipOrder, chipIndex)
+		}
 		state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
+		return true
 	}
 	if !o.disabled && !o.readOnly {
 		spec.removeLabel = composerText("composerPastedRemove", map[string]any{"lines": lineStr})
@@ -272,7 +275,7 @@ func renderPastedSnippetChip(
 							prevText := state.Text
 							if state.RestorePastedSnippet(sn.ID) {
 								state.notifyAttachmentEdit(prevText, o.Attachments.OnAttachmentsChange)
-								state.ed.editorHandle.Focus()
+								state.finishDockEdit(restoreBtn, true)
 							}
 						})
 					})

@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
-func TestBlockedCheckoutEscape(t *testing.T) {
+func TestCheckoutEscapeAfterHostReplacement(t *testing.T) {
 	files := dropzone.NewState()
 	t.Cleanup(files.Close)
 	st := composer.NewState()
@@ -34,7 +34,7 @@ func TestBlockedCheckoutEscape(t *testing.T) {
 	h.Frame()
 	h.MustFocus("Message composer")
 	h.Key(0, ui.KeyEscape)
-	if stops != 0 || !st.HasActiveCheckout() {
+	if stops != 0 || st.HasActiveCheckout() {
 		t.Fatalf("stops %d checkout %t", stops, st.HasActiveCheckout())
 	}
 }

@@ -34,13 +34,15 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 			state.setPendingCaret(at)
 			editorFocused = true
 		}
+		// Give the drop target focus before any host callback can redirect it.
+		state.ed.editorHandle.Focus()
 		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
 			state.clearDraftPreviewImmediate()
-			state.ed.pendingFocusEditor = true
+			defer state.finishDockEdit(state.ed.editorHandle, true)
 			text, rev := state.Text, state.ed.draftRevision
-			notifyTextChange(prevText, state, o.OnTextChange)
+			state.notifyCurrentTextChange(prevText)
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
 					if !canEdit() || state.ed.draftRevision != rev || state.Text != text {

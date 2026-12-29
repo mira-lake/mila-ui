@@ -66,13 +66,16 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) 
 	if !enabled {
 		return nil
 	}
-	// A temporary remount must not reconcile checkout anchors against another selection.
 	if state != nil && state.HasActiveCheckout() {
 		source := opts.Files
 		if source == nil {
 			source = state.att.internalFiles
 		}
-		if owner := state.orch.checkoutFileStash.files; owner != nil && owner != source {
+		if files := state.orch.checkoutFileStash.files; files != nil {
+			if source != files || !state.ownsSelection(files) {
+				return nil
+			}
+		} else if source.Len() != 0 && !state.ownsSelection(source) {
 			return nil
 		}
 	}
@@ -167,8 +170,13 @@ func (s *State) pendingFiles(files *dropzone.State) bool {
 }
 
 func (s *State) bindPreparation(files *dropzone.State) {
-	dropzonecore.BindDraft(files, s.att.draftDone, func() bool {
-		return s.mountedOptions != nil && s.acceptsInsertion() && readers.PeekBool(s.mountedOptions.Attachments.Enabled)
+	// Text replacement retires preparation without transferring selected files.
+	owner := weak.Make(s)
+	dropzonecore.BindDraft(files, s.att.draftDone, func() (any, bool) {
+		if s.mountedOptions == nil || !readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
+			return nil, false
+		}
+		return owner, s.acceptsInsertion()
 	})
 }
 
@@ -188,18 +196,20 @@ func (s *State) retirePreparation() {
 	}
 }
 
-func (s *State) releaseFileSource() bool {
-	released := false
-	if old := s.orch.activeFiles; old != nil && s.att.draftDone != nil && s.att.draftDone == dropzonecore.ActiveDraft(old) {
+func (s *State) releaseFileSource() {
+	old := s.orch.activeFiles
+	if old == nil {
+		return
+	}
+	bound := s.att.draftDone != nil && s.att.draftDone == dropzonecore.ActiveDraft(old)
+	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
 		old.Configure(s.att.detachedRules)
-		released = true
 	}
 	s.orch.activeFiles = nil
 	s.att.onAttachmentsChange = nil
 	s.att.seenDropAnnounceSeq = 0
-	return released
 }
 
 // A dropzone ID is local to its selection. A weak identity survives
@@ -244,29 +254,13 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if o.readOnly || o.disabled {
 		state.att.dragActive, state.att.fileRefDragActive = false, false
 	}
-	prevActive := state.orch.activeFiles
+	source := o.Attachments.Files
 	if state.orch.activeFiles != files {
-		if state.releaseFileSource() && b.fileConfig != 0 {
-			b.fileConfig = dropzonecore.ConfigVersion(prevActive)
-		}
+		state.releaseFileSource()
 		state.orch.activeFiles = files
 	}
-	if files != nil {
-		state.orch.mountedFiles = o.Attachments.Files
-	} else if state.ownsDisabledFiles(o.Attachments.Files, prevActive, state.tray.draftBox.detachedFiles) {
-		state.orch.mountedFiles = o.Attachments.Files
+	if files != nil || state.ownsSelection(source) {
 		state.tray.draftBox.detachedFiles = false
-		// Keep the same ownership snapshot across hide and unmount. A
-		// hidden host may still install an unrelated selection.
-		owner := state.orch.mountedFiles
-		if owner == state.orch.checkoutFileStash.files {
-			if state.orch.detachedSelection == nil {
-				state.orch.detachedSelection = state.captureCheckoutSelection(owner)
-			}
-			state.tray.draftBox.fileEpoch = owner.Epoch()
-		}
-	} else {
-		state.orch.mountedFiles = nil
 	}
 	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	if files == nil {
@@ -276,15 +270,18 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		if !o.attEnabled {
 			prev := state.Text
 			state.pruneHiddenFileAnchors()
-			notifyTextChange(prev, state, o.OnTextChange)
+			state.notifyCurrentTextChange(prev)
 		}
 		return
 	}
-	// A newer mount may already own this source during an exit animation.
-	if b.fileConfig != 0 && b.fileConfig != dropzonecore.ConfigVersion(files) {
+	// A continuously visible mount yields to a later binding or explicit
+	// host configuration. Showing the bar again establishes a fresh binding.
+	if frame := b.frame.Peek(); frame != nil && frame.files == files && dropzonecore.ActiveDraft(files) != state.att.draftDone {
 		return
 	}
-	state.bindCheckoutFiles(files)
+	if state.HasActiveCheckout() && state.orch.checkoutFileStash.files == nil && state.ownsSelection(files) {
+		state.orch.checkoutFileStash.files = files
+	}
 	prevText := state.Text
 	state.bindFileSelection(files)
 	prunedBeforeDrain := state.Text != prevText
@@ -294,7 +291,6 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	rules.OnUpload = dz.OnUpload
 	rules.OnRemove = dz.OnRemove
 	if dz.OnChange != nil || o.Attachments.OnAttachmentsChange != nil {
-		source := o.Attachments.Files
 		current := func() *AttachmentOptions {
 			if !b.current() || state.orch.activeFiles != files {
 				return nil
@@ -324,10 +320,9 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if state.att.draftDone == nil {
 		state.att.draftDone = make(chan struct{})
 	}
-	b.fileConfig = dropzonecore.ConfigVersion(files)
 	state.bindPreparation(files)
 	if prunedBeforeDrain && b.current() && !state.closed {
-		notifyTextChange(prevText, state, o.OnTextChange)
+		state.notifyCurrentTextChange(prevText)
 	}
 	if !b.current() || state.closed || state.orch.activeFiles != files {
 		return
@@ -341,7 +336,7 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			prevAfterDrain := state.Text
 			state.bindFileSelection(files)
 			if b.current() && !state.closed {
-				notifyTextChange(prevAfterDrain, state, o.OnTextChange)
+				state.notifyCurrentTextChange(prevAfterDrain)
 			}
 			if !b.current() || state.closed || state.orch.activeFiles != files {
 				return
@@ -563,7 +558,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	mutable := !o.disabled && !o.readOnly
 	epoch := ui.Untrack(func() uint64 { return files.Epoch() })
 	current := func() bool {
-		return state.orch.activeFiles == files && files.Epoch() == epoch && files.HasItem(item.ID) &&
+		return state.draftFiles() == files && state.orch.activeFiles == files && files.Epoch() == epoch && files.HasItem(item.ID) &&
 			state.acceptsInsertion() && readers.PeekBool(o.Attachments.Enabled)
 	}
 	switch item.Status {
@@ -606,9 +601,9 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	}
 	if mutable {
 		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": item.Name})
-		spec.remove = func() {
+		spec.remove = func(keyboard bool) bool {
 			if !current() {
-				return
+				return false
 			}
 			prevText := state.Text
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
@@ -616,8 +611,12 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			}
 			state.editAttachment(item.ID, "")
 			delete(state.att.knownFileIDs, item.ID)
-			schedulePostRemoveFocus(state, chipOrder, chipIndex)
-			state.notifyAttachmentEdit(prevText, func() { files.Remove(item.ID) })
+			if keyboard {
+				schedulePostRemoveFocus(state, chipOrder, chipIndex)
+			}
+			var removed bool
+			state.notifyAttachmentEdit(prevText, func() { removed = files.Remove(item.ID) })
+			return removed
 		}
 	}
 	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec)

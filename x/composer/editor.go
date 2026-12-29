@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/text/unicode/bidi"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -83,16 +84,10 @@ func leadingCommandHighlightKnown(text string, o resolvedOptions, selected *Comp
 	return lookup != nil && lookup(cmd.Command)
 }
 
-func notifyTextChange(prev string, state *State, onTextChange func(string)) {
-	if onTextChange != nil && state != nil && state.Text != prev {
-		onTextChange(state.Text)
-	}
-}
-
 // Attachment callbacks may synchronously mount another observer for the same draft.
 func (s *State) notifyCurrentTextChange(prev string) {
-	if live := s.mountedOptions; live != nil && !s.closed {
-		notifyTextChange(prev, s, live.OnTextChange)
+	if live := s.mountedOptions; live != nil && !s.closed && live.OnTextChange != nil && prev != s.Text {
+		live.OnTextChange(s.Text)
 	}
 }
 
@@ -112,7 +107,6 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
-		state.ed.hasPendingSel = false
 		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
 			return
@@ -152,7 +146,6 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		if !state.restoreMaterials(materials, files, o, dropped...) {
 			return
 		}
-		// Rewriting a restored native snapshot would discard its redo stack.
 		state.notifyCurrentTextChange(prevText)
 		return
 	}
@@ -255,6 +248,17 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 	return proj
 }
 
+func (s *State) projectPills(text string, refs []composercore.TrackedRef, o resolvedOptions) composercore.PillProjection {
+	known := commandHighlightLookup(o.compItems, s.ed.selectedCommand)
+	var spans []composercore.HighlightSpan
+	if o.verbatimWrap {
+		spans = composercore.ComputeHighlightsWithOptions(text, refs, known, true)
+	} else {
+		spans = composercore.ComputeHighlights(text, refs, known)
+	}
+	return composercore.ProjectInlinePills(text, spans)
+}
+
 func displayProjection(state *State, o resolvedOptions) composercore.PillProjection {
 	key := pillProjCacheKey{
 		text:            state.Text,
@@ -265,13 +269,7 @@ func displayProjection(state *State, o resolvedOptions) composercore.PillProject
 	if state.ed.pillProjValid && state.ed.pillProjKey == key {
 		return state.ed.pillProj
 	}
-	var spans []composercore.HighlightSpan
-	if o.verbatimWrap {
-		spans = composercore.ComputeHighlightsWithOptions(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand), true)
-	} else {
-		spans = composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
-	}
-	proj := composercore.ProjectInlinePills(state.Text, spans)
+	proj := state.projectPills(state.Text, state.ed.refs, o)
 	state.ed.pillProj = proj
 	state.ed.pillProjKey = key
 	state.ed.pillProjValid = true
@@ -407,6 +405,9 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	// Anchor reconciliation can retire native history during this frame.
 	f.slot = state.editorSlotKey()
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
+		// The incoming editor publishes its own selection. Do not query a
+		// provider against the outgoing caret while the editor is changing.
+		f.o.Completion.Query = nil
 		return false
 	}
 	if state.ed.hasPendingSel && editor.Composing() {
@@ -498,13 +499,32 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 }
 
 func (s *State) preserveSelection() {
-	if !s.closed && s.ed.readSelection != nil && s.Text == s.ed.lastText {
-		s.setPendingSelection(s.TextSelection())
+	if !s.closed && s.ed.readSelection != nil {
+		s.restoreSelection(s.draftSelection())
 	}
 }
 
 func (s *State) draftSelection() composercore.DraftSelection {
-	start, end := s.TextSelection()
+	// A host edit may have reconciled the references already, while the
+	// native selection still indexes the previous display.
+	if s.Text != s.ed.lastText || !s.ed.hasPendingSel && s.ed.pillProj.Canonical != s.Text {
+		return composercore.DraftSelection{}
+	}
+	return s.nativeSelection(s.TextSelection())
+}
+
+func (s *State) nativeSelection(start, end int) composercore.DraftSelection {
+	// Native bounds cannot describe the holes in a visual selection.
+	// Restoring them as a single range could delete unselected text.
+	if start != end && selectedTrackedRefIndex(s.ed.refs, start, end) < 0 {
+		for _, r := range s.Text {
+			prop, _ := bidi.LookupRune(r)
+			if prop.Class() == bidi.R || prop.Class() == bidi.AL {
+				start = end
+				break
+			}
+		}
+	}
 	return composercore.DraftSelection{Start: start, End: end, Known: true}
 }
 
@@ -528,7 +548,16 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	state := b.state
 	view := func() *composerFrame { return b.frame.Get() }
 	svc := ui.Current()
-	display := ui.NewSignal(state.ed.editorText)
+	initial := state.ed.editorText
+	// A host may replace the draft and insert a label before the next
+	// frame. Seed the incoming native undo stack with that draft's prose.
+	if state.ed.pendingHistory && len(state.ed.refArchive) > 0 {
+		entry := &state.ed.refArchive[len(state.ed.refArchive)-1]
+		// A same-batch replacement has not yet projected its references.
+		entry.display = state.projectPills(entry.text, entry.refs, b.frame.Peek().o).Display
+		initial = entry.display
+	}
+	display := ui.NewSignal(initial)
 	lo, hi := b.liveLineBounds()
 	labelProp := b.o.Label
 	placeholderProp := b.o.Placeholder
@@ -569,7 +598,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	state.ed.applyLineBounds = applyLines
 	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
 		state.ed.pendingFocusEditor = false
-		editor.AutoFocus()
+		editor.Focus()
 	}
 	ui.Watch(display.Get, func(value, _ string) {
 		if editor.Valid() && b.editor == editor && value != b.nativeText && b.current() {
@@ -600,7 +629,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}))
 	lines := editor.TrackLines()
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
-	live := func() bool { return editor.Valid() && b.enabled() && slot == state.editorSlotKey() }
+	// Losing input can commit an in-flight composition. The final edit
+	// still belongs to this draft even after the host stops new actions.
+	ownsDraft := func() bool {
+		return b.current() && b.editor == editor && editor.Valid() && slot == state.editorSlotKey()
+	}
+	live := func() bool { return ownsDraft() && !b.gate.Blocked() }
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
@@ -645,7 +679,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyV || ev.Key == ui.KeyInsert || ev.Key == ui.KeyEnter)
 		publish := state.ed.keyTextPending || state.ed.hasPendingSel
 		if state.Text != state.ed.lastText {
-			state.ed.hasPendingSel = false
 			publish = incoming
 		}
 		if edit && publish && editor.Focused() {
@@ -709,7 +742,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	})
 	editor.OnChange(func() {
-		if !live() || readers.PeekBool(b.o.ReadOnly) {
+		if !ownsDraft() || readers.PeekBool(b.o.ReadOnly) {
 			if b.current() && b.editor == editor {
 				display.Set(b.nativeText)
 			}

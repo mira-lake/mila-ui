@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 	"weak"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -29,7 +30,6 @@ type pendingFileAnchor struct {
 
 type pendingTextAnchor struct {
 	token, badge string
-	labelOnly    bool
 	fileEpoch    uint64
 	fileSource   weak.Pointer[dropzone.State]
 	id           string
@@ -64,6 +64,7 @@ func (s *State) acceptsInsertion() bool {
 // "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
 // id to be inserted at the last caret position on the next update when
 // AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
+// Undoing or redoing a file label leaves the selected files unchanged.
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
 	if !s.acceptsInsertion() || id == "" {
 		return
@@ -84,14 +85,19 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // tracks it as an atomic TriggerAttachment reference, and binds badge metadata
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
+// Undoing or redoing a file label leaves the selected files unchanged.
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
 	if !s.acceptsInsertion() || id == "" || token == "" {
 		return false
 	}
+	// Replace can reuse a file ID before the next binding pass.
+	if files := s.orch.activeFiles; category != "paste" && files != nil && !s.currentFileSelection(files) {
+		s.bindFileSelection(files)
+	}
 	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
 	var labels []string
-	if _, known := s.att.presentedFileIDs[id]; known && category != "paste" {
+	if category != "paste" {
 		labels = append(labels, id)
 	}
 	for _, ref := range dropped {
@@ -254,10 +260,7 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 	if state == nil || id == "" {
 		return
 	}
-	// A deferred insertion may run after a frame has observed new deliveries.
-	_, known := state.att.presentedFileIDs[id]
 	state.att.pendingTextAnchors = append(state.att.pendingTextAnchors, pendingTextAnchor{
-		labelOnly:         known && category != "paste",
 		id:                id,
 		category:          category,
 		label:             label,
@@ -299,7 +302,6 @@ func syncInlineAttachmentAnchors(
 	if !state.att.knownFilesSynced {
 		state.att.knownFilesSynced = true
 		state.att.knownFileIDs = fileIDs(files)
-		state.att.presentedFileIDs = state.att.knownFileIDs
 		return
 	}
 	if files.Len() == 0 && len(state.att.knownFileIDs) == 0 {
@@ -321,7 +323,7 @@ func syncInlineAttachmentAnchors(
 		state.pruneFileAnchors(current, false)
 	}
 	state.att.knownFileIDs = current
-	notifyTextChange(prev, state, o.OnTextChange)
+	state.notifyCurrentTextChange(prev)
 }
 
 func fileIDs(files *dropzone.State) map[string]struct{} {
@@ -408,6 +410,7 @@ func (p pendingTextAnchor) placement(s *State) (int, int) {
 
 func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
 	rev := s.ed.draftRevision
+	replaced := false
 	for len(queued) > 0 {
 		first := queued[0]
 		batch := queued[:0]
@@ -433,10 +436,23 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		dropped := s.insertAnchors(batch, start, end)
 		var labels []string
 		for _, req := range batch {
-			if req.labelOnly {
+			if req.fileSource == (weak.Pointer[dropzone.State]{}) && req.category != "paste" {
 				labels = append(labels, req.id)
 			}
 		}
+		if len(labels) == len(batch) {
+			// Replacing a label with another existing file edits only the text.
+			kept := dropped[:0]
+			for _, ref := range dropped {
+				if anchorFromRef(ref).Category == "paste" {
+					kept = append(kept, ref)
+				} else {
+					labels = append(labels, ref.ID)
+				}
+			}
+			dropped = kept
+		}
+		replaced = replaced || len(dropped) > 0
 		s.recordMaterialEdit(before, display, refs, labels...)
 		// Apply the same shift to delivered batches and to selections
 		// still waiting for their files.
@@ -466,7 +482,18 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 			return false
 		}
 	}
-	notifyTextChange(prev, s, o.OnTextChange)
+	// Anchor delivery runs inside a reactive flush. A replacement requested
+	// by the attachment observer mounts only after that flush returns.
+	if replaced {
+		text := s.Text
+		ui.Current().Post(func() {
+			if s.ed.draftRevision == rev && s.Text == text {
+				s.notifyCurrentTextChange(prev)
+			}
+		})
+	} else {
+		s.notifyCurrentTextChange(prev)
+	}
 	return !s.closed && rev == s.ed.draftRevision
 }
 
@@ -519,10 +546,6 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 	if s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
 		return false
 	}
-	if s.mountedOptions == nil && text != s.ed.lastText {
-		// A detached replacement has no native selection to follow the new text.
-		s.setPendingCaret(utf8.RuneCountInString(text))
-	}
 	s.Text = text
 	if text != s.ed.lastText && !reconcileTextAndPruneDroppedAnchors(s, files, s.att.onAttachmentsChange, -1, false) {
 		return false
@@ -535,7 +558,7 @@ func (s *State) syncActionDraft(text string, files *dropzone.State) bool {
 	}
 	if s.mountedOptions != nil && s.Text != text {
 		next, revision := s.Text, s.ed.draftRevision
-		notifyTextChange(text, s, s.mountedOptions.OnTextChange)
+		s.notifyCurrentTextChange(text)
 		return !s.closed && s.ed.draftRevision == revision && s.Text == next && (files == nil || s.currentFileSelection(files))
 	}
 	return true
@@ -716,6 +739,15 @@ func collectDroppedAttachmentRefs(before, after []composercore.TrackedRef) []com
 	return dropped
 }
 
+// Labels can point to files supplied before the first mount. Hiding
+// the bar preserves that link until the source replaces its selection.
+func (s *State) anchorFiles() *dropzone.State {
+	if o := s.mountedOptions; o != nil && o.Attachments.Files != nil && !s.HasActiveCheckout() && s.currentFileSelection(o.Attachments.Files) {
+		return o.Attachments.Files
+	}
+	return s.draftFiles()
+}
+
 func removeBackingAttachmentsForDroppedAnchors(
 	state *State,
 	files *dropzone.State,
@@ -727,7 +759,7 @@ func removeBackingAttachmentsForDroppedAnchors(
 	}
 	// Hidden files still belong to their draft when the user edits its anchors.
 	if files == nil {
-		files = state.draftFiles()
+		files = state.anchorFiles()
 	}
 	// An ID only identifies a file within its original selection.
 	if !state.currentFileSelection(files) || state.HasActiveCheckout() && !state.checkoutFilesAvailable() {
@@ -778,6 +810,10 @@ func removeBackingAttachmentsForDroppedAnchors(
 // editAttachmentAnchors removes matching attachment occurrences, writing replacement
 // at the first match. A nil match selects every attachment.
 func editAttachmentAnchors(s *State, match func(string) bool, replacement string) bool {
+	return rewriteAnchors(s, match, replacement, nil)
+}
+
+func rewriteAnchors(s *State, match func(string) bool, replacement string, selection *composercore.DraftSelection) bool {
 	n := 0
 	for _, req := range s.att.pendingTextAnchors {
 		if match != nil && !match(req.id) {
@@ -820,14 +856,26 @@ func editAttachmentAnchors(s *State, match func(string) bool, replacement string
 	// Adjacent removals can expose a space farther right. Carry each pending
 	// trim across deleted tokens until it meets surviving text.
 	trimSpaces := 0
+	// Keep both endpoints in the surviving prose when a source disappears.
+	cursor := s.ed.refs[first].RuneStart
+	discard := func(n int) {
+		if selection != nil {
+			selection.Start -= min(n, max(0, selection.Start-cursor))
+			selection.End -= min(n, max(0, selection.End-cursor))
+		}
+	}
 	writeKept := func(part string) {
 		for trimSpaces > 0 && len(part) > 0 && part[0] == ' ' {
 			part = part[1:]
 			trimSpaces--
+			discard(1)
 		}
 		if len(part) > 0 {
 			trimSpaces = 0
 			draft.WriteString(part)
+			if selection != nil {
+				cursor += utf8.RuneCountInString(part)
+			}
 		}
 	}
 	for i := first; i < len(s.ed.refs); i++ {
@@ -835,6 +883,7 @@ func editAttachmentAnchors(s *State, match func(string) bool, replacement string
 		writeKept(text[pos:ref.ByteStart])
 		pos = ref.ByteEnd
 		if selected(&ref) {
+			discard(ref.RuneEnd - ref.RuneStart)
 			if i == first && replacement != "" {
 				draft.WriteString(replacement)
 			} else if ref.ByteStart > 0 && text[ref.ByteStart-1] == ' ' {

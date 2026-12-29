@@ -97,7 +97,7 @@ func (s *State) WrapSelectionVerbatim() {
 	}
 	if !ok {
 		s.ed.pendingFocusEditor = true
-		s.setPendingSelection(lo, hi)
+		s.restoreSelection(s.nativeSelection(lo, hi))
 		s.Refresh()
 		return
 	}
@@ -372,7 +372,14 @@ func (state *State) deleteRange(start, end, caret int) {
 }
 
 func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
-	prev := state.Text
+	prev, rev := state.Text, state.ed.draftRevision
+	applyCanonicalDeletion(editor, state, files, o, start, end, caret)
+	if state.ed.draftRevision == rev {
+		state.notifyCurrentTextChange(prev)
+	}
+}
+
+func applyCanonicalDeletion(editor *ui.TextAreaElement, state *State, files *dropzone.State, o resolvedOptions, start, end, caret int) {
 	before := state.ed.refs
 	prevProj := state.ed.pillProj
 	state.deleteRange(start, end, caret)
@@ -389,5 +396,4 @@ func deleteCanonicalRange(editor *ui.TextAreaElement, state *State, files *dropz
 	state.clearRedoRefArchive()
 	proj := syncDisplayProjection(state, o)
 	editor.ReplaceText(0, math.MaxInt, proj.Display)
-	notifyTextChange(prev, state, o.OnTextChange)
 }

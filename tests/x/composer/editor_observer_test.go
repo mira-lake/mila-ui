@@ -48,10 +48,11 @@ func TestPasteUndoAfterRemount(t *testing.T) {
 	mountAttachmentFiles(t, f)
 	var calls []string
 	armed := false
-	f.opts.OnTextChange = func(v string) { calls = append(calls, v) }
+	f.opts.OnTextChange = func(v string) { calls = append(calls, "old:"+v) }
 	f.opts.Attachments.OnAttachmentsChange = func() {
 		if armed {
 			armed = false
+			f.opts.OnTextChange = func(v string) { calls = append(calls, "new:"+v) }
 			calls = append(calls, "attachments")
 			f.structID.Set(f.structID.Peek() + 1)
 			ui.Flush()
@@ -70,7 +71,7 @@ func TestPasteUndoAfterRemount(t *testing.T) {
 	armed = true
 	f.Key(ui.Cmd, ui.KeyZ)
 	f.Frame()
-	if f.state.Text != "hello" || len(calls) != 2 || calls[0] != "attachments" || calls[1] != f.state.Text {
+	if f.state.Text != "hello" || len(calls) != 2 || calls[0] != "attachments" || calls[1] != "new:"+f.state.Text {
 		t.Fatalf("calls=%q text=%q", calls, f.state.Text)
 	}
 }

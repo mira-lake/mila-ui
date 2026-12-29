@@ -132,9 +132,7 @@ func applyToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 	if a.WrapVerbatim {
 		prev := state.Text
 		state.WrapSelectionVerbatim()
-		if o.OnTextChange != nil && state.Text != prev {
-			o.OnTextChange(state.Text)
-		}
+		state.notifyCurrentTextChange(prev)
 	}
 	if !a.IsPlanMode && o.Toolbar.OnAction != nil && a.ID != "" {
 		state.orch.orchUserEnqueue = true

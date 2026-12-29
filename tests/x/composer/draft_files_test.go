@@ -65,7 +65,7 @@ func TestDraftCheckoutAvailability(t *testing.T) {
 			}
 			tt.Frame()
 			if mode == "added" {
-				if st.CancelCheckout() || files.Len() != 1 {
+				if st.CommitCheckout() || !st.CancelCheckout() || files.Len() != 1 {
 					t.Fatal("consumed host selection")
 				}
 				return
@@ -189,13 +189,16 @@ func TestCheckoutDetachedFiles(t *testing.T) {
 			h.Frame()
 			files.FlushAsync()
 			h.Frame()
-			if files.Len() != 1 || st.CancelCheckout() || files.Len() != 1 {
-				t.Fatal("host file lost")
+			if files.Len() != 1 || st.CommitCheckout() {
+				t.Fatal("host selection not protected")
 			}
-			files.Remove(files.Summaries()[0].ID)
-			h.Frame()
-			if !st.CancelCheckout() {
-				t.Fatal("checkout still blocked")
+			if mode == "remove" {
+				files.Remove(files.Summaries()[0].ID)
+				h.Frame()
+			}
+			n := files.Len()
+			if st.CommitCheckout() || !st.CancelCheckout() || files.Len() != n {
+				t.Fatal("checkout did not preserve the host selection")
 			}
 		})
 	}

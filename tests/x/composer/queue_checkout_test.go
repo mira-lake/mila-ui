@@ -395,12 +395,10 @@ func TestQueueCheckoutReboundSelection(t *testing.T) {
 			}
 			replace()
 			rebind()
-			for _, end := range []string{"commit", "cancel", "switch", "remove", "clear user", "clear"} {
+			for _, end := range []string{"commit", "switch", "remove", "clear user", "clear"} {
 				switch end {
 				case "commit":
 					st.CommitCheckout()
-				case "cancel":
-					st.CancelCheckout()
 				case "switch":
 					st.CheckoutBlock(next.ID)
 				case "remove":
@@ -418,6 +416,9 @@ func TestQueueCheckoutReboundSelection(t *testing.T) {
 				source.Set(nil)
 				tt.Frame()
 				rebind()
+			}
+			if !st.CancelCheckout() || st.Text != "main" || files.Len() != 1 || files.Items()[0].Name != "new.txt" {
+				t.Fatalf("cancel lost host selection: %v", files.Summaries())
 			}
 		})
 	}

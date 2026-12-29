@@ -2,7 +2,8 @@ package dropzone
 
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
-func (s *State) setNormalizedItems(incoming []Item) {
+func (s *State) setNormalizedItems(incoming []Item, draftOwner any) {
+	s.owner = draftOwner
 	previousThumbs := s.thumbs
 	s.thumbs = thumbnailSelection{}
 	gen := s.core.ResetLiveForReplace()

@@ -219,9 +219,9 @@ func (o BatchOptions) current() bool {
 
 func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
 	s.inputRevision++
-	s.preparationInput, s.preparationEpoch = s.inputRevision, s.core.Epoch()
+	draftOwner := s.activeOwner()
 	s.asyncMu.Lock()
-	batch := &asyncPreparedBatch{cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
+	batch := &asyncPreparedBatch{order: s.inputRevision, draftOwner: draftOwner, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
 	if o.Done == s.draft {
 		batch.draft = o.Done
 	}
@@ -250,6 +250,8 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
+	draftOwner any
+	order      uint64
 	draft      <-chan struct{}
 	cancel     chan struct{}
 	previewID  string
@@ -272,7 +274,7 @@ func (s *State) PendingAsync() bool {
 	if s == nil {
 		return false
 	}
-	return s.pending(s.draft)
+	return s.pending(s.draft, false)
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
@@ -297,10 +299,19 @@ func (s *State) condLocked() *sync.Cond {
 	return s.asyncCond
 }
 
+// The queue holds all batches admitted to this live selection, including
+// results parked for a detached draft. Replacement retires the entire queue
+// before any callback can enqueue work for the new selection.
+func (s *State) retireSelection() {
+	s.inputRevision++
+	s.discardBatches(func(*asyncPreparedBatch) bool { return true })
+}
+
+// Temporary selection transfers leave other drafts parked.
 func (s *State) cancelPreparation() {
 	s.inputRevision++
 	s.discardBatches(func(batch *asyncPreparedBatch) bool {
-		return s.core.Closed() || batch.draft == nil || batch.draft == s.draft
+		return batch.draft == nil || batch.draft == s.draft
 	})
 }
 
@@ -345,8 +356,10 @@ func (s *State) drainAsync() bool {
 	applied := false
 	for {
 		draft := s.draft
-		if s.draftEnabled != nil && !s.draftEnabled() {
-			draft = nil
+		if s.actor != nil {
+			if _, enabled := s.actor(); !enabled {
+				draft = nil
+			}
 		}
 		s.asyncMu.Lock()
 		i := s.nextBatch(draft)
@@ -373,7 +386,7 @@ func (s *State) drainAsync() bool {
 		var added []dropzonecore.Entry
 		epoch := s.core.Epoch()
 		if len(batch.candidates) > 0 {
-			added, epoch = s.commitCandidates(batch.candidates, nil)
+			added, epoch = s.commitCandidates(batch.candidates, nil, batch)
 			applied = true
 		} else if batch.errorKey != "" {
 			s.setBuiltinError(batch.errorKey, nil)

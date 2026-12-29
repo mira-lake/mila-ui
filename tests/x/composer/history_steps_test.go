@@ -2,6 +2,8 @@ package composer_test
 
 import (
 	"math/rand"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -172,6 +174,20 @@ func TestHistoryIdentity(t *testing.T) {
 	}
 }
 
+func dropHistoryFile(t *testing.T, f *completionInputTest, files *dropzone.State, name string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(name), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !f.DropFiles(f.MustFind("Message composer").Center(), path) {
+		t.Fatal("drop rejected")
+	}
+	files.FlushAsync()
+	f.Frame()
+	f.Frame()
+}
+
 func TestMaterialFullSwap(t *testing.T) {
 	f := newCompletionInputTest(t)
 	files := mountAttachmentFiles(t, f)
@@ -185,13 +201,11 @@ func TestMaterialFullSwap(t *testing.T) {
 	f.Frame()
 	f.MustFocus("Message composer")
 	f.Key(ui.Cmd, ui.KeyA)
-	b := files.AddCandidates([]dropzone.Candidate{{Name: "b.txt", Data: []byte("b")}})[0]
-	f.state.QueueAttachmentAnchor(b.ID, "file", b.Name)
-	f.Frame()
-	f.Frame()
-	if files.Len() != 1 || !files.HasItem(b.ID) {
+	dropHistoryFile(t, f, files, "b.txt")
+	if files.Len() != 1 || files.Summaries()[0].Name != "b.txt" {
 		t.Fatalf("setup %q, rows %+v", f.state.Text, files.Items())
 	}
+	b := files.Summaries()[0]
 	limit = 1
 	f.publish()
 	for _, id := range []string{a.ID, b.ID} {
@@ -291,8 +305,7 @@ func TestHistorySequence(t *testing.T) {
 			f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 		case 7:
 			if files.Len() == 0 {
-				item := files.AddCandidates([]dropzone.Candidate{{Name: "notes.txt", Data: []byte("notes")}})[0]
-				f.state.InsertAttachmentAnchor(item.ID, "file", item.Name, "[File]", "", -1, -1)
+				dropHistoryFile(t, f, files, "notes.txt")
 			} else {
 				click(t, f.Harness, "Remove notes.txt")
 			}

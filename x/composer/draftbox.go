@@ -80,15 +80,6 @@ func DefaultDraftNextShortcut() shortcut.Chord {
 	return shortcut.NewChord(ui.Alt, ui.KeyDown)
 }
 
-type editorSlotKey struct {
-	slot  int
-	epoch uint64
-}
-
-func (k editorSlotKey) key() string {
-	return "editor-slot-" + strconv.Itoa(k.slot) + "-" + strconv.FormatUint(k.epoch, 10)
-}
-
 type draftSlotRecord struct {
 	selection          composercore.DraftSelection
 	text               string
@@ -133,17 +124,10 @@ type draftBoxState struct {
 	previewUntil    time.Time
 	previewVisible  bool
 	pendingAnnounce bool
-	slotKey         editorSlotKey
-	slotKeyVal      string
 }
 
 func (s *State) editorSlotKey() string {
-	k := editorSlotKey{slot: s.tray.draftBox.active, epoch: s.tray.draftBox.editorEpoch + s.ed.historyEpoch}
-	if s.tray.draftBox.slotKeyVal == "" || s.tray.draftBox.slotKey != k {
-		s.tray.draftBox.slotKey = k
-		s.tray.draftBox.slotKeyVal = k.key()
-	}
-	return s.tray.draftBox.slotKeyVal
+	return "editor-slot-" + strconv.Itoa(s.tray.draftBox.active) + "-" + strconv.FormatUint(s.ed.historyEpoch, 10)
 }
 
 func resolveDraftBoxSlots(opts DraftBoxOptions) int {
@@ -433,7 +417,6 @@ func (s *State) ClearAllDraftSlots() {
 		s.orch.checkoutFileStash = draftFileStash{files: checkoutStash.files}
 	} else {
 		s.orch.checkoutFileStash = draftFileStash{}
-		s.orch.detachedSelection = nil
 	}
 	s.orch.checkoutFiles = nil
 	slots := s.tray.draftBox.slots

@@ -48,7 +48,6 @@ func (s *State) ClearDraft() {
 }
 
 func (s *State) clearDraft(files *dropzone.State) {
-	s.retireMaterialHistory()
 	s.replaceDraft("", nil)
 	s.tray.lastEscapeStopAt = time.Time{}
 	s.consumeIncludedDraftAttachmentsNoRefresh()
@@ -64,7 +63,6 @@ func (s *State) ReplaceDraft(text string) {
 		return
 	}
 	defer s.Refresh()
-	s.retireReferencedDraft()
 	s.replaceDraft(text, nil)
 }
 
@@ -79,7 +77,6 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 		return
 	}
 	defer s.Refresh()
-	s.retireReferencedDraft()
 	s.replaceDraft(text, restoreTrackedReferences(text, refs))
 }
 
@@ -104,8 +101,7 @@ func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef,
 	s.Text = text
 	s.ed.lastText = text
 	s.ed.refs = refs
-	s.ed.refArchive = nil
-	s.ed.pendingHistory = false
+	s.retireMaterialHistory()
 	s.invalidateDisplaySync()
 	s.ed.keyTextPending = true
 	s.ed.shortRefSyncNeeded = hasFullTokens
@@ -137,6 +133,13 @@ func (s *State) reconciledRefs(caretRune int) []composercore.TrackedRef {
 
 func (s *State) reconcileRefsWithCaret(caretRune int) {
 	if s != nil {
+		// A host rewrite invalidates both the live range and a range
+		// waiting to be applied by a replacement editor.
+		if caretRune < 0 && s.Text != s.ed.lastText {
+			s.ed.hasPendingSel = false
+			s.ed.lastSelStart = utf8.RuneCountInString(s.Text)
+			s.ed.lastSelEnd = s.ed.lastSelStart
+		}
 		s.ed.refs = s.reconciledRefs(caretRune)
 		s.ed.lastText = s.Text
 		s.ed.cachedMetaValid = false

@@ -3,30 +3,54 @@ package dropzone
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func init() {
-	dropzonecore.BindDraft = func(source any, done <-chan struct{}, enabled func() bool) {
+	dropzonecore.StashDraftFiles = func(source, owner any) uint64 {
+		return source.(*State).stashSelection(owner)
+	}
+	dropzonecore.RestoreDraftStash = func(source, owner any, id uint64) bool {
+		return source.(*State).restoreSelection(id, owner)
+	}
+	dropzonecore.RestoreDraftFiles = func(source, items, owner any, transfer bool) {
+		source.(*State).replace(items.([]Item), owner, transfer)
+	}
+	dropzonecore.DraftOwnsSelection = func(source, owner any) bool {
 		s := source.(*State)
-		s.draft, s.draftEnabled = done, enabled
+		s.observe()
+		return s.owner == owner
+	}
+	dropzonecore.BindDraft = func(source any, done <-chan struct{}, actor func() (any, bool)) {
+		s := source.(*State)
+		s.draft, s.actor = done, actor
 	}
 	dropzonecore.ActiveDraft = func(source any) <-chan struct{} { return source.(*State).draft }
 	dropzonecore.ActionRevision = func(source any) uint64 { return source.(*State).actionRevision }
-	dropzonecore.ConfigVersion = func(source any) uint64 { return source.(*State).configVersion }
 	dropzonecore.DraftPending = func(source any, done <-chan struct{}) bool {
-		return source.(*State).pending(done)
+		return source.(*State).pending(done, done == nil)
 	}
 	dropzonecore.DiscardDraft = func(source any, done <-chan struct{}) {
 		source.(*State).discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
 	}
 }
 
+func (s *State) activeOwner() any {
+	if s == nil || s.actor == nil {
+		return nil
+	}
+	owner, _ := s.actor()
+	return owner
+}
+
 // A detached draft still owns its batches. Standalone input belongs to
 // the source and must be reconciled before transferring its selection.
-func (s *State) pending(draft <-chan struct{}) bool {
+func (s *State) pending(draft <-chan struct{}, hostOnly bool) bool {
 	if s == nil {
 		return false
 	}
 	s.asyncMu.Lock()
 	defer s.asyncMu.Unlock()
 	for _, batch := range s.asyncBatches {
+		if hostOnly && batch.draftOwner != nil {
+			continue
+		}
 		if (batch.draft == draft || batch.draft == nil) && !batchCanceled(batch.options.Done) {
 			return true
 		}

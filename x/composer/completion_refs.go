@@ -264,9 +264,7 @@ func (b *composerBinding) removeTrackedReferenceAt(idx int) {
 	}
 	start, end := referenceDeleteRange(state.Text, target)
 	// The dock notifies the host after the linked card and editor agree.
-	o := b.peekOptions()
-	o.OnTextChange = nil
-	deleteCanonicalRange(b.editor, state, state.draftFiles(), o, start, end, utf8.RuneCountInString(state.Text[:start]))
+	applyCanonicalDeletion(b.editor, state, state.draftFiles(), b.peekOptions(), start, end, utf8.RuneCountInString(state.Text[:start]))
 }
 
 func referenceDeleteRange(text string, target composercore.TrackedRef) (int, int) {
@@ -323,7 +321,7 @@ func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool 
 	state.ed.lastText = newText
 	state.ed.refs = newRefs
 	state.invalidateDisplaySync()
-	state.setPendingSelection(newSelStart, newSelEnd)
+	state.restoreSelection(state.nativeSelection(newSelStart, newSelEnd))
 	return true
 }
 

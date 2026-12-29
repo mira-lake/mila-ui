@@ -58,7 +58,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	}
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	batch := s.stageCandidates(incoming, offered)
-	added, _ := s.commitCandidates(batch, offered)
+	added, _ := s.commitCandidates(batch, offered, nil)
 	if len(added) == 0 {
 		return nil
 	}
@@ -159,7 +159,7 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 
 // Queued batches own their data and previews. Only public candidates
 // need staging to isolate caller edits and track replaced thumbnails.
-func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation) ([]dropzonecore.Entry, uint64) {
+func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation, batch *asyncPreparedBatch) ([]dropzonecore.Entry, uint64) {
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
 	admitter := s.batchAdmitter()
@@ -268,14 +268,25 @@ func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]
 		return nil, s.core.Epoch()
 	}
 
-	if offered != nil {
+	var order uint64
+	var draftOwner any
+	if batch != nil {
+		order, draftOwner = batch.order, batch.draftOwner
+	} else {
 		s.inputRevision++
+		order, draftOwner = s.inputRevision, s.activeOwner()
 	}
-	if single && offered != nil {
-		// Ordered preparation may still contain newer selections. An imperative
-		// replacement supersedes all preparation already queued by the view.
-		s.cancelPreparation()
+	// A detached direct input must not reclaim a later host selection.
+	// Parked draft drops wait for their own binding to resume.
+	if single || s.owner != draftOwner {
+		s.discardBatches(func(b *asyncPreparedBatch) bool {
+			if b.order >= order || draftOwner != nil && b.draft != nil && b.draft != s.draft {
+				return false
+			}
+			return single || b.draft == nil && b.draftOwner != nil && b.draftOwner != draftOwner
+		})
 	}
+	s.owner = draftOwner
 	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry) {
 		s.removeThumbnail(entryPreview(old.Preview))
 	})

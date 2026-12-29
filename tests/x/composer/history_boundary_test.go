@@ -66,7 +66,7 @@ func TestDraftHistoryBoundaries(t *testing.T) {
 				want = "new"
 			case "replace plain":
 				f.state.ReplaceDraft("new")
-				want = "one"
+				want = "new"
 			}
 			f.Frame()
 			f.MustFocus("Message composer")
