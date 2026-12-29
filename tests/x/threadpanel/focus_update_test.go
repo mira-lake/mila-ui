@@ -85,6 +85,9 @@ func TestGitBasePickerDuringSync(t *testing.T) {
 	next.Ahead++
 	data.Set(&next)
 	tt.Frame()
+	if _, ok := tt.AccessNamed("3 ahead, 1 behind main"); !ok {
+		t.Error("sync summary was not updated")
+	}
 	tt.Type("ease")
 	if state.BaseQuery != "release" {
 		t.Fatalf("query interrupted at %q", state.BaseQuery)
