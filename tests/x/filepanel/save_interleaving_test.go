@@ -122,3 +122,76 @@ func TestCommittedDepartureAutoSave(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceDuringConfirmation(t *testing.T) {
+	for _, mode := range []string{"external", "direct", "tab", "reset", "queued"} {
+		t.Run(mode, func(t *testing.T) {
+			var state filepanel.State
+			var replies []func(string, error)
+			var drafts []string
+			data := ui.NewSignal(&filepanel.Data{Document: &filepanel.Document{Path: "a.md", Content: "A", Revision: "1"}})
+			switched := false
+			tt := panelTester(t, func() {
+				filepanel.Panel(&state, data, filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true},
+					OnDraftChange: func(path string, read func() string) {
+						if read == nil {
+							drafts = append(drafts, path+" released")
+						} else {
+							drafts = append(drafts, path+"="+read())
+						}
+					},
+					OnSave: func(_ filepanel.SaveRequest, done func(string, error)) { replies = append(replies, done) }})
+				ui.Watch(state.Markdown.Dirty, func(dirty, was bool) {
+					if !was || dirty || switched {
+						return
+					}
+					switched = true
+					switch mode {
+					case "external", "queued":
+						data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "a.md", Content: "external", Revision: "3"}})
+					case "direct":
+						state.Markdown.SetMarkdown("other")
+					case "tab":
+						data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "b.md", Content: "other", Revision: "1"}})
+					case "reset":
+						state.Reset()
+					}
+				})
+			}, 760, 560)
+			tt.Frame()
+			clickEditorBody(t, tt, "a.md")
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("B")
+			tt.Frame()
+			tt.Key(ui.Cmd, ui.KeyS)
+			tt.Frame()
+			if len(replies) != 1 || len(drafts) != 1 || drafts[0] != "a.md=B" {
+				t.Fatalf("initial drafts=%q writes=%d", drafts, len(replies))
+			}
+			if mode == "queued" {
+				tt.Type("C")
+				tt.Key(ui.Cmd, ui.KeyS)
+				tt.Key(0, ui.KeyBackspace)
+				tt.Frame()
+				if state.Markdown.Markdown() != "B" {
+					t.Fatal("draft not restored")
+				}
+				drafts = drafts[len(drafts)-1:]
+			}
+			replies[0]("2", nil)
+			tt.Frame()
+			if !switched || len(replies) != 1 || state.Markdown.Dirty() {
+				t.Fatalf("switched=%v writes=%d dirty=%v", switched, len(replies), state.Markdown.Dirty())
+			}
+			if mode == "reset" {
+				if len(drafts) != 1 {
+					t.Fatalf("reset notified %q", drafts)
+				}
+				return
+			}
+			if len(drafts) != 2 || drafts[1] != "a.md released" {
+				t.Fatalf("drafts=%q", drafts)
+			}
+		})
+	}
+}
