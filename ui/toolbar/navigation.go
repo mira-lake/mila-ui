@@ -4,8 +4,15 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
+
+type menuRowKey struct {
+	id       string
+	kind     toolbarcore.InlineItemKind
+	keepOpen bool
+}
 
 type menuTarget struct {
 	item         string
@@ -18,8 +25,8 @@ type menuTarget struct {
 // MenuParts registers traversal order as rows mount. Rebuild only for
 // structural edits, retaining focus by identity, the nearest enabled row,
 // or the menu panel when no enabled row survives.
-func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, build func(add func(string) *menuTarget)) {
-	var keys []string
+func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []menuRowKey, build func(add func(string) *menuTarget)) {
+	var keys []menuRowKey
 	var rows []*menuTarget
 	var focus *menuTarget
 	var index, generation int

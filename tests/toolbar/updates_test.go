@@ -517,3 +517,20 @@ func TestToolbarUpdateAnonymousSubmenuParent(t *testing.T) {
 		t.Fatal("release activated a command under a replacement parent")
 	}
 }
+
+func TestToolbarUpdateBranchToAction(t *testing.T) {
+	items := []toolbar.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}}, {ID: "c", Label: "Gamma"}}
+	tt, update, actions := openUpdatingMenu(t, []toolbar.Group{{Items: items}}, 40)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Job") {
+		t.Fatal("missing child focus")
+	}
+	items[1].Children = nil
+	update()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if len(*actions) != 1 || (*actions)[0] != "c" {
+		t.Fatalf("navigation after branch removal: %v", *actions)
+	}
+}
