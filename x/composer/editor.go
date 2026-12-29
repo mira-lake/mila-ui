@@ -575,7 +575,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		entry.display = state.projectPills(entry.text, entry.refs, b.frame.Peek().o).Display
 		initial = entry.display
 	}
-	display := ui.NewSignal(initial)
+	display := ui.NewSignal(initial).OwnedWrite()
 	lo, hi := b.liveLineBounds()
 	labelProp := b.o.Label
 	placeholderProp := b.o.Placeholder
@@ -607,6 +607,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}
 	b.editor = editor
 	b.display = display
+	if state.ed.pendingHistory {
+		state.ed.pendingHistory = false
+		editor.ReplaceText(0, math.MaxInt, state.ed.editorText)
+	}
 	b.nativeText = display.Peek()
 	applyLines := func(minL, maxL int) {
 		if editor.Valid() && b.editor == editor {
@@ -614,10 +618,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	}
 	state.ed.applyLineBounds = applyLines
-	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
-		state.ed.pendingFocusEditor = false
-		editor.Focus()
-	}
 	ui.Watch(display.Get, func(value, _ string) {
 		if editor.Valid() && b.editor == editor && value != b.nativeText && b.current() {
 			state.Refresh()
@@ -751,11 +751,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			state.Refresh()
 		}
 		if ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand {
-			state.Refresh()
-		}
-	})
-	editor.OnFocus(func(bool) {
-		if b.current() && editor == b.editor {
 			state.Refresh()
 		}
 	})
@@ -965,6 +960,15 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}
+	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
+		state.ed.pendingFocusEditor = false
+		editor.Focus()
+	}
+	editor.OnFocus(func(bool) {
+		if b.current() && editor == b.editor {
+			state.Refresh()
+		}
+	})
 	svc.Post(func() {
 		if editor.Valid() && b.current() {
 			state.Refresh()

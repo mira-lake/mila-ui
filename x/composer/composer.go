@@ -229,6 +229,9 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	if !b.current() {
 		return false
 	}
+	if b.editor != nil && !b.editor.Focused() {
+		state.ed.pendingFocusEditor = false
+	}
 	if o.CollapseOnSubmit && state.Expanded && !o.DisableExpand {
 		state.Expanded = false
 		if o.OnExpandedChange != nil {
