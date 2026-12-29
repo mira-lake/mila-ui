@@ -1,7 +1,6 @@
 package diffviewer_test
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -47,10 +46,21 @@ func TestOriginalEditingKeepsNativeCounts(t *testing.T) {
 	for _, mode := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified, editor.DiffSplit} {
 		layout.Set(mode)
 		tt.Frame()
-		added, deleted := d.Stats()
-		stat, ok := tt.AccessNamed("Change statistics")
-		if want := fmt.Sprintf("+%d −%d", added, deleted); !ok || stat.Value != want {
-			t.Errorf("layout %v native %q, status %q, texts=%v", mode, want, stat.Value, tt.Texts())
+		// Only an editable pane exposes the final empty line as an insertion.
+		want := "+1 −1"
+		if mode == editor.DiffSplit {
+			want = "+1 −0"
+		}
+		if stat, ok := tt.AccessNamed("Change statistics"); !ok || stat.Value != want {
+			t.Errorf("layout %v want %q, status %q, texts=%v", mode, want, stat.Value, tt.Texts())
+		}
+		if !tt.HasText("Read-only comparison") {
+			t.Errorf("layout %v: unexpected edit status %v", mode, tt.Texts())
+		}
+		focusNativeCode(t, tt, "New text")
+		tt.Type("overwrite")
+		if got := d.New.String(); got != "a\n" {
+			t.Fatalf("layout %v modified new text: %q", mode, got)
 		}
 	}
 }

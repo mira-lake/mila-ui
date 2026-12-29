@@ -26,6 +26,19 @@ func TestReadOnlyPreviewPanicsOnNilState(t *testing.T) {
 	diffviewer.ReadOnlyPreview(nil, diffviewer.PreviewOptions{})
 }
 
+func TestReadOnlyPreviewProtectsEditableOriginal(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), Layout: editor.DiffSplit, EditableOriginal: true}
+	tt := reducedTester(t, func() { diffviewer.ReadOnlyPreview(&d, diffviewer.PreviewOptions{Height: 200}) }, 760, 340)
+	tt.SetLocale("en")
+	tt.Frame()
+	focusNativeCode(t, tt, "Old text")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("overwrite")
+	if got := d.Old.String(); got != "old" || !d.EditableOriginal {
+		t.Fatalf("original=%q editable=%v", got, d.EditableOriginal)
+	}
+}
+
 func TestReadOnlyPreviewStrictlyReadOnly(t *testing.T) {
 	oldSrc := "package sample\n\nconst Timeout = 10\n"
 	newSrc := "package sample\n\nconst Timeout = 30\nconst Retries = 3\n"
