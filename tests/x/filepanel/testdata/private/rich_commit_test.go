@@ -11,7 +11,7 @@ import (
 func TestRichCommitAfterModeChange(t *testing.T) {
 	w := newEffectHost(t, "rich.md", false, true)
 	w.onChange = func() { w.state.Markdown.SetMode(markdowneditor.ModeSource) }
-	w.Tester = ui.NewTester(func() { Panel(&w.state, w.data, w.opts) }, 760, 560)
+	w.Tester = ui.NewTester(func() { w.ctx = ui.Current(); Panel(&w.state, w.data, w.opts) }, 760, 560)
 	t.Cleanup(w.Close)
 	w.Frame()
 	for _, item := range w.AccessAll() {
@@ -25,8 +25,10 @@ func TestRichCommitAfterModeChange(t *testing.T) {
 	if !w.state.Markdown.Composing() {
 		t.Fatal("missing composition")
 	}
-	input := codechrome.SavedMarkdown(&w.state.Markdown).CommitRich()
-	if input.Valid() || w.state.Markdown.Mode() != markdowneditor.ModeSource {
-		t.Fatalf("input valid=%t events=%v", input.Valid(), w.events)
+	valid := true
+	w.ctx.Post(func() { valid = codechrome.SavedMarkdown(&w.state.Markdown).CommitRich().Valid() })
+	w.Frame()
+	if valid || w.state.Markdown.Mode() != markdowneditor.ModeSource {
+		t.Fatalf("input valid=%t events=%v", valid, w.events)
 	}
 }
