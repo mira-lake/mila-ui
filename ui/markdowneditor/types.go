@@ -208,6 +208,7 @@ type documentModel struct {
 	richLoaded       bool
 	revealCaret      bool
 	richSnapshotRaw  string
+	richEnding       string
 	richSnapshotText richtext.Text
 	original         []richtext.Paragraph
 	serialized       map[string]serializedPart

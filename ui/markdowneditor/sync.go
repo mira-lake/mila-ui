@@ -117,6 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.richEnding = ""
 	s.original = nil
 	s.serialized = nil
 	s.cachedRichVer = 0
@@ -207,23 +208,31 @@ func (s *State) exportRichMarkdown() string {
 	if !s.richLoaded || s.doc == nil {
 		return s.raw
 	}
-	t := s.doc.Text()
-	if t.Same(s.richSnapshotText) {
-		return s.richSnapshotRaw
-	}
 	ver := s.doc.Version()
 	if s.cachedRichVer == ver && ver != 0 {
 		return s.cachedRichMD
 	}
-	exported := s.exportBlocks(t)
-	out := mdroundtrip.JoinFrontmatter(s.frontmatter, exported)
-	if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
-		out += "\n"
+	t := s.doc.Text()
+	out := s.richSnapshotRaw
+	if !t.Same(s.richSnapshotText) {
+		out = mdroundtrip.JoinFrontmatter(s.frontmatter, s.exportBlocks(t))
+		if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
+			out += "\n"
+		}
+		if s.richEnding == "" {
+			out = richLineEndings(s.richSnapshotRaw, out)
+		}
 	}
-	out = richLineEndings(s.richSnapshotRaw, out)
+	if s.richEnding != "" {
+		out = convertLineEndings(out, s.richEnding)
+	}
 	s.cachedRichVer = ver
 	s.cachedRichMD = out
 	return out
+}
+
+func convertLineEndings(raw, ending string) string {
+	return strings.NewReplacer("\r\n", ending, "\r", ending, "\n", ending).Replace(raw)
 }
 
 // Rich text serializes breaks as LF. Retain the snapshot's line endings,
@@ -296,11 +305,25 @@ func (s *State) flushPendingDocInSource() {
 	}
 	// Track the document before the first lazy parse as well. A host can
 	// obtain and edit it without changing either the mode or buffer version.
-	if s.doc == nil || s.doc.Version() == s.syncedRichVer || !s.richLoaded {
+	if s.doc == nil {
 		return
 	}
-	// A retained document is stale once source editing has moved on.
-	if buf := s.sourceState.Buffer; buf == nil || sourceIdentity(buf) != s.syncedSource {
+	version := s.doc.Version()
+	if !s.richLoaded {
+		return
+	}
+	key := sourceIdentity(s.sourceState.Buffer)
+	if key.buf == nil || key.buf != s.syncedSource.buf || key.version != s.syncedSource.version {
+		return
+	}
+	// Line-ending conversion applies to every undo step, including the
+	// original snapshot. It does not supersede pending document edits.
+	if key != s.syncedSource {
+		s.richEnding = key.ending
+		s.cachedRichVer = 0
+		s.syncedSource = key
+	}
+	if version == s.syncedRichVer {
 		return
 	}
 	cur := s.exportRichMarkdown()

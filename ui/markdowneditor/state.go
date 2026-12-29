@@ -36,6 +36,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.doc = richtext.NewDocument(richtext.Text{})
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
+	s.richEnding = ""
 	s.revealCaret = false
 	s.original = nil
 	s.serialized = nil
@@ -571,6 +572,9 @@ func (s *State) Frontmatter() string {
 	if s.observe() == ModeSource && s.isSourceModified() {
 		fm, _ := mdroundtrip.SplitFrontmatter(s.sourceMarkdown())
 		return fm
+	}
+	if s.richEnding != "" {
+		return convertLineEndings(s.frontmatter, s.richEnding)
 	}
 	return s.frontmatter
 }
