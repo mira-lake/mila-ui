@@ -61,7 +61,7 @@ const (
 	changesNotesMaxHeight       float32 = 160
 	changesIndexStatsSlotWidth  float32 = 56
 	changesJumpStatsSlotWidth   float32 = 64
-	changesSavedNoteAnnHeight   float32 = 64
+	changesInitialNoteHeight    float32 = 64
 	changesDraftAnnHeight       float32 = 116
 	changesDirIDPrefix                  = "dir:"
 )
@@ -360,7 +360,7 @@ type changeDiffEntry struct {
 	diffKey    threadcore.ChangesDiffKey
 	synced     bool
 	state      editor.DiffState
-	savedNotes map[string]ReviewNote
+	savedNotes map[string]savedAnnotation
 	canComment bool
 	uiOwner    *int
 	lastUsed   uint64

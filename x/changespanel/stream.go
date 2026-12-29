@@ -340,9 +340,14 @@ func renderChangeFileSection(
 				}
 
 				diffRev := ui.NewSignal(uint64(0)).OwnedWrite()
+				refreshDiff := func() {
+					scheduleFitRefresh()
+					entry.state.Refresh()
+					diffRev.Set(diffRev.Peek() + 1)
+				}
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
 					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file), bk == 3, diffLayout(m.split.Peek()), state, prefs)
-					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes)
+					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes, refreshDiff)
 					return h, diffChanged || annChanged
 				}
 				initModel := model.Peek()
@@ -390,9 +395,7 @@ func renderChangeFileSection(
 						syncSelection()
 					}
 					if changed {
-						scheduleFitRefresh()
-						entry.state.Refresh()
-						diffRev.Set(diffRev.Peek() + 1)
+						refreshDiff()
 					}
 				})
 				if bk == 2 {

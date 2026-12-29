@@ -279,6 +279,11 @@ func renderLineSelectionBar(
 	})
 }
 
+type savedAnnotation struct {
+	note  ReviewNote
+	index int
+}
+
 func configureDiffAnnotations(
 	state *State,
 	data Data,
@@ -287,6 +292,7 @@ func configureDiffAnnotations(
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
 	fileNotes []indexedReviewNote,
+	refresh func(),
 ) bool {
 	canComment := o.OnAddNote != nil || o.OnSendNoteNow != nil
 	commentChanged := entry.canComment != canComment
@@ -312,7 +318,7 @@ func configureDiffAnnotations(
 	}
 
 	var anns []editor.DiffAnnotation
-	var savedByKey map[string]ReviewNote
+	var savedByKey map[string]savedAnnotation
 	for _, item := range fileNotes {
 		note := item.Note
 		if note.Line <= 0 {
@@ -335,13 +341,17 @@ func configureDiffAnnotations(
 		key := keyutil.HashKey(fmt.Sprintf("note-%d-%d-%d-", item.Index, note.Line, note.EndLine),
 			file.Revision, note.Revision, note.ID, note.Body)
 		if savedByKey == nil {
-			savedByKey = make(map[string]ReviewNote)
+			savedByKey = make(map[string]savedAnnotation)
 		}
-		savedByKey[key] = note
+		height := changesInitialNoteHeight
+		if previous, ok := entry.savedNotes[key]; ok {
+			height = entry.state.Annotations[previous.index].Height
+		}
+		savedByKey[key] = savedAnnotation{note: note, index: len(anns)}
 		anns = append(anns, editor.DiffAnnotation{
 			Side:   side,
 			Line:   clampAnnotationLine(buf, anchorLine),
-			Height: changesSavedNoteAnnHeight,
+			Height: height,
 			Key:    key,
 		})
 	}
@@ -380,14 +390,26 @@ func configureDiffAnnotations(
 			renderInlineDraftCard(state, o)
 			return
 		}
-		if note, ok := entry.savedNotes[k]; ok {
-			renderInlineSavedNote(note, o.OnDeleteNote)
+		if saved, ok := entry.savedNotes[k]; ok {
+			card := renderInlineSavedNote(saved.note, o.OnDeleteNote)
+			var size ui.Size
+			mount.WatchSize(card, &size, func(_, heightChanged bool) {
+				current, ok := entry.savedNotes[k]
+				if !ok || !heightChanged {
+					return
+				}
+				ann := &entry.state.Annotations[current.index]
+				if ann.Height != size.Height {
+					ann.Height = size.Height
+					refresh()
+				}
+			})
 		}
 	}
 	return commentChanged || !sameAnns
 }
 
-func renderInlineSavedNote(note ReviewNote, onDelete func(string)) {
+func renderInlineSavedNote(note ReviewNote, onDelete func(string)) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	side := editor.DiffNew
@@ -396,10 +418,10 @@ func renderInlineSavedNote(note ReviewNote, onDelete func(string)) {
 	}
 	rangeLabel := formatLineRangeLabelLive(c, side, note.Line, note.EndLine)
 
-	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
+	return ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
 		ui.Column().Style(
 			s.Width(s.Fill),
-			s.Height(s.Fill),
+			s.NoShrink(true),
 			s.MinWidth(0),
 			s.Padding(theme.SpaceMicro, theme.SpaceTight),
 			s.Gap(theme.SpaceHairline),
