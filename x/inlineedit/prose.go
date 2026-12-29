@@ -144,7 +144,17 @@ func (p *rangeLayout) Place(w, h float32) {
 	if p.selection.Valid() {
 		// Visibility and cancellation still follow only the selected run.
 		p.selection.Place(x, y, anchorW, anchorH)
-		anchorH += p.followingHeight(y, anchorH, h)
+		top := p.layer.Bounds().Y + y
+		if top < promptRoom && p.c.Size().Peek().Height-top-anchorH < promptRoom {
+			// When neither side fits, attach to the first visible line.
+			// Keep the full selection for visibility and retirement.
+			shown := p.layer.Shown()
+			bottom := y + anchorH
+			y = max(y, shown.Y)
+			anchorH = max(1, min(bottom-y, p.cache.caretH))
+		} else {
+			anchorH += p.followingHeight(y, anchorH, h)
+		}
 	}
 	p.anchor.Place(x, y, anchorW, anchorH)
 	if p.cache.hasMarkers {

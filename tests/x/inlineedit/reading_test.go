@@ -443,3 +443,21 @@ func TestStopRespectsHostFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestTallSelectionKeepsReviewVisible(t *testing.T) {
+	doc := strings.Repeat("Line\n", 40)
+	var s inlineedit.State
+	selectText(t, &s, doc, 0, len(doc))
+	resolve(t, &s, begin(t, &s), "New")
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(st.Size(st.Fill)).Children(func() {
+			inlineedit.View(&s, doc, inlineedit.Options{OnAccept: func(inlineedit.Change) {}}).Style(st.Shrink(0))
+		})
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	b := h.MustAccessNamed("Accept")
+	if b.Bounds.Empty() || b.Offscreen || h.MustAccessByRole(ui.RolePopup, "").Bounds.Empty() {
+		t.Fatalf("invisible review action %v, focused %v", b.Bounds, b.Focused)
+	}
+}
