@@ -99,10 +99,12 @@ native pane has no row for it.
 
 ## Editing and hunk actions
 
-`Editable` permits typing into New, including in unified mode; toggling it
-refreshes the cached comparison statistics and status bar (when shown) alongside
-`Comparing()` transitions. Old stays
-read-only. Native undo/redo commands remain available through `comparison.Run`.
+`Options.Editable` controls typing in New in both layouts. When nil, it
+preserves `comparison.Editable`. Changes refresh the comparison statistics
+and the visible status bar. In split mode, `comparison.EditableOriginal`
+independently enables typing in Old, even when New is read-only. In unified
+mode Old is always read-only. Native undo/redo commands remain available
+through `comparison.Run`.
 `HunkActions` is a separate explicit opt-in for memory mutations: Revert places
 Old lines back in New; Keep adopts New lines into Old. Enabling hunk actions
 authorizes those mutations even if typing is disabled. Neither operation saves
