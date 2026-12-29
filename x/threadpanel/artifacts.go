@@ -119,12 +119,20 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 	root := panelFrame().Role(ui.RoleRegion).Label(propTextOrI18n(c, o.Label, "threadPanelArtifactsTitle"))
 	return root.Children(func() {
 		var narrowList ui.Element
+		var returnToList bool
+		back := func() {
+			returnToList = true
+			state.DetailOpen = false
+			state.Refresh()
+		}
 		// Layout mode: 0 = narrow list, 1 = narrow detail, 2 = wide split.
 		mount.KeyedInt(func() int { return snapshot.Get().mode }, func(mode int) {
+			restore := returnToList
+			returnToList = false
 			switch mode {
 			case 1:
 				ui.Column().Key("narrow-preview").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					renderArtifactsPreviewPane(state, snapshot, false, ui.Untrack(narrowList.FocusWithin), o)
+					renderArtifactsPreviewPane(state, snapshot, back, ui.Untrack(narrowList.FocusWithin), o)
 				})
 			case 2:
 				ui.Row().Key("wide-split").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -133,12 +141,17 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 						renderArtifactsListPane(state, snapshot, true, o)
 					})
 					ui.Column().Key("preview-column").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-						renderArtifactsPreviewPane(state, snapshot, true, false, o)
+						renderArtifactsPreviewPane(state, snapshot, nil, false, o)
 					})
 				})
 			default:
 				ui.Column().Ref(&narrowList).Key("narrow-list").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					renderArtifactsListPane(state, snapshot, false, o)
+					ui.OnCleanup(func() { narrowList = ui.Element{} })
+					hasItems := renderArtifactsListPane(state, snapshot, false, o)
+					if restore {
+						// List.Focus survives an empty filter and would claim the next search result.
+						scheduleDrillFocus(c, hasItems.Peek, func() { state.List.Focus() })
+					}
 				})
 			}
 		})
@@ -187,7 +200,7 @@ type artifactsListSnap struct {
 	hasMultiVersion bool
 }
 
-func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], wide bool, o ArtifactsOptions) {
+func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], wide bool, o ArtifactsOptions) ui.Reader[bool] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	query := state.bindString(&state.Query)
@@ -368,6 +381,7 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 	}, func() {
 		renderEmptyPanelState(icons.Files(), i18n.Live(c, "threadPanelArtifactsEmpty"), nil)
 	})
+	return hasItems
 }
 
 func renderVersionBadge(verTag string) {
@@ -484,7 +498,7 @@ func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
 	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b) && sameTimeWithLocation(a.now, b.now)
 }
 
-func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], wide, takeFocus bool, o ArtifactsOptions) {
+func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], back func(), takeFocus bool, o ArtifactsOptions) {
 	c := ui.Current()
 	previewSnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
 		d := snapshot.Get()
@@ -537,12 +551,8 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 	hasSelected := ui.NewMemo(func() bool { return previewSnap.Get().hasSelected })
 	readNow := func() time.Time { return previewSnap.Get().now }
 	ui.Show(hasSelected, func() {
-		if !wide {
-			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), takeFocus, func() {
-				state.List.Focus()
-				state.DetailOpen = false
-				state.Refresh()
-			})
+		if back != nil {
+			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), takeFocus, back)
 		}
 
 		mount.Keyed(headerSnap.Get, func(ps *artifactsPreviewSnap) {
@@ -569,7 +579,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 			})
 		})
 	}, func() {
-		if wide {
+		if back == nil {
 			renderEmptyPanelState(icons.FileText(), i18n.Live(c, "threadPanelArtifactsSelectItem"), nil)
 		}
 	})

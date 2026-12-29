@@ -68,6 +68,14 @@ func panelTextLive(key string, args map[string]any) prop.Text {
 	return panelchrome.TextLive(key, args)
 }
 
+func scheduleDrillFocus(c *ui.Context, ready func() bool, focus func()) {
+	mount.ScheduleAction(func() {
+		if ready() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+			focus()
+		}
+	})
+}
+
 func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -98,7 +106,7 @@ func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 		}).Key("drill-back").Tooltip(backLabel)
 		bindPanelClick(btn, onBack)
 		if takeFocus {
-			focusWhenMounted(btn)
+			scheduleDrillFocus(c, btn.Valid, func() { btn.Focus(ui.FocusOptions{PreventScroll: true}) })
 		}
 		ui.Text(propTextOr(title, "")).Style(
 			paintutil.PrimaryBody(tokens),
