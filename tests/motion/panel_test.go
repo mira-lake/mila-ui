@@ -1117,3 +1117,24 @@ func TestAsyncPanelSuppressionAtReadiness(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelFrameFirstReadDuringCleanup(t *testing.T) {
+	shown := ui.NewSignal(true)
+	cleaned := false
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			frame := motion.NewPanelReveal(ui.Box(), true, motion.PanelRevealStepOptions{}).Frame()
+			ui.OnCleanup(func() {
+				if f := frame.Peek(); f.Active || f != frame.Get() {
+					t.Errorf("unstable cleanup frame: %+v", f)
+				}
+				cleaned = true
+			})
+		})
+	})
+	shown.Set(false)
+	h.Frame()
+	if !cleaned {
+		t.Fatal("cleanup did not run")
+	}
+}

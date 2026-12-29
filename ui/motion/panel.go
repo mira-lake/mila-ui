@@ -266,7 +266,7 @@ type PanelRevealController struct {
 	progress    *ui.Animated
 	phase       panelPhase
 	phaseVer    *ui.Signal[uint64]
-	frame       frameReader
+	frame       *ui.Memo[PanelRevealFrame]
 	closing     *ui.Memo[bool]
 	disableTick *ui.Signal[int]
 	disabledSig *ui.Signal[bool]
@@ -283,14 +283,6 @@ func (ctrl *PanelRevealController) setPhase(ph panelPhase) {
 	ctrl.phase = ph
 	ctrl.phaseVer.Set(ctrl.phaseVer.Peek() + 1)
 }
-
-type frameReader struct{ memo *ui.Memo[*PanelRevealFrame] }
-
-// Get reads the current frame and subscribes the caller to its updates.
-func (r frameReader) Get() PanelRevealFrame { return *r.memo.Get() }
-
-// Peek reads the current frame without subscribing.
-func (r frameReader) Peek() PanelRevealFrame { return *r.memo.Peek() }
 
 // Frame returns a reactive reader yielding the current PanelRevealFrame.
 func (ctrl *PanelRevealController) Frame() ui.Reader[PanelRevealFrame] {
@@ -510,14 +502,14 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 		readOpen:    readOpen,
 	}
 
-	ctrl.frame.memo = ui.NewMemoFunc(func() *PanelRevealFrame {
+	ctrl.frame = ui.NewMemo(func() PanelRevealFrame {
 		_ = ctrl.phaseVer.Get()
 		ph := ctrl.phase
 		if !ph.active {
-			return new(computePanelFrame(ph, 0, 0))
+			return computePanelFrame(ph, 0, 0)
 		}
-		return new(computePanelFrame(ph, ctrl.progress.Get(), maxBlur))
-	}, func(a, b *PanelRevealFrame) bool { return *a == *b })
+		return computePanelFrame(ph, ctrl.progress.Get(), maxBlur)
+	})
 	ctrl.closing = ui.NewMemo(func() bool {
 		return ctrl.frame.Get().Closing
 	})
