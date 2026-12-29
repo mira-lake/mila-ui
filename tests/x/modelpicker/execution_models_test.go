@@ -662,7 +662,7 @@ func TestModelPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	if execState.Query != "" {
 		t.Fatalf("pressing '/' should expand empty search without inserting '/', got %q", execState.Query)
 	}
-	clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear selection")
+	clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear search")
 	if !ok {
 		t.Fatalf("expected Clear button while inline search is expanded")
 	}

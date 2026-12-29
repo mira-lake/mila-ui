@@ -3,6 +3,7 @@ package modelpicker_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -352,4 +353,19 @@ func TestExecutionSearchReopensAfterCandidateConfirmation(t *testing.T) {
 	f.Type("Plus")
 	f.Key(0, ui.KeyEnter)
 	f.check(t, "Plus", "plus")
+}
+
+func TestExecutionSearchTruncatedModelHint(t *testing.T) {
+	f := newExecutionSearchTest(t, true)
+	const label = "Beta extended edition with a long model name"
+	f.models[2].Label = label
+	f.models[2].Provider = "Channel"
+	f.settings.Set(1)
+	f.Frame()
+	f.MustClick("Filter models")
+	f.Type("Beta")
+	r := f.MustAccessByRole(ui.RoleListItem, label).Bounds
+	f.MoveTo(ui.Point{X: r.X + 32, Y: r.Center().Y})
+	f.Advance(time.Second)
+	f.MustAccessByRole(ui.RoleTooltip, label+" · Channel")
 }

@@ -49,7 +49,7 @@ func TestModelPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	// Typing '/' from initial panel focus expands search.
 	tt.Type("/")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear search"); !ok {
 		t.Fatalf("expected '/' from initial focus to expand search")
 	}
 

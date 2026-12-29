@@ -199,7 +199,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), paintutil.MutedText(tokens), style.NoShrink(true)).AccessHidden(true)
 
 		c := eb.ctx
-		clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) }
+		clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "inputSearchClear", nil) }
 		collapseSearch := func() { state.collapseSearch() }
 		value := ui.NewSignal(state.Query)
 		readers.WatchString(value.Get, func(v, _ string) {
@@ -208,7 +208,6 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		readers.WatchUint64(state.changes.Get, func(_, _ uint64) { value.Set(state.Query) })
 		inp := input.SearchInput(value, input.SearchOptions{
 			Placeholder: placeholder,
-			ClearLabel:  clearLabel,
 			HideIcon:    true,
 			Size:        button.Compact,
 			Appearance:  input.Borderless,
@@ -511,9 +510,26 @@ func renderExecutionModelList(
 					nameStyle := modelLabelStyle(tokens, disabled)
 					renderName := func(minW style.Length) {
 						ui.Row().Style(style.Grow(1), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
-							ui.Text(model.Label).
+							name := ui.Text(model.Label).
 								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
 								AccessHidden(true)
+							cut := name.Truncated()
+							name.Tooltip(func() string {
+								if !cut.Get() {
+									return ""
+								}
+								source := model.Provider
+								if p, ok := findExecutionProvider(providers, model.ProviderID); ok && p.Label != "" {
+									source = p.Label
+								}
+								if source == "" {
+									source = executionModelSourceBadge(catalog, model, providers, true)
+								}
+								if source == "" {
+									return model.Label
+								}
+								return model.Label + " · " + source
+							})
 							if showFavDot {
 								ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
 							}

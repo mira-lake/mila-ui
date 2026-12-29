@@ -40,7 +40,7 @@ func TestModelPanelEffectiveDisabled(t *testing.T) {
 			})
 			field, found := tt.AccessByRole(ui.RoleTextField, "Filter models")
 			custom, hasCustom := tt.AccessByRole(ui.RoleButton, "Custom level")
-			_, clear := tt.AccessByRole(ui.RoleButton, "Clear selection")
+			_, clear := tt.AccessByRole(ui.RoleButton, "Clear search")
 			if !cardDisabled || !levelDisabled || !hasCustom || !custom.Disabled || !found || !field.Disabled || field.Focused || clear {
 				t.Errorf("disabled card=%t level=%t custom button=%t/%t search=%t/%t focused=%t clear=%t",
 					cardDisabled, levelDisabled, hasCustom, custom.Disabled, found, field.Disabled, field.Focused, clear)
@@ -53,7 +53,7 @@ func TestModelPanelEffectiveDisabled(t *testing.T) {
 			disabled.Set(false)
 			tt.SettleFrames(2)
 			tt.MustClick("Custom level")
-			tt.MustClick("Clear selection")
+			tt.MustClick("Clear search")
 			if cardDisabled || levelDisabled || clicks != 1 || state.Query != "" {
 				t.Fatalf("re-enabled panel: card disabled=%t level disabled=%t clicks=%d query=%q",
 					cardDisabled, levelDisabled, clicks, state.Query)
