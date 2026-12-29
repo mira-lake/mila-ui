@@ -327,7 +327,16 @@ func (r *workspaceRow) bindInput() {
 	v, id := r.v, r.id
 	c := ui.Current()
 	var toggled time.Time
-	var pointerClick, pressOpen bool
+	var pointerClick bool
+	var blocked func() bool
+	if id.Kind != sidebarcore.NodeSession {
+		open := func() bool { return r.data.Get().open }
+		generation := mount.OwnerGeneration(open)
+		blocked = mount.GuardChildTargetRelease(r.el, func() func() bool {
+			version, expanded := generation(), open()
+			return func() bool { return generation() == version && open() == expanded }
+		})
+	}
 	var restoreOpen, wrote bool
 	var releaseSeq uint64
 	toggle := func(d *workspaceData) {
@@ -385,9 +394,9 @@ func (r *workspaceRow) bindInput() {
 		case ui.PointerPress:
 			releaseSeq++
 			r.primary = true
+			v.releaseObserved = false
 			pointerClick = false
 			d := r.data.Peek()
-			pressOpen = d.open
 			if id.Kind == sidebarcore.NodeWorktree && ev.Clicks == 2 && !toggled.IsZero() && ui.Current().Now().Sub(toggled) <= overlay.HoldConfirmDuration {
 				r.cancelled = true
 				toggled = time.Time{}
@@ -412,7 +421,11 @@ func (r *workspaceRow) bindInput() {
 			}
 			r.primary = false
 			pointerClick = true
-			if v.releaseDrag(r, ev) || r.cancelled || pressOpen != r.data.Peek().open {
+			if !v.releaseObserved && v.releaseInsideTree(ev.Window) {
+				v.cancelDrag(false)
+				r.cancelled = true
+			}
+			if v.releaseDrag(r, ev) || r.cancelled {
 				r.cancelled = true
 				toggled = time.Time{}
 			}
@@ -439,7 +452,7 @@ func (r *workspaceRow) bindInput() {
 		wasPointer := pointerClick
 		r.cancelled = false
 		pointerClick = false
-		if cancelled || !r.current() {
+		if blocked != nil && blocked() || cancelled || !r.current() {
 			return
 		}
 		d := r.data.Peek()

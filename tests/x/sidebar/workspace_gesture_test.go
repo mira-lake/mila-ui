@@ -76,6 +76,70 @@ func TestWorkspaceDragRemountedWorktreeUnlocksKeys(t *testing.T) {
 	}
 }
 
+func TestWorkspaceDisclosureRejectsStalePress(t *testing.T) {
+	for _, mode := range []string{"space", "pointer-return"} {
+		t.Run(mode, func(t *testing.T) {
+			projects := ui.NewSignalFunc(reorderSampleProjects(), nil)
+			toggles := 0
+			tt := gestureTree(t, projects, sidebar.WorkspaceTreeOptions{OnProjectToggle: func(string, bool) { toggles++ }})
+			p := treeItemBoundsByPrefix(t, tt, "Alpha").Center()
+			if mode == "space" {
+				if err := tt.Focus("Alpha"); err != nil {
+					t.Fatal(err)
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			} else {
+				tt.Press(p, 0)
+			}
+			next := reorderSampleProjects()
+			next[0].Expanded = false
+			projects.Set(next)
+			tt.Frame()
+			if mode == "space" {
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				projects.Set(reorderSampleProjects())
+				tt.Frame()
+				tt.Release(p)
+			}
+			if toggles != 0 {
+				t.Fatal("stale press overwrote host expansion")
+			}
+			tt.Key(0, ui.KeySpace)
+			if toggles != 1 {
+				t.Fatal("fresh Space did not toggle")
+			}
+		})
+	}
+}
+
+func TestWorkspaceIgnoredRelease(t *testing.T) {
+	for _, drag := range []bool{false, true} {
+		ignored := ui.NewSignal(false)
+		clicks, drops := 0, 0
+		tt := testkit.New(t, func() {
+			sidebar.WorkspaceTree(nil, reorderSampleProjects(), sidebar.WorkspaceTreeOptions{
+				ShowWorktrees: true, OnSelectSession: func(string, string, string) { clicks++ },
+				OnReorderSession: func(string, string, string, int) { drops++ },
+			}).IgnoreInput(ignored).Style(s.Width(280), s.Height(720))
+		}, testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
+		tt.Frame()
+		p := treeItemBoundsByPrefix(t, tt, "Alpha One").Center()
+		tt.Press(p, 0)
+		if drag {
+			p = treeItemBoundsByPrefix(t, tt, "Alpha Three").Center()
+			tt.MoveTo(p)
+		}
+		ignored.Set(true)
+		tt.Frame()
+		tt.Release(p)
+		tt.Frame()
+		if clicks+drops != 0 {
+			t.Errorf("drag=%v clicks=%d drops=%d", drag, clicks, drops)
+		}
+	}
+}
+
 func TestWorkspaceDragSiblingCollapseBeforeDelivery(t *testing.T) {
 	data := reorderSampleProjects()
 	moves := 0
