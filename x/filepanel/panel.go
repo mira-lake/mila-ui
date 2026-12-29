@@ -828,8 +828,8 @@ func (s *State) fileTools(doc *Document, kind Kind, editable bool) editorTools {
 		s.Code.Version()
 		return editorTools{dirty: s.codeDirty(), undo: s.Code.Buffer.CanUndo(), redo: s.Code.Buffer.CanRedo()}
 	}
-	if doc.display(kind).SupportsDualPreviewSource() && doc.Draft != nil && *doc.Draft != doc.Content {
-		return editorTools{dirty: true}
+	if q := s.save.queue; q != nil && q.buffer != nil {
+		return editorTools{dirty: q.dirty()}
 	}
 	return editorTools{}
 }

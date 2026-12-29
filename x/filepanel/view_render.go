@@ -797,13 +797,15 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.reveal.clearHighlight()
 		state.discardComposition(nil)
 		retireEditor(state.codeHandle)
-		if reload && state.Code.Buffer != nil {
-			state.Code.Buffer = nil
-			state.resetCodeBuffer(nil)
-			state.clearRetainedPositions()
-			state.editorChanged()
+		if !doc.display(kind).SupportsDualPreviewSource() || !doc.hasDraft() {
+			if reload && state.Code.Buffer != nil {
+				state.Code.Buffer = nil
+				state.resetCodeBuffer(nil)
+				state.clearRetainedPositions()
+				state.editorChanged()
+			}
+			return
 		}
-		return
 	}
 	if state.Code.Buffer == nil || reload {
 		state.retainedCode = retainedCodePosition{}
@@ -813,6 +815,9 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.draft = key
 		state.editorChanged()
 		state.cancelAutoSave()
+	}
+	if !showCode {
+		return
 	}
 	state.ensureCodeBuffer(state.Code.Buffer)
 	doc.syncLanguage(&state.Code)

@@ -76,6 +76,10 @@ func (doc *Document) ready() bool {
 	return doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge
 }
 
+func (doc *Document) hasDraft() bool {
+	return doc.Draft != nil && *doc.Draft != doc.Content
+}
+
 func (doc *Document) hasSource() bool {
 	return doc != nil && (doc.HasSource || doc.Content != "" || doc.Draft != nil)
 }
@@ -682,9 +686,15 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 		}
 		return
 	}
-	if showCode {
+	// A preview needs a source buffer only for unsaved text. Keep a
+	// submitted buffer parked until its pending write settles.
+	q := state.save.queue
+	pendingDraft := q != nil && q.buffer != nil && q.flight == nil
+	if showCode || doc.display(kind).SupportsDualPreviewSource() && (pendingDraft || doc.hasDraft()) {
 		ensureFilesCodeBuffer(state, doc, key)
-		doc.syncLanguage(&state.Code)
+		if showCode {
+			doc.syncLanguage(&state.Code)
+		}
 	} else if state.hasCodeSynced && state.codeSyncedKey != key {
 		state.clearCodeBuffer()
 	}
@@ -712,7 +722,7 @@ func (doc *Document) loadMarkdown(state *markdowneditor.State) {
 
 func (doc *Document) newCodeBuffer() *editor.Buffer {
 	buf := editor.NewBuffer(doc.Content)
-	if doc.Draft != nil && *doc.Draft != doc.Content {
+	if doc.hasDraft() {
 		buf.EditWithLineEndings(editor.Edit{End: buf.Len(), Text: *doc.Draft})
 	}
 

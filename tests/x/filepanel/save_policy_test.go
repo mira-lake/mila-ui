@@ -65,6 +65,42 @@ func TestViewAutoSaveAfterReadOnly(t *testing.T) {
 	w.expect(t, []string{"B"}, []string{"B"})
 }
 
+func TestPreviewDraftRetention(t *testing.T) {
+	for _, surface := range []string{"panel", "view"} {
+		t.Run(surface, func(t *testing.T) {
+			draft := "edited"
+			doc := &filepanel.Document{Path: "a.html", Revision: "1", Content: "original", Draft: &draft}
+			var panel filepanel.State
+			var view filepanel.ViewState
+			prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: true}
+			var writes []string
+			save := func(r filepanel.SaveRequest, _ func(string, error)) { writes = append(writes, r.Content) }
+			tt := panelTester(t, func() {
+				if surface == "panel" {
+					filepanel.Panel(&panel, ui.NewSignal(&filepanel.Data{Document: doc}), filepanel.Options{Prefs: prefs, OnSave: save})
+				} else {
+					filepanel.View(&view, ui.NewSignal(doc), filepanel.ViewOptions{Prefs: prefs, RenderHTML: func(filepanel.Document) {}, OnSave: save})
+				}
+			}, 760, 560)
+			tt.Frame()
+			if surface == "panel" && !panel.HasUnsavedChanges(doc.Path) || surface == "view" && !view.HasUnsavedChanges() {
+				t.Error("preview lost host draft")
+			}
+			prefs.DisablePreview = true
+			if surface == "panel" {
+				panel.Refresh()
+			} else {
+				view.Refresh()
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			if len(writes) != 1 || writes[0] != draft {
+				t.Fatalf("writes %q", writes)
+			}
+		})
+	}
+}
+
 func TestUnnamedDraftDeparture(t *testing.T) {
 	var state filepanel.State
 	draft := "draft"
@@ -78,6 +114,23 @@ func TestUnnamedDraftDeparture(t *testing.T) {
 	}
 	data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "b.go"}})
 	tt.Frame()
+}
+
+func TestParkedPreviewSave(t *testing.T) {
+	w := openSession(t, "a.html", false)
+	w.replies[0]("2", nil)
+	w.replace("draft")
+	w.leaveDocument()
+	w.prefs.DisablePreview = false
+	w.selectDocument(w.doc.Peek())
+	if !w.panel.HasUnsavedChanges("a.html") {
+		t.Fatal("lost parked draft")
+	}
+	if err := w.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	w.Frame()
+	w.expectWrites(t, 2, "2", "draft")
 }
 
 func TestPanelQueuedWriteUsesCurrentMount(t *testing.T) {
