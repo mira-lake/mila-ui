@@ -89,6 +89,28 @@ func TestWorkspaceTailDuringHoldAndDisable(t *testing.T) {
 	}
 }
 
+func TestCollapsedProjectMinimalMatchesSession(t *testing.T) {
+	for _, tone := range []session.Tone{session.Waiting, session.Running, session.Unread} {
+		t.Run(string(tone), func(t *testing.T) {
+			projects := []sidebar.WorkspaceProject{{ID: "p", Label: "Project", Sessions: []sidebar.WorkspaceSession{{ID: "s", Title: "Session", Status: sidebar.SessionStatus{Tone: tone}}}}}
+			tt := testkit.New(t, func() {
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{StatusDotSemantics: session.DotMinimal}).Style(style.Width(320), style.Height(240))
+			}, testkit.WithSize(350, 260), testkit.WithReduceMotion(true)).Tester
+			pixels := func(name string) []byte {
+				b := treeItemBoundsByPrefix(t, tt, name)
+				return cropBytes(tt.Image(), ui.Rect{X: b.X + b.W - theme.SpaceTight - 20, Y: b.Center().Y - 6, W: 12, H: 12})
+			}
+			collapsed := pixels("Project")
+			tt.ClickAt(treeItemBoundsByPrefix(t, tt, "Project").Center())
+			tt.MoveTo(ui.Point{})
+			tt.Frame()
+			if !bytes.Equal(collapsed, pixels("Session")) {
+				t.Error("minimal project and session marks differ")
+			}
+		})
+	}
+}
+
 func TestCollapsedProjectHoverRetainsDotAndStopsPulse(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{{ID: "p", Label: "Project", Sessions: []sidebar.WorkspaceSession{{ID: "s", Title: "Session", Status: sidebar.SessionStatus{Tone: session.Running}}}}}
 	tt := testkit.New(t, func() {

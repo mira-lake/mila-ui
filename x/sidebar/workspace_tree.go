@@ -208,6 +208,8 @@ type WorkspaceTreeOptions struct {
 	// StatusDotSemantics defaults to [session.DotFull]. [session.DotMinimal]
 	// leaves resting marks blank. The provider icon signals unread content,
 	// with stronger title weight in monochrome or without an icon.
+	// In minimal mode, unread alone marks the folded project icon and leaves
+	// the trailing status slot blank.
 	StatusDotSemantics session.DotSemantics
 	// StatusDotSaturation scales semantic status dot color saturation
 	// independently of pill badge tinting (standard, soft, or monochrome).

@@ -564,12 +564,13 @@ func (r *workspaceRow) projectTail(init *workspaceData) {
 	tone := ui.NewMemo(func() session.Tone { return r.data.Get().projectTone })
 	hasMark := func() bool {
 		t := tone.Get()
-		return t != ""
+		return t != "" && !(o.StatusDotSemantics == session.DotMinimal && t == session.Unread)
 	}
 	var actions ui.Reader[ui.Size]
 	dot := func() {
 		mark := session.StatusDot(tone.Get, session.StatusOptions{
 			ReservePauseSlot: true,
+			Semantics:        o.StatusDotSemantics,
 			Saturation:       o.StatusDotSaturation,
 		}).IgnoreInput(true).AccessHidden(true)
 		if actions != nil {

@@ -419,7 +419,7 @@ persistent session hierarchy with live dynamic creation and removal motion:
   across the filtered project, including all worktrees. Waiting or errors take
   priority over running sessions or active workers, followed by unread replies.
   The dot yields to the project action on hover or keyboard focus and disappears
-  on expansion.
+  on expansion. In `session.DotMinimal`, unread alone marks only the leading icon.
 - **Configurable runtime tags, worker badges, tint intensity, and strict 3-slot alignment**:
   session rows align non-Git sessions to the same vertical axis as Git worktree
   sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three
