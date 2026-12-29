@@ -189,14 +189,10 @@ func (env *filterEnv) isAddDisabled() bool {
 }
 
 func (env *filterEnv) isAddDisabledNow() bool {
-	return env.isDisabledNow() || !env.conditionsReady() || !sourceReady(env.readFields) || len(env.fieldsSnap) == 0
+	return env.isDisabledNow() || !sourceReady(env.readConditions) || !sourceReady(env.readFields) || len(env.fieldsSnap) == 0
 }
 
 // A host write can precede the watch that updates the disabled controls.
-func (env *filterEnv) conditionsReady() bool {
-	return sourceReady(env.readConditions)
-}
-
 func sourceReady[T any](read func() []T) bool {
 	ready := false
 	pending := ui.Untrack(func() bool {
@@ -250,7 +246,7 @@ func (env *filterEnv) unregisterRemoveButton(key filtercore.ConditionKey, el ui.
 }
 
 func (env *filterEnv) handleDismiss() {
-	if !env.conditionsReady() {
+	if !sourceReady(env.readConditions) {
 		return
 	}
 	env.syncConditions(readers.UntrackValue(env.readConditions))
@@ -377,7 +373,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	if !env.conditionsReady() || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
+	if !sourceReady(env.readConditions) || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
 	addFocusable := len(env.fieldsSnap) != 0 && env.addSlot.Peek().Valid()
@@ -404,7 +400,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 func (env *filterEnv) restoreRemoveFocus() {
 	key := env.s.core.FocusRemove
 	env.s.core.FocusRemove = filtercore.ConditionKey{}
-	if env.focusElsewhere() || env.isDisabledNow() || !env.gate.Peek().CanAct() || !env.conditionsReady() {
+	if env.focusElsewhere() || env.isDisabledNow() || !env.gate.Peek().CanAct() || !sourceReady(env.readConditions) {
 		return
 	}
 	if btn := env.removeBtns[key]; btn.Valid() {
