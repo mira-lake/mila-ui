@@ -1598,3 +1598,62 @@ func TestTreeTableRowTextKeepsNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestRowShortcutPreservesFocus(t *testing.T) {
+	for _, kind := range []string{"checkbox", "text"} {
+		t.Run(kind, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{ID: "Alpha"}, {ID: "Beta"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			calls := 0
+			var field ui.Element
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyB, func() { calls++ })
+				ui.Shortcut(ui.Shift, ui.Key1, func() { calls++ })
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Width: 260}},
+					func(id string, _ int) {
+						if id == "Beta" && kind == "text" {
+							field = ui.Text(id).Selectable()
+						} else {
+							ui.Text(id)
+						}
+					},
+					treetable.Options{Selectable: prop.True},
+				).Style(s.Size(s.Fill))
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			h.MustClick("Alpha")
+			if kind == "checkbox" {
+				for i := 0; i < 6 && !h.Focused("Select Beta"); i++ {
+					h.Key(0, ui.KeyTab)
+				}
+				if !h.Focused("Select Beta") {
+					t.Fatal("Tab missed Beta checkbox")
+				}
+			} else {
+				field.Focus()
+				if !field.Focused() {
+					t.Fatal("text missed focus")
+				}
+			}
+			if st.CurrentID() != "Alpha" {
+				t.Fatalf("initial row %q", st.CurrentID())
+			}
+			h.Key(0, ui.KeyB)
+			h.Key(ui.Shift, ui.Key1)
+			if calls != 2 || st.CurrentID() != "Alpha" || kind == "text" && !field.Focused() {
+				t.Errorf("calls=%d current=%q", calls, st.CurrentID())
+			}
+			if kind == "checkbox" {
+				focused := h.Focused("Select Beta")
+				h.Key(0, ui.KeySpace)
+				if !focused || st.CheckState("Beta") != ui.CheckOn || st.CheckState("Alpha") != ui.CheckOff {
+					t.Errorf("Beta focus=%t checked=%v", focused, st.CheckedLeafIDs())
+				}
+			}
+		})
+	}
+}

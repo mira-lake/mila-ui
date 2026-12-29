@@ -396,6 +396,33 @@ func mountRowCheckbox(
 	})
 }
 
+func bindRowNavigation(c *ui.Context, rows *ui.ListElement[string, string], cursor *ui.Signal[string], label func(string) string) func(ui.KeyEvent) bool {
+	// Native type-ahead yields to shortcuts. Follow only actual cursor moves.
+	typeAhead := ui.NewSignalFunc(cursor.Peek(), nil)
+	var selectingText bool
+	readers.WatchFunc(typeAhead.Get, func(before, _ string) {
+		selectingText = false
+		if before != cursor.Peek() && ui.Untrack(rows.FocusWithin) && !ui.Untrack(rows.Focused) {
+			rows.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}, nil)
+	rows.RowLabel(func(tok string) string {
+		// Block type-ahead matches only during selectable text input.
+		if selectingText {
+			return ""
+		}
+		return label(tok)
+	})
+	return func(ev ui.KeyEvent) bool {
+		if ev.Mods&^ui.Shift == 0 && (ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9) {
+			selectingText = c.FocusSelectsText()
+			typeAhead.Set(cursor.Peek())
+			return false
+		}
+		return routeRowNavigation(c, rows.Element, ev)
+	}
+}
+
 // The native list handles navigation after this handler. Move focus with
 // its cursor so Space cannot act on an offscreen row control.
 func routeRowNavigation(c *ui.Context, rows ui.Element, ev ui.KeyEvent) bool {
@@ -415,5 +442,5 @@ func listNavigationKey(ev ui.KeyEvent) bool {
 	case ui.KeyHome, ui.KeyEnd, ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
 		return ev.Mods == 0
 	}
-	return ev.Mods&^ui.Shift == 0 && (ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9)
+	return false
 }
