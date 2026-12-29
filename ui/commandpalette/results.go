@@ -220,8 +220,11 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 			deferredReveal = false
 			list.ScrollTo(0, s.Start)
 		} else if old != nil && old != p && prev.id != "" {
-			oldAt := old.byID[prev.id]
-			newAt := p.byID[cur.id]
+			oldAt, okOld := old.byID[prev.id]
+			newAt, okNew := p.byID[cur.id]
+			if cur.id == prev.id && okOld && okNew && oldAt == newAt && !prefixLayoutChanged(old, p, newAt) {
+				return
+			}
 			// A refresh may change heights even when the row index is stable.
 			// Preserve the viewport if the user has scrolled past the highlight.
 			first, end := list.Visible()
@@ -243,6 +246,20 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 			list.ScrollTo(at, align)
 		}
 	})
+}
+
+func prefixLayoutChanged(old, cur *projection, upto int) bool {
+	if len(old.rows) <= upto || len(cur.rows) <= upto {
+		return true
+	}
+	iconsChanged := old.hasIcons != cur.hasIcons
+	for i := 0; i <= upto; i++ {
+		a, b := old.rows[i], cur.rows[i]
+		if a.heading != b.heading || a.layoutHash != b.layoutHash || (b.layoutHash != 0 && iconsChanged) {
+			return true
+		}
+	}
+	return false
 }
 
 // A change to any row measurement input invalidates both actual heights

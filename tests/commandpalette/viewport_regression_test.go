@@ -138,3 +138,52 @@ func TestPaletteScopeReturnAfterActiveDisabled(t *testing.T) {
 		)
 	}
 }
+
+func TestPaletteMetaRefreshDuringPointerPress(t *testing.T) {
+	s := cp.NewState()
+	s.Open.Set(true)
+	items := make([]cp.Item, 12)
+	for i := range items {
+		id := fmt.Sprint("C", i)
+		items[i] = cp.Item{ID: id, Label: id, Meta: "1"}
+	}
+	data := ui.NewSignalFunc(items, nil)
+	var got []string
+	tt := tester(t, func() {
+		cp.Palette(s, data.Get, cp.Options{
+			OnChoose: func(id string) { got = append(got, id) },
+		})
+	}, 640, 420)
+
+	center := func() ui.Point {
+		row, ok := tt.AccessByRole(ui.RoleListItem, "C1")
+		if !ok || row.Offscreen {
+			t.Fatal("expected C1 in viewport")
+		}
+		b := row.Bounds
+		return ui.Point{
+			X: b.X + b.W/2,
+			Y: b.Y + b.H/2,
+		}
+	}
+
+	tt.Scroll(center(), 0, 28)
+	pt := center()
+	tt.Press(pt, 0)
+
+	next := append([]cp.Item(nil), items...)
+	next[4].Meta = "2"
+	data.Set(next)
+	tt.Frame()
+
+	after := center()
+	tt.Release(pt)
+
+	if after.Y != pt.Y || len(got) != 1 ||
+		got[0] != "C1" || s.Open.Peek() {
+		t.Fatalf(
+			"C1 center Y %v -> %v got=%q open=%v",
+			pt.Y, after.Y, got, s.Open.Peek(),
+		)
+	}
+}

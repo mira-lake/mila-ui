@@ -43,6 +43,35 @@ func (p *State) init() {
 type row struct {
 	id, heading string
 	item        int
+	layoutHash  uint64
+}
+
+// itemLayoutHash fingerprints fields that can change row height when Detail
+// wraps, without retaining pointers into caller slices or aliasing in-place edits.
+func itemLayoutHash(it *Item) uint64 {
+	if it.Detail == "" {
+		return 0
+	}
+	const offset, prime uint64 = 14695981039346656037, 1099511628211
+	h := offset
+	mix := func(s string) {
+		for i := range len(s) {
+			h ^= uint64(s[i])
+			h *= prime
+		}
+		h ^= 0xff
+		h *= prime
+	}
+	mix(it.Detail)
+	mix(it.Label)
+	mix(it.Meta)
+	for _, k := range it.Shortcut {
+		mix(k)
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
 }
 
 type projection struct {
@@ -95,7 +124,7 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 			p.items = append(p.items, *item)
 		}
 		p.byID[item.ID] = len(p.rows)
-		p.rows = append(p.rows, row{id: item.ID, item: itemIdx})
+		p.rows = append(p.rows, row{id: item.ID, item: itemIdx, layoutHash: itemLayoutHash(item)})
 		p.hasIcons = p.hasIcons || item.Icon != nil
 	}
 	var partial []int
