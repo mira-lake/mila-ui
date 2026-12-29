@@ -141,9 +141,10 @@ and `ClearLabel` (`prop.Text`) to override the localized zone headings, empty
 placeholders, and Clear button label. Pass a signal or
 function for a changing catalog. After a user transfer or default clear,
 `OnChange` calls the host's `applyCapabilities` with a detached `[]string`
-snapshot. `ShowClear` exposes a localized Clear button whenever one or more tags are selected; omit
-`OnClear` to clear all unlocked selected items automatically, or supply
-`OnClear` to intercept or confirm. Keyboard transfers preserve focus on the
+snapshot. With `ShowClear`, the Clear button appears when the current catalog
+contains a selected tag. This also applies to a custom `OnClear` handler.
+The default action retains locked tags and IDs outside the catalog.
+Supply `OnClear` to intercept or confirm. Keyboard transfers preserve focus on the
 next logical sibling (or on the moved tag when a zone empties). Reduced motion
 (`theme.WithReducedMotion`, `motion.Adopt`, and system `ReduceMotion`) switches
 transfers and sibling layout immediately with zero pending frames at rest. A nil `selected` pointer renders

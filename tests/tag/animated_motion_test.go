@@ -706,3 +706,28 @@ func TestAnimatedTagsDefaultClearCurrentAbsentIDBehavior(t *testing.T) {
 		t.Fatal("Clear appeared when only absent IDs remained selected")
 	}
 }
+
+func TestAnimatedTagsCustomClearOutsideCatalog(t *testing.T) {
+	items := ui.NewSignalFunc([]tag.AnimatedItem{{ID: "git", Label: "Git"}, {ID: "go", Label: "Go"}}, slices.Equal)
+	selected := ui.NewSignalFunc([]string{"git"}, slices.Equal)
+	calls := 0
+	h := testkit.New(t, func() {
+		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{ShowClear: true, OnClear: func() { calls++ }})
+	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	if _, ok := h.AccessByRole(ui.RoleButton, "Clear"); !ok {
+		t.Fatal("missing initial Clear")
+	}
+	all := items.Peek()
+	items.Set(all[1:])
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Clear"); ok || !slices.Equal(selected.Peek(), []string{"git"}) {
+		t.Fatal("filtering exposed Clear or lost the selection")
+	}
+	items.Set(all)
+	h.Frame()
+	h.MustClick("Clear")
+	if calls != 1 {
+		t.Fatalf("OnClear calls=%d", calls)
+	}
+}

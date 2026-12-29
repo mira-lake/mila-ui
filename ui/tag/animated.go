@@ -51,7 +51,7 @@ type AnimatedTagsOptions struct {
 	// ClearLabel overrides the optional Clear action button text.
 	ClearLabel prop.Text
 	// ShowClear displays an optional Clear button in the Selected header when
-	// one or more tags are selected.
+	// the current catalog contains a selected tag, even with a custom OnClear.
 	ShowClear bool
 	// OnClear runs when the Clear button is activated. When nil, Clear removes
 	// only unlocked items currently present in the catalog, retaining locked
