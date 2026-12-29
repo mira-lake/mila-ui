@@ -15,15 +15,15 @@ import (
 
 type monitor struct {
 	Options
-	state      *State
-	locale     func() string
-	rawTasks   func() []Task
-	tasks      func() []Task
-	counts     ui.Reader[*taskCounts]
-	title      ui.Reader[string]
-	tokens     ui.Reader[*theme.Tokens]
-	reduced    ui.Reader[bool]
-	disclosure ui.Element
+	state         *State
+	locale        func() string
+	rawTasks      func() []Task
+	tasks         func() []Task
+	counts        ui.Reader[*taskCounts]
+	title         ui.Reader[string]
+	tokens        ui.Reader[*theme.Tokens]
+	reduced       ui.Reader[bool]
+	focusFallback ui.Element
 
 	visibleFailures *ui.Signal[int]
 }

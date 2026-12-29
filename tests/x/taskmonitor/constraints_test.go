@@ -229,3 +229,46 @@ func TestPanelFocusFollowsReplacedActions(t *testing.T) {
 		})
 	}
 }
+
+func TestMonitorFocusAfterActionRemoval(t *testing.T) {
+	for _, mode := range []string{"panel-clear", "popup-clear", "popup-stop"} {
+		t.Run(mode, func(t *testing.T) {
+			var st taskmonitor.State
+			jobs := []taskmonitor.Task{{ID: "one", Title: "Build", CanStop: true, CanOpen: true}, {ID: "two", Title: "Test", Status: taskmonitor.TaskCompleted}}
+			tasks := ui.NewSignalFunc(jobs, nil)
+			o := taskmonitor.Options{Title: prop.Str("Jobs"), OnOpen: func(string) {}, OnStop: func(string) {
+				job := jobs[0]
+				job.Status = taskmonitor.TaskCompleted
+				tasks.Set([]taskmonitor.Task{job, jobs[1]})
+			}, OnClearFinished: func() { tasks.Set(jobs[:1]) }}
+			h := testkit.New(t, func() {
+				if mode == "panel-clear" {
+					taskmonitor.Panel(&st, tasks, o)
+				} else {
+					taskmonitor.Popover(&st, tasks, o)
+				}
+			}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			action, want := "Clear finished", "Jobs"
+			if mode != "panel-clear" {
+				h.MustClick("Jobs")
+				h.Frame()
+				want = "Close background tasks"
+			}
+			if mode == "popup-stop" {
+				action, want = "Stop task: Build", "View output: Build"
+			}
+			h.MustFocus(action)
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			h.Frame()
+			if !h.Focused(want) {
+				t.Fatalf("focus did not move from %s to %s", action, want)
+			}
+			h.Key(0, ui.KeyEscape)
+			if mode == "panel-clear" && st.Expanded() || st.Open() {
+				t.Fatal("Escape did not close the monitor")
+			}
+		})
+	}
+}

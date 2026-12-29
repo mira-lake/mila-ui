@@ -187,9 +187,10 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(m.tokens)).Children(func() {
 		ui.Text(m.title.Get).Style(paintutil.BodySize(m.tokens), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens))
-		add := func(label func() string, icon *ui.SVG, run func()) {
+		add := func(label func() string, icon *ui.SVG, run func()) ui.Element {
 			b := button.IconButton(label, icon, m.small()).Style(s.Size(24), s.NoShrink(true))
 			m.click(b, available, run)
+			return b
 		}
 		if m.OnExpandAll != nil {
 			add(func() string { return i18n.TextFor(m.locale(), "taskMonitorExpandAll", nil) }, icons.PanelRight(), func() {
@@ -197,7 +198,7 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 				m.OnExpandAll()
 			})
 		}
-		add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
+		m.focusFallback = add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
 	})
 }
 

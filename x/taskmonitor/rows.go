@@ -252,9 +252,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		add := func(i int, a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
-				if !pop {
-					m.trackActionFocus(buttons, i, b, available)
-				}
+				m.trackActionFocus(buttons[:], i, b, available)
 				m.click(b, available, func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if ok {
@@ -272,13 +270,15 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 	overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{ReduceMotion: true, HoveredReader: hover})
 }
 
-func (m *monitor) trackActionFocus(buttons *[3]ui.Element, i int, b ui.Element, available func() bool) {
-	buttons[i] = b
+func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, available func() bool) {
+	if buttons != nil {
+		buttons[i] = b
+	}
 	c := ui.Current()
 	focused := false
 	b.OnFocus(func(on bool) { focused = on })
 	ui.OnCleanup(func() {
-		if buttons[i] == b {
+		if buttons != nil && buttons[i] == b {
 			buttons[i] = ui.Element{}
 		}
 		if !focused {
@@ -286,7 +286,7 @@ func (m *monitor) trackActionFocus(buttons *[3]ui.Element, i int, b ui.Element, 
 		}
 		// Wait for replacements to mount and respect any host focus change.
 		c.Post(func() {
-			if !m.disclosure.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
+			if !m.focusFallback.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
 				return
 			}
 			for _, other := range buttons {
@@ -295,7 +295,7 @@ func (m *monitor) trackActionFocus(buttons *[3]ui.Element, i int, b ui.Element, 
 					return
 				}
 			}
-			m.disclosure.Focus()
+			m.focusFallback.Focus()
 		})
 	})
 }
@@ -356,6 +356,7 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
 			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+			m.trackActionFocus(nil, 0, b, available)
 			m.click(b, available, func() {
 				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
 					m.OnClearFinished()
