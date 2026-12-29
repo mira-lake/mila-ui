@@ -898,10 +898,7 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 			})
 
 			if hasCompact {
-				compactDisFn := func() bool {
-					return !pv.ratioMemo.Get().known || prop.ReadBool(pv.o.CompactDisabled)
-				}
-				cb := pv.compCtrl.mountActionButton(pv.c, compactDisFn, pv.tokens).Style(
+				cb := pv.compCtrl.mountActionButton(pv.c, pv.o.CompactDisabled, pv.tokens).Style(
 					s.MarginStart(s.AutoMargin),
 				).Tooltip(func() string {
 					comp := pv.readComp()
@@ -925,14 +922,14 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 					Unavailable: pv.popoverUnavailable,
 					Token: func() uint64 {
 						pub := pv.st.publishedPeek()
-						if pub.snap.Compaction.Phase == ContextCompactionRunning || ui.Untrack(compactDisFn) {
+						if pub.snap.Compaction.Phase == ContextCompactionRunning || readers.PeekBool(pv.o.CompactDisabled) {
 							return 0
 						}
 						return pub.compactGen + 1
 					},
 				}, func() {
 					pub := pv.st.publishedPeek()
-					if pub.snap.Compaction.Phase == ContextCompactionRunning || ui.Untrack(compactDisFn) {
+					if pub.snap.Compaction.Phase == ContextCompactionRunning || readers.PeekBool(pv.o.CompactDisabled) {
 						return
 					}
 					pv.st.SetOpen(false)

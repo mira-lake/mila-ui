@@ -724,3 +724,20 @@ func TestShortCapacityScrollsToFooter(t *testing.T) {
 		}
 	}
 }
+
+func TestCapacityCompactWithUnknownWindow(t *testing.T) {
+	snap := contextPanelSnapshot()
+	snap.Window = contextmeter.ContextAmount{}
+	st := contextmeter.NewContextCapacityState(snap)
+	calls := 0
+	h := testkit.New(t, func() {
+		contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{OnCompact: func() { calls++ }})
+	}, testkit.WithSize(420, 640), testkit.WithReduceMotion(true))
+	st.SetOpen(true)
+	h.Frame()
+	h.MustClick("压缩上下文")
+	h.Frame()
+	if calls != 1 || st.Open() {
+		t.Fatalf("compact calls = %d, open = %v", calls, st.Open())
+	}
+}
