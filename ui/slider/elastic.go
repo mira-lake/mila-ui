@@ -327,6 +327,16 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			retireDrag(true)
 		}
 	})
+	var pointer dragPointer
+	applyPointer := func(ev ui.PointerEvent) {
+		if !pointer.sample(ev) {
+			return
+		}
+		lx, _, _ := sliderface.PointerLocal(el, ev)
+		next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
+		applyUserValue(next, true)
+		updatePointerCoords(lx, ev.Kind != ui.PointerRelease)
+	}
 	el.OnPointer(func(ev ui.PointerEvent) {
 		if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(valSig.Peek(), lastOwnWrite) {
 			retireDrag(true)
@@ -350,10 +360,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			} else {
 				commitState.clear()
 			}
-			lx, _, _ := sliderface.PointerLocal(el, ev)
-			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
-			applyUserValue(next, true)
-			updatePointerCoords(lx, true)
+			applyPointer(ev)
 			prepareWake(true, false)
 			syncAnims()
 		case ui.PointerMove:
@@ -381,10 +388,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if a.Inactive {
 				return
 			}
-			lx, _, _ := sliderface.PointerLocal(el, ev)
-			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
-			applyUserValue(next, true)
-			updatePointerCoords(lx, true)
+			applyPointer(ev)
 			prepareWake(true, false)
 			syncAnims()
 		case ui.PointerRelease:
@@ -396,10 +400,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			}
 			valid := canAct()
 			if valid {
-				lx, _, _ := sliderface.PointerLocal(el, ev)
-				next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
-				applyUserValue(next, true)
-				updatePointerCoords(lx, false)
+				applyPointer(ev)
 			}
 			activeDrag = false
 			dragKeepFocusVisible = false

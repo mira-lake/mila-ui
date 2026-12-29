@@ -801,3 +801,93 @@ func TestSliderReleaseAfterTrackMoves(t *testing.T) {
 		t.Fatalf("stationary release changed value to %g", value.Peek())
 	}
 }
+
+func TestSliderDragAcrossReadoutReflow(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			value, high := ui.NewSignal(5.), ui.NewSignal(100.)
+			var control ui.Element
+			var commits []float64
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						switch kind {
+						case "single":
+							control = slider.Slider(value, 0, 100, slider.Options{Step: 1})
+						case "range":
+							control = slider.RangeSlider(value, high, 0, 100, slider.Options{Step: 1})
+						case "elastic":
+							control = slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+								Step: 1, OnCommit: func() { commits = append(commits, value.Peek()) },
+							})
+						}
+					})
+					ui.Textf("%.0f ms", value).Style(s.NoShrink(true))
+				})
+			}, testkit.WithSize(400, 120))
+			b := control.LayoutBounds()
+			start := ui.Point{X: b.X + b.W/4, Y: b.Center().Y}
+			h.Press(start, 0)
+			if control.LayoutBounds().W >= b.W {
+				t.Fatal("readout did not widen after press")
+			}
+			h.MoveTo(b.Center())
+			if got := value.Peek(); got < 45 || got > 55 {
+				t.Fatalf("drag stopped after readout widened: %g", got)
+			}
+			end := ui.Point{X: b.X + b.W*0.75, Y: start.Y}
+			h.Release(end)
+			if got := value.Peek(); got < 70 || got > 85 || high.Peek() != 100 {
+				t.Fatalf("missed final release coordinate: %g, %g", got, high.Peek())
+			}
+			if kind == "elastic" && (len(commits) != 1 || commits[0] != value.Peek()) {
+				t.Fatalf("committed %v", commits)
+			}
+		})
+	}
+}
+
+func TestElasticSliderCommitsLastMoveAfterResize(t *testing.T) {
+	value := ui.NewSignal(10.)
+	var commits []float64
+	var control ui.Element
+	h := testkit.New(t, func() {
+		control = slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+			Step: 1, OnCommit: func() { commits = append(commits, value.Peek()) },
+		})
+	}, testkit.WithSize(320, 120))
+	p := control.LayoutBounds().Center()
+	h.Press(ui.Point{X: p.X / 2, Y: p.Y}, 0)
+	h.MoveTo(p)
+	if value.Peek() != 50 {
+		t.Fatal("expected a move to the middle")
+	}
+	h.Resize(480, 120)
+	h.Frame()
+	h.Release(p)
+	if value.Peek() != 50 || len(commits) != 1 || commits[0] != 50 {
+		t.Fatalf("stationary release produced %g and committed %v", value.Peek(), commits)
+	}
+}
+
+func TestRangeSliderReleaseAfterTranslation(t *testing.T) {
+	low, high := ui.NewSignal(50.), ui.NewSignal(90.)
+	shift := ui.NewSignal(float32(0))
+	var control ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr { return s.Translate(shift.Get(), 0) })).Children(func() {
+			control = slider.RangeSlider(low, high, 0, 100, slider.Options{Step: 1})
+		})
+	}, testkit.WithSize(320, 120))
+	p := control.Bounds().Center()
+	h.Press(p, 0)
+	shift.Set(60)
+	h.Frame()
+	if control.Bounds().Center() == p {
+		t.Fatal("track did not move")
+	}
+	h.Release(p)
+	if low.Peek() != 50 || high.Peek() != 90 {
+		t.Fatalf("stationary release changed range to %g, %g", low.Peek(), high.Peek())
+	}
+}

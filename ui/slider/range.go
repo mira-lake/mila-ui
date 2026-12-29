@@ -170,7 +170,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				retireDrag()
 			}
 		})
-		var pressedTrack trackGeometry
+		var pointer dragPointer
 		handlePointer := func(hit int, ev ui.PointerEvent) {
 			press := ev.Kind == ui.PointerPress
 			release := ev.Kind == ui.PointerRelease
@@ -211,13 +211,10 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			if !activeDrag || drag.KeyClaimed() {
 				return
 			}
-			bounds := group.LayoutBounds()
-			w, inset := bounds.W, curInset()
-			track := trackGeometry{bounds.X, w, inset, rtlReader.Peek()}
-			if !pressedTrack.accepts(press, track) {
-				retireDrag()
+			if !pointer.sample(ev) {
 				return
 			}
+			w, inset := group.LayoutBounds().W, curInset()
 			if isDisabled() || w <= 2*inset {
 				retireDrag()
 				if press && hit >= 0 {
@@ -231,7 +228,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				pressedSig.Set(true)
 			}
 			res := drag.Update(slidercore.RangeDragInput{
-				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: track.rtl,
+				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
 				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
 			})
 			if !release {
