@@ -544,6 +544,141 @@ func TestUsageBorderDisabledReadOnlyAndDisabledFeatureParity(t *testing.T) {
 	}
 }
 
+func TestUsageBorderOLEDMonochromeRestHoverFocusLift(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	tok := app.Tokens()
+
+	for _, pct := range []float64{1, 50, 100, 0} {
+		t.Run(fmt.Sprintf("%gpct", pct), func(t *testing.T) {
+			state := composer.NewState()
+			t.Cleanup(state.Close)
+			remaining := ui.NewSignal(pct)
+			var card ui.Rect
+
+			tt := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					el := composer.Composer(state, composer.Options{
+						UsageBorder: composer.UsageBorderOptions{
+							Enabled:   true,
+							Remaining: remaining.Get,
+							Style:     composer.UsageBorderMonochrome,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+				})
+			}, 640, 220, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			sampleLit := func(img *image.RGBA) (float64, color.RGBA) {
+				if pct == 1 {
+					// 1% remaining sits at the trailing clockwise top-left corner arc.
+					return sampleMaxEdgeContrast(img, tok.Surface.Canvas, int(card.X)-1, int(card.Y)-1, int(card.X+24), int(card.Y+24))
+				}
+				ps := samplePerimeter(img, tok.Surface.Canvas, card)
+				return ps.botCR, ps.botPx
+			}
+
+			// 1. Rest (pointer outside card, unfocused).
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+			restImg := tt.Image()
+			restPS := samplePerimeter(restImg, tok.Surface.Canvas, card)
+			restLitCR, restLitPx := sampleLit(restImg)
+
+			// 2. Hover (pointer inside card, unfocused).
+			tt.MoveTo(ui.Point{X: card.X + card.W - 20, Y: card.Y + card.H/2})
+			tt.Frame()
+			hoverImg := tt.Image()
+			hoverPS := samplePerimeter(hoverImg, tok.Surface.Canvas, card)
+			hoverLitCR, hoverLitPx := sampleLit(hoverImg)
+
+			// 3. Focus (click editor).
+			click(t, tt, "Message composer")
+			tt.Frame()
+			focusImg := tt.Image()
+			focusPS := samplePerimeter(focusImg, tok.Surface.Canvas, card)
+			focusLitCR, focusLitPx := sampleLit(focusImg)
+
+			if pct == 0 {
+				// 0% renders a uniform full perimeter that lifts dramatically on focus.
+				for _, side := range []struct {
+					name                string
+					restCR, hovCR, foCR float64
+					restPx, hovPx       color.RGBA
+				}{
+					{"top-left", restPS.topLeftCR, hoverPS.topLeftCR, focusPS.topLeftCR, restPS.topLeftPx, hoverPS.topLeftPx},
+					{"right", restPS.rightCR, hoverPS.rightCR, focusPS.rightCR, restPS.rightPx, hoverPS.rightPx},
+					{"bottom", restPS.botCR, hoverPS.botCR, focusPS.botCR, restPS.botPx, hoverPS.botPx},
+					{"left", restPS.leftCR, hoverPS.leftCR, focusPS.leftCR, restPS.leftPx, hoverPS.leftPx},
+				} {
+					if !closeRGB(side.restPx, tok.Border.Hairline, 3) {
+						t.Errorf("0%% rest %s = %v, want Border.Hairline %v", side.name, side.restPx, tok.Border.Hairline)
+					}
+					if !closeRGB(side.hovPx, tok.Border.Subtle, 3) {
+						t.Errorf("0%% hover %s = %v, want Border.Subtle %v", side.name, side.hovPx, tok.Border.Subtle)
+					}
+					if side.hovCR <= side.restCR {
+						t.Errorf("0%% hover %s CR %.2f did not rise above rest %.2f", side.name, side.hovCR, side.restCR)
+					}
+					if ratio := side.foCR / side.restCR; ratio < 2.0 {
+						t.Errorf("0%% focus/rest %s CR ratio = %.2f (%.2f/%.2f), want >= 2.0", side.name, ratio, side.foCR, side.restCR)
+					}
+					if ratio := side.foCR / side.hovCR; ratio < 1.4 {
+						t.Errorf("0%% focus/hover %s CR ratio = %.2f (%.2f/%.2f), want >= 1.4", side.name, ratio, side.foCR, side.hovCR)
+					}
+				}
+				return
+			}
+
+			// Remaining arc colors: Text.Muted at rest -> Text.Tertiary on hover -> Focus.Ring on focus.
+			if !closeRGB(restLitPx, tok.Text.Muted, 3) {
+				t.Errorf("%g%% rest remaining arc = %v, want Text.Muted %v", pct, restLitPx, tok.Text.Muted)
+			}
+			if !closeRGB(hoverLitPx, tok.Text.Tertiary, 3) {
+				t.Errorf("%g%% hover remaining arc = %v, want Text.Tertiary %v", pct, hoverLitPx, tok.Text.Tertiary)
+			}
+			if !closeRGB(focusLitPx, tok.Focus.Ring, 3) {
+				t.Errorf("%g%% focus remaining arc = %v, want Focus.Ring %v", pct, focusLitPx, tok.Focus.Ring)
+			}
+			if hoverLitCR <= restLitCR {
+				t.Errorf("%g%% hover remaining CR %.2f did not rise above rest %.2f", pct, hoverLitCR, restLitCR)
+			}
+			if ratio := focusLitCR / restLitCR; ratio < 2.0 {
+				t.Errorf("%g%% focus/rest remaining CR ratio = %.2f (%.2f/%.2f), want >= 2.0", pct, ratio, focusLitCR, restLitCR)
+			}
+			if ratio := focusLitCR / hoverLitCR; ratio < 1.4 {
+				t.Errorf("%g%% focus/hover remaining CR ratio = %.2f (%.2f/%.2f), want >= 1.4", pct, ratio, focusLitCR, hoverLitCR)
+			}
+
+			// Partial quotas keep the used track quiet at rest and subtle on hover before lifting on focus.
+			if pct < 100 {
+				usedRestPx, usedRestCR := restPS.topRightPx, restPS.topRightCR
+				usedHoverPx, usedHoverCR := hoverPS.topRightPx, hoverPS.topRightCR
+				usedFocusCR := focusPS.topRightCR
+				if !closeRGB(usedRestPx, tok.Border.Hairline, 3) {
+					t.Errorf("%g%% rest used track = %v, want Border.Hairline %v", pct, usedRestPx, tok.Border.Hairline)
+				}
+				if !closeRGB(usedHoverPx, tok.Border.Subtle, 3) {
+					t.Errorf("%g%% hover used track = %v, want Border.Subtle %v", pct, usedHoverPx, tok.Border.Subtle)
+				}
+				if usedHoverCR <= usedRestCR {
+					t.Errorf("%g%% hover used track CR %.2f did not rise above rest %.2f", pct, usedHoverCR, usedRestCR)
+				}
+				if ratio := usedFocusCR / usedRestCR; ratio < 2.0 {
+					t.Errorf("%g%% focus/rest used track CR ratio = %.2f (%.2f/%.2f), want >= 2.0", pct, ratio, usedFocusCR, usedRestCR)
+				}
+				if ratio := usedFocusCR / usedHoverCR; ratio < 1.4 {
+					t.Errorf("%g%% focus/hover used track CR ratio = %.2f (%.2f/%.2f), want >= 1.4", pct, ratio, usedFocusCR, usedHoverCR)
+				}
+			}
+		})
+	}
+}
+
 func TestUsageBorderUnfocusedAndOffPixelMatrix(t *testing.T) {
 	type borderVariant struct {
 		name     string
@@ -570,8 +705,19 @@ func TestUsageBorderUnfocusedAndOffPixelMatrix(t *testing.T) {
 		{"100pct", false, 100},
 	}
 
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	for _, tc := range []struct {
+		name         string
+		mode         theme.AppearanceMode
+		highContrast bool
+	}{
+		{"light", theme.AppearanceLight, false},
+		{"lightHC", theme.AppearanceLight, true},
+		{"dark", theme.AppearanceDark, false},
+		{"darkHC", theme.AppearanceDark, true},
+		{"black", theme.AppearanceBlack, false},
+		{"blackHC", theme.AppearanceBlack, true},
+	} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.highContrast})
 		tok := app.Tokens()
 		for _, v := range variants {
 			var cases []quotaCase
@@ -581,7 +727,7 @@ func TestUsageBorderUnfocusedAndOffPixelMatrix(t *testing.T) {
 				cases = quotas
 			}
 			for _, q := range cases {
-				name := fmt.Sprintf("%s/%s/%s", mode, v.name, q.name)
+				name := fmt.Sprintf("%s/%s/%s", tc.name, v.name, q.name)
 				t.Run(name, func(t *testing.T) {
 					state := composer.NewState()
 					t.Cleanup(state.Close)

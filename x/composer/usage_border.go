@@ -89,32 +89,24 @@ func readUsageBorder(u UsageBorderOptions) (float64, bool) {
 
 func resolveUsageTrack(
 	tok theme.Tokens,
-	unknown, isHover, stroked, hc bool,
+	unknown, isHover, stroked, darkElevated bool,
 ) (s.Color, float32) {
-	if unknown {
-		if stroked {
-			if isHover {
-				return tok.Border.Subtle, theme.BorderWidthBase
-			}
-			return tok.Border.Hairline, theme.BorderWidthBase
-		}
+	switch {
+	case unknown && !stroked:
 		if isHover {
 			return tok.Border.Control, theme.BorderWidthBase
 		}
 		return tok.Border.Base, theme.BorderWidthBase
-	}
-
-	if stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
-		if isHover && (!stroked || hc) {
+	case !unknown && darkElevated:
+		if isHover {
 			return tok.Border.Strong, theme.BorderWidthBase
 		}
 		return tok.Border.Control, theme.BorderWidthBase
-	}
-
-	if isHover {
+	case isHover:
 		return tok.Border.Subtle, theme.BorderWidthBase
+	default:
+		return tok.Border.Hairline, theme.BorderWidthBase
 	}
-	return tok.Border.Hairline, theme.BorderWidthBase
 }
 
 func resolveUsageBorderSpec(
@@ -196,7 +188,10 @@ func resolveUsageBorderSpec(
 		}
 	}
 
-	track, trackWidth := resolveUsageTrack(tok, unknown, isHover, stroked, hc)
+	// Standard stroked-elevation (pure black) canvases stay quiet while unfocused
+	// so focusing produces a clear brightness jump; high contrast keeps control elevation.
+	darkElevated := (!stroked || hc) && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
+	track, trackWidth := resolveUsageTrack(tok, unknown, isHover, stroked, darkElevated)
 	if unknown {
 		return usageSpec{
 			TrackColor: track,
@@ -205,7 +200,6 @@ func resolveUsageBorderSpec(
 	}
 
 	var activeColor s.Color
-	darkCanvas := stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
 	switch style {
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
@@ -231,15 +225,19 @@ func resolveUsageBorderSpec(
 			}
 		}
 	default:
-		// Keep the track at control contrast while the arc brightens on interaction.
-		if darkCanvas && !depleted && planTintAmount == 0 {
+		// Keep the track at control contrast on elevated dark canvases while
+		// the arc brightens on interaction.
+		if darkElevated && !depleted && planTintAmount == 0 {
 			track = tok.Border.Control
 		}
 		switch {
-		case darkCanvas && isHover:
+		case darkElevated && isHover:
 			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
-		case darkCanvas:
+		case darkElevated:
 			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
+		case isHover && stroked:
+			// Step only partway toward Text.Secondary so hover stays well below Focus.Ring.
+			activeColor = tok.Text.Tertiary
 		case isHover:
 			activeColor = tok.Text.Secondary
 		default:

@@ -118,7 +118,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// On standard OLED pure black, no bright artifact appears in the depleted top-left gap
-			// (resting track matches tok.Border.Control #6B6B6B, well below the lit arc).
+			// (resting track matches tok.Border.Hairline #3D3D3D, well below the lit arc).
 			if tc.mode == theme.AppearanceBlack && !tc.highContrast && restGapPx.R >= 130 {
 				t.Fatalf("OLED depleted top-left gap painted bright corner artifact %v", restGapPx)
 			}
@@ -624,11 +624,16 @@ func TestUsageBorderMonochromeDarkAndOLEDMatchControlBorderVisibility(t *testing
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
-			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			wantTrack := tok.Border.Control
+			if tc.mode == theme.AppearanceBlack {
+				// Standard pure black stays quiet at rest so focusing stands out clearly.
+				wantTrack = tok.Border.Hairline
+			}
+			wantTrackCR := theme.ContrastRatio(wantTrack, tok.Surface.Canvas)
 			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
 			litCR, litPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2-30), int(card.Y+card.H)-3, int(card.X+card.W/2+30), int(card.Y+card.H))
-			if gapCR < wantControlCR*0.92 {
-				t.Fatalf("%s depleted outer track contrast %.2f (%v) below input Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			if gapCR < wantTrackCR*0.92 {
+				t.Fatalf("%s depleted outer track contrast %.2f (%v) below expected track %.2f", tc.name, gapCR, gapPx, wantTrackCR)
 			}
 			if litCR <= gapCR*1.12 {
 				t.Fatalf("%s lit arc contrast %.2f (%v) did not stand above outer track %.2f (%v)", tc.name, litCR, litPx, gapCR, gapPx)
@@ -670,10 +675,14 @@ func TestUsageBorderFractionalCoordsDarkAlignedAndLightUnmodified(t *testing.T) 
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
-			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			wantTrack := tok.Border.Control
+			if tc.mode == theme.AppearanceBlack {
+				wantTrack = tok.Border.Hairline
+			}
+			wantTrackCR := theme.ContrastRatio(wantTrack, tok.Surface.Canvas)
 			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
-			if gapCR < wantControlCR*0.92 {
-				t.Fatalf("%s fractional-coord depleted track contrast %.2f (%v) below Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			if gapCR < wantTrackCR*0.92 {
+				t.Fatalf("%s fractional-coord depleted track contrast %.2f (%v) below expected track %.2f", tc.name, gapCR, gapPx, wantTrackCR)
 			}
 			// Focus the editor so the 1.5-DIP focus arc paints on the exact same snapped outer rect.
 			ed, ok := tt.AccessByRole(ui.RoleTextField, "")
