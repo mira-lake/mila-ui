@@ -378,7 +378,7 @@ func TestDeckWheelAndSelectionReveal(t *testing.T) {
 	h := testkit.New(t, func() { tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck}) }, testkit.WithSize(450, 160), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
 	first := h.MustFind("Document 0")
-	h.Scroll(pt(190, first.Y+first.H/2), 0, 180)
+	h.SendScroll(pt(190, first.Y+first.H/2), ui.ScrollEvent{DY: 180})
 	h.Advance(time.Second)
 	if after := h.MustFind("Document 0"); after.X >= first.X || selected.Peek() != "0" {
 		t.Fatalf("wheel did not pan independently: %v to %v", first, after)
@@ -387,5 +387,74 @@ func TestDeckWheelAndSelectionReveal(t *testing.T) {
 	h.Advance(time.Second)
 	if box := h.MustFind("Document 9"); box.X < 0 || box.X+box.W > 450 {
 		t.Fatalf("selection outside viewport: %v", box)
+	}
+}
+
+func TestDeckWheelRouting(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		event ui.ScrollEvent
+	}{
+		{"precise", ui.ScrollEvent{DY: 40, Precise: true}},
+		{"momentum", ui.ScrollEvent{DY: 40, Momentum: true}},
+		{"gesture", ui.ScrollEvent{DY: 40, Phase: ui.ScrollBegan}},
+		{"modified", ui.ScrollEvent{DY: 40, Mods: ui.Ctrl}},
+		{"diagonal", ui.ScrollEvent{DX: 8, DY: 40}},
+		{"fits", ui.ScrollEvent{DY: 40}},
+		{"boundary", ui.ScrollEvent{DY: 4000}},
+		{"burst", ui.ScrollEvent{DY: 24}},
+		{"rtl", ui.ScrollEvent{DY: 24}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := make([]tabs.Item, 10)
+			for i := range items {
+				items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+			}
+			if tc.name == "fits" {
+				items = items[:1]
+			}
+			outer := ui.NewScrollState()
+			var c *ui.Context
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				ui.ScrollView().Style(s.Size(s.Fill, s.Fill)).TrackScroll(outer).Children(func() {
+					tabs.Tabs(ui.NewSignal("0"), items, tabs.Options{Variant: tabs.Deck})
+					ui.Box().Style(s.Height(1100), s.Shrink(0))
+				})
+			}, testkit.WithSize(450, 160), testkit.WithReduceMotion(true))
+			if tc.name == "rtl" {
+				h.SetDirection(ui.RightToLeft)
+			}
+			h.Advance(time.Second)
+			first := h.MustFind("Document 0")
+			p := pt(190, first.Y+first.H/2)
+			switch tc.name {
+			case "burst", "rtl", "boundary":
+				// Send a second event before the first scroll request reaches layout.
+				c.Post(func() { h.SendScroll(p, ui.ScrollEvent{DY: 32}) })
+			}
+			h.SendScroll(p, tc.event)
+			h.Advance(time.Second)
+			dx := first.X - h.MustFind("Document 0").X
+			y := outer.Y()
+			switch tc.name {
+			case "burst", "rtl":
+				if math.Abs(float64(dx)) != 56 || y != 0 {
+					t.Fatalf("two wheel ticks moved by (%v,%v)", dx, y)
+				}
+			case "boundary":
+				if dx <= 0 || y <= 0 {
+					t.Fatalf("expected strip and then page to scroll, got (%v,%v)", dx, y)
+				}
+			case "diagonal":
+				if dx != 8 {
+					t.Fatalf("horizontal movement %v", dx)
+				}
+			default:
+				if dx != 0 || y <= 0 {
+					t.Fatalf("expected vertical scroll only, got (%v,%v)", dx, y)
+				}
+			}
+		})
 	}
 }

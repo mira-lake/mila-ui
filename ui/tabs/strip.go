@@ -182,11 +182,17 @@ func (st *tabsState) mountViewport() {
 	).Role(ui.RoleScroll).TrackScroll(st.scrollState)
 
 	scrollView.OnScroll(func(ev ui.ScrollEvent) bool {
-		if ev.DX != 0 || ev.DY == 0 || ev.Mods != 0 {
+		if ev.DX != 0 || ev.DY == 0 || ev.Mods != 0 || ev.Precise || ev.Momentum || ev.Phase != ui.ScrollNoPhase {
 			return false
 		}
-		x := ui.Untrack(st.scrollState.X)
-		next := min(max(x+ev.DY, 0), ui.Untrack(st.scrollState.MaxX))
+		// Consecutive wheel ticks can arrive before layout publishes X.
+		limit := ui.Untrack(st.scrollState.MaxX)
+		x, _, pending := st.scrollState.Target()
+		if !pending {
+			x = ui.Untrack(st.scrollState.X)
+		}
+		x = min(max(x, 0), limit)
+		next := min(max(x+ev.DY, 0), limit)
 		if next == x {
 			return false
 		}
