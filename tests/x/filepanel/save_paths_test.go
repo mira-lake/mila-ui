@@ -348,3 +348,35 @@ func TestPanelReturnWithSupersededEcho(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuedSaveAcrossReplacement(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		for _, action := range []string{"edit", "save"} {
+			t.Run(path+"/"+action, func(t *testing.T) {
+				w := openDraftWindow(t, false, false, path, "A")
+				w.replace("B")
+				w.save()
+				w.save()
+				w.leaveDocument()
+				w.publish("3", "R")
+				w.Frame()
+				if got := w.panelText(path); got != "R" {
+					t.Fatalf("reopened %q, want replacement", got)
+				}
+				clickEditorBody(t, w.Tester, path)
+				w.replace("D")
+				if action == "save" {
+					w.save()
+				}
+				w.expectWrites(t, 1, "1", "B")
+				w.replies[0]("2", nil)
+				w.Frame()
+				if action == "save" {
+					w.expectWrites(t, 2, "3", "D")
+				} else {
+					w.expectWrites(t, 1, "1", "B")
+				}
+			})
+		}
+	}
+}

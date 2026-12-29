@@ -156,6 +156,11 @@ func (q *saveSession) adopt(doc *Document) {
 	q.buffer, q.markdown, q.richReceipt = nil, nil, nil
 	q.reload, q.failed, q.autoEnabled = true, false, false
 	q.waitingExplicit = false
+	// Keep the outstanding write for serialization, but only a new
+	// request may save edits to the replacement.
+	if q.flight != nil {
+		q.flight.queued = noSave
+	}
 }
 
 func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
