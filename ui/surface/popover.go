@@ -133,8 +133,10 @@ func Popover(anchor ui.Element, open *ui.Signal[bool], body func()) {
 
 // PopoverWith builds interactive content in a native anchored popover
 // configured by o. Passing a nil open signal renders nothing safely.
-// If a focused panel unmounts temporarily and focus is outside the
-// anchor on return, the popover requests dismissal before rebuilding.
+// Switching directly between valid anchors clears panel focus until the
+// new panel opens. If a focused panel was suspended and another control
+// outside the current anchor has focus on return, the popover requests
+// dismissal before rebuilding.
 // When the declaration and anchor are in separate subtrees, hiding only
 // the declaration takes effect after layout. To suspend input immediately,
 // disable the declaration's container or close the popover as well.
@@ -170,10 +172,10 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	layoutSize := ui.NewSignal(winSize.Peek()).OwnedWrite()
 	ui.AfterFrame(func() { layoutSize.Set(winSize.Peek()) })
 
-	var focusAnchor ui.Element
+	var focusPanel ui.Element
 	readers.WatchBool(open.Get, func(on, _ bool) {
 		if !on {
-			focusAnchor = ui.Element{}
+			focusPanel = ui.Element{}
 		}
 	})
 	first, preopen := true, open.Peek()
@@ -225,11 +227,9 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		// Decide before PopoverBase builds a new panel and runs AutoFocus.
 		readers.WatchBool(presence.Signal().Get, func(show, _ bool) {
-			if show && focusAnchor != (ui.Element{}) {
-				// Rebinding a focused panel can return focus to its old trigger.
-				restored := focusAnchor.Valid() && focusAnchor.Focused()
-				focusAnchor = ui.Element{}
-				if !restored && !el.FocusWithin() && (c.Root().FocusWithin() || c.FocusInOverlay()) {
+			if show && focusPanel != (ui.Element{}) {
+				focusPanel = ui.Element{}
+				if !el.FocusWithin() && (c.Root().FocusWithin() || c.FocusInOverlay()) {
 					presence.RequestDismiss()
 				}
 			}
@@ -240,12 +240,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			// clear native focus before the panel's cleanup runs.
 			readers.WatchBool(panel.FocusWithin, func(inside, _ bool) {
 				if inside {
-					focusAnchor = el
+					focusPanel = panel
 				}
 			})
 			panel.OnFocusLeave(func() {
 				if c.Root().FocusWithin() || c.FocusInOverlay() {
-					focusAnchor = ui.Element{}
+					focusPanel = ui.Element{}
 				}
 			})
 			guardInput(panel, blocked, func() bool {
@@ -353,6 +353,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	}
 
 	if hasAnchorReader {
+		// Blur before teardown so the native layer cannot restore its opener.
+		ui.Watch(anchorSrc.Get, func(next, prev ui.Element) {
+			if prev.Valid() && next.Valid() && focusPanel.FocusWithin() {
+				c.Blur()
+			}
+		})
 		mount.KeyedUint64(func() uint64 {
 			return anchorSrc.Get().ID()
 		}, func(uint64) {

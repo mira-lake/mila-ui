@@ -217,3 +217,78 @@ func TestPopoverRebindFromFocusedContent(t *testing.T) {
 		t.Fatalf("open=%v dismiss=%d builds=%d firstFocused=%t", open.Peek(), dismiss, builds, h.Focused("First"))
 	}
 }
+
+func TestPopoverRebindFocusReturn(t *testing.T) {
+	for _, mode := range []string{"shortcut", "child", "resume", "tab back", "host transfer", "host return"} {
+		t.Run(mode, func(t *testing.T) {
+			open, hidden := ui.NewSignal(false), ui.NewSignal(mode != "shortcut" && mode != "child")
+			anchor := ui.NewSignal(ui.Element{}).OwnedWrite()
+			var first, host ui.Element
+			dismiss := 0
+			h := testkit.New(t, func() {
+				host = ui.TextInput(ui.NewSignal("")).Label("Host")
+				ui.Shortcut(ui.Ctrl, ui.KeyK, func() { open.Set(true) })
+				first = ui.Button("First").OnClick(func() { open.Set(true) })
+				if mode == "child" {
+					first = ui.Column().Children(func() { ui.Button("Child").OnClick(func() { open.Set(true) }) })
+				}
+				second := ui.Button("Second").Hidden(hidden)
+				ui.Button("After")
+				anchor.Set(first)
+				surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
+					AnchorReader: anchor, OnDismiss: func() { dismiss++ },
+				}, func() {
+					ui.Button("Next").AutoFocus().OnClick(func() { anchor.Set(second) })
+				})
+			})
+			h.SettleFrames(3)
+			switch mode {
+			case "shortcut", "host transfer", "resume":
+				h.MustFocus("Host")
+				h.Key(ui.Ctrl, ui.KeyK)
+			case "child":
+				h.MustClick("Child")
+			default:
+				h.MustClick("First")
+			}
+			h.SettleFrames(3)
+			if !h.Focused("Next") {
+				t.Fatal("initial focus")
+			}
+			h.MustClick("Next")
+			h.SettleFrames(4)
+			if mode == "resume" {
+				if h.Focused("Host") || h.HasText("Next") || !open.Peek() {
+					t.Fatal("rebind returned focus to the opener while suspended")
+				}
+				hidden.Set(false)
+				h.SettleFrames(4)
+			}
+			if !hidden.Peek() {
+				if !open.Peek() || dismiss != 0 || !h.Focused("Next") {
+					t.Fatalf("open=%t dismiss=%d", open.Peek(), dismiss)
+				}
+				return
+			}
+			if mode == "tab back" {
+				first.Focus()
+				h.Frame()
+				h.Key(0, ui.KeyTab)
+				h.Key(ui.Shift, ui.KeyTab)
+			} else {
+				host.Focus()
+				h.Frame()
+				first.Focus()
+				h.Frame()
+			}
+			if !h.Focused("First") || !open.Peek() {
+				t.Fatal("focus not on first during suspension")
+			}
+			hidden.Set(false)
+			h.SettleFrames(4)
+			if open.Peek() || dismiss != 1 || !h.Focused("First") {
+				t.Fatalf("open=%t dismiss=%d first=%t", open.Peek(), dismiss, h.Focused("First"))
+			}
+		})
+	}
+}
