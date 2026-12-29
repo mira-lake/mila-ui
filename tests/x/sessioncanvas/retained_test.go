@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 )
 
@@ -15,11 +17,13 @@ func TestLaunchCanvasKeepsSessionMountedAndQuiesces(t *testing.T) {
 	ready := ui.NewSignal(true)
 	var session ui.Element
 	builds, ends := 0, 0
+	var fill s.Color
 	tt := panelTester(t, func() {
 		ui.Show(ready.Get, func() {
 			sessioncanvas.LaunchCanvas(&state, sessioncanvas.LaunchCanvasOptions{Active: active.Get, Composer: func() { ui.Text("Compose") }, SessionView: func() {
 				builds++
-				session = ui.Text("Working")
+				fill = theme.TokensOf().Peek().Status.Success.Mark
+				session = ui.Box().Style(s.Size(s.Fill), s.Background(fill))
 			}, OnTransitionEnd: func() { ends++ }})
 		})
 	}, 740, 460)
@@ -28,6 +32,9 @@ func TestLaunchCanvasKeepsSessionMountedAndQuiesces(t *testing.T) {
 	tt.Advance(80 * time.Millisecond)
 	first := session
 	tt.Advance(time.Second)
+	if got, want := tt.Image().RGBAAt(370, 230), testkit.ColorFromStyle(fill); got != want {
+		t.Fatalf("settled session color=%v, want %v", got, want)
+	}
 	if first != session || !first.Valid() || builds != 1 || ends != 1 {
 		t.Fatalf("session remounted or completion repeated %d/%d", builds, ends)
 	}
