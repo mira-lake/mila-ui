@@ -52,3 +52,102 @@ func TestClickMenuReanchorKeepsNavigatedChoice(t *testing.T) {
 		t.Fatalf("calls=%d got=%+v, want b", calls, got)
 	}
 }
+
+func TestFilterRefreshInOnChangeRestoresAddFocus(t *testing.T) {
+	for _, style := range []filter.MenuStyle{
+		filter.ClickMenu,
+		filter.CascadingMenu,
+	} {
+		var st filter.State
+		var ctx *ui.Context
+		fs := []filter.Field{{
+			ID: "f", Label: "Status", Kind: filter.Choice,
+			Operators: []filter.Operator{{ID: "eq"}},
+			Options:   []filter.Option{{ID: "a", Label: "Alpha"}},
+		}}
+		var src *ui.AsyncSource[[]filter.Field]
+		v := ui.NewSignalFunc([]filter.Condition(nil), nil)
+		calls := 0
+
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			data, writer := ui.NewAsyncSource[[]filter.Field]()
+			src = writer
+			src.Resolve(fs)
+
+			filter.Editor(&st, v, data, filter.Options{
+				MenuStyle: style,
+				OnChange: func(next []filter.Condition) {
+					calls++
+					v.Set(next)
+					src.SetPending()
+				},
+			})
+		}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.MustFocus("Add filter")
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyRight)
+		h.Key(0, ui.KeyEnter)
+
+		if st.Open() || calls != 1 || len(v.Peek()) != 1 {
+			t.Fatalf("style=%d calls=%d open=%t values=%v",
+				style, calls, st.Open(), v.Peek())
+		}
+
+		src.Resolve(fs)
+		h.SettleFrames(3)
+
+		root, overlay := ctx.Root().FocusWithin(), ctx.FocusInOverlay()
+		a, ok := h.AccessNamed("Add filter")
+		if !ok || a.Disabled {
+			t.Fatal("Add unavailable after refresh")
+		}
+
+		h.Key(0, ui.KeyDown)
+		if !a.Focused || !st.Open() || calls != 1 {
+			t.Errorf(
+				"style=%d focused=%t open=%t calls=%d root=%t overlay=%t",
+				style, a.Focused, st.Open(), calls, root, overlay,
+			)
+		}
+	}
+
+	t.Run("respects-host-focus", func(t *testing.T) {
+		var st filter.State
+		var outside ui.Element
+		fs := []filter.Field{{
+			ID: "f", Label: "Status", Kind: filter.Choice,
+			Operators: []filter.Operator{{ID: "eq"}},
+			Options:   []filter.Option{{ID: "a", Label: "Alpha"}},
+		}}
+		var src *ui.AsyncSource[[]filter.Field]
+		v := ui.NewSignalFunc([]filter.Condition(nil), nil)
+		h := testkit.New(t, func() {
+			data, writer := ui.NewAsyncSource[[]filter.Field]()
+			src = writer
+			src.Resolve(fs)
+			ui.Column().Children(func() {
+				filter.Editor(&st, v, data, filter.Options{
+					OnChange: func(next []filter.Condition) {
+						v.Set(next)
+						outside.Focus()
+						src.SetPending()
+					},
+				})
+				outside = ui.Button("Outside")
+			})
+		}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustFocus("Add filter")
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyRight)
+		h.Key(0, ui.KeyEnter)
+		src.Resolve(fs)
+		h.SettleFrames(3)
+		if !h.Focused("Outside") {
+			t.Fatal("refresh stole host-assigned focus")
+		}
+	})
+}
