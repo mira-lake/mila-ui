@@ -378,12 +378,27 @@ func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, files *
 // Keep a captured range on an unchanged flank. If edits overlap it,
 // insert at the caret without replacing a later selection.
 func (p pendingTextAnchor) placement(s *State) (int, int) {
-	if p.textAtPaste == s.Text || strings.HasPrefix(s.Text, p.textAtPaste[:runeByteOffset(p.textAtPaste, p.endRune)]) {
+	if p.textAtPaste == s.Text {
 		return p.startRune, p.endRune
 	}
-	if strings.HasSuffix(s.Text, p.textAtPaste[runeByteOffset(p.textAtPaste, p.startRune):]) {
-		delta := utf8.RuneCountInString(s.Text) - utf8.RuneCountInString(p.textAtPaste)
-		return p.startRune + delta, p.endRune + delta
+	old, next := []rune(p.textAtPaste), []rune(s.Text)
+	limit := min(len(old), len(next))
+	prefix, suffix := 0, 0
+	for prefix < limit && old[prefix] == next[prefix] {
+		prefix++
+	}
+	// Overlapping matches can describe different surviving copies of the same text.
+	for suffix < limit && old[len(old)-1-suffix] == next[len(next)-1-suffix] {
+		suffix++
+	}
+	if prefix+suffix <= limit {
+		if prefix > 0 && prefix >= p.endRune {
+			return p.startRune, p.endRune
+		}
+		if suffix > 0 && len(old)-suffix <= p.startRune {
+			delta := len(next) - len(old)
+			return p.startRune + delta, p.endRune + delta
+		}
 	}
 	_, at := s.TextSelection()
 	return at, at

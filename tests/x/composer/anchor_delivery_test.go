@@ -113,3 +113,49 @@ func TestAnchorRemoveActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestAnchorDeliveryAfterReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		name, old, next  string
+		lo, hi, from, to int
+	}{
+		{"first", "foo bar foo", "foo", 0, 3, 0, 8},
+		{"last", "foo bar foo", "foo", 8, 11, 3, 11},
+		{"lines", "item1\nitem2\nitem1\nitem2", "item1\nitem2", 12, 17, 11, 23},
+		{"duplicate", "foo", "foo foo", 0, 3, 0, 0},
+		{"replace", "hello", "brand new", 0, 0, 0, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			f := newCompletionInputTest(t)
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}
+			f.remount()
+			click(t, f.Harness, "Message composer")
+			f.Type(tc.old)
+			f.editor.SetTextSelection(tc.lo, tc.hi)
+			f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+			f.batch(func() { f.Key(ui.Cmd, ui.KeyV) }, func() {
+				f.editor.SetTextSelection(tc.from, tc.to)
+				if tc.name == "duplicate" {
+					f.Type("foo ")
+				} else if tc.name == "replace" {
+					f.Type(tc.next)
+				} else {
+					f.Key(0, ui.KeyBackspace)
+				}
+				if f.state.Text != tc.next {
+					t.Fatalf("before delivery: %q", f.state.Text)
+				}
+				f.editor.SetTextSelection(1, len(tc.next))
+				files.FlushAsync()
+			})
+			f.Frame()
+			f.Frame()
+			refs := f.state.References()
+			if len(refs) != 1 || f.state.Text != tc.next+refs[0].Token {
+				t.Fatalf("delivery changed surviving text: %q", f.state.Text)
+			}
+		})
+	}
+}
