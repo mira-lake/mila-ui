@@ -390,7 +390,7 @@ func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32
 				ui.Column().Key("launch-composer-row").
 					Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0), style.Align(style.Center), style.Padding(0, pad[1], 0, pad[3])).
 					Children(func() {
-						composerSlot := ui.Column().Key("launch-composer").
+						composerSlot := ui.Column().Key("launch-composer").Disabled(active.Get).DimDisabled(false).
 							Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0))
 						composerSlot.Children(func() {
 							o.Composer()
