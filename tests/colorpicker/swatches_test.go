@@ -167,6 +167,40 @@ func TestSwatchClickAndAddReadReplacementList(t *testing.T) {
 	}
 }
 
+func TestSwatchDragStopsAtScrollViewport(t *testing.T) {
+	palette := make([]s.Color, 160)
+	for i := range palette {
+		palette[i] = s.RGB(uint8(i), 32, 64)
+	}
+	h := newSwatchHostWith(t, palette, 640, 550, 120)
+	h.max.Set(len(palette))
+	tt := h.tt
+	tt.SettleFrames(2)
+	popup := tt.MustAccessByRole(ui.RolePopup, "Accent").Bounds
+	tt.Scroll(popup.Center(), 0, 950)
+	tt.SettleFrames(2)
+	p := swatchCenter(t, tt, palette[144], 0)
+	if !popup.Contains(p) || popup.Y < 60 {
+		t.Fatalf("expected visible tile and room above popup: point=%v popup=%v", p, popup)
+	}
+	tt.Press(p, 0)
+	for p.Y -= 8; p.Y >= popup.Y; p.Y -= 8 {
+		tt.MoveTo(p)
+	}
+	before := slices.Clone(h.swatches.Peek())
+	if h.proposals == 0 || before[144] == palette[144] {
+		t.Fatal("visible drag did not reorder")
+	}
+	calls := h.proposals
+	for ; p.Y >= 8; p.Y -= 8 {
+		tt.MoveTo(p)
+	}
+	tt.Release(p)
+	if calls != h.proposals || !slices.Equal(before, h.swatches.Peek()) {
+		t.Fatalf("drag above popup proposed %d extra moves", h.proposals-calls)
+	}
+}
+
 func TestSwatchDragResolvesBothEndsAfterHostEdit(t *testing.T) {
 	r, g, b := s.Hex("#FF0000"), s.Hex("#00FF00"), s.Hex("#0000FF")
 	for _, tc := range []struct {

@@ -50,7 +50,7 @@ func (d *swatchDrag) reset() {
 	*d = swatchDrag{}
 }
 
-func (d *swatchDrag) trackMove(pt ui.Point, layout *swatchLayoutSnapshot) swatchAction {
+func (d *swatchDrag) trackMove(pt ui.Point, shown ui.Rect, layout *swatchLayoutSnapshot) swatchAction {
 	if !d.active || layout == nil {
 		return swatchAction{}
 	}
@@ -62,7 +62,7 @@ func (d *swatchDrag) trackMove(pt ui.Point, layout *swatchLayoutSnapshot) swatch
 	if !d.moved {
 		return swatchAction{}
 	}
-	target, ok := layout.hitTest2D(pt)
+	target, ok := layout.hitTest2D(pt, shown)
 	if !ok {
 		d.lastTarget = d.source
 		return swatchAction{}
@@ -163,7 +163,7 @@ func bindSwatchTileGesture(
 			if !ok {
 				return
 			}
-			if act := drag.trackMove(pt, &store.layout); act.kind != swatchIdle {
+			if act := drag.trackMove(pt, store.row.Shown(), &store.layout); act.kind != swatchIdle {
 				runAction(act)
 			}
 		case ui.PointerRelease:

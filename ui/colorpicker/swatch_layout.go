@@ -32,16 +32,19 @@ type swatchLayoutSnapshot struct {
 	bounds ui.Rect
 }
 
-func (l *swatchLayoutSnapshot) hitTest2D(pt ui.Point) (swatchItemKey, bool) {
-	if len(l.slots) == 0 || len(l.rows) == 0 {
+func (l *swatchLayoutSnapshot) hitTest2D(pt ui.Point, shown ui.Rect) (swatchItemKey, bool) {
+	if !shown.Contains(pt) || len(l.slots) == 0 || len(l.rows) == 0 {
 		return swatchItemKey{}, false
 	}
 	if pt.Y < l.bounds.Y-swatchDragVerticalSlop || pt.Y > l.bounds.Y+l.bounds.H+swatchDragVerticalSlop {
 		return swatchItemKey{}, false
 	}
-	bestRow := 0
+	bestRow := -1
 	bestRowDist := float32(math.Inf(1))
 	for i, band := range l.rows {
+		if band.bottom <= shown.Y || band.top >= shown.Y+shown.H {
+			continue
+		}
 		cy := (band.top + band.bottom) * 0.5
 		d := pt.Y - cy
 		if d < 0 {
@@ -51,6 +54,9 @@ func (l *swatchLayoutSnapshot) hitTest2D(pt ui.Point) (swatchItemKey, bool) {
 			bestRowDist = d
 			bestRow = i
 		}
+	}
+	if bestRow < 0 {
+		return swatchItemKey{}, false
 	}
 	band := l.rows[bestRow]
 	bestSlot := band.first
