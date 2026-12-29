@@ -13,7 +13,7 @@ import (
 func TestLinkOwnsUnderlineInk(t *testing.T) {
 	tok := theme.Resolve(theme.AppearanceBlack, false)
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.DecorationColor(tok.Border.FrameFocus)).Children(func() {
+		ui.Column().Style(s.LineHeight(theme.LineHeightReading), s.DecorationColor(tok.Border.FrameFocus)).Children(func() {
 			link.Link("Visible", "docs", link.Options{Underline: true})
 			link.Link("Hover", "docs", link.Options{})
 			link.Link("Empty", "", link.Options{Underline: true})
@@ -38,5 +38,64 @@ func TestLinkOwnsUnderlineInk(t *testing.T) {
 		h.MustHover(name)
 		h.Frame()
 		check(name, tok.Action.InlineHover)
+	}
+}
+
+func TestLinkUnderlineGap(t *testing.T) {
+	const label = "项目使用说明"
+	const width = 6 * 14
+	for _, tc := range []struct {
+		name    string
+		text    string
+		reading bool
+		lines   int
+	}{
+		{"wrapped", label + label, true, 2},
+		{"compact", label, false, 1},
+		{"compact-wrapped", label + label, false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				col := ui.Column().Style(s.Width(width), s.FontSize(14))
+				if tc.reading {
+					col.Style(s.LineHeight(theme.LineHeightReading), s.Overflow(s.Clip))
+				}
+				col.Children(func() {
+					ui.RichText(func() {
+						link.Link(tc.text, "docs", link.Options{Underline: true})
+					})
+				})
+			}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(160, 100))
+			first := h.SnapshotRGBA()
+			h.Frame()
+			img := h.Image()
+			if !testkit.ImagesEqual(first, img) {
+				t.Error("underline moved after the first frame")
+			}
+			// Natural leading can put the underline just outside the text box.
+			bottom, lines := -1, 0
+			for y := 0; y < img.Bounds().Dy(); y++ {
+				ink := 0
+				for x := 0; x < width; x++ {
+					if img.RGBAAt(x, y).R > 18 {
+						ink++
+					}
+				}
+				if ink == width {
+					lines++
+					gap := y - bottom - 1
+					if tc.reading && gap != 2 {
+						t.Errorf("row %d: reading gap = %d px, want 2", lines, gap)
+					} else if gap < 1 {
+						t.Errorf("row %d: compact gap = %d px, want at least 1", lines, gap)
+					}
+				} else if ink > 0 {
+					bottom = y
+				}
+			}
+			if lines != tc.lines {
+				t.Errorf("got %d full-width underlines, want %d", lines, tc.lines)
+			}
+		})
 	}
 }

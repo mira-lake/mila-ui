@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -390,10 +391,12 @@ func (m *readerBodyMount) buildViewportSection() {
 	// Native Markdown inherits one decoration ink for all runs. Scope it
 	// below the header and find bar, across both single and windowed views.
 	viewportFrame.Style(s.Dynamic(func() s.Attr {
-		if line := m.presMemo.Get().underline; line.IsSet() {
-			return s.DecorationColor(line)
+		pres := m.presMemo.Get()
+		offset := s.UnderlineOffset(themerecipe.LinkUnderlineOffset(pres.body))
+		if pres.underline.IsSet() {
+			return s.Of(offset, s.DecorationColor(pres.underline))
 		}
-		return s.Attr{}
+		return offset
 	}))
 	viewportFrame.Children(func() {
 		mountView := func() { m.mountMarkdownView() }

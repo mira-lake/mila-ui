@@ -5,6 +5,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// LinkUnderlineOffset leaves room for ink that extends below the baseline.
+func LinkUnderlineOffset(fontSize float32) float32 {
+	return 0.5 + fontSize/5
+}
+
 type CalendarFocusPlan struct {
 	Ring, Separator s.Color
 	Width           float32
