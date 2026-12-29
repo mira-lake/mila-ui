@@ -29,21 +29,16 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	initEntry := entryMemo.Peek()
 	rec := st.rowRecorder(initEntry.slotKey)
+	scope := ui.NewMemo(func() string { return entryMemo.Get().item.Scope })
 	// The picker writes its candidate before OnChange validates it.
-	scope := ui.NewSignal(initEntry.item.Scope)
 	scopeSig := ui.NewSignal(env.meta.Peek().selectedScope(initEntry.item.Scope))
-	currentItem := func() Item {
-		it := *entryMemo.Peek().item
-		it.Scope, it.Chord = scope.Peek(), rec.chordSig.Peek()
-		return it
-	}
+	currentItem := func() Item { return *entryMemo.Peek().item }
 
 	// Each published row is authoritative, including unchanged fields when
 	// the host rejected or normalized an optimistic edit.
 	readers.WatchChange(func() any { return entryMemo.Get() }, func() {
 		it := entryMemo.Peek().item
 		rec.chordSig.Set(it.Chord)
-		scope.Set(it.Scope)
 		scopeSig.Set(env.meta.Peek().selectedScope(it.Scope))
 	})
 
@@ -62,17 +57,14 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	}
 
 	handleChordChange := func(detail shortcut.ChangeDetail) {
-		if env.disabledNow() || chordReadOnlyMemo.Peek() {
-			rec.chordSig.Set(entryMemo.Peek().item.Chord)
+		it := currentItem()
+		if env.disabledNow() || chordReadOnlyMemo.Peek() || it.Scope != detail.Scope || !it.Chord.Equal(detail.Previous) {
+			rec.chordSig.Set(it.Chord)
 			return
 		}
-		curItem := currentItem()
-		if detail.Reason == shortcut.ChangeUseAnyway {
-			// The aggregate identifies the prompt, but the host expects a binding ID.
-			detail.Conflict = env.meta.Peek().bindingIndex.FirstConflict(detail.Current, curItem.ID, detail.Scope)
+		if !env.changeChord(it, detail) {
+			rec.chordSig.Set(it.Chord)
 		}
-		rec.chordSig.Set(detail.Current)
-		env.o.OnChordChange(curItem.ID, detail)
 	}
 
 	handleScopeChange := func(nextScope string) {
@@ -96,8 +88,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return
 		}
 		rec.state.Cancel()
-		scope.Set(nextScope)
-		env.o.OnScopeChange(curItem.ID, nextScope)
+		env.changeScope(curItem, nextScope)
 	}
 
 	recOpts := shortcut.RecorderOptions{
@@ -271,6 +262,8 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			s.Height(size),
 			kbMutedActionStyle(),
 		)
+		// Pointer actions stay available, but Tab must enter the prompt first.
+		readers.WatchBool(hasConflict.Get, func(pending, _ bool) { btn.TabStop(!pending) })
 		actionFocus.Watch(btn)
 		bindPanelAction(btn, env, chordReadOnlyMemo.Peek, func() func() bool {
 			prev := currentItem()
@@ -285,26 +278,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			it := currentItem()
 			rec.state.Cancel()
 			if reason == shortcut.ChangeReset {
-				if !showReset.Peek() || policy.RequestReset == nil {
-					return
+				if showReset.Peek() {
+					env.requestRowReset(policy, entryMemo, it)
 				}
-				target := it.DefaultScope
-				if env.o.OnScopeChange == nil {
-					target = it.Scope
-				}
-				policy.RequestReset(shortcutcore.RowReset{
-					Scope: target,
-					Valid: func() bool {
-						row := entryMemo.Get()
-						return !row.invalid && !row.item.Custom && row.item.Default.Equal(it.Default) && row.item.DefaultScope == it.DefaultScope
-					},
-					Confirm: func(confirmed shortcutcore.Conflict) {
-						if !sameReset(it, currentItem()) || !showReset.Peek() || env.disabledNow() {
-							return
-						}
-						applyRowReset(env, it, target, confirmed, rec.chordSig)
-					},
-				})
 				return
 			}
 			handleChordChange(shortcut.ChangeDetail{ID: it.ID, Scope: it.Scope, Previous: it.Chord, Reason: reason})
@@ -382,25 +358,4 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 func sameReset(a, b Item) bool {
 	return a.ID == b.ID && a.Scope == b.Scope && a.Chord.Equal(b.Chord) && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
-}
-
-func applyRowReset(env *panelEnv, it Item, target string, confirmed shortcutcore.Conflict, chord *ui.Signal[shortcut.Chord]) {
-	index := env.meta.Peek().bindingIndex
-	current := conflictBanner(index.Conflicts(it.Default, it.ID, target))
-	detail := shortcut.ChangeDetail{ID: it.ID, Scope: target, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
-	if current != nil {
-		if current.ID != confirmed.ID || current.Scope != confirmed.Scope || current.Label != confirmed.Label {
-			return
-		}
-		detail.Reason = shortcut.ChangeUseAnyway
-		detail.Conflict = index.FirstConflict(it.Default, it.ID, target)
-	}
-	// Hosts may publish both edits together after the callbacks return.
-	if it.Scope != target {
-		env.o.OnScopeChange(it.ID, target)
-	}
-	if current != nil || !it.Chord.Equal(it.Default) {
-		chord.Set(it.Default)
-		env.o.OnChordChange(it.ID, detail)
-	}
 }

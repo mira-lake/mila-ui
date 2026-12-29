@@ -304,7 +304,7 @@ func (state *RecorderState) requestReset(reset shortcutcore.RowReset) {
 	st.trigger.Focus()
 	conflict, found := lookup.resolve(candidate, false)
 	if !found {
-		reset.Confirm(shortcutcore.Conflict{})
+		reset.Confirm(conflict, found)
 		return
 	}
 	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, &reset)
@@ -451,7 +451,7 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
 			if pui.reset != nil {
 				s.finishPrompt(c)
-				pui.reset.Confirm(current)
+				pui.reset.Confirm(current, hasCurrent)
 				return
 			}
 			plat := fallbackOpts.Platform
