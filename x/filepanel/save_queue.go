@@ -102,6 +102,7 @@ type saveFlight struct {
 	queued              saveIntent
 	pendingConfirmation bool
 	detached            bool
+	moved               bool
 }
 
 func (f *saveFlight) request(intent saveIntent) {
@@ -120,12 +121,13 @@ func (q *saveSession) endMount() {
 }
 
 type saveQueue struct {
-	key            docSyncKey
-	base           string
-	owned          []string
-	flight         *saveFlight
-	conflict       *Document
-	reload, failed bool
+	key             docSyncKey
+	base            string
+	owned           []string
+	flight          *saveFlight
+	conflict        *Document
+	reload, failed  bool
+	waitingExplicit bool
 }
 
 func (q *saveSession) conflicted() bool { return q != nil && q.conflict != nil }
@@ -153,6 +155,7 @@ func (q *saveSession) adopt(doc *Document) {
 	q.base, q.conflict = doc.Revision, nil
 	q.buffer, q.markdown, q.richReceipt = nil, nil, nil
 	q.reload, q.failed, q.autoEnabled = true, false, false
+	q.waitingExplicit = false
 }
 
 func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
@@ -219,6 +222,14 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		p.cancelAutoSave()
 		return true
 	}
+	if q.waitingExplicit {
+		q.waitingExplicit = false
+		if !q.paused() && q.dirty() {
+			if send := p.followUp(doc, explicitSave); send != nil {
+				p.submit(key, explicitSave, send)
+			}
+		}
+	}
 	if p.target.path == key.path && p.target.kind == key.kind {
 		p.target = key
 	}
@@ -247,7 +258,16 @@ func (p *savePipeline) retireViewSave() {
 }
 
 func (p *savePipeline) edited() {
-	if q := p.queue; q != nil && q.failed {
+	q := p.queue
+	if q == nil {
+		return
+	}
+	if q.flight != nil {
+		// A new edit can arm the current mount even when the original
+		// attempt belonged to an earlier one.
+		q.flight.detached = false
+	}
+	if q.failed {
 		q.failed = false
 		p.refresh(q)
 	}
@@ -322,7 +342,7 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 			// An unmounted panel can lose its data source before the host
 			// settles a write. Only a mounted root change retires its drafts.
 			if !p.view && p.gate == nil && doc == nil {
-				p.finish(q, revision, err, nil)
+				p.finish(q, revision, err, nil, false)
 				return
 			}
 			p.invalidate(q, doc)
@@ -333,11 +353,19 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 		if f.queued != noSave && p.followUp != nil {
 			followUp = p.followUp(doc, f.queued)
 		}
-		p.finish(q, revision, err, followUp)
+		if f.moved {
+			p.retireViewSave()
+			if f.queued == explicitSave && followUp != nil && !q.paused() && q.dirty() {
+				p.submit(q.key, explicitSave, followUp)
+			}
+			p.refresh(q)
+			return
+		}
+		p.finish(q, revision, err, followUp, doc != nil && doc.Loading)
 	})
 }
 
-func (p *savePipeline) finish(q *saveSession, revision string, err error, send saveHandler) {
+func (p *savePipeline) finish(q *saveSession, revision string, err error, send saveHandler, loading bool) {
 	f := q.flight
 	q.flight = nil
 	current := !q.reload && q.base == f.base
@@ -392,6 +420,9 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 			if !dirty {
 				f.queued = noSave
 			}
+		}
+		if !same && f.queued == explicitSave && !q.paused() && loading {
+			q.waitingExplicit = true
 		}
 		if !same && f.queued != noSave && !q.paused() && send != nil {
 			if active {

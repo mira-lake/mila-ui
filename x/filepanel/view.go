@@ -98,25 +98,26 @@ type retainedRichPosition struct {
 	pending   bool
 }
 
-// HasUnsavedChanges reports whether the retained document has local edits or
-// uncommitted input method text. A binding follows the current editor even
-// when opening a source view creates its buffer after the initial preview.
+// HasUnsavedChanges reports whether the retained document has local edits,
+// uncommitted input method text or a different write in flight. A binding
+// follows the current editor even when opening a source view creates its
+// buffer after the initial preview.
 func (s *ViewState) HasUnsavedChanges() bool {
 	if s == nil {
 		return false
 	}
 	s.documentGeneration().Get()
+	s.updates.Changes() // A receipt can change the result without another edit.
 	if s.draft.kind == KindMarkdown {
-		return s.Markdown.Composing() || s.Markdown.Dirty()
+		return s.Markdown.Composing() || s.Markdown.Dirty() || s.save.queue.pendingOverwrite()
 	}
 	if s.Code.Buffer == nil {
 		return false
 	}
-	s.updates.Changes() // Saving can mark the same version clean.
 	if s.codeHandle.Valid() {
 		s.Code.Version()
 	}
-	return s.Code.Composing() || s.Code.Buffer.Modified()
+	return s.Code.Composing() || s.Code.Buffer.Modified() || s.save.queue.pendingOverwrite()
 }
 
 func (s *ViewState) documentGeneration() *ui.Signal[uint64] {

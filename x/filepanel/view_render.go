@@ -695,7 +695,13 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
 		state.save.clearEffects()
-		state.save.retireViewSave()
+		state.save.cancelAutoSave()
+		// The old directory cannot confirm the new one, but the same
+		// logical document still owns its write slot until completion.
+		if q := state.save.queue; q != nil && q.flight != nil {
+			q.flight.moved = true
+			q.flight.queued = noSave
+		}
 		if state.save.queue.paused() {
 			state.editorChanged()
 		}

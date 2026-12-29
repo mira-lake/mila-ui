@@ -139,6 +139,11 @@ func TestRepeatedSavePublication(t *testing.T) {
 					w.expectWrites(t, count+1, strconv.Itoa(count+1), "end")
 					w.Key(ui.Cmd, ui.KeyZ)
 					w.Frame()
+					if !w.dirtyState(surface) {
+						t.Fatal("undo lost protection before the last write settled")
+					}
+					w.replies[count]("", context.Canceled)
+					w.Frame()
 					if w.dirtyState(surface) {
 						t.Fatal("undo missed last confirmed snapshot")
 					}

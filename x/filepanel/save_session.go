@@ -236,7 +236,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			p.paths[key.path] = q
 		}
 	} else {
-		if q.flight != nil && q.hasDocument() && !q.submittedSession() {
+		if q.pendingOverwrite() {
 			p.observe(q, doc, false)
 		} else {
 			q.key = key
@@ -252,6 +252,12 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 
 func (q *saveSession) hasDocument() bool {
 	return q.buffer != nil || q.markdown != nil || q.editor.available(q.key.kind)
+}
+
+// Undo can return to the saved baseline while a different snapshot
+// is still on its way to storage.
+func (q *saveSession) pendingOverwrite() bool {
+	return q != nil && q.flight != nil && q.hasDocument() && !readers.UntrackValue(func() bool { return q.submittedSession() })
 }
 
 func (q *saveSession) submittedSession() bool {
