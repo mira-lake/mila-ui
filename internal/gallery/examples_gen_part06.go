@@ -4,6 +4,46 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "DiffViewer-12":
+		return `// Outside View: retain comparison (*editor.DiffState); scope Style and ColorMode independently
+// of the enclosing window appearance.
+diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:     prop.Str("config.go"),
+	OldTitle:  prop.Str("base"),
+	NewTitle:  prop.Str("working"),
+	Controls:  true,
+	CopyNew:   true,
+	Height:    340,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+})`, "examples/diffviewer/interactive.go", true
+	case "DiffViewer-13":
+		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
+// original hunk line coordinates are preserved.
+if comparison.Old == nil && comparison.New == nil {
+	patches, err := editor.ParsePatch(rawPatch)
+	if err != nil {
+		showPatchError(err)
+		return
+	}
+	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
+		showNonTextPatchMetadata(patches)
+		return
+	}
+	comparison.SetPatch(patches[0])
+	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
+	comparison.New.SetLanguage(editor.LanguageNamed("go"))
+}
+diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:     prop.Str("config.go"),
+	OldTitle:  prop.Str("a/config.go"),
+	NewTitle:  prop.Str("b/config.go"),
+	Controls:  true,
+	CopyNew:   true,
+	Height:    340,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+})`, "examples/diffviewer/sources.go", true
 	case "DiffViewer-14":
 		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
 // and empty New for a deleted file.
@@ -852,38 +892,6 @@ filetree.FileTree(state, filetree.Options{
 	OnRefresh:   cb.OnRefresh,
 	OnActivate:  cb.OnActivate,
 }).Key("multi-select-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-04":
-		return `// Mark unloaded directories with Loaded: false (or Partial: true).
-// Publish host replies via state.Apply(token, nodes, errorText) on Window.Update.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	Read:        cb.Read, // resolves via state.Apply(token, nodes, errorText)
-}).Key("lazy-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-05":
-		return `// Retain state (*filetree.State); reveal any target path via state.Reveal(item).
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("searchable-files")`, "examples/filetree/filetree.go", true
 	}
 	return "", "", false
 }

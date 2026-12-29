@@ -71,9 +71,10 @@ tag.Tag("error", tag.Options{
 `Tone` selects `Neutral`, `Brand`, `Processing`, `Success`,
 `Warning` or `Danger`. `Variant` selects `Subtle` (tinted surface with
 hairline border), `Solid` (filled status surface with WCAG contrast ink) or
-`Outline` (transparent fill with semantic border). `Color` accepts a
-custom `style.Color` and automatically resolves readable foreground/solid ink
-across dark and light themes. `Borderless` removes borders on subtle and solid
+`Outline` (transparent fill with semantic border). `Color` (`func() style.Color`, for example
+`func() style.Color { return style.Hex("#7c3aed") }` with
+`"github.com/egoist/mygo/style"`) overrides `Tone` and automatically resolves
+readable foreground/solid ink across dark and light themes. `Borderless` removes borders on subtle and solid
 pills while keeping outline borders intact. `Size` selects `tag.Medium` (the
 default 24-DIP pill) or `tag.Micro` (dense inline pill for table cells and
 compact metadata), `Monospace` renders the label in the theme monospace font,

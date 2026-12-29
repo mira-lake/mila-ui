@@ -32,7 +32,7 @@ Calendar-grid activity heatmap (`ActivityHeatmap`) with host-supplied civil UTC 
 - Missing dates within `[start, end]` are zero-filled and included in `ActivityHeatmapState.Summary`; repeating equivalent days in any order preserves ongoing paint waves without restarting animation.
 - `ActivityHeatmapOptions.Thresholds` expects three strictly increasing positive upper bounds; an all-zero or invalid array falls back to quartiles of the peak value.
 - `ActivityHeatmapState.SetCellSize` clamps cell size to `9..32` DIP (non-positive or non-finite defaults to `9`); `ActivityHeatmapOptions.WeekStartsOn` supports `time.Sunday` (default) or `time.Monday`.
-- Keyboard navigation: `Up`/`Down` move within a week column, `Left`/`Right` step by week, `Home`/`End` jump to range endpoints, and `Enter`/`Space` activate `OnSelect`.
+- Keyboard navigation: `Up`/`Down` move by one day (crossing weeks and wrapping at the range ends), `Left`/`Right` step by week (clamped at range endpoints), `Home`/`End` jump to range endpoints, and `Enter`/`Space` activate `OnSelect`.
 
 ## Related & Next Hop
 

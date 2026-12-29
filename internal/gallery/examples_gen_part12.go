@@ -4,6 +4,101 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "ShortcutRecorder-01":
+		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
+// on the owning model, and call model.RecorderState.Reset() to detach active capture.
+shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+	BindingID:      prop.Str("command.palette"),
+	Label:          prop.Str("Command Palette: Toggle"),
+	Platform:       shortcut.PlatformAuto,
+	Clearable:      true,
+	HasReset:       prop.True,
+	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
+	AllowSingleKey: false,
+	OnChange:       host.ApplyShortcutChange,
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-02":
+		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
+			ui.Text(row.Title)
+			shortcut.Recorder(row.Chord, state, opts)
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-03":
+		return `// Fit against the parent content width. Allow long chords to move to a second line.
+// Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
+// The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
+// on initialization and whenever a chord is recorded, cleared, reset, replaced on conflict, or rescoped.
+// row.Chord and the shared binding index are signals.
+bindingIndex := host.BindingIndex()
+for i := range rows {
+	row := &rows[i]
+	state := host.RecorderState(row.ID)
+	opts := shortcut.RecorderOptions{
+		BindingID:          prop.Str(row.ID),
+		Scope:              prop.Str(row.Scope),
+		Label:              prop.Str(row.Title),
+		Platform:           shortcut.PlatformAuto,
+		Size:               theme.ControlSmall,
+		Compact:            true,
+		AutoHideActions:    true,
+		HideConflictBanner: true,
+		Clearable:          true,
+		HasReset:           prop.True,
+		ResetValue:         func() shortcut.Chord { return row.Default },
+		BindingIndex:       bindingIndex.Get,
+		OnChange:           host.ResolveScopedChange,
+	}
+	ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
+			ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
+				ui.Text(row.Title).Style(
+					style.FontSize(13), style.FontWeight(500), style.SingleLine(true),
+					style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)),
+				).Tooltip(row.Title)
+				ui.Show(func() bool { return row.Scope != "Always" || parentWidth.Get() > 330 }, func() {
+					tokens := theme.TokensOf()
+					ui.Text(row.Scope).Style(
+						style.Font(func() string { return tokens.Get().Typography.MonoFont }),
+						style.FontSize(11), style.SingleLine(true), style.Ellipsis("…"),
+						style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true),
+					)
+				})
+			})
+			shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
+		})
+		ui.Show(state.HasConflict, func() {
+			shortcut.ConflictBanner(row.Chord, state, opts)
+		})
+	})
+}`, "examples/shortcut/shortcut.go", true
 	case "Sidebar-01":
 		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
 // initialize once so Expanded values persist when the pane reopens.
@@ -787,86 +882,6 @@ skeleton.Group("Loading content", func() {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
 		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-02":
-		return `look := skeleton.Style{Animation: skeleton.Static}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-			skeleton.Circle(48, look)
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
-		})
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-03":
-		return `look := skeleton.Style{Animation: skeleton.Shimmer}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-04":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-		for row := range 3 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-				skeleton.Circle(40, look)
-				ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
-					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(38)))
-					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(82 - float32(row)*6)))
-				})
-			})
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-05":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(
-		style.Width(style.Fill),
-		style.MinWidth(0),
-		style.Padding(16),
-		style.Gap(16),
-		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }),
-		style.BorderWidth(1),
-		style.BorderColor(style.Palette.Border.Alpha(.6)),
-	).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-06":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
-		for row := range 4 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
-				for col, weight := range []float32{3, 2, 1} {
-					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
-						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
-					})
-				}
-			})
-			if row == 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
-			}
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-07":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
 	})
 })`, "examples/skeleton/skeleton.go", true
 	}

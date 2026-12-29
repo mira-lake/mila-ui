@@ -53,9 +53,13 @@ func (m *Model) View() {
 			Clock:      calendar.DateReelClock12,
 			MinuteStep: 5,
 			Presets: func() []calendar.DateReelPreset {
+				at := func(days, hour, minute int) time.Time {
+					d := m.Today.AddDate(0, 0, days)
+					return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, loc)
+				}
 				return []calendar.DateReelPreset{
-					{ID: "tonight", Label: "Tonight 6:00 PM", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-					{ID: "tomorrow", Label: "Tomorrow 9:00 AM", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+					{ID: "tonight", Label: "Tonight 6:00 PM", Time: at(0, 18, 0)},
+					{ID: "tomorrow", Label: "Tomorrow 9:00 AM", Time: at(1, 9, 0)},
 				}
 			},
 			ConfirmLabel: prop.Str("Schedule"),
@@ -139,8 +143,9 @@ func (m *Model) View() {
   location of a nonzero bound value when present. Switching month or year clamps
   the draft day to the destination month's length (`Jan 31 → Feb 29` in a leap
   year, `Feb 29 → Feb 28` in a common year) and steps to the nearest day
-  permitted by `DateConstraints` (`Min`, `Max` and `DisabledDate`), preserving
-  the draft hour and minute.
+  permitted by `DateConstraints` (`Min`, `Max` and `DisabledDate`) within a
+  732-day search budget in either direction (keeping the previous draft if no
+  permitted day falls within that range), preserving the draft hour and minute.
 
 Chinese date summaries and relative-day drum labels separate the date and
 weekday with ` · `. Drum width measurement uses the same formatted labels;
@@ -163,8 +168,10 @@ other locales retain their CLDR ordering and punctuation.
   and `Enter` confirms. Polite live announcements fire once motion settles.
 - **Reduced motion & idle budget**: `theme.WithReducedMotion` (or system reduced-motion
   preference) jumps directly to target slots with zero pending frames. At rest, or
-  upon closing/disabling, no timers or frame requests remain active, and rendering
-  evaluates only the 11 visible cylinder slots around the current angle.
+  upon closing/disabling, no continuous animation frames or motion timers remain
+  active (date layouts using the window clock retain one midnight-rollover timer
+  that cancels on unmount), and rendering evaluates only the 11 visible cylinder
+  slots around the current angle.
 
 ## Gallery
 

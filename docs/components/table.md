@@ -87,9 +87,10 @@ source-data processing.
 The gallery adds a fixed, unsortable checkbox column using
 `checkbox.TriState` with `checkbox.Options.HideLabel`. The label remains its
 accessible name. `table.Options.HeaderCell` takes a `func(ui.Element, int)` that
-can build the all/mixed checkbox in that column. Pass a memo of
-`ui.CheckState` to `checkbox.TriState` and update `selected` in its
-`OnClick` handler. Checkbox clicks update the same stable-ID selection without also selecting a row.
+can build the all/mixed checkbox in that column. Because `checkbox.TriState`
+takes a writable `*ui.Signal[ui.CheckState]`, mirror a derived `ui.CheckState`
+memo into a writable signal with `ui.Watch`, pass that signal to
+`checkbox.TriState`, and update `selected` in its `OnClick` handler. Checkbox clicks update the same stable-ID selection without also selecting a row.
 Native row Ctrl/Cmd and Shift selection remains available.
 
 Keep an authoritative source snapshot separately from sorted rows. Derive order

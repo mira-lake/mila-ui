@@ -99,8 +99,11 @@ The donut center and readout strip prioritize the visible legend highlight,
 then the inspected category, then the visible `SelectedID`.
 At rest the center shows the visible total when known, and the strip shows the
 status when present or the total otherwise. The native plot sets its accessible
-`Value` only when enabled and a category is highlighted, inspected or
-selected by a valid visible `SelectedID`. When another visible category has an unknown value so shares
+`Value` to a category reading only when enabled and a visible category is
+highlighted, inspected or selected by a valid visible `SelectedID`; otherwise
+`Value` may still report a composition status notice (such as all series hidden
+or unknown composition). Read `InspectedID()` to test whether a category is
+currently inspected. When another visible category has an unknown value so shares
 are undefined, inspecting or selecting a known category still reports its
 formatted value alongside `—` for the share. The linked example holds
 `SelectedID` and filters its own detail list, toggling the same ID or clearing

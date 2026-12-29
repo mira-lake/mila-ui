@@ -181,7 +181,7 @@ func TestCodeBlock08Through11Smoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state codeblock.State
-		src := ui.NewSignal("package sample\n\nfunc answer() int {\n")
+		src := ui.NewSignal("record A\nrecord B\n")
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -189,12 +189,32 @@ func TestCodeBlock08Through11Smoke(t *testing.T) {
 			})
 		}, 960, 640)
 		defer tt.Close()
-		state.Select(0, 7)
+		src.Set(src.Peek() + strings.Repeat("batch-1 line\n", 45) + "tail-batch-1\n")
 		tt.Frame()
-		src.Set(src.Peek() + "\treturn 42\n}\n")
 		tt.Frame()
-		if !strings.Contains(state.Source(), "return 42") || state.SelectedSource() != "package" {
-			t.Fatalf("update lost source or selection: selected=%q", state.SelectedSource())
+		ed := state.Editor()
+		wantEnd1 := max(0.0, ed.LineTop(strings.Count(state.Source(), "\n"))-ed.ViewportHeight())
+		scroll1 := ed.ScrollY()
+		if wantEnd1 <= 0 || scroll1 < wantEnd1-2 {
+			t.Fatalf("batch 1 did not follow bottom: scrollY=%v wantEnd=%v", scroll1, wantEnd1)
+		}
+		src.Set(src.Peek() + strings.Repeat("batch-2 line\n", 30) + "tail-batch-2\n")
+		tt.Frame()
+		tt.Frame()
+		wantEnd2 := max(0.0, ed.LineTop(strings.Count(state.Source(), "\n"))-ed.ViewportHeight())
+		scroll2 := ed.ScrollY()
+		if scroll2 <= scroll1 || scroll2 < wantEnd2-2 {
+			t.Fatalf("batch 2 did not keep following bottom: scroll1=%v scroll2=%v wantEnd2=%v", scroll1, scroll2, wantEnd2)
+		}
+		state.Select(0, 8)
+		tt.Frame()
+		if state.SelectedSource() != "record A" {
+			t.Fatalf("initial selection = %q, want record A", state.SelectedSource())
+		}
+		src.Set("record Z\n" + src.Peek())
+		tt.Frame()
+		if state.SelectedSource() != "record A" {
+			t.Fatalf("prepended log line shifted selection to %q, want record A", state.SelectedSource())
 		}
 	})
 

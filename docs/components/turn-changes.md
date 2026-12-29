@@ -49,11 +49,13 @@ after replacing a preview's buffers or changing its presentation. With
   or overflow toggles (so entries are never hidden without a toggle).
 - **Honest aggregate statistics**: when `Total` is `nil`, line counts sum with
   uint64 saturation across `diffviewer.StatsComplete` and
-  `diffviewer.StatsPartial` entries; if any entry is `diffviewer.StatsPartial`,
-  `diffviewer.StatsPending`, `diffviewer.StatsUncountable`, or
-  `diffviewer.StatsUnknown`, or if the sum saturates `math.MaxUint64`, the
-  combined header renders as `diffviewer.StatsPartial` (`≥`) rather than
-  claiming complete coverage.
+  `diffviewer.StatsPartial` entries. When at least one countable entry is
+  present, any `diffviewer.StatsPartial`, `diffviewer.StatsPending`,
+  `diffviewer.StatsUncountable`, or `diffviewer.StatsUnknown` entry (or uint64
+  saturation) renders the combined header as `diffviewer.StatsPartial` (`≥`)
+  rather than claiming complete coverage; when no entry has counts yet, the
+  header preserves the non-countable status (`Counting`, `Binary`,
+  `Uncountable`, or `Unknown`).
 - **Caller order and folding**: files render in caller order (hosts may place
   the most recently updated files first). When `state` is non-nil,
   `VisibleLimit > 0` folds additional rows behind an inline show-more/show-less

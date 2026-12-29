@@ -39,7 +39,9 @@ another keyboard choice without a second document reveal.
 
 An active row is revealed inside the directory when its section changes. Manual
 directory scrolling suppresses automatic reveal for two seconds; no timer runs
-while it is idle. Narrow parents put a shorter directory above the full article.
+while it is idle. In narrow parents, switch the host layout container from a
+row to a column so a shorter directory sits above the full article (`Navigation`
+does not change outer row/column direction itself).
 Rows wrap naturally and the measured lane follows their actual heights.
 
 Scoped `theme.WithReducedMotion`, window `motion.Adopt`, and the native reduced-motion preference disable marker
