@@ -520,13 +520,30 @@ func TestRailSnapshotProtectsFrameOnOpenChangePoolMutation(t *testing.T) {
 			}
 		}
 		// Must not panic when OnOpenChange truncates the caller's slice mid-frame;
-		// the click still refreshes the snapshotted pool, and the next frame retires it.
+		// the removed pool must no longer receive a refresh.
 		f.click(t, "Beta")
-		f.checkRefreshes(t, second)
+		f.checkRefreshes(t)
 		f.data.Set(f.pools)
 		f.tt.Frame()
 		if f.state.OpenID() != "" {
 			t.Fatalf("OpenID = %q after pools truncated, want empty", f.state.OpenID())
 		}
 	})
+}
+
+func TestRailRefreshAfterOpenChange(t *testing.T) {
+	first := quotapool.Pool{ID: "a", Label: "First", Account: "one"}
+	for _, next := range []quotapool.Pool{
+		{ID: "a", Label: "First", Account: "two"},
+		{ID: "a", Label: "First", Account: "one", Disabled: true},
+	} {
+		f := newRailFixture(t, first)
+		f.onOpenChange = func(id string, _ bool) {
+			if id != "" {
+				f.data.Set([]quotapool.Pool{next})
+			}
+		}
+		f.click(t, first.Label)
+		f.checkRefreshes(t)
+	}
 }

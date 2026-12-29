@@ -262,6 +262,8 @@ type RailOptions struct {
 	// OnOpenChange is invoked when interactive open, switch, or dismiss changes the open pool ID or pinned state; programmatic RailState.Open, SetOpen, and Dismiss calls do not guarantee a notification.
 	OnOpenChange func(id string, pinned bool)
 	// OnRefresh is invoked on interactive open, direct click switch, hover-switch settle, or card refresh click.
+	// An immediate refresh uses the clicked snapshot unless OnOpenChange
+	// removes or disables the pool, changes its account, or starts refreshing it.
 	OnRefresh func(pool Pool)
 	// RenderCardFooter follows [DetailCardOptions.RenderFooter]. Use pool.Get
 	// in bindings and pool.Peek in event handlers for the current selection.

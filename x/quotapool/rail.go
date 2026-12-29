@@ -321,17 +321,19 @@ func (item *railItem) selectPool(pinned, browsing, delay bool) {
 	if result.OpenChanged {
 		r.notify(cur)
 	}
-	if (!result.Switched && !pending) || !r.alive || st.peek() != &next || !r.available() {
+	if (!result.Switched && !pending) || st.peek() != &next || !item.owns() {
 		return
 	}
-	if r.o.OnRefresh == nil || sn.pools[row.Index].Refreshing || item.pool.Peek().Refreshing {
+	// Preserve the clicked readings, but never refresh a different account.
+	p, current := sn.pools[row.Index], item.pool.Peek()
+	if r.o.OnRefresh == nil || p.Refreshing || current.Refreshing || current.Account != p.Account {
 		return
 	}
 	if delay {
 		st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
 		item.stepRefresh()
 	} else {
-		r.o.OnRefresh(clonePool(sn.pools[row.Index]))
+		r.o.OnRefresh(clonePool(p))
 	}
 }
 
