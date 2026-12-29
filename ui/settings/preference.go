@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"hash/maphash"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -73,6 +75,7 @@ type PreferenceField[T comparable] struct {
 	Applied        string
 	saves          statuscore.Saves
 	pendingValue   T
+	pendingSecret  uint64
 	confirmedDraft *T
 	earlierReceipt *preferenceReceipt
 	rev            *ui.Signal[uint64]
@@ -149,10 +152,24 @@ func (f *PreferenceField[T]) Refresh() {
 	f.bump()
 }
 
+// A pointer comparison misses in-place edits. Keep only a fingerprint so
+// replacing the string can release the previous secret immediately.
+var secretDraftSeed = maphash.MakeSeed()
+
+func secretDraftFingerprint(value any) uint64 {
+	if edit, ok := value.(*input.SecretEdit); ok && edit != nil {
+		return maphash.Comparable(secretDraftSeed, *edit)
+	}
+	return 0
+}
+
 // Direct host writes bypass Edit. Advance at most once per pending version,
 // including when the host switches back before the receipt arrives.
 func (f *PreferenceField[T]) checkDraft() {
-	if r := f.saves.Pending(); r.Request != 0 && f.Version == r.Version && !readers.Same(f.Value, f.pendingValue) {
+	if r := f.saves.Pending(); r.Request == 0 || f.Version != r.Version {
+		return
+	}
+	if !readers.Same(f.Value, f.pendingValue) || secretDraftFingerprint(f.Value) != f.pendingSecret {
 		f.Version++
 	}
 }
@@ -181,6 +198,7 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 		return PreferenceChange{}
 	}
 	f.pendingValue = f.Value
+	f.pendingSecret = secretDraftFingerprint(f.Value)
 	f.State = status.Saving
 	f.bump()
 	return PreferenceChange{fromCoreRequest(r), f.Value}
@@ -202,6 +220,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState
 	if state != status.SaveUnknown {
 		var zero T
 		f.pendingValue = zero
+		f.pendingSecret = 0
 	}
 	f.State, f.Detail, f.Applied = status.SaveState(receipt.State), detail, applied
 	f.earlierReceipt = nil
@@ -270,6 +289,7 @@ func (f *PreferenceField[T]) Close() {
 	f.confirmedDraft = nil
 	var zero T
 	f.pendingValue = zero
+	f.pendingSecret = 0
 	switch any(f.Value).(type) {
 	case input.SecretEdit, *input.SecretEdit:
 		f.Value = zero
