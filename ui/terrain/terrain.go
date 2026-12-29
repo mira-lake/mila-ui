@@ -137,7 +137,7 @@ func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
 		m.hovering = false
 	} else if m.keyboard && m.Highlight >= 0 {
 		id = m.cursorID
-		if s.adopted.hours[m.Highlight].ID == id {
+		if id == "" || s.adopted.hours[m.Highlight].ID == id {
 			return
 		}
 	}
