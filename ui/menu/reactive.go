@@ -481,7 +481,8 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 				p.active = nil
 				pressed.Set(false)
 			}
-			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !matched && item.Bounds().Contains(ev.Window) {
+			// Native hit testing includes children extending past the row.
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !matched {
 				suspend()
 			}
 		}

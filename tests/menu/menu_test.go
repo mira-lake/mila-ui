@@ -678,3 +678,27 @@ func TestMenuEnterOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuOverflowReleaseAfterCaptureLoss(t *testing.T) {
+	open, checked := ui.NewSignal(false), ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		entry := menu.Entry{
+			ID: "run", Label: "Run", Icon: icons.Pencil(), Value: "Value",
+			TrailingIcon: brands.OpenAI(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2},
+			Control: menu.ControlVisibility, Checked: checked, KeepOpen: true,
+		}
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{entry}}}, menu.Options{Width: 116, Label: prop.Str("Actions")})
+	}, testkit.WithSize(620, 360))
+	h.MustClick("Actions")
+	rect := h.MustFind("Run")
+	pt := rect.Center()
+	h.PressButton(pt, 0, 1)
+	h.PressButton(pt, 2, 1)
+	pt.X = rect.X + rect.W + 4
+	h.MoveTo(pt)
+	h.ReleaseButton(pt, 0)
+	h.ReleaseButton(pt, 2)
+	if checked.Peek() {
+		t.Fatal("cancelled release toggled item")
+	}
+}
