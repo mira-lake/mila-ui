@@ -340,3 +340,39 @@ func TestDecimalDisableDuringComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestNumberShiftEnterStopsAtEditor(t *testing.T) {
+	value := ui.NewSignal("5")
+	calls := 0
+	f := newCompositionTest(t, "Count", func() {
+		ui.Column().OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key == ui.KeyEnter {
+				calls++
+			}
+			return false
+		}).Children(func() {
+			numberinput.NumberInput(value, numberinput.NumberOptions{Label: prop.Str("Count")})
+		})
+	})
+	f.Key(ui.Ctrl, ui.KeyA)
+	f.Type("6")
+	f.Key(ui.Shift, ui.KeyEnter)
+	if value.Peek() != "6" || calls != 0 {
+		t.Fatalf("value=%q parent calls=%d", value.Peek(), calls)
+	}
+}
+
+func TestNumberClampAfterEscape(t *testing.T) {
+	value := ui.NewSignal("5")
+	var submitted string
+	f := newCompositionTest(t, "Count", func() {
+		numberinput.NumberInput(value, numberinput.NumberOptions{
+			Label: prop.Str("Count"), Min: "10", ClampOnBlur: true,
+		}).OnSubmit(func() { submitted = value.Peek() })
+	})
+	f.Key(0, ui.KeyEscape)
+	f.Key(0, ui.KeyEnter)
+	if value.Peek() != "10" || submitted != "10" {
+		t.Fatalf("value=%q submitted=%q", value.Peek(), submitted)
+	}
+}

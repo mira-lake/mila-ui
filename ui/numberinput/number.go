@@ -396,6 +396,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			// Escape or empty submit can restore an invalid origin that still needs the editor.
 			focusEditor := display || submitted && core.TakePendingFocusEditor()
 			if focusEditor && showEditorMemo.Peek() && editor.Valid() && !edDisabled.Peek() {
+				// Restoring an invalid origin can leave focus unchanged, so
+				// the focus watcher will not start the next edit.
+				if core.Fault() != inputcore.FaultNone && actions.active() {
+					core.BeginEditFromInvalid(b.sig.Peek())
+				}
 				editor.Element.Focus()
 			}
 		}

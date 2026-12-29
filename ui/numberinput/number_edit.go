@@ -178,9 +178,9 @@ func (a *numberActions) bindEditor(
 		return false
 	})
 
-	// Consume unmodified Enter on wrap if no caller OnSubmit claimed it.
+	// Consume the submit key on wrap if no caller OnSubmit claimed it.
 	wrap.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Key != ui.KeyEnter || ev.Mods != 0 {
+		if ev.Key != ui.KeyEnter || ev.Mods&^ui.Shift != 0 {
 			return false
 		}
 		if enterCommitted {
