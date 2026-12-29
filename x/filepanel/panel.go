@@ -812,7 +812,7 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	load := s.save.reconcile(doc, synced, false, s.saveEditor())
+	doc, load := s.save.reconcile(doc, synced, false, s.saveEditor())
 	doc = s.save.releaseDrafts(doc)
 	if load {
 		s.loadGen++

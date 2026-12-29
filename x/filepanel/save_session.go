@@ -23,7 +23,7 @@ type saveSession struct {
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
-	imported    publishedDraft
+	seenDraft   *string
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -181,20 +181,13 @@ func (q *saveSession) savedMarkdown() string {
 	return codechrome.SavedMarkdown(q.editor.md).Text
 }
 
-// A host snapshot can lag a release. Remember the input on its own
-// revision so a later confirmation cannot turn it into a fresh draft.
-type publishedDraft struct {
-	revision string
-	text     *string
-}
-
 // A successful receipt can precede the host snapshot by several tab
 // switches. Keep the confirmed bytes without retaining an editor or history.
 type confirmedFile struct {
-	key      docSyncKey
-	owned    []string
-	text     string
-	imported publishedDraft
+	key       docSyncKey
+	owned     []string
+	text      string
+	seenDraft *string
 }
 
 func (q *saveSession) hasHistory() bool {
@@ -213,7 +206,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 	if !q.reload && q.keepHistory && q.hasHistory() {
 		return
 	}
-	if !q.reload && q.key.revision != q.base && q.hasDocument() {
+	if !q.reload && (q.key.revision != q.base || q.seenDraft != nil && q.baseline != 0) && q.hasDocument() {
 		const limit = 16
 		if len(p.recent) == limit {
 			p.recent = slices.Delete(p.recent, 0, 1)
@@ -221,7 +214,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 		key := q.key
 		key.revision = q.base
 		a := q.capture()
-		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.imported})
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.seenDraft})
 	}
 	p.retire(q)
 }
@@ -236,11 +229,11 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			return
 		}
 		q.owned = saved.owned
-		if saved.key.revision == q.key.revision || !slices.Contains(saved.owned, q.key.revision) {
+		if !slices.Contains(saved.owned, q.key.revision) {
 			return
 		}
 		q.base = saved.key.revision
-		q.imported = saved.imported
+		q.seenDraft = saved.seenDraft
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
@@ -263,12 +256,13 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
 	q.codeBase = editor.Snapshot{}
-	q.imported = publishedDraft{}
+	q.seenDraft = nil
 }
 
-func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
+func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Document {
 	q := p.paths[key.path]
-	if q == nil || q.key.kind != key.kind {
+	existing := q != nil && q.key.kind == key.kind
+	if !existing {
 		p.discard(key.path, allEffects)
 		old := q
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}, autoEnabled: p.reconnect == key}
@@ -285,8 +279,9 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			p.restoreConfirmed(q)
 			p.paths[key.path] = q
 		}
-	} else {
-		p.observe(q, doc, false)
+	}
+	seen := p.observe(q, doc, false)
+	if existing {
 		// Reconsider only a publication deferred by a pending submission.
 		// A newer local edit still needs the receipt before it can be replaced.
 		if f := q.flight; f != nil && f.latest != nil && !q.pendingOverwrite() {
@@ -299,6 +294,15 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	}
 	q.editor = &e
 	p.queue = q
+	// Hosts without a draft listener can rebuild an older snapshot
+	// after a successful write. Only suppress their own delayed revisions.
+	lagging := p.onSaved == nil && doc.Revision != q.base && slices.Contains(q.owned, doc.Revision)
+	if !q.reload && doc.Draft != nil && (seen || lagging) {
+		clean := *doc
+		clean.Draft = nil
+		return &clean
+	}
+	return doc
 }
 
 func (q *saveSession) hasDocument() bool {

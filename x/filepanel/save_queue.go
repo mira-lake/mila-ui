@@ -238,21 +238,28 @@ func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	p.settle(q, doc, nil)
 }
 
-func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
-	if !doc.ready() || q.key.revision == doc.Revision {
-		return
+// Draft pointers identify immutable publications independently of the
+// storage revision. Record even the snapshots that keep the current editor.
+func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) bool {
+	if !doc.ready() {
+		return false
 	}
-	q.key.revision = doc.Revision
-	if q.liveWrite() {
-		q.flight.latest = doc
-		return
+	seen := q.seenDraft == doc.Draft
+	q.seenDraft = doc.Draft
+	if q.key.revision != doc.Revision {
+		q.key.revision = doc.Revision
+		if q.liveWrite() {
+			q.flight.latest = doc
+		} else {
+			p.publish(q, doc, keepDirty)
+		}
 	}
-	p.publish(q, doc, keepDirty)
+	return seen
 }
 
 // A new session or external replacement starts a load. Confirming a
 // write only advances the revision of the current editor.
-func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) bool {
+func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, e saveEditor) (*Document, bool) {
 	q := p.queue
 	if !doc.ready() {
 		// A panel may leave this loading tab before the receipt arrives.
@@ -261,7 +268,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 			q.waitingExplicit = true
 			q.flight.queued = noSave
 		}
-		return false
+		return doc, false
 	}
 	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
 	if q == nil || q.key.path != key.path || q.key.kind != key.kind {
@@ -269,10 +276,10 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 			// An earlier confirmation in this batch belongs to the outgoing file.
 			p.mdReceipt = codechrome.SavedMarkdown(e.md).Confirmations().Peek()
 		}
-		p.attach(doc, key, e)
+		doc = p.attach(doc, key, e)
 		p.queue.reload = false
 		p.resumeExplicit(doc)
-		return true
+		return doc, true
 	}
 	p.observe(q, doc, dirty)
 	if !q.reload && !q.liveWrite() && q.conflict != nil && !dirty && (p.view || !q.unsettled()) {
@@ -284,7 +291,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		q.reload = false
 		*synced = docSyncKey{}
 		p.cancelAutoSave()
-		return true
+		return doc, true
 	}
 	p.resumeExplicit(doc)
 	if p.target.path == key.path && p.target.kind == key.kind {
@@ -293,7 +300,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	if synced.path == key.path && synced.kind == key.kind {
 		*synced = key
 	}
-	return false
+	return doc, false
 }
 
 func (p *savePipeline) resumeExplicit(doc *Document) {

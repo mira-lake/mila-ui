@@ -303,7 +303,6 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 			return &clean
 		}
 	}
-	q.imported = publishedDraft{doc.Revision, doc.Draft}
 	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
 }
@@ -314,9 +313,6 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 func (p *savePipeline) restoreDraft(doc *Document) *Document {
 	q := p.queue
 	if doc.Draft == nil || q.buffer == nil && q.markdown == nil || q.flight != nil || q.dirty() {
-		return doc
-	}
-	if q.imported.text != nil && q.imported.revision == doc.Revision && *q.imported.text == *doc.Draft {
 		return doc
 	}
 	a := q.capture()
