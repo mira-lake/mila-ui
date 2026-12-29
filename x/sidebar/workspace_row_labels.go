@@ -3,6 +3,7 @@ package sidebar
 import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/x/session"
 )
 
 func (r *workspaceRow) label() string {
@@ -11,7 +12,12 @@ func (r *workspaceRow) label() string {
 	loc := i18n.ResolveLocaleIn(c)
 	switch r.id.Kind {
 	case sidebarcore.NodeProject:
-		if d.unread {
+		switch d.projectTone {
+		case session.Waiting:
+			return d.project.Label + " · " + i18n.TextFor(loc, "filterNeedsAttention", nil)
+		case session.Running:
+			return d.project.Label + " · " + i18n.TextFor(loc, "workspaceNavStatusRunning", nil)
+		case session.Unread:
 			return i18n.TextFor(loc, "sessionWithUnread", map[string]any{"status": d.project.Label})
 		}
 		return d.project.Label

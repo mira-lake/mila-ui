@@ -186,11 +186,20 @@ func (v *workspaceView) paintGroup(p *ui.Painter, r ui.Rect) {
 func (r *workspaceRow) paint() {
 	v, el := r.v, r.el
 	alive := mount.Alive()
+	// Publishing one session update also replaces the slots of unchanged rows.
+	type paintState struct {
+		disabled, selected, contained bool
+		guide                         sidebarcore.VirtualGuide
+	}
+	state := ui.NewMemo(func() paintState {
+		d := r.data.Get()
+		return paintState{d.disabled, d.selected, d.contained, r.slot.Get().ref.Guide}
+	})
 	ui.Effect(func() {
 		if !*alive || !el.Valid() {
 			return
 		}
-		r.data.Get()
+		state.Get()
 		r.hover.Get()
 		r.press.Get()
 		r.lifted.Get()

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
+	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
@@ -85,7 +86,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if d.Nodes[0].Expanded || exact(more) {
 		t.Fatal("the group ignored its original disclosure state")
 	}
-	first, firstOK := tt.AccessByRole(ui.RoleTreeItem, "studio-app")
+	first, firstOK := tt.AccessByRole(ui.RoleTreeItem, "studio-app · 需要处理")
 	next, nextOK := tt.AccessByRole(ui.RoleTreeItem, "docs-site")
 	if !firstOK || !nextOK || next.Bounds.Y-first.Bounds.Y-first.Bounds.H != 6 {
 		t.Fatalf("expected a 6-DIP gap between collapsed projects, first=%+v next=%+v", first.Bounds, next.Bounds)
@@ -780,4 +781,32 @@ func TestProjectNavigationArchiveFocusBoundaries(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProjectNavigationCollapsedStatusBeyondWindow(t *testing.T) {
+	d := newProjectNavigationForm()
+	d.Nodes[0].Expanded = false
+	for _, n := range d.Nodes[0].Children[:5] {
+		d.Observations[n.ID] = projectNavObservation{Tone: session.Idle}
+	}
+	tt := newGalleryTester(t, func() { d.render(false) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	check := func(want string) {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, want); !ok {
+			t.Errorf("missing project %q", want)
+		}
+	}
+	check("studio-app · 需要处理")
+	d.Archived["conversation-docs"] = true
+	d.changed.Notify()
+	tt.Frame()
+	check("studio-app · 运行中")
+	d.Observations["conversation-performance"] = projectNavObservation{Tone: session.Unread}
+	d.changed.Notify()
+	tt.Frame()
+	check("studio-app · 有未读回复")
+	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
+	}
+	check("studio-app")
 }

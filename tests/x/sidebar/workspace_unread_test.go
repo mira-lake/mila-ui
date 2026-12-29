@@ -183,15 +183,15 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	}
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 
-	// 3. Collapse mila-ui project: folder icon lights up, accessible label reports unread,
+	// 3. Collapse mila-ui project: folder icon lights up, accessible label reports running,
 	// hover does not swallow it, and sibling project with identical branch name "main" stays unlit.
 	tt.ClickAt(testkit.AccessCenter(projRow))
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
-	projCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · Unread replies")
+	projCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · Running")
 	if !ok {
-		t.Fatal("collapsed project missing unread accessible label")
+		t.Fatal("collapsed project missing running accessible label")
 	}
 	if projCollapsed.Bounds.H != projRow.Bounds.H {
 		t.Fatalf("collapsed unread project height changed: %.1f -> %.1f", projRow.Bounds.H, projCollapsed.Bounds.H)
@@ -206,11 +206,11 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	}
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 
-	// zh-Hans locale reuses existing localized unread phrase.
+	// zh-Hans locale reuses the localized running phrase.
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 有未读回复"); !ok {
-		t.Fatal("collapsed project missing zh-Hans unread label")
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · 运行中"); !ok {
+		t.Fatal("collapsed project missing zh-Hans running label")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
@@ -221,7 +221,7 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	projects[2].Expanded = false
 	data.publish()
 	tt.Frame()
-	customCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "custom-repo")
+	customCollapsed, ok := tt.AccessByRole(ui.RoleTreeItem, "custom-repo · Needs attention")
 	if !ok {
 		t.Fatal("project with only error/waiting sessions should not show unread label")
 	}
@@ -237,7 +237,7 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	projects[1].Worktrees[0].Sessions[0].Status.Unread = true
 	data.publish()
 	tt.Frame()
-	customUnread, ok := tt.AccessByRole(ui.RoleTreeItem, "custom-repo · Unread replies")
+	customUnread, ok := tt.AccessByRole(ui.RoleTreeItem, "custom-repo · Needs attention")
 	if !ok || !hasNearColor(tt.Image(), leadingIconRect(customUnread.Bounds, 34), wantGreen, 32) {
 		t.Fatal("custom project.Icon did not light up on dynamic unread arrival while collapsed")
 	}
@@ -246,7 +246,7 @@ func TestWorkspaceTreeCollapsedUnreadNearestAncestorAndInteraction(t *testing.T)
 	projects[0].Worktrees[0].Sessions[0].Status.Unread = false
 	data.publish()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · Unread replies"); !ok {
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "mila-ui · Running"); !ok || !hasNearColor(tt.Image(), leadingIconRect(row.Bounds, 34), wantGreen, 32) {
 		t.Fatal("partial read cleared collapsed project unread while another session remained unread")
 	}
 	projects[0].Worktrees[1].Sessions[0].Exiting = true
