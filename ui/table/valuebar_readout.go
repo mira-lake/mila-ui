@@ -30,9 +30,10 @@ type readoutMeasureKey struct {
 }
 
 type valueBarWidthSlot struct {
-	width float32
-	scale float64
-	env   valueBarMeasureEnv
+	unknown bool
+	width   float32
+	scale   float64
+	env     valueBarMeasureEnv
 }
 
 type valueBarColumnWidth struct {
@@ -69,7 +70,7 @@ func normalizePositiveScale(scale float64) float64 {
 }
 
 func (cw *valueBarColumnWidth) rescan() {
-	var liveMax float32
+	var liveMax, measuredMax float32
 	var liveMaxScale float64
 	var maxScaleCount int
 	for sl := range cw.slots {
@@ -79,6 +80,9 @@ func (cw *valueBarColumnWidth) rescan() {
 		if sl.width > liveMax {
 			liveMax = sl.width
 		}
+		if !sl.unknown {
+			measuredMax = max(measuredMax, sl.width)
+		}
 		if sl.scale > liveMaxScale {
 			liveMaxScale = sl.scale
 			maxScaleCount = 1
@@ -86,12 +90,12 @@ func (cw *valueBarColumnWidth) rescan() {
 			maxScaleCount++
 		}
 	}
+	// Unknown labels participate in alignment only while they are present.
 	if liveMaxScale == 0 || liveMaxScale != cw.scale {
 		cw.scale = liveMaxScale
-		cw.highWater = liveMax
-	} else if liveMax > cw.highWater {
-		cw.highWater = liveMax
+		cw.highWater = 0
 	}
+	cw.highWater = max(cw.highWater, measuredMax)
 	cw.maxScaleCount = maxScaleCount
 	cw.needsRescan = false
 	next := max(liveMax, cw.highWater)
@@ -100,7 +104,7 @@ func (cw *valueBarColumnWidth) rescan() {
 	}
 }
 
-func (cw *valueBarColumnWidth) update(slot *valueBarWidthSlot, width float32, scale float64, env valueBarMeasureEnv) {
+func (cw *valueBarColumnWidth) update(slot *valueBarWidthSlot, width float32, scale float64, unknown bool, env valueBarMeasureEnv) {
 	if cw == nil || slot == nil {
 		return
 	}
@@ -109,6 +113,8 @@ func (cw *valueBarColumnWidth) update(slot *valueBarWidthSlot, width float32, sc
 	_, existed := cw.slots[slot]
 	oldScale := slot.scale
 	oldEnv := slot.env
+	lostWidest := existed && oldEnv == cw.env && slot.width >= cw.sig.Peek() && nextW < slot.width && (slot.unknown || cw.scale == 0)
+	slot.unknown = unknown
 	slot.width = nextW
 	slot.scale = nextScale
 	slot.env = env
@@ -123,7 +129,7 @@ func (cw *valueBarColumnWidth) update(slot *valueBarWidthSlot, width float32, sc
 		cw.rescan()
 		return
 	}
-	if cw.needsRescan {
+	if cw.needsRescan || lostWidest {
 		cw.rescan()
 		return
 	}
@@ -143,21 +149,11 @@ func (cw *valueBarColumnWidth) update(slot *valueBarWidthSlot, width float32, sc
 		cw.maxScaleCount++
 	}
 
-	if cw.scale == 0 {
-		// Unscaled columns track live maximum rather than a sticky high-water mark.
-		if existed && nextW < cw.highWater {
-			cw.rescan()
-			return
-		}
-		if nextW > cw.highWater {
-			cw.highWater = nextW
-		}
-	} else if nextW > cw.highWater {
-		cw.highWater = nextW
+	if !unknown {
+		cw.highWater = max(cw.highWater, nextW)
 	}
-
-	if cw.sig.Peek() != cw.highWater {
-		cw.sig.Set(cw.highWater)
+	if nextW > cw.sig.Peek() {
+		cw.sig.Set(nextW)
 	}
 }
 
@@ -169,7 +165,7 @@ func (cw *valueBarColumnWidth) remove(c *ui.Context, slot *valueBarWidthSlot) {
 		return
 	}
 	wasMaxScale := cw.hasEnv && slot.env == cw.env && cw.scale > 0 && slot.scale == cw.scale
-	wasWidestUnscaled := cw.hasEnv && slot.env == cw.env && cw.scale == 0 && slot.width >= cw.highWater
+	wasWidest := cw.hasEnv && slot.env == cw.env && (cw.scale == 0 || slot.unknown) && slot.width >= cw.sig.Peek()
 	delete(cw.slots, slot)
 	if len(cw.slots) == 0 {
 		cw.highWater = 0
@@ -184,7 +180,8 @@ func (cw *valueBarColumnWidth) remove(c *ui.Context, slot *valueBarWidthSlot) {
 		if cw.maxScaleCount == 0 {
 			cw.needsRescan = true
 		}
-	} else if wasWidestUnscaled {
+	}
+	if wasWidest {
 		cw.needsRescan = true
 	}
 	if cw.needsRescan && c != nil && !cw.rescanPosted {

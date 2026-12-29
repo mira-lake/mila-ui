@@ -265,7 +265,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	var readReadoutW func() float32
 	var peekReadoutW func() float32
 	if colTrack != nil {
-		colTrack.update(&widthSlot, curReadoutW, curScale, initEnv)
+		colTrack.update(&widthSlot, curReadoutW, curScale, curPlan.IsUnknown, initEnv)
 		readReadoutW = colTrack.sig.Get
 		peekReadoutW = colTrack.sig.Peek
 	} else {
@@ -853,12 +853,12 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			lastMeasureKey = mKey
 			curReadoutW = measureValueBarReadoutWidth(c, next.env, curPlan, curVal, curScale, curText, curUnit)
 			if colTrack != nil {
-				colTrack.update(&widthSlot, curReadoutW, curScale, next.env)
+				colTrack.update(&widthSlot, curReadoutW, curScale, curPlan.IsUnknown, next.env)
 			} else if localReadoutW != nil && localReadoutW.Peek() != curReadoutW {
 				localReadoutW.Set(curReadoutW)
 			}
 		} else if colTrack != nil && (next.scaleBits != prev.scaleBits || next.env != prev.env) {
-			colTrack.update(&widthSlot, curReadoutW, curScale, next.env)
+			colTrack.update(&widthSlot, curReadoutW, curScale, curPlan.IsUnknown, next.env)
 		}
 		dis := disNow()
 		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()

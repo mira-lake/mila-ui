@@ -1181,3 +1181,28 @@ func TestTableEntranceAfterManyVirtualRows(t *testing.T) {
 		t.Fatalf("first row replayed at %g", progress.Peek())
 	}
 }
+
+func TestValueBarRecoversFromUnknownReadout(t *testing.T) {
+	unknown := ui.NewSignal(false)
+	var cell ui.Element
+	h := testkit.New(t, func() {
+		table.Table([]string{"a", "b"}, func(id string) string { return id }, []ui.TableColumn{{ID: "m", Title: "Metric", Width: 142}}, func(id string, _ int) {
+			el := table.ValueBarCell(5.0, table.ValueBarOptions{Scale: func() float64 { return 10 }, Unknown: func() bool { return id == "b" && unknown.Get() }, UnknownText: prop.Str("Awaiting measurement")})
+			if id == "a" {
+				cell = el
+			}
+		}, table.Options{}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(160, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	pixels := func() int {
+		return countTintedPixels(h, cell.LayoutBounds(), theme.Resolve(theme.AppearanceLight, false).Surface.Canvas)
+	}
+	before := pixels()
+	unknown.Set(true)
+	h.Frame()
+	unknown.Set(false)
+	h.Frame()
+	h.Frame()
+	if after := pixels(); before == 0 || before != after {
+		t.Fatalf("bar pixels %d -> %d", before, after)
+	}
+}
