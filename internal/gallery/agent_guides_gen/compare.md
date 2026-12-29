@@ -30,7 +30,7 @@ Horizontal before/after viewport comparison slider (`Compare`) and programmatic 
 ## Key Contracts & Pitfalls
 
 - A `Wipe` pane getter can read a pending `ui.Async`. The first resolved pane replaces the initial selection if it differs.
-- Choose `compare.HandleOnly` in `Options.Interaction` whenever controls inside `before` and `after` must remain clickable, scrollable, and focusable; the default `compare.SurfaceDrag` lets drags/clicks anywhere on the viewport move the divider and blocks child input.
+- Choose `compare.HandleOnly` in `Options.Interaction` whenever controls inside `before` and `after` must remain clickable, scrollable, and focusable; the default `compare.SurfaceDrag` lets drags/clicks anywhere on the viewport move the divider and blocks child input. Only endpoint panes (`0` or `1`) are input-inert: at partial splits or mid-wipe, clipped buttons can still receive keyboard focus, so disable them by split position or place commit actions outside the split.
 - `Options.Edge` defaults to `compare.EdgePeek` (leaving a centered edge grab tab at `0` and `1`); `compare.EdgeHide` fades the divider out at edges and passes input through in `compare.HandleOnly` mode.
 - External `Set(...)` writes supersede any active drag and glide smoothly; wrap in `ui.DynamicOn` to swap `position` signals cleanly; `NaN` renders as `0.5` without mutating the signal.
 - `Options.OnChange` and `Options.OnCommit` take no parameters (`func()`) and run after the signal has been written; native `.Disabled(...)`, disabled ancestors, hidden routes, and hidden windows interrupt active drags cleanly, and reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system preference) settles immediately. A flick commits the same edge with or without reduced motion.
