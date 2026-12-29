@@ -109,7 +109,7 @@ func (p *savePipeline) run(e saveEffect) {
 	if p.source != nil {
 		var valid bool
 		doc, valid = p.source(q.key)
-		if !valid {
+		if !valid && !(doc != nil && e.kind == reportDraft && e.read == nil) {
 			if e.kind == sendWrite {
 				p.invalidate(q, doc)
 			}
@@ -165,6 +165,12 @@ func (p *savePipeline) refresh(q *saveSession) {
 
 func (p *savePipeline) notify(q *saveSession, read func() string) {
 	if p.onSaved == nil {
+		// Only outstanding writes can settle between mounts. Retired
+		// sessions have already released their editors and snapshots.
+		if p.gate == nil && q.hostDraft && read == nil && (q.reload || !q.dirty()) {
+			p.releases = append(p.releases, q)
+			q.hostDraft = false
+		}
 		return
 	}
 	p.discard(q.key.path, reportDraft)

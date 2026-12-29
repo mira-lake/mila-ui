@@ -207,7 +207,9 @@ func (s *ViewState) unmount(retain bool) {
 	}
 	// Only a new edit or an explicit change to auto-save may arm a timer on
 	// the next host.
-	s.save.lastAutoSave = true
+	if q := s.save.queue; q != nil {
+		q.autoEnabled = true
+	}
 	if s.draft.kind == KindMarkdown {
 		source := s.Markdown.SourceState()
 		if usePreCompose(source.Buffer, s.preComposeMDSource) {
@@ -456,7 +458,6 @@ func (s *ViewState) discardDocument() {
 	if hadMarkdown {
 		s.Markdown.SetMarkdown("")
 	}
-	s.save.lastAutoSave = false
 	s.editorChanged()
 }
 

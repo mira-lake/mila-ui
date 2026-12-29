@@ -12,10 +12,11 @@ import (
 // buffer and undo stack. Markdown restores committed text and its baseline.
 type saveSession struct {
 	saveQueue
-	editor    *saveEditor
-	buffer    *editor.Buffer
-	markdown  *markdownDraft
-	hostDraft bool // The last reader delivered to the host was non-nil.
+	editor      *saveEditor
+	buffer      *editor.Buffer
+	markdown    *markdownDraft
+	autoEnabled bool
+	hostDraft   bool // The last reader delivered to the host was non-nil.
 }
 
 type markdownDraft struct{ text, saved string }
@@ -101,7 +102,7 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 			if failed || p.view && q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
-		} else if !q.paused() && p.lastAutoSave && !p.activeTarget() {
+		} else if !q.paused() && q.autoEnabled && !p.activeTarget() {
 			p.target = q.key
 			p.refresh(q)
 		}
@@ -143,7 +144,6 @@ func (p *savePipeline) retire(q *saveSession) {
 		delete(p.paths, q.key.path)
 	}
 	q.flight = nil
-	q.hostDraft = false
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 }
 
@@ -198,7 +198,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	defer p.end()
 	q := p.queue
 	p.cancelAutoSave()
-	p.lastAutoSave = false
+	q.autoEnabled = false
 	if q.reload {
 		// A superseded editor must never become a parked draft.
 		s.discardPreedit()

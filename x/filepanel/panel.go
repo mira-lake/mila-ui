@@ -697,7 +697,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
-	if (len(state.save.paths) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
+	rootChanged := (len(state.save.paths) != 0 || len(state.save.releases) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath
+	if rootChanged {
 		state.retireRoot()
 		syncFilesDocument(state, data.RootPath, nil, KindAuto, false)
 		state.reveal.reset(&state.Markdown)
@@ -712,12 +713,10 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	state.reconcileSave(data.Document)
 	q := state.save.queue
-	// A matching save advances the timer's target during reconciliation.
-	if target := state.save.target; state.save.activeTarget() && (!autoSave || !data.Document.ready() ||
-		data.Document.ReadOnly || target.kind != resolveDocumentKind(data.Document) || target.revision != data.Document.Revision) {
-		state.cancelAutoSave()
+	for _, retired := range state.save.releases {
+		state.save.notify(retired, nil)
 	}
-
+	state.save.releases = nil
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
 	state.reveal.syncDocument(data.RootPath, doc, &state.Markdown)
@@ -761,28 +760,19 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 
-	// Schedule or execute debounced auto-save on the active document.
-	if !prefs.AutoSave && q != nil {
+	if q == nil {
+		return
+	}
+	if !prefs.AutoSave {
 		q.failed = false
 	}
-	if !autoSave || readOnly || data.Document == nil {
-		state.cancelAutoSave()
-	} else {
-		// Returning to the old baseline cancels the timer. A late save
-		// can make that text dirty again. Keep any running deadline.
-		if dirtyNow && !state.save.activeTarget() && !state.save.lastAutoSave && !state.draftSubmitted() {
-			state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
-		} else if state.save.activeTarget() && state.save.target.path == data.Document.Path {
-			if !dirtyNow {
-				state.cancelAutoSave()
-			} else if state.save.due.IsZero() && !state.inputPending() {
-				state.scheduleAutoSaveIn(c, prefs.AutoSave, data.Document.Path, kind, dirtyNow, readOnly)
-			} else if !state.inputPending() && !c.Now().Before(state.save.due) {
-				state.flushAutoSave(o.OnSave)
-			}
-		}
+	enabled := autoSave && !readOnly && doc.ready()
+	// A workspace replacement is not a request to save its restored draft.
+	request := enabled && !rootChanged && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
+	q.autoEnabled = enabled
+	if state.save.updateAutoSave(c, q.key, enabled && dirtyNow, request, state.inputPending()) {
+		state.save.submit(q.key, automaticSave, o.OnSave)
 	}
-	state.save.lastAutoSave = !unavailable && !readOnly && prefs.AutoSave && data.Document.ready()
 }
 
 func (s *State) reconcileSave(doc *Document) {

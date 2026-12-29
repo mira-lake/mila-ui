@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -35,19 +36,27 @@ func TestReopenedQueueChecksSavePolicy(t *testing.T) {
 }
 
 func TestKindChangeDuringReceiptReleasesDraft(t *testing.T) {
-	w := openSession(t, "doc.go", false)
-	if w.draft == nil {
-		t.Fatal("missing reader")
-	}
-	notices := 0
-	w.onDraft = func() { notices++ }
-	w.ctx.Post(func() {
-		w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "doc.go", Revision: "2", Kind: filepanel.KindBinary}})
-		w.replies[0]("2", nil)
-	})
-	w.Frame()
-	if w.draft != nil || notices != 1 {
-		t.Fatalf("reader retained %v, notifications %d", w.draft != nil, notices)
+	for _, mode := range []string{"remain", "leave"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openSession(t, "doc.go", true)
+			if w.draft == nil {
+				t.Fatal("missing reader")
+			}
+			notices := 0
+			w.onDraft = func() { notices++ }
+			w.ctx.Post(func() {
+				w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "doc.go", Revision: "2", Kind: filepanel.KindBinary}})
+				w.replies[0]("2", nil)
+				if mode == "leave" {
+					w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "other.go"}})
+				}
+			})
+			w.Frame()
+			w.expectWrites(t, 1, "1", "B")
+			if w.panel.HasUnsavedChanges("doc.go") || w.draft != nil || notices != 1 {
+				t.Fatalf("reader retained %v, notifications %d", w.draft != nil, notices)
+			}
+		})
 	}
 }
 
@@ -85,6 +94,10 @@ func TestPreviewDraftRetention(t *testing.T) {
 			tt.Frame()
 			if surface == "panel" && !panel.HasUnsavedChanges(doc.Path) || surface == "view" && !view.HasUnsavedChanges() {
 				t.Error("preview lost host draft")
+			}
+			tt.Advance(time.Second)
+			if len(writes) != 1 || writes[0] != draft {
+				t.Fatalf("in preview: writes %q", writes)
 			}
 			prefs.DisablePreview = true
 			if surface == "panel" {
@@ -231,6 +244,100 @@ func TestViewQueuedSavePolicy(t *testing.T) {
 				w.expectWrites(t, 2, "2", "BC")
 			} else {
 				w.expectWrites(t, 1, "1", "B")
+			}
+		})
+	}
+}
+
+func TestPanelRemountChecksDocument(t *testing.T) {
+	for _, mode := range []string{"deleted", "other", "new-root", "new-revision", "binary", "markdown"} {
+		t.Run(mode, func(t *testing.T) {
+			w := mountSession(t, "doc.go", mode != "other", 760)
+			w.visible.Set(false)
+			w.Frame()
+			w.prefs.AutoSave = true
+			doc := *w.doc.Peek()
+			data := &filepanel.Data{Document: &doc}
+			switch mode {
+			case "deleted":
+				data.Document = nil
+			case "other":
+				doc.Path = "other.go"
+			case "new-root":
+				data.RootPath = "new"
+				draft := "restored"
+				doc.Draft = &draft
+			case "new-revision":
+				doc.Revision = "2"
+				doc.Content = "replacement"
+			case "binary":
+				doc.Kind = filepanel.KindBinary
+			case "markdown":
+				doc.Kind = filepanel.KindMarkdown
+			}
+			w.data.Set(data)
+			w.visible.Set(true)
+			w.Frame()
+			w.Advance(time.Second)
+			if len(w.requests) != 0 {
+				t.Fatalf("writes %+v", w.requests)
+			}
+			if w.panel.HasUnsavedChanges("doc.go") != (mode == "deleted" || mode == "other" || mode == "new-root") {
+				t.Fatal("wrong draft lifetime")
+			}
+			if mode == "new-root" && w.panel.Code.Buffer.String() != "restored" {
+				t.Fatal("lost replacement draft")
+			}
+		})
+	}
+}
+
+func TestDetachedDraftRelease(t *testing.T) {
+	for _, mode := range []string{"active", "parked", "external", "external-failure", "kind", "root", "reset"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openSession(t, "doc.go", false)
+			if mode == "parked" {
+				w.leaveDocument()
+			}
+			if mode == "external" || mode == "external-failure" {
+				w.replace("BC")
+				w.publish("3", "R")
+				w.Frame()
+			}
+			if w.draft == nil {
+				t.Fatal("missing reader")
+			}
+			notices := 0
+			w.onDraft = func() { notices++ }
+			w.visible.Set(false)
+			w.Frame()
+			if mode == "kind" {
+				w.data.Set(&filepanel.Data{Document: &filepanel.Document{Path: "doc.go", Kind: filepanel.KindBinary}})
+			}
+			if mode == "external-failure" {
+				w.replies[0]("", context.Canceled)
+			} else {
+				w.replies[0]("2", nil)
+			}
+			w.Frame()
+			if notices != 0 || w.panel.HasUnsavedChanges("doc.go") {
+				t.Fatalf("detached notifications %d, dirty %v", notices, w.panel.HasUnsavedChanges("doc.go"))
+			}
+			want := 1
+			switch mode {
+			case "root":
+				w.data.Set(&filepanel.Data{RootPath: "new", Document: w.doc.Peek()})
+				want = 0
+			case "reset":
+				w.panel.Reset()
+				want = 0
+			}
+			for _, v := range []bool{true, false, true} {
+				w.visible.Set(v)
+				w.Frame()
+			}
+			if notices != want || want == 1 && w.draft != nil {
+				t.Fatalf("notifications %d, reader retained %v", notices, w.draft != nil)
 			}
 		})
 	}

@@ -136,7 +136,7 @@ func (q *saveSession) adopt(doc *Document) {
 	// A watcher can publish an earlier save even after a newer external load.
 	q.base, q.conflict = doc.Revision, nil
 	q.buffer, q.markdown = nil, nil
-	q.reload, q.failed = true, false
+	q.reload, q.failed, q.autoEnabled = true, false, false
 }
 
 func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
@@ -151,15 +151,15 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 }
 
 func (p *savePipeline) adopt(q *saveSession, doc *Document) {
+	q.adopt(doc)
 	p.discard(q.key.path, reportChange)
 	// A peer confirmation can clean the editor while a write still
 	// defers the host's release. Only a delivered draft needs a release.
-	if q.hostDraft && p.onSaved != nil {
+	if q.hostDraft {
 		p.notify(q, nil)
 	} else {
 		p.discard(q.key.path, reportDraft)
 	}
-	q.adopt(doc)
 }
 
 func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
@@ -198,7 +198,6 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 	if q.reload {
 		q.reload = false
 		*synced = docSyncKey{}
-		p.lastAutoSave = false
 		p.cancelAutoSave()
 		return
 	}
@@ -223,7 +222,7 @@ func (p *savePipeline) retireViewSave() {
 		return dirty || composing
 	})
 	p.publish(q, f.latest, dirty)
-	if dirty && !q.paused() && p.lastAutoSave {
+	if dirty && !q.paused() && q.autoEnabled {
 		p.target = q.key
 	}
 }
@@ -283,12 +282,11 @@ func (p *savePipeline) invalidate(q *saveSession, doc *Document) {
 	if p.view {
 		p.retireViewSave()
 		q.failed = !q.conflicted()
-	} else if doc != nil {
-		// A different kind at the same path is still in this workspace.
-		// Let attach release the previous host reader on replacement.
-		q.flight = nil
 	} else {
 		p.retire(q)
+		if doc != nil && q.hostDraft {
+			p.notify(q, nil)
+		}
 	}
 	p.refresh(nil)
 }
@@ -375,7 +373,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 	}
 	if !active && q.flight == nil && (!dirty || q.reload) {
 		p.retire(q)
-	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && p.lastAutoSave && !p.activeTarget() {
+	} else if active && !q.reload && !q.paused() && q.flight == nil && dirty && q.autoEnabled && !p.activeTarget() {
 		p.target = q.key
 	}
 	p.refresh(q)

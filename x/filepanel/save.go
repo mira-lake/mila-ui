@@ -41,23 +41,23 @@ func (t *saveTimer) invalidate() {
 // savePipeline shares debounced auto-save deadline tracking, scheduling, and
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
-	effects      []saveEffect
-	depth        int
-	draining     bool
-	updates      *panelchrome.Updates
-	queue        *saveSession
-	nextID       uint64
-	mdReceipt    uint64
-	paths        map[string]*saveSession
-	view         bool
-	source       func(docSyncKey) (*Document, bool)
-	onSaved      func(string, func() string)
-	followUp     func(*Document, saveIntent) saveHandler
-	gate         *overlay.AvailabilityGate
-	timer        saveTimer
-	target       docSyncKey
-	due          time.Time
-	lastAutoSave bool
+	effects   []saveEffect
+	depth     int
+	draining  bool
+	updates   *panelchrome.Updates
+	queue     *saveSession
+	nextID    uint64
+	mdReceipt uint64
+	paths     map[string]*saveSession
+	view      bool
+	source    func(docSyncKey) (*Document, bool)
+	onSaved   func(string, func() string)
+	followUp  func(*Document, saveIntent) saveHandler
+	gate      *overlay.AvailabilityGate
+	timer     saveTimer
+	target    docSyncKey
+	due       time.Time
+	releases  []*saveSession
 }
 
 func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source func(docSyncKey) (*Document, bool)) {
@@ -174,21 +174,6 @@ func (p *savePipeline) updateAutoSave(c *ui.Context, key docSyncKey, dirty, requ
 	return !c.Now().Before(p.due)
 }
 
-// autoSaveReady reconciles auto-save enablement transitions for key and reports
-// whether a debounced save is due now.
-func (p *savePipeline) autoSaveReady(c *ui.Context, key docSyncKey, enabled, canSave, dirty, inputPending bool) bool {
-	turnedOn := enabled && !p.lastAutoSave
-	if turnedOn && p.queue != nil {
-		p.queue.failed = false
-	}
-	p.lastAutoSave = enabled
-	if !enabled || p.queue.paused() {
-		p.cancelAutoSave()
-		return false
-	}
-	return p.updateAutoSave(c, key, dirty, turnedOn, inputPending || !canSave)
-}
-
 // Native source markers can catch up after typing, a toolbar undo, or
 // cancellation of marked text. Rich edits use the Markdown baseline alone.
 func syncMarkdownBaseline(md *markdowneditor.State) bool {
@@ -264,10 +249,6 @@ func (s *State) cancelAutoSave() {
 }
 
 func (s *State) scheduleAutoSave(autoSave bool, docPath string, kind Kind, dirty, readOnly bool) {
-	s.scheduleAutoSaveIn(ui.Current(), autoSave, docPath, kind, dirty, readOnly)
-}
-
-func (s *State) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string, kind Kind, dirty, readOnly bool) {
 	key := s.codeSyncedKey
 	if kind == KindMarkdown {
 		key = s.mdSyncedKey
@@ -275,20 +256,7 @@ func (s *State) scheduleAutoSaveIn(c *ui.Context, autoSave bool, docPath string,
 	if key.path != docPath || key.kind != kind {
 		return
 	}
-	s.save.scheduleAutoSave(c, key, autoSave, !readOnly, dirty, s.inputPending())
-}
-
-func (s *State) flushAutoSave(send func(SaveRequest, func(string, error))) {
-	key := s.save.target
-	dirty := s.hasCodeSynced && s.codeSyncedKey == key && s.codeDirty()
-	if key.kind == KindMarkdown {
-		dirty = s.hasMDSynced && s.mdSyncedKey == key && ui.Untrack(func() bool { return s.Markdown.Dirty() })
-	}
-	if dirty && !s.inputPending() {
-		s.save.submit(key, automaticSave, send)
-	} else {
-		s.cancelAutoSave()
-	}
+	s.save.scheduleAutoSave(ui.Current(), key, autoSave, !readOnly, dirty, s.inputPending())
 }
 
 func (s *ViewState) ownsDocument(o *ViewOptions, key docSyncKey) bool {
@@ -323,12 +291,17 @@ func (s *ViewState) cancelAutoSave() {
 }
 
 func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
-	if s.draft != key || s.save.queue.conflicted() {
-		s.save.lastAutoSave = enabled
+	q := s.save.queue
+	if q == nil || s.draft != key || q.conflicted() {
 		s.save.cancelAutoSave()
 		return false
 	}
-	return s.save.autoSaveReady(ui.Current(), key, enabled, canSave, dirty, s.inputPending())
+	turnedOn := enabled && !q.autoEnabled
+	q.autoEnabled = enabled
+	if turnedOn {
+		q.failed = false
+	}
+	return s.save.updateAutoSave(ui.Current(), key, dirty && enabled && !q.failed, turnedOn, s.inputPending() || !canSave)
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) bool {

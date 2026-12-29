@@ -426,7 +426,7 @@ func (s *State) discardSessions() {
 	for _, q := range s.save.paths {
 		s.save.retire(q)
 	}
-	s.save.queue, s.save.paths = nil, nil
+	s.save.queue, s.save.paths, s.save.releases = nil, nil, nil
 	s.save.releaseDetached()
 }
 
@@ -476,12 +476,12 @@ func (s *State) Reset() {
 	s.save.begin()
 	defer s.save.end()
 	s.detach()
+	dirty := s.HasUnsavedChanges(s.lastDocPath)
 	s.discardSessions()
 	// Keep a confirmed buffer readable to the host until the next sync.
-	if s.save.gate == nil || s.HasUnsavedChanges(s.lastDocPath) {
+	if s.save.gate == nil || dirty {
 		syncFilesDocument(s, "", nil, KindAuto, false)
 	} else {
-		s.hasCodeSynced, s.hasMDSynced = false, false
 		s.codeSyncedKey, s.mdSyncedKey = docSyncKey{}, docSyncKey{}
 	}
 	s.reveal.reset(&s.Markdown)
@@ -492,8 +492,11 @@ func (s *State) Reset() {
 func (s *State) detach() {
 	s.save.begin()
 	defer s.save.end()
+	if s.save.queue != nil {
+		s.leave(false, nil)
+	}
+	s.outgoingWritable, s.hasMDSynced, s.hasCodeSynced = false, false, false
 	s.releasePanel()
-	s.save.lastAutoSave = false
 	// Only explicit requests survive the end of this mount.
 	for _, q := range s.save.paths {
 		if q.flight != nil && q.flight.queued == automaticSave {
