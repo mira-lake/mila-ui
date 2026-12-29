@@ -213,7 +213,7 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 			span.end += delta
 		default:
 			// A host refresh can change the prose on both sides of an intact anchor.
-			if newCaretRune >= 0 || !resolved || ref.Trigger != TriggerAttachment || uniqueTokenOffset(oldText, ref.Token) != span.start {
+			if newCaretRune >= 0 || ref.Trigger != TriggerAttachment || uniqueTokenOffset(oldText, ref.Token) != span.start {
 				continue
 			}
 			at := uniqueTokenOffset(newText, ref.Token)

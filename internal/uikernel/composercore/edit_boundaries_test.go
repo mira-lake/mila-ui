@@ -127,3 +127,23 @@ func TestTriggerIgnoresSplitRuneBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalAttachmentPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		old, next   string
+		caret, want int
+	}{
+		{"a[P]b", "long[P]new", -1, 4},
+		{"[[P]]", "[P]]", -1, 0},
+		{"[[P]", "[[[P]", -1, 2},
+		{"a[P]b", "[P] [P]", -1, -1},
+		{"a[P][P]", "[P]", -1, -1},
+		{"a[P]b", "long[P]new", 4, -1},
+	} {
+		refs := []TrackedRef{{Trigger: TriggerAttachment, Token: "[P]", ByteStart: 1, ByteEnd: 4}}
+		got := ReconcileRefsAfterEdit(tc.old, tc.next, tc.caret, refs)
+		if tc.want < 0 && len(got) > 0 || tc.want >= 0 && (len(got) != 1 || got[0].ByteStart != tc.want) {
+			t.Errorf("%q to %q at caret %d: %v, want offset %d", tc.old, tc.next, tc.caret, got, tc.want)
+		}
+	}
+}
