@@ -93,18 +93,10 @@ func (v *viewer) hunkBar() {
 			h.clear()
 		}
 	})
-	type hunkRevKey struct {
-		obsGen uint64
-		rev    uint64
-		layout editor.DiffLayout
-	}
+	// A comparison can stay editable through the original pane while
+	// the permissions of an action on the new pane change.
 	readers.WatchChange(func() any {
-		cfg := v.config.Get()
-		return hunkRevKey{
-			obsGen: v.observed.Get().gen,
-			rev:    cfg.revision,
-			layout: cfg.layout,
-		}
+		return [2]uint64{v.observed.Get().gen, v.config.Get().gen}
 	}, func() { h.clear() })
 	mount.Keyed(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {

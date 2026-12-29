@@ -322,11 +322,17 @@ func TestDiffBufferReleaseAfterAction(t *testing.T) {
 }
 
 func TestCustomHunkReleaseUsesPressedDocument(t *testing.T) {
-	for _, mode := range []string{"unchanged", "replacement", "edited", "revision", "editable", "disabled", "hidden"} {
+	for _, mode := range []string{"unchanged", "replacement", "edited", "revision", "editable", "controlled", "disabled", "hidden"} {
 		t.Run(mode, func(t *testing.T) {
 			original := editor.NewBuffer("after")
 			d := editor.DiffState{Old: editor.NewBuffer("before"), New: original, Editable: true, HunkActions: true}
+			editable := ui.NewSignal(true)
 			revision, disabled := ui.NewSignal(uint64(0)), ui.NewSignal(false)
+			opts := diffviewer.Options{Height: 180, Revision: revision.Get}
+			if mode == "controlled" {
+				d.EditableOriginal = true
+				opts.Editable = editable.Get
+			}
 			calls := 0
 			d.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 				bar.Children(func() {
@@ -337,7 +343,7 @@ func TestCustomHunkReleaseUsesPressedDocument(t *testing.T) {
 				})
 			}
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Revision: revision.Get}).Disabled(disabled)
+				diffviewer.DiffViewer(&d, opts).Disabled(disabled)
 			}, 700, 320)
 			focusNativeCode(t, tt, "New text")
 			pt := buttonCenter(t, tt, "Revert change")
@@ -353,6 +359,9 @@ func TestCustomHunkReleaseUsesPressedDocument(t *testing.T) {
 			case "editable":
 				d.Editable = false
 				revision.Set(1)
+			case "controlled":
+				editable.Set(false)
+				tt.Frame()
 			case "disabled":
 				disabled.Set(true)
 				tt.Frame()
