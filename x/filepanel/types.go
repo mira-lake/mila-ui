@@ -108,9 +108,12 @@ type Document struct {
 	// HasSource keeps the source editor available for empty HTML and text-backed
 	// images. Non-empty Content or an explicit Draft already implies a source.
 	HasSource bool
-	// Draft optionally restores unsaved editor text against Content, including
-	// an empty draft. Supply an immutable value. It is read only when loading
-	// a document, never to replace live edits or acknowledge a save.
+	// Draft optionally restores unsaved text against Content on load.
+	// Resend the same draft with the same pointer. Give each new draft,
+	// even an empty draft, a new immutable pointer. Never mutate it in
+	// place or reuse a shared pointer. Without OnDraftChange, do not resend
+	// an old draft with a new pointer after an empty save revision.
+	// A draft never replaces live edits or acknowledges a save.
 	// On a fresh revision, nil discards a Panel draft. Repeating the same
 	// unsaved draft preserves its original save base and pauses auto-save.
 	Draft *string
@@ -420,7 +423,7 @@ func (s *State) discardSessions() {
 		s.save.retire(q)
 	}
 	s.save.queue, s.save.paths, s.save.releases = nil, nil, nil
-	s.save.recent = nil
+	s.save.recent, s.save.draftIDs = nil, nil
 	s.save.releaseDetached()
 }
 

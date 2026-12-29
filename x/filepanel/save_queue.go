@@ -238,14 +238,11 @@ func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	p.settle(q, doc, nil)
 }
 
-// Draft pointers identify immutable publications independently of the
-// storage revision. Record even the snapshots that keep the current editor.
 func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) bool {
 	if !doc.ready() {
 		return false
 	}
-	seen := q.seenDraft == doc.Draft
-	q.seenDraft = doc.Draft
+	seen := !p.view && p.observeDraft(doc)
 	if q.key.revision != doc.Revision {
 		q.key.revision = doc.Revision
 		if q.liveWrite() {

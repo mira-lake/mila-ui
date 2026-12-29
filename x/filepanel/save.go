@@ -3,6 +3,7 @@ package filepanel
 import (
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -51,6 +52,7 @@ type savePipeline struct {
 	nextID    uint64
 	mdReceipt uint64
 	paths     map[string]*saveSession
+	draftIDs  map[string]weak.Pointer[string]
 	recent    []confirmedFile
 	view      bool
 	source    saveSource
@@ -61,6 +63,21 @@ type savePipeline struct {
 	target    docSyncKey
 	due       time.Time
 	releases  []draftRelease
+}
+
+// Draft identity outlives a retired tab, but must not keep its text alive.
+func (p *savePipeline) observeDraft(doc *Document) bool {
+	if doc.Draft == nil {
+		delete(p.draftIDs, doc.Path)
+		return false
+	}
+	if p.draftIDs == nil {
+		p.draftIDs = make(map[string]weak.Pointer[string])
+	}
+	id := weak.Make(doc.Draft)
+	seen := p.draftIDs[doc.Path] == id
+	p.draftIDs[doc.Path] = id
+	return seen
 }
 
 func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source saveSource) {

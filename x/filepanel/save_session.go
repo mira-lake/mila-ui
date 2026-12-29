@@ -23,7 +23,6 @@ type saveSession struct {
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
-	seenDraft   *string
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -184,10 +183,9 @@ func (q *saveSession) savedMarkdown() string {
 // A successful receipt can precede the host snapshot by several tab
 // switches. Keep the confirmed bytes without retaining an editor or history.
 type confirmedFile struct {
-	key       docSyncKey
-	owned     []string
-	text      string
-	seenDraft *string
+	key   docSyncKey
+	owned []string
+	text  string
 }
 
 func (q *saveSession) hasHistory() bool {
@@ -215,7 +213,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 		key := q.key
 		key.revision = q.base
 		a := q.capture()
-		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.seenDraft})
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind)})
 	}
 	p.retire(q)
 }
@@ -234,7 +232,6 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			return
 		}
 		q.base = saved.key.revision
-		q.seenDraft = saved.seenDraft
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
@@ -256,7 +253,6 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
 	q.codeBase = editor.Snapshot{}
-	q.seenDraft = nil
 }
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Document {
