@@ -281,7 +281,7 @@ type State struct {
 	addTitle           *ui.Signal[string]
 	addGroup           *ui.Signal[string]
 	addScope           *ui.Signal[string]
-	explicitScope      *ui.Signal[bool]
+	implicitScope      bool
 	errorKey           string
 	errorTarget        string
 	errorText          string
@@ -325,8 +325,14 @@ func (s *State) ensureSignals() {
 		s.addGroup = ui.NewSignal("")
 	}
 	if s.addScope == nil {
-		s.addScope = ui.NewSignal("")
-		s.explicitScope = ui.NewSignal(false)
+		// An explicit write of "" selects global even when the raw default
+		// is already empty. Include that distinction in signal equality.
+		s.implicitScope = true
+		s.addScope = ui.NewSignalFunc("", func(a, b string) bool {
+			implicit := s.implicitScope
+			s.implicitScope = false
+			return !implicit && a == b
+		})
 	}
 	if s.addChord == nil {
 		s.addChord = ui.NewSignal(shortcut.Chord{})
@@ -465,7 +471,6 @@ func (s *State) SetAddScope(scope string) {
 		return
 	}
 	s.AddScopeSignal().Set(scope)
-	s.explicitScope.Set(true)
 }
 
 // AddChordSignal returns the reactive Add dialog shortcut chord signal.
@@ -649,9 +654,17 @@ func effectiveAddScope(raw string, scopes []ScopeOption) string {
 	return keybindingscore.EffectiveDefault(raw, first)
 }
 
+func (s *State) initAddScope(scope string) {
+	s.addScope.Set(scope)
+	if scope == "" {
+		s.implicitScope = true
+		s.addScope.Notify()
+	}
+}
+
 func (s *State) draftScope(scopes []ScopeOption) string {
 	raw := s.AddScope()
-	if s.explicitScope.Get() {
+	if !s.implicitScope {
 		return raw
 	}
 	return effectiveAddScope(raw, scopes)
@@ -707,8 +720,7 @@ func (s *State) Reset() {
 		s.jsonOpen.Set(false)
 		s.addTitle.Set("")
 		s.addGroup.Set("")
-		s.addScope.Set("")
-		s.explicitScope.Set(false)
+		s.initAddScope("")
 		s.addChord.Set(shortcut.Chord{})
 		s.addConflictBlocked.Set(false)
 		s.SetAddError("")
@@ -744,8 +756,7 @@ func (s *State) OpenAddDialog(defaultGroup, defaultScope string) {
 	s.AddRecorder.DismissNotice()
 	s.addTitle.Set("")
 	s.addGroup.Set(defaultGroup)
-	s.addScope.Set(defaultScope)
-	s.explicitScope.Set(defaultScope != "")
+	s.initAddScope(defaultScope)
 	s.addChord.Set(shortcut.Chord{})
 	s.clearAddConfirmation()
 	s.addConflictBlocked.Set(false)

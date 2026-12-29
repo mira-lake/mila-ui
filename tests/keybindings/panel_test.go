@@ -1300,3 +1300,16 @@ func TestCustomResetIgnoresUnusedDefaults(t *testing.T) {
 		t.Error("normalization blocked deletion")
 	}
 }
+
+func TestExplicitEmptyScopeSignal(t *testing.T) {
+	host := newTestHost()
+	defer host.state.Reset()
+	host.state.OpenAddDialog("nav", "")
+	host.state.SetAddTitle("Action")
+	scope := host.state.AddScopeSignal()
+	scope.Set("editorFocus")
+	scope.Set("")
+	if !host.state.SubmitAdd(host.data(), host.options()) || host.lastAddReq.Scope != "" {
+		t.Errorf("submitted scope=%q", host.lastAddReq.Scope)
+	}
+}
