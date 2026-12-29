@@ -90,6 +90,8 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				before := h.Now()
 				h.SettleFrames(3)
 				frame := h.Now().Sub(before) / 3
+				// Commit posts separately after layout confirmation. Drain it once more.
+				h.Frame()
 				if called != "original" || at.Before(deadline) || at.After(deadline.Add(frame)) {
 					t.Fatalf("committed %q at %v, want original within one frame of %v", called, at, deadline)
 				}

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
@@ -312,5 +313,88 @@ func TestUndoDeadlineIndependentOfFocus(t *testing.T) {
 	}
 	if elapsed[0] != elapsed[1] || elapsed[0] < delay || elapsed[0] > delay+frame {
 		t.Fatalf("commit after %v, want %v within one frame", elapsed, delay)
+	}
+}
+
+func TestUndoCommitCanFocusNextField(t *testing.T) {
+	show := ui.NewSignal(false)
+	var state undobutton.State
+	var next ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			undobutton.Button(&state, "Archive", undobutton.Options{Duration: 64 * time.Millisecond, OnCommit: func(uint64) {
+				show.Set(true)
+				ui.Flush()
+				next.Focus()
+			}})
+			ui.Show(show, func() { next = ui.Button("Next") })
+		})
+	}, testkit.WithSize(320, 160))
+	h.MustClick("Archive")
+	h.Advance(time.Second)
+	if !show.Peek() || !h.Focused("Next") {
+		t.Fatalf("committed=%t focus=%t", show.Peek(), h.Focused("Next"))
+	}
+}
+
+func TestUndoSameFrameCommits(t *testing.T) {
+	for _, change := range []string{"disable", "remove"} {
+		t.Run(change, func(t *testing.T) {
+			var group, item undobutton.State
+			locked := ui.NewSignal(false)
+			var calls int
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					undobutton.Button(&group, "Archive group", undobutton.Options{
+						Duration: 95 * time.Millisecond, OnCommit: func(uint64) { locked.Set(true) },
+					})
+					ui.Show(func() bool { return change != "remove" || !locked.Get() }, func() {
+						undobutton.Button(&item, "Archive item", undobutton.Options{
+							Duration: 80 * time.Millisecond, OnCommit: func(uint64) { calls++ },
+						}).Disabled(func() bool { return change == "disable" && locked.Get() })
+					})
+				})
+			}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
+			// Clicks are one frame apart. Both deadlines fall in the same frame,
+			// with the group first.
+			h.MustClick("Archive group")
+			h.MustClick("Archive item")
+			if group.Phase() != undobutton.Pending || item.Phase() != undobutton.Pending {
+				t.Fatal("both countdowns must be pending")
+			}
+			h.SettleFrames(10)
+			if !locked.Peek() || calls != 0 {
+				t.Fatalf("group committed=%t item commits=%d", locked.Peek(), calls)
+			}
+		})
+	}
+}
+
+func TestUndoCommitThemeLifetime(t *testing.T) {
+	var appearance, archive undobutton.State
+	var c *ui.Context
+	var archived bool
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		ui.Column().Children(func() {
+			undobutton.Button(&appearance, "Apply dark theme", undobutton.Options{
+				Duration: 64 * time.Millisecond, OnCommit: func(uint64) { theme.Adopt(ui.NewSignal(theme.AppearanceDark)) },
+			})
+			undobutton.Button(&archive, "Archive", undobutton.Options{
+				Duration: 64 * time.Millisecond, OnCommit: func(uint64) { archived = true },
+			})
+		})
+	}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
+	initial := c.Theme()
+	h.MustClick("Apply dark theme")
+	h.Advance(time.Second)
+	dark := c.Theme()
+	if dark == initial {
+		t.Fatal("theme did not change")
+	}
+	h.MustClick("Archive")
+	h.Advance(time.Second)
+	if !archived || c.Theme() != dark {
+		t.Fatalf("archived=%t adopted theme retained=%t", archived, c.Theme() == dark)
 	}
 }

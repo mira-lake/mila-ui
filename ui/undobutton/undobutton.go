@@ -333,17 +333,29 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			return
 		}
 		repaintCanvas()
-		overlay.AfterLayout(c, func() {
+		canCommit := func() bool {
 			if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
-				return
+				return false
 			}
 			if !gate.Peek().CanAct() || sched.Disabled() {
 				cancelPending(true)
+				return false
+			}
+			return true
+		}
+		overlay.AfterLayout(c, func() {
+			if !canCommit() {
 				return
 			}
-			state.phase = Committing
-			state.publish()
-			o.OnCommit(ticket)
+			// Run each host callback outside the shared layout watcher.
+			c.Post(func() {
+				if !canCommit() {
+					return
+				}
+				state.phase = Committing
+				state.publish()
+				o.OnCommit(ticket)
+			})
 		})
 	})
 
