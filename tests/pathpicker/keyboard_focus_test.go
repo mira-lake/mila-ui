@@ -49,15 +49,16 @@ func TestHeldEnterConfirmsOnce(t *testing.T) {
 }
 
 func TestRefreshKeepsKeyboardFocus(t *testing.T) {
-	h, ready, saves := keyboardBrowser(t, nil)
+	var got string
+	h, ready, saves := keyboardBrowser(t, func(e pathpicker.ConfirmEvent) { got = e.Path })
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnter)
 	ready()
 	ed, _ := h.AccessByRole(ui.RoleComboBox, "")
 	h.Key(0, ui.KeyDown)
 	h.Key(0, ui.KeyEnter)
-	if !ed.Focused || *saves != 0 {
-		t.Fatalf("editor focused=%t saves=%d", ed.Focused, *saves)
+	if !ed.Focused || *saves != 0 || got != "/work" {
+		t.Fatalf("editor focused=%t saves=%d confirmed=%q", ed.Focused, *saves, got)
 	}
 }
 
@@ -162,5 +163,21 @@ func TestRetryCreateFromNameField(t *testing.T) {
 				t.Fatalf("retry=%q editor focused=%v", request.Name, ed.Focused)
 			}
 		})
+	}
+}
+
+func TestModifiedEnterRepeatReachesHost(t *testing.T) {
+	st := loadedWork(t)
+	hits := 0
+	h := newEnTester(t, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyEnter, func() { hits++ })
+		pathpicker.Browser(st, pathpicker.Options{})
+	}, 800, 600)
+	focusOmnibar(t, h)
+	h.KeyPress(ui.Cmd, ui.KeyEnter)
+	h.KeyRepeat(ui.Cmd, ui.KeyEnter)
+	h.KeyRelease(ui.Cmd, ui.KeyEnter)
+	if hits != 2 {
+		t.Fatalf("host activations=%d", hits)
 	}
 }
