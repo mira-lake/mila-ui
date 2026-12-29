@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 type markerClick struct {
@@ -32,7 +33,7 @@ func (rv *reviewMount) guardMarkerRepeat() {
 		}
 	})
 	root.OnScroll(func(ui.ScrollEvent) bool { clearClick(); return false })
-	root.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerUp {
 			if rv.repeatPress {
 				rv.c.Post(func() { rv.repeatPress = false })
