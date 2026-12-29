@@ -2,6 +2,7 @@ package input_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -107,5 +108,32 @@ func TestQueryEditorInitialSelection(t *testing.T) {
 	h.Type("X")
 	if v.Peek() != "aXc" {
 		t.Fatalf("replacement: %q", v.Peek())
+	}
+}
+
+func TestQueryEditorCustomEquality(t *testing.T) {
+	q := ui.NewSignalFunc("cat", strings.EqualFold)
+	var ed *ui.TextInputElement
+	var edits []string
+	h := testkit.New(t, func() {
+		_, ed = input.QueryEditor(q, input.QueryOptions{
+			OnEdit: func(s string) {
+				edits = append(edits, s)
+			},
+		})
+		input.StyleInput(ed).Label("Query")
+	})
+	h.MustFocus("Query")
+	ed.SetTextSelection(0, 1)
+	h.Type("C")
+	h.SettleFrames(2)
+	got := h.MustAccessByRole(ui.RoleTextField, "Query").Value
+	if got != "cat" || q.Peek() != "cat" || len(edits) != 0 {
+		t.Errorf("editor=%q signal=%q edits=%q", got, q.Peek(), edits)
+	}
+	h.Key(0, ui.KeyEnd)
+	h.Type("!")
+	if q.Peek() != "cat!" || !slices.Equal(edits, []string{"cat!"}) {
+		t.Errorf("signal=%q edits=%q", q.Peek(), edits)
 	}
 }

@@ -32,10 +32,6 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 	})
 
 	version := buf.Version()
-	replace := func(text string) {
-		buf.Set(text)
-		version = buf.Version()
-	}
 	publish := func() {
 		version = buf.Version()
 		text := buf.String()
@@ -60,28 +56,26 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 		value.Get()
 		return true
 	})
-	var lastHost, nextHost, edits uint64
-	readers.Watch(func() bool {
-		nextHost, edits = host.Get(), buf.Edits()
-		return nextHost == lastHost && edits == version
-	}, func() {
-		hostChanged := nextHost != lastHost
-		lastHost = nextHost
+	// A signal with custom equality may decline an edit without publishing.
+	// Reconcile on every buffer change, even after OnChange ran.
+	readers.WatchFunc(func() uint64 {
+		buf.Edits()
+		return host.Get()
+	}, func(nextHost, lastHost uint64) {
 		if !ed.Valid() {
 			return
 		}
-		if !hostChanged && edits != version {
+		if nextHost == lastHost && buf.Version() != version {
 			publish()
 		}
 		if !ed.Valid() {
 			return
 		}
 		if cur := value.Peek(); cur != buf.String() {
-			replace(cur)
-		} else {
-			version = buf.Version()
+			buf.Set(cur)
 		}
-	})
+		version = buf.Version()
+	}, nil)
 
 	return slot, ed
 }
