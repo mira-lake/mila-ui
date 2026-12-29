@@ -37,7 +37,6 @@ func setupCalendarTodaySource(
 	binding ui.Reader[time.Time],
 ) (readTodayDay func() time.Time, sampleLiveToday func() time.Time) {
 	c := ctx.Value()
-	clockDaySig := ui.NewSignal(calendarToday(c, time.Time{})).OwnedWrite()
 	alive := mount.Alive()
 	var cancelTimer func()
 	stopTimer := func() {
@@ -56,12 +55,9 @@ func setupCalendarTodaySource(
 		}
 		return now
 	}
-	syncDay := func() time.Time {
-		cur := ctx.Value()
-		if cur == nil {
-			return clockDaySig.Peek()
-		}
-		day := calendarcore.Civil(localNow(cur))
+	clockDaySig := ui.NewSignal(calendarcore.Civil(localNow(c))).OwnedWrite()
+	syncDay := func(now time.Time) time.Time {
+		day := calendarcore.Civil(now)
 		if prev := clockDaySig.Peek(); !calendarcore.SameDate(prev, day) || prev.Location() != day.Location() {
 			clockDaySig.Set(day)
 		}
@@ -71,13 +67,13 @@ func setupCalendarTodaySource(
 	arm = func() {
 		stopTimer()
 		cur := ctx.Value()
-		if !*alive || cur == nil || effDis.Peek() || winHidden.Peek() || !usesClockNow() {
+		if !*alive || cur == nil || !usesClockNow() {
 			return
 		}
 		now := localNow(cur)
-		day := calendarcore.Civil(now)
-		if prev := clockDaySig.Peek(); !calendarcore.SameDate(prev, day) || prev.Location() != day.Location() {
-			clockDaySig.Set(day)
+		syncDay(now)
+		if effDis.Peek() || winHidden.Peek() {
+			return
 		}
 		cancelTimer = cur.After(nextLocalDayDelay(now), func() {
 			cancelTimer = nil
@@ -85,16 +81,21 @@ func setupCalendarTodaySource(
 		})
 	}
 	// Rearm only when switching between a paused, window or bound clock.
+	type clockState struct {
+		location *time.Location
+		paused   bool
+	}
 	readers.WatchChange(func() any {
-		if effDis.Get() || winHidden.Get() || todayFn != nil && !readToday(todayFn).IsZero() {
+		state := clockState{paused: effDis.Get() || winHidden.Get()}
+		if todayFn != nil && !readToday(todayFn).IsZero() {
 			return nil
 		}
 		if binding != nil {
 			if v := binding.Get(); !v.IsZero() {
-				return v.Location()
+				state.location = v.Location()
 			}
 		}
-		return true
+		return state
 	}, arm)
 	if c != nil {
 		winActive := c.WindowActive()
@@ -136,7 +137,10 @@ func setupCalendarTodaySource(
 				return calendarcore.Civil(d)
 			}
 		}
-		return syncDay()
+		if cur := ctx.Value(); cur != nil {
+			return syncDay(localNow(cur))
+		}
+		return clockDaySig.Peek()
 	}
 	return readTodayDay, sampleLiveToday
 }
