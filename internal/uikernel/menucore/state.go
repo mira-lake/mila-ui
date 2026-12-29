@@ -79,7 +79,7 @@ func (s *HoverSession) ApplySuppression(hoverEnabled, rawOver, pointerOnAnchor b
 
 // Before evaluates hover state at the start of a build pass before constructing
 // the trigger and popup.
-func (s *HoverSession) Before(enabled, over, isOpen, outsideFocused, anyKeyDown, dwellActive bool) HoverBeforeAction {
+func (s *HoverSession) Before(enabled, over, isOpen, outsideFocused, interrupted, dwellActive bool) HoverBeforeAction {
 	if !enabled {
 		*s = HoverSession{suppressed: s.suppressed || s.over}
 		return HoverResetDwell
@@ -90,7 +90,7 @@ func (s *HoverSession) Before(enabled, over, isOpen, outsideFocused, anyKeyDown,
 		s.outsideFocus = outsideFocused
 		return HoverResetDwell
 	}
-	if dwellActive && outsideFocused && (!s.outsideFocus || anyKeyDown) {
+	if dwellActive && (outsideFocused != s.outsideFocus || interrupted) {
 		s.suppressed = true
 		s.outsideFocus = outsideFocused
 		return HoverResetDwell

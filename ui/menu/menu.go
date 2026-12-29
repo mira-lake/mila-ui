@@ -464,18 +464,23 @@ func (s *menuHoverState) bind(
 		panelHoverCnt  int
 		isOpen         bool
 		outsideFocused bool
+		triggerFocused bool
 		anyKeyDown     bool
 		takeover       uint64
 	}
 
 	root := s.c.Root()
+	outsideFocus := func() bool {
+		return !trigger.FocusWithin() && (root.FocusWithin() || s.c.FocusInOverlay())
+	}
 	readers.WatchAny(func() any {
 		enabled := !unavail.Get() && s.c != nil && s.c.Preferences().Hover()
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()
 		isOpen := popupOpen.Get()
-		outFoc := enabled && aOver && !isOpen && (root.FocusWithin() || s.c.FocusInOverlay()) && !trigger.FocusWithin()
-		anyKey := outFoc && s.c != nil && len(s.c.KeysDown()) > 0
+		waiting := enabled && aOver && !isOpen
+		outFoc := waiting && outsideFocus()
+		anyKey := waiting && len(s.c.KeysDown()) > 0
 		tk := s.keyTakeover.Get()
 		return hoverWatchSnap{
 			enabled:        enabled,
@@ -483,22 +488,29 @@ func (s *menuHoverState) bind(
 			panelHoverCnt:  pCnt,
 			isOpen:         isOpen,
 			outsideFocused: outFoc,
+			triggerFocused: waiting && trigger.FocusWithin(),
 			anyKeyDown:     anyKey,
 			takeover:       tk,
 		}
-	}, func(nextRaw, _ any) {
+	}, func(nextRaw, prevRaw any) {
 		if !s.alive {
 			return
 		}
 		next := nextRaw.(hoverWatchSnap)
+		prev, _ := prevRaw.(hoverWatchSnap)
+		interrupted := next.anyKeyDown || next.triggerFocused != prev.triggerFocused
 		over := s.core.ApplySuppression(next.enabled, next.anchorOver, next.anchorOver)
-		switch s.core.Before(next.enabled, over, next.isOpen, next.outsideFocused, next.anyKeyDown, s.dwell.Active()) {
+		switch s.core.Before(next.enabled, over, next.isOpen, next.outsideFocused, interrupted, s.dwell.Active()) {
 		case menucore.HoverResetDwell:
 			s.dwell.Reset()
 		case menucore.HoverCheckDwell:
 			delay := overlay.HoverDelay(overlay.HoverOpenDelay, overlay.HoverOpenFloor)
 			s.dwell.StartOnWith(trigger, delay, overlay.HoverDwellOptions{Disabled: unavail}, func() {
 				if !s.alive || popupOpen.Peek() || unavail.Peek() || !s.anchorOver.Peek() {
+					return
+				}
+				// FocusInOverlay is a snapshot and can change without waking this watcher.
+				if outsideFocus() != next.outsideFocused || len(s.c.KeysDown()) > 0 {
 					return
 				}
 				onOpen()

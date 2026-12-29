@@ -112,3 +112,68 @@ func TestDialogMenuHoverYieldsToTab(t *testing.T) {
 		t.Fatal("dwell stole focus")
 	}
 }
+
+func TestDialogMenuHoverDwell(t *testing.T) {
+	for _, mode := range []string{"blur-key", "other-key", "focus", "blur", "trigger-blur", "normal"} {
+		t.Run(mode, func(t *testing.T) {
+			open, modal := ui.NewSignal(false), ui.NewSignal(true)
+			var c *ui.Context
+			tt := testkit.New(t, func() {
+				c = ui.Current()
+				surface.Dialog(modal, surface.DialogOptions{Title: prop.Str("Dialog")}, func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "one", Label: "One"}}}}, menu.Options{Label: prop.Str("Actions"), Hover: true})
+					ui.Button("Middle")
+				}, nil, nil)
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true)).Tester
+			if err := tt.Focus("Middle"); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "blur-key" || mode == "focus" {
+				c.Blur()
+				tt.Frame()
+				if c.FocusInOverlay() {
+					t.Fatal("unexpected focus")
+				}
+			}
+			if mode == "trigger-blur" {
+				if err := tt.Focus("Actions"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hover := func(label string) {
+				if err := tt.Hover(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hover("Actions")
+			tt.Advance(100 * time.Millisecond)
+			switch mode {
+			case "blur-key", "other-key":
+				tt.Key(0, ui.KeyA)
+			case "focus":
+				if err := tt.Focus("Middle"); err != nil {
+					t.Fatal(err)
+				}
+			case "blur", "trigger-blur":
+				c.Blur()
+				tt.Frame()
+			}
+			tt.Advance(400 * time.Millisecond)
+			if mode == "normal" {
+				if !open.Peek() {
+					t.Fatal("normal hover did not open")
+				}
+				return
+			}
+			if open.Peek() {
+				t.Fatal("dwell opened after keyboard or focus change")
+			}
+			hover("Middle")
+			hover("Actions")
+			tt.Advance(time.Second)
+			if !open.Peek() {
+				t.Fatal("reentry did not open")
+			}
+		})
+	}
+}
