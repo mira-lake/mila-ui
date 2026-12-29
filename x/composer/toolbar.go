@@ -534,7 +534,7 @@ func (st *State) captureCheckout() func() bool {
 
 // A streaming follow-up and an ordinary send can share the same arrow.
 // Holding it must not switch destination or submit a replacement draft.
-func (b *composerBinding) captureSend(focusEditor func() bool) func() bool {
+func (b *composerBinding) captureSend() func() bool {
 	st := b.state
 	editor := b.editor
 	if editor != nil && editor.Composing() {
@@ -550,7 +550,7 @@ func (b *composerBinding) captureSend(focusEditor func() bool) func() bool {
 	if b.o.CaptureTarget != nil {
 		current = b.o.CaptureTarget()
 	}
-	stillValid := func() bool {
+	return func() bool {
 		if !b.current() || slot != st.editorSlotKey() || b.editor != editor ||
 			editor != nil && (editor.Composing() || focused && !editor.Focused()) {
 			return false
@@ -559,18 +559,6 @@ func (b *composerBinding) captureSend(focusEditor func() bool) func() bool {
 			readers.PeekBool(b.o.Attachments.Enabled) == enabled &&
 			draft(resolveAttachmentFiles(st, b.o.Attachments, enabled)) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
-	}
-	return func() bool {
-		// Reject stale presses before blurring another field. Its blur
-		// handler can itself change the draft or destination.
-		if !stillValid() {
-			return false
-		}
-		if editor == nil || editor.Focused() || !focusEditor() {
-			return true
-		}
-		editor.Focus()
-		return b.inputEnabled() && editor == b.editor && editor.Focused() && stillValid()
 	}
 }
 
@@ -641,16 +629,35 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 			Invisible:  func() bool { return !face.Get().queued },
 		}, func() {
 			var pointerRelease bool
-			focusEditor := func() bool { return pointerRelease && face.Peek().status == sendbutton.Idle }
+			var recheck func() bool
 			btn := sendbutton.Button(sendbutton.Options{
-				CaptureTarget: func() func() bool { return b.captureSend(focusEditor) },
-				SendRevision:  b.sendRevision.Get,
-				Status:        func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
+				CaptureTarget: func() func() bool {
+					valid := b.captureSend()
+					return func() bool {
+						if !valid() {
+							return false
+						}
+						if pointerRelease {
+							recheck = valid
+						}
+						return true
+					}
+				},
+				SendRevision: b.sendRevision.Get,
+				Status:       func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
 				Labels: sendbutton.Labels{Send: func() string { return face.Get().sendLabel }},
 				Size:   button.Small, Shape: sendbutton.Round,
 				OnSend: func() {
-					pointer := pointerRelease
-					pointerRelease = false
+					pointer, valid := pointerRelease, recheck
+					pointerRelease, recheck = false, nil
+					// Wait until the button has accepted the entire press before
+					// returning focus. Blur handlers may replace the draft or owner.
+					if editor := b.editor; pointer && editor != nil && !editor.Focused() {
+						editor.Focus()
+						if !mount.FocusedEnabled(editor.Element, nil) || valid == nil || !b.inputEnabled() || editor != b.editor || !valid() {
+							return
+						}
+					}
 					if !b.inputEnabled() || b.state.HasActiveCheckout() {
 						return
 					}
@@ -672,7 +679,7 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 				if pointerRelease {
 					// A rejected release runs neither action. An assistive
 					// activation can follow without another input event.
-					c.Post(func() { pointerRelease = false })
+					c.Post(func() { pointerRelease, recheck = false, nil })
 				}
 			})
 			type sendTipSnap struct {

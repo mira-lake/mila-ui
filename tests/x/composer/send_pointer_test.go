@@ -595,3 +595,37 @@ func TestPointerSendIndirectAction(t *testing.T) {
 		})
 	}
 }
+
+func TestPointerSendFromFocusedButton(t *testing.T) {
+	for _, name := range []string{"Send", "Queue message"} {
+		f, h := setup(t, 700, 480, func(f *fixture) {
+			if name != "Send" {
+				f.status = composer.StatusStreaming
+			}
+		})
+		t.Cleanup(f.state.Close)
+		h.MustFocus("Message composer")
+		h.Type("first")
+		h.MustFocus(name)
+		p := h.MustAccessByRole(ui.RoleButton, name).Bounds.Center()
+		h.Press(p, 0)
+		h.MustFocus("Message composer")
+		h.Release(p)
+		if len(f.submits) != 0 {
+			t.Fatal("focus loss did not cancel press")
+		}
+		for range 16 {
+			h.Key(0, ui.KeyTab)
+			if h.Focused(name) {
+				break
+			}
+		}
+		if !h.Focused(name) {
+			t.Fatalf("Tab did not reach %s", name)
+		}
+		h.ClickAt(p)
+		if len(f.submits) != 1 || !h.Focused("Message composer") {
+			t.Errorf("%s submits=%d editor focus=%t", name, len(f.submits), h.Focused("Message composer"))
+		}
+	}
+}
