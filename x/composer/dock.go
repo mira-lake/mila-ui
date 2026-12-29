@@ -510,7 +510,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				if !state.acceptsInsertion() {
 					return
 				}
-				state.removeDockItem(spec.remove, rmBtn.FocusVisible())
+				state.removeDockItem(spec.remove, rmBtn)
 			})
 			if state.ed.pendingFocusID == key {
 				state.ed.pendingFocusID = ""
@@ -897,9 +897,13 @@ func (s *State) notifyAttachmentEdit(prev string, changed func()) {
 }
 
 // Pointer removal edits the draft. Keep keyboard traversal on the dock.
-func (state *State) removeDockItem(remove func(), keyboard bool) {
+func (state *State) removeDockItem(remove func(), button ui.Element) {
+	keyboard := button.FocusVisible()
 	remove()
-	if !keyboard && state.ed.pendingHistory {
+	if !button.Focused() && ui.Current().Root().FocusWithin() {
+		state.ed.pendingFocusID = ""
+		state.ed.pendingFocusEditor = false
+	} else if !keyboard && state.ed.pendingHistory {
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = true
 	}

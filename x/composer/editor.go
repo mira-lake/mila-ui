@@ -401,6 +401,8 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	if w := draftSlotIndicatorReserveWidth(state, o, *f.tok); w > 0 {
 		f.clearance += w + draftIndicatorGap
 	}
+	// Anchor reconciliation can retire native history during this frame.
+	f.slot = state.editorSlotKey()
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
 		return false
 	}
@@ -549,6 +551,8 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// Stop its caret while the handle is still valid, even when the new
 	// editor starts read-only and never starts its own blink timer.
 	if old := b.editor; old != nil && old.Valid() {
+		// Transfer only focus the outgoing editor still owns after host callbacks.
+		state.ed.pendingFocusEditor = state.ed.pendingFocusEditor || old.Focused()
 		old.ReadOnly(true)
 	}
 	b.editor = editor
@@ -561,6 +565,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}
 	state.ed.applyLineBounds = applyLines
 	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
+		state.ed.pendingFocusEditor = false
 		editor.AutoFocus()
 	}
 	ui.Watch(display.Get, func(value, _ string) {

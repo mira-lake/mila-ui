@@ -213,7 +213,8 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
 	state.retirePreparation()
-	state.retireReferencedDraft()
+	// Release archived file payloads without resetting a draft the host may keep.
+	state.releaseFileHistory()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
@@ -226,10 +227,6 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 		attachmentData:   readData,
 	})
 	state.orch.orchUserEnqueue = false
-	// A submit callback can deliberately move focus out of the editor.
-	if b.current() && b.editor != nil && !b.editor.Focused() {
-		state.ed.pendingFocusEditor = false
-	}
 	if !b.current() {
 		return false
 	}

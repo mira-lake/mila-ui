@@ -346,7 +346,6 @@ func (s *State) retireMaterialHistory() {
 	s.ed.refArchive = nil
 	s.ed.pendingHistory = false
 	if s.ed.editorHandle.Valid() {
-		s.ed.pendingFocusEditor = s.ed.pendingFocusEditor || s.ed.editorHandle.Focused()
 		s.ed.historyEpoch++
 	}
 }

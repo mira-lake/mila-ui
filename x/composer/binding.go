@@ -500,7 +500,6 @@ func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 	f.plan = st.PlanMode && !o.DisablePlanMode
 	f.expanded = st.Expanded && !o.DisableExpand
 	f.palette = resolveComposerPalette(*f.tok, f.plan, o.planTint, o.TagTint)
-	f.slot = st.editorSlotKey()
 	return b.readEditor(f)
 }
 
