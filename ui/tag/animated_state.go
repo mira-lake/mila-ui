@@ -129,23 +129,29 @@ func (rt *animatedTagsRuntime) change(next []string, focus string) {
 	if rt.opts.OnChange != nil {
 		rt.opts.OnChange(slices.Clone(next))
 	}
-	if focus == "" || !rt.alive || !rt.buttons[focus].Focused() {
-		return
-	}
-	p := rt.part.Peek()
-	if target, ok := p.entry(focus); p.firstEnabled == "" || ok && !target.item.Disabled {
-		return
-	}
+}
 
-	// The host replaced or disabled our focused neighbor. Keep focus
-	// inside the stable container while For binds the new buttons. A host
-	// binding moving it elsewhere during the flush wins.
-	rt.body.Focus(ui.FocusOptions{PreventScroll: true})
-	ui.Flush()
-	if !rt.body.Focused() || rt.blocked() {
+// Before Show or For retires a focused action, keep focus inside the
+// control until the replacement buttons mount. Host focus changes win.
+func (rt *animatedTagsRuntime) keepFocus(p *animatedPartition) {
+	if p.firstEnabled == "" || !rt.body.FocusWithin() || rt.body.Focused() {
 		return
 	}
-	if btn := rt.buttons[rt.part.Peek().firstEnabled]; btn.Valid() {
-		btn.Focus()
+	retiring := p.selected == 0 // Clear disappears with the last selection.
+	for id, btn := range rt.buttons {
+		if btn.Focused() {
+			item, ok := p.entry(id)
+			retiring = !ok || item.item.Disabled
+			break
+		}
 	}
+	if !retiring {
+		return
+	}
+	rt.body.Focus(ui.FocusOptions{PreventScroll: true})
+	rt.c.Post(func() {
+		if rt.alive && rt.body.Focused() && !rt.blocked() {
+			rt.buttons[rt.part.Peek().firstEnabled].Focus()
+		}
+	})
 }

@@ -205,6 +205,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		}
 	})
 	body.OnFocusLeave(func() { rt.removedBy = ui.KeyUnknown })
+	ui.Watch(part.Get, func(p, _ *animatedPartition) { rt.keepFocus(p) })
 	rt.snapExits()
 	body.Children(func() {
 		renderAnimatedSelectedHeader(rt)
