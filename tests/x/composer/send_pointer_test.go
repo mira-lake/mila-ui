@@ -68,6 +68,54 @@ func TestPointerQueueContinuesTyping(t *testing.T) {
 	}
 }
 
+func TestUnmountAfterSubmit(t *testing.T) {
+	setup := func(t *testing.T, lockDraft bool) (*testkit.Harness, *ui.Signal[bool], *ui.Signal[composer.Status]) {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+		mounted := ui.NewSignal(true)
+		status := ui.NewSignal(composer.StatusIdle)
+		h := testkit.NewToolbar(t, 700, 480, false, func() {
+			ui.Show(mounted.Get, func() {
+				composer.Composer(st, composer.Options{
+					Status:         status.Get,
+					ReadOnly:       func() bool { return lockDraft && status.Get() == composer.StatusStreaming },
+					SubmitShortcut: composer.SubmitEnter,
+					OnSubmit: func(composer.SubmitEvent) {
+						st.ClearDraft()
+						status.Set(composer.StatusStreaming)
+					},
+					OnStop: func() {},
+				})
+			})
+		})
+		h.MustFocus("Message composer")
+		h.Type("send me")
+		return h, mounted, status
+	}
+	t.Run("pointer send then window blur", func(t *testing.T) {
+		h, mounted, _ := setup(t, false)
+		h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Send").Bounds.Center())
+		h.MustAccessByRole(ui.RoleButton, "Sending")
+		h.SetFocused(false)
+		mounted.Set(false)
+		h.Frame()
+		if n := h.Timers(); n != 0 {
+			t.Fatalf("timers after unmount = %d, want 0", n)
+		}
+	})
+	t.Run("focused editor", func(t *testing.T) {
+		h, mounted, status := setup(t, true)
+		h.Key(0, ui.KeyEnter)
+		h.MustAccessByRole(ui.RoleButton, "Stop")
+		if n := h.Timers(); n != 0 {
+			t.Fatalf("timers with read-only replacement = %d, want 0", n)
+		}
+		status.Set(composer.StatusIdle)
+		h.Frame()
+		h.UnmountFocusedInput(mounted)
+	})
+}
+
 func TestPointerSendIntoStream(t *testing.T) {
 	for _, phase := range []string{"direct", "brief submission", "long submission", "failed"} {
 		t.Run(phase, func(t *testing.T) {

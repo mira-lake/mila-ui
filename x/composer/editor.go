@@ -515,6 +515,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		ReadOnly:   func() bool { return view().o.readOnly || view().o.disabled },
 		Borderless: true,
 	})
+	// DynamicOn builds the replacement before retiring the old editor.
+	// Stop its caret while the handle is still valid, even when the new
+	// editor starts read-only and never starts its own blink timer.
+	if old := b.editor; old != nil && old.Valid() {
+		old.ReadOnly(true)
+	}
 	b.editor = editor
 	b.display = display
 	b.nativeText = display.Peek()
