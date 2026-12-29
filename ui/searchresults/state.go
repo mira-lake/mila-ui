@@ -345,7 +345,8 @@ func (s *State) Reset() {
 }
 
 // FocusQuery focuses the native query field after a workspace handoff.
-// A request made before mount is applied when the field is created.
+// Before mount, only the last FocusQuery or FocusResults request takes effect,
+// once on mount. Reset cancels a pending request.
 func (s *State) FocusQuery() {
 	s.focus(focusQuery)
 }
@@ -360,7 +361,7 @@ func (s *State) FocusResults() {
 
 func (s *State) focus(target focusTarget) {
 	ui.Flush()
-	if s.panel == nil {
+	if s.panel == nil || s.pendingFocus != focusNone {
 		s.pendingFocus = target
 		return
 	}

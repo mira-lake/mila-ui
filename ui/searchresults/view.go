@@ -238,13 +238,16 @@ func Panel(st *State, o Options) ui.Element {
 		v.hints()
 	})
 	st.panel = v
-	if target := st.pendingFocus; target != focusNone {
-		st.pendingFocus = focusNone
-		if target == focusResults && ui.Untrack(func() bool { return st.canFocusResults(false) }) {
-			v.list.AutoFocus()
-		} else {
-			st.input.AutoFocus()
-		}
+	if st.pendingFocus != focusNone {
+		// Let work posted during mount replace or cancel the pending request.
+		ui.OnCleanup(c.After(0, func() {
+			if st.panel != v || !v.root.Valid() || st.pendingFocus == focusNone {
+				return
+			}
+			target := st.pendingFocus
+			st.pendingFocus = focusNone
+			st.focus(target)
+		}))
 	}
 	return root
 }

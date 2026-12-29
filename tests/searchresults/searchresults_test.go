@@ -1294,3 +1294,92 @@ func TestFocusResultsRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestFocusRequestBeforeFirstLayout(t *testing.T) {
+	rows := hits(t, searchresults.NewDocument("doc", "1", "file", "file", "hit hit"), "hit")
+	for _, mode := range []string{"query", "results", "reset", "edited", "loading"} {
+		t.Run(mode, func(t *testing.T) {
+			var st searchresults.State
+			st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+			if mode == "results" || mode == "reset" {
+				st.FocusQuery()
+			} else {
+				st.FocusResults()
+			}
+			h := testkit.New(t, func() {
+				searchresults.Panel(&st, searchresults.Options{})
+				c := ui.Current()
+				c.Post(func() {
+					if c.FocusTakesText() {
+						t.Error("query received focus before the pending request settled")
+					}
+					switch mode {
+					case "query":
+						st.FocusQuery()
+					case "results":
+						st.FocusResults()
+					case "reset":
+						st.Reset()
+					case "edited":
+						st.SetQuery("changed")
+					case "loading":
+						st.Begin("next")
+					}
+				})
+			}, testkit.WithSize(900, 560))
+			h.SetLocale("en")
+			h.Frame()
+			if h.Focused("Text matches") != (mode == "results") || h.Focused("Search files") != (mode != "results" && mode != "reset") {
+				t.Fatalf("query=%v list=%v", h.Focused("Search files"), h.Focused("Text matches"))
+			}
+		})
+	}
+}
+
+func TestMountedFocusResults(t *testing.T) {
+	rows := hits(t, searchresults.NewDocument("doc", "1", "file", "file", "hit hit hit"), "hit")
+	var st searchresults.State
+	h := testkit.New(t, func() {
+		ui.Button("Other")
+		searchresults.Panel(&st, searchresults.Options{Preview: func(searchresults.Preview) ui.Element { return ui.Box().Label("Reader").TabStop(true) }})
+	}, testkit.WithSize(430, 560))
+	h.SetLocale("en")
+	fallback := func() {
+		t.Helper()
+		h.MustClick("Other")
+		st.FocusResults()
+		h.Frame()
+		if !h.Focused("Search files") {
+			t.Fatal("missing fallback to query")
+		}
+	}
+	fallback()
+	req := st.Begin("hit")
+	fallback()
+	st.Apply(req, searchresults.Batch{Results: rows})
+	fallback()
+	st.Apply(req, searchresults.Batch{Results: rows, Complete: true})
+	st.Select(rows[1].ID())
+	st.FocusResults()
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("Reader") {
+		t.Fatal("preview not focused")
+	}
+	st.FocusResults()
+	h.Frame()
+	if !h.Focused("Text matches") {
+		t.Fatal("list not restored")
+	}
+	h.Key(0, ui.KeyDown)
+	if r, ok := st.Selected(); !ok || r.ID() != rows[2].ID() {
+		t.Fatal("first Down did not advance")
+	}
+	st.FocusQuery()
+	h.Frame()
+	if !h.Focused("Search files") {
+		t.Fatal("query not restored")
+	}
+	st.SetQuery("edited")
+	fallback()
+}
