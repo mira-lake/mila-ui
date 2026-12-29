@@ -135,3 +135,35 @@ func TestFileTreeSelectAllAndDeleteInSourceOrder(t *testing.T) {
 		t.Fatalf("delete = %+v, want roots %v", request, roots)
 	}
 }
+
+func TestFileTreeSetSelectedAfterToggle(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Multiple: true}) }, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	r, _ := h.Find("one.go")
+	clickAtWith(h, ui.Ctrl, r.X+r.W/2, r.Y+r.H/2)
+	if len(st.Selection()) != 0 {
+		t.Fatal("toggle did not clear selection")
+	}
+	st.SetSelected("one")
+	h.Frame()
+	if got := st.Selection(); len(got) != 1 || got[0].ID != "one" {
+		t.Fatalf("reselection = %v", got)
+	}
+}
+
+func TestFileTreeSetSelectedPublishesChoice(t *testing.T) {
+	st := outlineTestTree()
+	var seen []filetree.Item
+	h := testkit.New(t, func() {
+		ui.Effect(func() { seen = st.Selection() })
+		filetree.FileTree(&st, filetree.Options{Multiple: true})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	st.SetSelected("two")
+	h.Frame()
+	h.Frame()
+	if len(seen) != 1 || seen[0].ID != "two" {
+		t.Fatalf("observer saw %v, selection = %v", seen, st.Selection())
+	}
+}

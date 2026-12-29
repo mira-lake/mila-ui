@@ -414,6 +414,13 @@ func (s *State) Selection() []Item {
 	}
 	s.trackRev()
 	m := s.prepare()
+	// An observer can run before the tree has applied the requested cursor.
+	if s.Selected != m.selected && m.reveal == (Item{}) {
+		if key, i := m.findVisible("", s.Selected); i >= 0 {
+			return []Item{m.keys.item(key)}
+		}
+		return nil
+	}
 	keys := m.Tree.Selection(&m.chosen)
 	if len(keys) == 0 {
 		return nil
