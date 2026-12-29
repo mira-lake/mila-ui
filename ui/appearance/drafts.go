@@ -115,6 +115,21 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		source.Set(snap.tint)
 		p.tint.Set(snap.tint)
 	}
+	resetTint := func(now tintSnap, restorePreview bool) {
+		previewing = false
+		syncTint(now)
+		edit.ResetDraft()
+		if restorePreview {
+			emitPreview(now.tint)
+		}
+	}
+	cancel := func() {
+		if previewing {
+			now := peek()
+			resetTint(now, now.key == base.key)
+		}
+	}
+	ui.OnCleanup(cancel)
 	var next tintSnap
 	var initialized bool
 	readers.Watch(func() bool {
@@ -131,23 +146,17 @@ func (p *panel) tintRow(sc *settings.Scope) {
 			syncTint(next)
 			return
 		}
-		themeChanged := next.key != base.key
-		resetChanged := next.stateReset != base.stateReset || next.themeReset != base.themeReset
-		wasPreviewing := previewing
-		previewing = false
-		if !inCommit || themeWithoutTint(next.key) != themeWithoutTint(commitOrigBase.key) ||
-			next.stateReset != commitOrigBase.stateReset || next.themeReset != commitOrigBase.themeReset {
+		// Resetting drafts retires the edit, but only replacing the theme
+		// invalidates a pending rollback to the host's tint.
+		if !inCommit || themeWithoutTint(next.key) != themeWithoutTint(commitOrigBase.key) {
 			syncGen++
 		}
-		syncTint(next)
-		edit.ResetDraft()
-		if wasPreviewing && !themeChanged && resetChanged {
-			emitPreview(next.tint)
-		}
+		resetTint(next, previewing && next.key == base.key)
 	})
 
 	commit := func() {
 		if !valid() || !p.enabled() {
+			cancel()
 			return
 		}
 		wasPreviewing := previewing
@@ -174,18 +183,10 @@ func (p *panel) tintRow(sc *settings.Scope) {
 			return
 		}
 		sameTheme := syncGen == origGen &&
-			themeWithoutTint(now.key) == themeWithoutTint(origBase.key) &&
-			now.stateReset == origBase.stateReset &&
-			now.themeReset == origBase.themeReset
-		if now != base || source.Peek() != now.tint {
-			if !sameTheme {
-				syncGen++
-			}
-			syncTint(now)
-			edit.ResetDraft()
-		}
-		if wasPreviewing && sameTheme && now.tint != submitted {
-			emitPreview(now.tint)
+			themeWithoutTint(now.key) == themeWithoutTint(origBase.key)
+		rejected := wasPreviewing && sameTheme && now.tint != submitted
+		if rejected || now != base || source.Peek() != now.tint {
+			resetTint(now, rejected)
 		}
 	}
 
@@ -202,17 +203,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		},
 		OnCommit: commit,
 		OnReset:  commit,
-		OnCancel: func() {
-			if !valid() {
-				return
-			}
-			wasPreviewing := previewing
-			previewing = false
-			p.tint.Set(base.tint)
-			if wasPreviewing {
-				emitPreview(base.tint)
-			}
-		},
+		OnCancel: cancel,
 	})
 }
 
@@ -338,7 +329,10 @@ func (d *readingSizeDraft) cancelEdit(isActive func() bool) {
 		return
 	}
 	d.dragging = false
-	if !d.editing || !d.valid() {
+	if !d.editing {
+		return
+	}
+	if _, now := d.peek(); now != d.last {
 		return
 	}
 	d.editing = false
@@ -361,15 +355,15 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 	uimount.KeyedUint64(d.remount.Get, func(gen uint64) {
 		sig := ui.NewSignal(d.displayVal.Peek())
 		d.activeSig = sig
-		ui.OnCleanup(func() {
-			if d.activeSig == sig && gen == d.mountGen {
-				d.activeSig = nil
-				d.dragging = false
-			}
-		})
 		isActive := func() bool {
 			return d.activeSig == sig && gen == d.mountGen
 		}
+		ui.OnCleanup(func() {
+			if isActive() {
+				d.cancelEdit(isActive)
+				d.activeSig = nil
+			}
+		})
 		el := slider.ElasticSlider(sig, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
 			Label:    title,
 			Step:     1,

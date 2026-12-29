@@ -3,6 +3,7 @@ package appearance_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -136,5 +137,131 @@ func TestRejectedTintCommitDisablesPanel(t *testing.T) {
 	h.Frame()
 	if !disabled.Peek() || live != initial {
 		t.Fatalf("disabled %v, preview %+v", disabled.Peek(), live)
+	}
+}
+
+func TestTintRejectedPreview(t *testing.T) {
+	for _, step := range []string{"preview", "commit", "accept"} {
+		t.Run(step, func(t *testing.T) {
+			st := appearance.NewSettingsState()
+			model := ui.NewSignal(appearance.SettingsValue{
+				Theme: theme.AppearanceOptions{
+					Tint: theme.TintPercent(25),
+				},
+			})
+			app := ui.NewSignal(model.Peek().Theme)
+			off := ui.NewSignal(false)
+			commits := 0
+
+			h := testkit.New(t, func() {
+				theme.AdoptOptions(app)
+				appearance.SettingsPanel(st, model, appearance.SettingsOptions{
+					HidePreview: true,
+					OnTintPreview: func(x theme.Tint) {
+						v := model.Peek().Theme
+						v.Tint = x
+						app.Set(v)
+						if step == "preview" {
+							off.Set(true)
+						}
+					},
+					OnTintCommit: func(theme.Tint) {
+						commits++
+						if step == "accept" {
+							model.Set(appearance.SettingsValue{Theme: app.Peek()})
+							return
+						}
+						st.ResetDrafts()
+					},
+				}).Disabled(off)
+			}, testkit.WithSize(900, 2600),
+				testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+
+			h.SetLocale("en")
+			h.Frame()
+			slider := func() ui.AccessInfo {
+				return h.MustAccessByRole(
+					ui.RoleSlider, "Interface color tint")
+			}
+			r := slider().Bounds
+			if step == "preview" {
+				h.ClickAt(ui.Point{X: r.X + r.W/4, Y: r.Center().Y})
+				h.Key(0, ui.KeyRight)
+			} else {
+				h.ClickAt(r.Center())
+			}
+
+			h.Frame()
+			off.Set(false)
+			h.Frame()
+			want := float64(25)
+			if step == "accept" {
+				want = 50
+			}
+			if app.Peek().Tint != model.Peek().Theme.Tint ||
+				slider().Now != want {
+				t.Fatalf("commits=%d app=%v model=%v slider=%v",
+					commits, app.Peek().Tint,
+					model.Peek().Theme.Tint, slider().Now)
+			}
+		})
+	}
+}
+
+func TestReadingSizeUnmountAfterRejectedReturn(t *testing.T) {
+	v := ui.NewSignal(appearance.SettingsValue{
+		Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+	})
+	show := ui.NewSignal(true)
+	busy := false
+	var calls []float32
+
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Show(show, func() {
+			appearance.SettingsPanel(nil, v, appearance.SettingsOptions{
+				HidePreview: true,
+				OnThemeChange: func(x theme.AppearanceOptions) {
+					calls = append(calls, x.Typography.ReadingSize)
+					if busy {
+						return
+					}
+					acceptTheme(v)(x)
+					busy = true
+					c.After(250*time.Millisecond, func() {
+						busy = false
+					})
+				},
+			})
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+
+	h.SetLocale("en")
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Reading font size").Bounds
+	p := ui.Point{X: r.X + r.W/3, Y: r.Center().Y}
+
+	h.Press(p, 0)
+	h.MoveTo(r.Center())
+	h.MoveTo(p)
+	h.Advance(300 * time.Millisecond)
+
+	if busy || v.Peek().Theme.Typography.ReadingSize != 18 {
+		t.Fatal("setup")
+	}
+
+	show.Set(false)
+	h.Frame()
+	h.Release(p)
+	h.Advance(time.Second)
+
+	if size := v.Peek().Theme.Typography.ReadingSize; size != 0 {
+		t.Fatalf("size=%v calls=%v", size, calls)
+	}
+	show.Set(true)
+	h.Frame()
+	h.ClickAt(r.Center())
+	if v.Peek().Theme.Typography.ReadingSize != 18 {
+		t.Fatal("fresh size edit failed")
 	}
 }
