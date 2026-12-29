@@ -487,12 +487,12 @@ class GenerateOverviewTest(unittest.TestCase):
             self.assertIn(".github/assets/banner-dark.webp", readme)
             self.assertIn("<details>\n<summary><strong>Foundations</strong> (2 packages)</summary>", readme)
             self.assertNotIn("abc1234", readme)
+            self.assertIn("## Size and Scale", readme)
             self.assertIn("Snapshot: 2026-12-27 (linux/amd64).", readme)
             self.assertIn(f"root module zip: {payload['snapshot']['module_zip_size']}", readme)
             self.assertIn("| Tier | Wasm (gzip-6) | Native (linux/amd64) |", readme)
             self.assertIn("| Empty MyGo app | 3.00 MiB | 10.00 MiB |", readme)
             self.assertIn("| Component Gallery (demo only) | 23.00 MiB | 64.00 MiB |", readme)
-            self.assertIn("Pre-1.0: `ui/*` evolves cautiously; `x/*` is experimental.", readme)
             for forbidden in ("probe_empty", "probe_core", "probe_workspace", "cmd/gallery", "+2.00 MiB", "v0.1.0 target"):
                 self.assertNotIn(forbidden, readme)
             self.assertNotIn("v0.1.0 target", (root / "docs/overview.md").read_text(encoding="utf-8"))
@@ -509,9 +509,16 @@ class GenerateOverviewTest(unittest.TestCase):
             rc, _ = overview.run(root, check=True, runner=runner)
             self.assertEqual(rc, 0)
 
-            # Structural change (bumping Go version in go.mod) MUST fail --check.
+            # Structural change (bumping Go version in go.mod) MUST fail --check on docs/overview.md.
             go_mod = root / "go.mod"
             go_mod.write_text(go_mod.read_text(encoding="utf-8").replace("go 1.27.3", "go 1.27.4"), encoding="utf-8")
+            with patch("sys.stderr", new_callable=io.StringIO) as err:
+                rc, _ = overview.run(root, check=True, runner=runner)
+            self.assertEqual(rc, 1)
+            self.assertIn("docs/overview.md is out of date", err.getvalue())
+
+            # Package count change MUST fail --check on both docs/overview.md and README.md.
+            _write(root / "ui/extra/doc.go", "package extra\n")
             with patch("sys.stderr", new_callable=io.StringIO) as err:
                 rc, _ = overview.run(root, check=True, runner=runner)
             self.assertEqual(rc, 1)
