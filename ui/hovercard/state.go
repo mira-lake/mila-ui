@@ -27,6 +27,7 @@ const (
 type scopeCallbacks struct {
 	token           uint64
 	onEvict         func()
+	panelFocused    func() bool
 	onKillExit      func()
 	onClose         func()
 	onCancelPending func()

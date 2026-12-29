@@ -170,3 +170,39 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 		t.Fatalf("clicking outside did not dismiss and settle interactive card: open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 }
+
+func TestInteractiveScopePanelFocus(t *testing.T) {
+	for _, dismiss := range []bool{false, true} {
+		var scope hovercard.Scope
+		var changes []bool
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(24), s.Gap(24)).Children(func() {
+				for _, id := range []string{"first", "second"} {
+					anchor := ui.Button(id)
+					hovercard.HoverCard(anchor, hovercard.Options{
+						ID: id, Scope: &scope, Placement: hovercard.EndStart,
+						Interactive: true, Label: prop.Str("Details"),
+						OnOpenChange: func(on bool) { changes = append(changes, on) },
+					}, func() { ui.Button("Inspect") })
+				}
+			})
+		}, testkit.WithSize(720, 300), testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		h.SettleFrames(2)
+		h.MustFocus("Inspect")
+		h.Frame()
+		if dismiss {
+			scope.Dismiss()
+			h.SettleFrames(3)
+			if scope.Open() || len(changes) != 2 || changes[1] {
+				t.Errorf("dismiss: %q %v", scope.ActiveID(), changes)
+			}
+		} else {
+			moveToHoverTrigger(t, h, "second")
+			h.Advance(time.Second)
+			if scope.ActiveID() != "first" || !h.Focused("Inspect") || len(changes) != 1 {
+				t.Errorf("hover: %q %v", scope.ActiveID(), changes)
+			}
+		}
+	}
+}
