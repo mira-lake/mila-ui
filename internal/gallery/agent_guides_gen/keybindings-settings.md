@@ -30,7 +30,8 @@ Reusable caller-owned keyboard shortcut settings panel with live search, grouped
 ## Key Contracts & Pitfalls
 
 - `Panel` never mutates `Data.Items` in place; handle updates in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
-- When `Options.ReplaceOnConflict` is false, `Panel` rejects conflicting reset operations and invokes `Options.OnConflict` instead of `Options.OnChordChange`; scope edits that introduce a new overlap are similarly rejected via `Options.OnConflict`.
+- A direct scope edit that creates an overlap is rejected via `Options.OnConflict`. A row reset checks the default chord in the target scope and asks for confirmation on conflict. **Keep current** leaves bindings unchanged. **Share** (default) keeps overlapping bindings. For **Transfer** (`Options.ReplaceOnConflict`), clear overlapping bindings in `OnChordChange` using the target scope from the callback, never in `OnScopeChange`.
+- A row reset calls `Options.OnScopeChange` for a changed scope first, then `Options.OnChordChange` if the chord changed or the user confirmed a conflict. Without `OnScopeChange`, the reset uses the current scope. Without `OnChordChange`, row resets are unavailable.
 - `State.SubmitAdd` returns true when `Options.OnAdd` accepts the binding. If the callback edits or replaces the draft, the dialog stays open and the new draft receives no error from the previous submission. Calling `SubmitAdd` inside `OnAdd` does not invoke the callback again.
 - Inside the Add dialog, active shortcut capture or a pending conflict claims `Escape` before dismissing the modal, and saving is blocked until the pending conflict is resolved.
 - Provide `Item.SearchTerms` and `Group.SearchTerms` for alias or alternate-locale search matches; set `Options.NarrowWidth` (or constrain width below 560 DIP) for the two-row touch layout with explicit reset and clear buttons. Resizing across the breakpoint keeps an active recorder mounted.

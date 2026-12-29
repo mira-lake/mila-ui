@@ -35,6 +35,7 @@ Persistent text and code search workspace pairing a query input, grouped literal
 - `NewDocument` normalizes CRLF and lone CR to LF; `Range` uses half-open UTF-8 byte offsets in `Document.Text()`, and `Result.Match()` must be used for document navigation (`Result.Snippet()` coordinates are local).
 - Every `Result.ID` must be unique across the `Batch` (multiple hits in one file require distinct IDs); `State.Apply` rejects mismatched documents, duplicate IDs, and stale `Request` tokens.
 - Editing `State.Query` without re-submitting keeps `State.RanQuery()` results visible while disabling selection and `Options.OnOpen` until the query matches the displayed batch.
+- Call `State.FocusResults()` when returning from source to resume at the selected hit. Empty, loading, or edited searches focus the query field. On mount, the panel honors only the last pending `State.FocusQuery()` or `State.FocusResults()` request. `State.Reset()` cancels it.
 - Supply parent content width via `Options.Width`: widths `< 700` DIP switch from a two-column split to a single-pane results/preview switcher (`Options.Height` defaults to 460 DIP); control reduced motion via `theme.WithReducedMotion`.
 
 ## Related & Next Hop
