@@ -354,7 +354,7 @@ func buildTreeTable(
 		walk = func(id string) {
 			// A synchronous load can move the remaining children to a new tree.
 			node := st.tree.Node(id)
-			if !alive || st.tree.Closed() || st.snapshotSeq != snapshot || node == nil || node.Disabled || !st.tree.Branch(id) {
+			if !alive || isDisabledNow() || st.snapshotSeq != snapshot || node == nil || node.Disabled || !st.tree.Branch(id) {
 				return
 			}
 			if preorder != nil && !preorder(id, node) {
