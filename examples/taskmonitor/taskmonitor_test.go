@@ -2,6 +2,7 @@ package taskmonitorexamples_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -39,17 +40,21 @@ func TestTaskMonitor01Smoke(t *testing.T) {
 
 	var opened, stopped, dismissed string
 	cleared, expanded := 0, 0
+	key := ui.NewSignal("first")
+	model.Popover.SetOpen(true)
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)
-		ui.Column().Style(style.Width(360), style.Gap(theme.SpaceGroup), style.Padding(theme.SpaceGroup)).Children(func() {
-			taskmonitorexamples.TaskMonitor01(
-				model,
-				func(id string) { opened = id },
-				func(id string) { stopped = id },
-				func(id string) { dismissed = id },
-				func() { cleared++ },
-				func() { expanded++ },
-			)
+		ui.DynamicOn(key.Get, func(k string) {
+			ui.Column().Key(k).Style(style.Exit(style.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 130 * time.Millisecond}}), style.Width(360), style.Gap(theme.SpaceGroup), style.Padding(theme.SpaceGroup)).Children(func() {
+				taskmonitorexamples.TaskMonitor01(
+					model,
+					func(id string) { opened = id },
+					func(id string) { stopped = id },
+					func(id string) { dismissed = id },
+					func() { cleared++ },
+					func() { expanded++ },
+				)
+			})
 		})
 	}, 960, 640)
 	defer tt.Close()
@@ -58,6 +63,12 @@ func TestTaskMonitor01Smoke(t *testing.T) {
 
 	if !tt.HasText("Run unit tests") {
 		t.Fatalf("missing running task row in panel: %v", tt.Texts())
+	}
+	key.Set("second")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !model.Popover.Open() {
+		t.Fatal("exiting monitor closed its replacement")
 	}
 	_, _, _, _, _ = opened, stopped, dismissed, cleared, expanded
 }
