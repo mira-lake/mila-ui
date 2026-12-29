@@ -224,7 +224,6 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 	readLast := func() bool { return prop.ReadBool(o.Last) }
 	readReserveLeading := func() bool { return prop.ReadBool(o.ReserveLeading) }
 	readSelected := func() bool { return prop.ReadBool(o.Selected) }
-	readActionsRevealed := func() bool { return prop.ReadBool(o.ActionsRevealed) }
 
 	trailingWidth := o.TrailingWidth
 	if trailingWidth <= 0 {
@@ -283,14 +282,34 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		readSlotRev = func() uint64 { return 0 }
 	}
 
-	childDisabled := func() bool { return readItem().Disabled }
-	// Native input must remain disabled while the inherited paint state catches up.
-	bindDimming := func(el ui.Element) ui.Element {
-		readers.WatchBool(hostDisFn, func(disabled, _ bool) { el.DimDisabled(!disabled) })
-		return el
+	// Keep the native input lock independent of inherited dimming. A row
+	// can have at most one mounted element in each of these slots.
+	const (
+		slotLeading = iota
+		slotBody
+		slotTrailing
+		slotActions
+		slotCount
+	)
+	var slots [slotCount]ui.Element
+	type slotState struct{ disabled, dim bool }
+	var current slotState
+	apply := func(el ui.Element) ui.Element {
+		return el.DimDisabled(current.dim).Disabled(current.disabled)
 	}
-	bindSlot := func(el ui.Element) ui.Element {
-		return bindDimming(el).Disabled(childDisabled)
+	ui.Watch(func() slotState {
+		return slotState{disabled: readItem().Disabled, dim: !hostDisFn()}
+	}, func(next, _ slotState) {
+		current = next
+		for _, el := range slots {
+			if el.Valid() {
+				apply(el)
+			}
+		}
+	})
+	bindSlot := func(slot int, el ui.Element) ui.Element {
+		slots[slot] = el
+		return apply(el)
 	}
 	isInteractive := func() bool {
 		return !hostDisFn() && !readItem().Disabled
@@ -506,7 +525,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					}
 				})
 			case leadingCustom:
-				bindSlot(ui.Row().
+				bindSlot(slotLeading, ui.Row().
 					Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center))).
 					Children(func() {
 						if fn := readers.UntrackValue(readItem).Leading; fn != nil {
@@ -514,7 +533,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						}
 					})
 			case leadingIcon:
-				bindSlot(ui.Icon(func() *ui.SVG { return readItem().Icon }).
+				bindSlot(slotLeading, ui.Icon(func() *ui.SVG { return readItem().Icon }).
 					Style(
 						s.Width(leadingWidth),
 						s.Height(leadingWidth),
@@ -527,7 +546,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			}
 		})
 
-		content := bindSlot(ui.Row().
+		content := bindSlot(slotBody, ui.Row().
 			Style(
 				s.Grow(1),
 				s.MinWidth(0),
@@ -779,7 +798,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			if o.FitTrailing && kind == trailingCustom {
 				width = s.Auto
 			}
-			bindSlot(ui.Row().
+			bindSlot(slotTrailing, ui.Row().
 				Style(
 					s.MinWidth(0),
 					s.Shrink(0),
@@ -848,37 +867,22 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		// inner DynamicOn refreshes opaque builder closures on item updates
 		// (preserving focus path across in-place rebuilds via MyGo DynamicOn).
 		ui.Show(func() bool { return readItem().Actions != nil }, func() {
-			actions := bindDimming(ui.Row().
+			actions := bindSlot(slotActions, ui.Row().
 				Style(
 					s.Shrink(0),
 					s.Justify(s.End),
 					s.Align(s.Center),
 					s.Width(actionsWidth),
 				))
+			var restoring *ui.Signal[bool]
+			if o.RevealActions {
+				restoring = ui.NewSignal(false).OwnedWrite()
+			}
 			actions.Children(func() {
 				if shared != nil && shared.slotRev != nil {
 					actRevSig := ui.NewSignal(ui.Untrack(readSlotRev) + 1).OwnedWrite()
-					deferredSig := ui.NewSignal(uint64(0)).OwnedWrite()
+					deferred := false
 
-					// The old subtree retains the focus path until the list has moved.
-					// Block activation during that interval without moving focus on key down.
-					pending := func() bool { return deferredSig.Get() != 0 }
-					actions.AccessDisabled(pending).OnKey(func(k ui.KeyEvent) bool {
-						return deferredSig.Peek() != 0 && (k.Key == ui.KeySpace || k.Key == ui.KeyEnter)
-					})
-					var pointerDown bool
-					ui.Untrack(c.KeysDown)
-					interrupt := ui.NewSignal(false).OwnedWrite()
-					actions.Disabled(func() bool { return childDisabled() || pending() && interrupt.Get() })
-					mount.ObserveInput(actions, func(ev ui.InputEvent) {
-						switch ev.Kind {
-						case ui.InputPointerDown, ui.InputPointerUp:
-							pointerDown = ev.Kind == ui.InputPointerDown
-							if deferredSig.Peek() != 0 {
-								interrupt.Set(true)
-							}
-						}
-					})
 					id := readers.UntrackValue(readItem).ID
 					focusedAt := -1
 					ui.Watch(actions.FocusWithin, func(focused, _ bool) {
@@ -887,61 +891,31 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							focusedAt = shared.store.position(id)
 						}
 					})
-					actAlive := true
-					ui.OnCleanup(func() { actAlive = false })
-					// Short-lived post-layout probe mounts only when a focused
-					// Actions slot moved rows, deferring closure refresh until
-					// layout commits so focus stays on the retained ID.
-					ui.DynamicOn(deferredSig.Get, func(target uint64) {
-						if target == 0 {
-							return
-						}
-						actProbe := ui.Box().
-							Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
-							PassThrough(true).
-							IgnoreInput(true).
-							AccessHidden(true).
-							DimDisabled(false)
-						actProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-							if !actAlive || deferredSig.Peek() != target {
-								return
-							}
-
-							c.Post(func() {
-								if !actAlive || deferredSig.Peek() != target || ui.Untrack(readSlotRev)+1 != target {
-									return
-								}
-								deferredSig.Set(0)
-								if actRevSig.Peek() != target {
-									actRevSig.Set(target)
-								}
-							})
-						})
-					})
 					ui.Watch(readSlotRev, func(rev, _ uint64) {
-						if !actAlive {
-							return
-						}
 						next := rev + 1
 						if actRevSig.Peek() == next {
-							if deferredSig.Peek() != 0 {
-								deferredSig.Set(0)
-							}
 							return
 						}
 						if focusedAt >= 0 && actions.Valid() && ui.Untrack(actions.FocusWithin) {
 							pos := shared.store.position(id)
 							moved := pos != focusedAt
 							focusedAt = pos
-							if moved || deferredSig.Peek() != 0 {
-								interrupt.Set(pointerDown || c.KeyDown(ui.KeySpace))
-								deferredSig.Set(next)
+							if moved || deferred {
+								// DynamicOn restores focus by path. Wait for the new row
+								// order to reach layout even when the slot skips paint.
+								deferred = true
+								overlay.AfterLayout(c, func() {
+									c.Post(func() {
+										if actions.Valid() && ui.Untrack(readSlotRev)+1 == next {
+											deferred = false
+											actRevSig.Set(next)
+										}
+									})
+								})
 								return
 							}
 						}
-						if deferredSig.Peek() != 0 {
-							deferredSig.Set(0)
-						}
+						deferred = false
 						actRevSig.Set(next)
 					})
 					ui.DynamicOn(func() uint64 {
@@ -953,17 +927,22 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						if rev == 0 {
 							return
 						}
+						// Replacing the focused child temporarily clears FocusWithin.
+						// Keep the slot reachable until DynamicOn can restore focus.
+						if restoring != nil && (restoring.Peek() || ui.Untrack(actions.FocusWithin)) {
+							restoring.Set(true)
+							overlay.AfterLayout(c, func() { restoring.Set(false) })
+						}
 						if fn := readers.UntrackValue(readItem).Actions; fn != nil {
 							fn()
 						}
 					})
 				} else if fn := readers.UntrackValue(readItem).Actions; fn != nil {
-					actions.Disabled(childDisabled)
 					fn()
 				}
 			})
 			if o.RevealActions {
-				revReader := ui.NewMemo(readActionsRevealed)
+				revReader := ui.NewMemo(func() bool { return restoring.Get() || prop.ReadBool(o.ActionsRevealed) })
 				disReader := ui.NewMemo(func() bool { return !isInteractive() })
 				overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{
 					HoverHub:              hoverHub,

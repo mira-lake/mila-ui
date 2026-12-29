@@ -326,60 +326,118 @@ func TestDisabledRowAfterHostRecovery(t *testing.T) {
 	}
 }
 
-func TestReorderedActionAfterReplacement(t *testing.T) {
-	for _, gesture := range []string{"space", "enter", "held space", "held pointer", "click"} {
+func TestActionsRecoverAfterMove(t *testing.T) {
+	for _, gesture := range []string{"pointer", "space", "held space", "outside", "modified"} {
 		t.Run(gesture, func(t *testing.T) {
 			var state list.State
-			acted := 0
+			var acted int
+			modified := false
 			alpha := func(version int) list.Item {
 				return list.Item{ID: "a", Title: "Alpha", Actions: func() { ui.Button("Run").OnClick(func() { acted = version }) }}
 			}
 			beta := list.Item{ID: "b", Title: "Beta"}
 			items := ui.NewSignalFunc([]list.Item{alpha(1), beta}, nil)
 			h := testkit.New(t, func() {
-				list.List(&state, items, list.Options{ActionsWidth: 100}).Style(s.Width(400))
-			}, testkit.WithSize(420, 120))
+				ui.Column().OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEnter && k.Mods == ui.Cmd {
+						modified = true
+						return true
+					}
+					return false
+				}).Children(func() {
+					list.List(&state, items, list.Options{ActionsWidth: 100, RevealActions: gesture == "pointer" || gesture == "space"}).Style(s.Width(400))
+				})
+			}, testkit.WithSize(420, 140))
+			p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+			h.MoveTo(p)
+			h.SettleFrames(10)
 			h.MustClick("Run")
 			if acted != 1 {
 				t.Fatal("initial action failed")
 			}
-			p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
 			switch gesture {
-			case "held pointer":
+			case "pointer":
 				h.Press(p, 0)
-			case "held space":
+			case "space", "held space":
 				h.KeyPress(0, ui.KeySpace)
+			case "outside":
+				h.Press(p, 0)
+				outside := ui.Point{X: 40, Y: p.Y}
+				h.MoveTo(outside)
+				h.Release(outside)
 			}
-			acted = 0
 			items.Set([]list.Item{beta, alpha(2)})
 			ui.Flush()
-			if !h.MustAccessByRole(ui.RoleButton, "Run").Disabled {
-				t.Error("stale action is accessible")
-			}
 			switch gesture {
-			case "held pointer":
+			case "pointer":
 				h.Release(p)
-			case "held space":
+			case "space", "held space":
 				h.KeyRelease(0, ui.KeySpace)
-			case "click":
-				h.ClickAt(p)
-			case "enter":
-				h.Key(0, ui.KeyEnter)
-			case "space":
-				h.Key(0, ui.KeySpace)
+			case "modified":
+				h.Key(ui.Cmd, ui.KeyEnter)
+				if !modified {
+					t.Fatal("modified Enter did not reach the host")
+				}
 			}
-			if acted == 1 {
-				t.Fatal("replaced action ran")
-			}
-			h.SettleFrames(3)
-			if gesture == "space" || gesture == "enter" {
-				h.Key(0, ui.KeySpace)
-			} else {
+			h.MoveTo(ui.Point{X: 410, Y: 130})
+			h.SettleFrames(10)
+			acted = 0
+			if gesture == "pointer" {
+				h.MoveTo(h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center())
+				h.SettleFrames(10)
 				h.MustClick("Run")
+			} else {
+				h.Key(0, ui.KeySpace)
 			}
 			if acted != 2 {
-				t.Fatal("replacement did not retain focus")
+				t.Fatalf("action after move = %d, focused=%v disabled=%v", acted, h.Focused("Run"), h.MustAccessByRole(ui.RoleButton, "Run").Disabled)
 			}
 		})
 	}
+}
+
+func TestConsecutiveMoveUp(t *testing.T) {
+	var state list.State
+	items := ui.NewSignalFunc([]list.Item(nil), nil)
+	moves := 0
+	move := func() {
+		next := append([]list.Item(nil), items.Peek()...)
+		for i, item := range next {
+			if item.ID == "c" && i > 0 {
+				next[i-1], next[i] = next[i], next[i-1]
+				items.Set(next)
+				moves++
+				return
+			}
+		}
+	}
+	items.Set([]list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma", Actions: func() { ui.Button("Up").OnClick(move) }}})
+	h := testkit.New(t, func() { list.List(&state, items, list.Options{ActionsWidth: 100}).Style(s.Width(400)) }, testkit.WithSize(420, 210))
+	h.MustFocus("Up")
+	for want := 1; want <= 2; want++ {
+		h.Key(0, ui.KeyEnter)
+		if moves != want {
+			t.Fatalf("Enter %d: moved %d times", want, moves)
+		}
+	}
+}
+
+func TestActionRefreshWithoutPaint(t *testing.T) {
+	var state list.State
+	alpha := func(label string) list.Item {
+		return list.Item{ID: "a", Title: "Alpha", Actions: func() { ui.Button(label) }}
+	}
+	beta := list.Item{ID: "b", Title: "Beta"}
+	opacity := ui.NewSignal(float32(1))
+	items := ui.NewSignalFunc([]list.Item{alpha("Original"), beta}, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Opacity(opacity.Get)).Children(func() {
+			list.List(&state, items, list.Options{ActionsWidth: 100}).Style(s.Width(400))
+		})
+	}, testkit.WithSize(420, 140))
+	h.MustFocus("Original")
+	opacity.Set(0)
+	items.Set([]list.Item{beta, alpha("Updated")})
+	h.SettleFrames(4)
+	h.MustAccessByRole(ui.RoleButton, "Updated")
 }
