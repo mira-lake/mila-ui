@@ -69,6 +69,9 @@ func TestInlineNoteFitsBody(t *testing.T) {
 		t.Fatalf("edited note height = %v, want more than %v", grown, wide)
 	}
 	tt.Resize(800, 1000)
+	if restored := check(); restored != wide {
+		t.Fatalf("restored wide height = %v, want %v", restored, wide)
+	}
 	prefs.SplitMode = changespanel.DiffSplitSideBySide
 	state.Refresh()
 	check()
@@ -76,4 +79,64 @@ func TestInlineNoteFitsBody(t *testing.T) {
 	tt.Frame()
 	state.SetExpanded("a", true)
 	check()
+}
+
+func TestInlineNoteVirtualResizeAndTypography(t *testing.T) {
+	body := strings.Repeat("Check the latest revision. ", 10)
+	d := changespanel.Data{
+		Files: []changespanel.File{{Path: "a", NewText: "first\nfollowing\n" + strings.Repeat("more\n", 600)}},
+		Notes: []changespanel.ReviewNote{{ID: "n", Path: "a", Line: 1, Body: body}},
+	}
+	var state changespanel.State
+	state.ExpandAll(d.Files)
+	src := ui.NewSignal(&d)
+	base := ui.NewSignal[float32](13)
+	tt := panelTester(t, func() {
+		tokens := ui.NewMemo(func() *theme.Tokens {
+			return theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: base.Get()}}).TokensPtr()
+		})
+		theme.WithTokens(tokens, func() {
+			changespanel.Panel(&state, src, changespanel.Options{Prefs: &changespanel.Prefs{IndexClosed: true}})
+		})
+	}, 800, 900)
+	height := func() float32 {
+		t.Helper()
+		for range 5 {
+			tt.Frame()
+		}
+		first := findAccessLineContaining(t, tt, "first")
+		following := findAccessLineContaining(t, tt, "following")
+		text, ok := tt.Find(body)
+		if !ok || text.H <= 0 || text.Y+text.H > following.Y {
+			t.Fatalf("body %+v clipped before %+v", text, following)
+		}
+		return following.Y - first.Y - first.H
+	}
+	wide := height()
+	p := ui.Point{X: 160, Y: 220}
+	tt.Wheel(p, 0, 1400, true, 0)
+	tt.Frame()
+	if tt.HasExactText(body) {
+		t.Fatal("note still mounted after scrolling away")
+	}
+	tt.Resize(340, 900)
+	tt.Frame()
+	tt.Wheel(p, 0, -2000, true, 0)
+	if narrow := height(); narrow <= wide {
+		t.Fatalf("remounted note height = %v, want more than %v", narrow, wide)
+	}
+	tt.Resize(800, 900)
+	base.Set(20)
+	if large := height(); large <= wide {
+		t.Fatalf("larger type height = %v, want more than %v", large, wide)
+	}
+	base.Set(13)
+	tt.SetZoom(1.5)
+	if zoomed := height(); zoomed <= wide {
+		t.Fatalf("zoomed height = %v, want more than %v", zoomed, wide)
+	}
+	tt.SetZoom(1)
+	if restored := height(); restored != wide {
+		t.Fatalf("restored height = %v, want %v", restored, wide)
+	}
 }
