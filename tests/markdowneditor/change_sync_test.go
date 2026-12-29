@@ -73,3 +73,28 @@ func TestSourceObservesReplacementAfterRetries(t *testing.T) {
 		t.Fatalf("lost host edit: %q", got)
 	}
 }
+
+func TestSourceHostResetRefreshesBindings(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMode(markdowneditor.ModeSource)
+	var observed string
+	var words, calls int
+	var dirty bool
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Document"), Leading: func() {
+		ui.Effect(func() { observed = state.Markdown(); words = state.WordCount(); dirty = state.Dirty() })
+	}, OnChange: func(md string) {
+		if state.Composing() {
+			return
+		}
+		calls++
+		ui.Flush()
+		state.SourceState().Buffer.Reset("")
+	}}, 940, 500)
+	focus(t, tt, "Document")
+	tt.Compose("pin", 3)
+	tt.TextInputState().Client.UnmarkText()
+	tt.Frame()
+	if calls != 1 || observed != "" || words != 0 || dirty || state.Markdown() != "" {
+		t.Fatalf("calls %d observed %q words %d dirty %v text %q", calls, observed, words, dirty, state.Markdown())
+	}
+}

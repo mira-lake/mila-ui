@@ -247,12 +247,13 @@ func (v *view) changeMode(mode Mode) {
 
 func (v *view) changed() {
 	if fn := v.o.OnChange; fn != nil && v.State.view == v {
-		buf := v.sourceState.Buffer
+		before := sourceIdentity(v.sourceState.Buffer)
 		fn(v.Markdown())
 		// A synchronous host normalization is part of this edit. Reset can
 		// advance the version even when it writes the same bytes.
-		if v.State.view == v && v.Mode() == ModeSource && buf != nil && buf == v.sourceState.Buffer {
-			v.lastSourceVersion = buf.Version()
+		if v.State.view == v && v.Mode() == ModeSource && before.buf != nil && before.buf == v.sourceState.Buffer && before != sourceIdentity(before.buf) {
+			v.lastSourceVersion = before.buf.Version()
+			v.publish()
 		}
 	}
 }
