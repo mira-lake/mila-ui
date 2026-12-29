@@ -258,9 +258,10 @@ provides the keyboard action. Delete within a page editor remains editing.
 Mouse and keyboard close requests both call `OnClose`. The host can set
 its preferred selection in that handler.
 A missing `OnClose` disables close buttons. The add button requires `OnAdd`.
-Use `HideAddButton` (or wrap in `ui.DynamicOn` if toggling dynamically) to hide it
-while keeping the pages and their native editing history mounted. The host
-creates each new page with a fresh ID.
+`HideAddButton` is a mount-time option. For dynamic visibility, hide the
+built-in button and put a conditional add control in `Trailing`. Rebuilding
+`tabs.Tabs` with `ui.DynamicOn` unmounts the pages and loses native undo
+history even when host signals retain the text. Give each new page a fresh ID.
 
 ## Native panel lifetime
 

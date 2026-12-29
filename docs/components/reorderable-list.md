@@ -106,9 +106,9 @@ omits the trailing two-digit 1-based ordinal readout.
 - **Stable item identity (`Item.ID`)**:
   - Every `Item` must carry a nonempty, unique `ID` representing the underlying
     host object across reorders, copy edits, and locale switches.
-  - Grip focus, ordinal history and row state follow `Item.ID`. Keep slot
-    callbacks stable across moves to preserve mounted controls. Replacing a
-    callback can remount its children. Keep editable values in host signals.
+  - Grip focus, ordinal history and row state follow `Item.ID`. Use the same
+    nonzero `Item.Revision` to keep custom slots mounted across updates.
+    Change it when replacing slot content. Keep editable values in host signals.
   - Pass a slice for fixed data or bind a function or signal returning the
     current slice. In the example, `NewPrioritySettings(models)` creates the
     signal once. Each accepted move publishes a new slice.
@@ -282,10 +282,11 @@ Receiver policy is checked again on release. For grouped use, State.TargetIndex
 is an internal flattened slot (including headers); use GroupMove for host data.
 
 All item rows share a parent and use the original item ID as their key.
-A transfer with stable slot callbacks keeps mounted children with their row.
+A transfer preserves custom slot children only with an unchanged nonzero
+`Item.Revision`. Zero rebuilds slots even with identical callbacks.
 The grip retains focus after keyboard moves. Native input focus, selection and
 child state can survive a transfer while the same keyed child remains mounted;
-removing a row, replacing its slot callbacks, unmounting, or switching window
+removing a row, changing its revision, unmounting, or switching windows
 requires host-owned values and explicit focus restoration. The component does
 not persist data or restore arbitrary OS popup/input-method state.
 
