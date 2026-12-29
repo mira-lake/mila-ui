@@ -80,7 +80,10 @@ yields to the host when there is nothing to clear. One readout shows all visible
 series at that point, including missing observations. Narrow panels wrap rows
 and shorten long text with an ellipsis. Tall readings scroll within the plot,
 and its accessible value gives the full reading. `OnInspect` reports a
-changed original point ID (empty clears). `OnActivate` reports a primary click
+changed original point ID (empty clears). If `Replace` removes the inspected
+point inside `OnInspect`, read `InspectedID()` after the replacement to refresh
+external details. The chart skips the nested clear callback.
+`OnActivate` reports a primary click
 or Enter on the inspected point. Holding Enter activates once. With no point
 under inspection, Enter passes to the host. The host decides whether to open
 details or apply a filter.

@@ -531,3 +531,27 @@ func TestLineChartDisabledAdaptsPlotWidthAndSettles(t *testing.T) {
 		t.Fatalf("disabled line chart did not adapt ticks to container width: narrow=%d wide=%d pending=%v", narrowCount, wideCount, pending(tt))
 	}
 }
+
+func TestLineChartRemovalDuringInspection(t *testing.T) {
+	var state chart.LineChartState
+	if err := state.Replace(lineData()); err != nil {
+		t.Fatal(err)
+	}
+	var events []string
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&state, chart.LineChartOptions{HideLegend: true, OnInspect: func(id string) {
+			events = append(events, id)
+			if id != "" {
+				if err := state.Replace(chart.LineChartSnapshot{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}})
+	}, 640, 450)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if state.InspectedID() != "" || len(events) != 1 || events[0] != "a" {
+		t.Fatalf("inspected=%q events=%q", state.InspectedID(), events)
+	}
+}

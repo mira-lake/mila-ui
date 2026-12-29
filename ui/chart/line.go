@@ -85,7 +85,8 @@ type LineChartOptions struct {
 	// FormatValue formats numeric values for ticks, readouts, and thresholds; nil uses the default formatter.
 	FormatValue func(float64) string
 	// OnInspect reports user inspection changes and clearing on data removal.
-	// Direct Inspect calls do not emit callbacks.
+	// Direct Inspect calls and replacements inside OnInspect do not emit callbacks.
+	// Read InspectedID after such a replacement to update external details.
 	OnInspect func(pointID string)
 	// OnActivate is invoked on primary click or Enter for the inspected point, distinct from inspection.
 	OnActivate func(pointID string)
