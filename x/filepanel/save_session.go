@@ -287,8 +287,10 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
-		replaceSelection := s.richSelection(&s.Markdown) != nil
-		provisional := replaceSelection || s.composing()
+		before := s.richSelection(&s.Markdown)
+		provisional := before != nil || s.composing()
+		// Virtual preedit at the caret leaves the reported draft unchanged.
+		replaceSelection := before != nil && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) != *before
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}

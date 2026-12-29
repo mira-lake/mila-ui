@@ -168,3 +168,40 @@ func TestExplicitRichReplacementQueue(t *testing.T) {
 	w.replies[0]("2", nil)
 	w.expectWrites(t, 2, "2", "hello")
 }
+
+func TestCloseDuringCaretPreedit(t *testing.T) {
+	var state filepanel.State
+	doc := &filepanel.Document{Path: "rich.md", Content: "A"}
+	data := ui.NewSignal(&filepanel.Data{Document: doc})
+	var draft string
+	var closed bool
+	tt := panelTester(t, func() {
+		filepanel.Panel(&state, data, filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true},
+			OnDraftChange: func(_ string, read func() string) {
+				if read != nil {
+					draft = read()
+				}
+			},
+			OnCloseFile: func(string) {
+				draft = ""
+				closed = true
+				data.Set(&filepanel.Data{})
+			},
+		})
+	}, 760, 560)
+	tt.Frame()
+	clickEditorBody(t, tt, doc.Path)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("B")
+	tt.Frame()
+	tt.Compose("pin", 3)
+	tt.Frame()
+	if draft != "B" || !state.Markdown.Composing() {
+		t.Fatal("missing draft or preedit")
+	}
+	tt.Key(ui.Cmd, ui.KeyW)
+	tt.Frame()
+	if !closed || draft != "" {
+		t.Fatalf("closed %v, draft %q", closed, draft)
+	}
+}
