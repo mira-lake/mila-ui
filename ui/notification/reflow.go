@@ -315,27 +315,8 @@ func (vp *viewportController) clearEmptyViewport(next []mountedCard) {
 
 // The native layer rebuilds its existing rows during viewport installation.
 func (vp *viewportController) followingTail() bool {
-	if vp.scroll == nil || installing == vp.c || !vp.idleForTail() {
+	if vp.scroll == nil || installing == vp.c || vp.hoveredSig.Peek() || vp.pressed.Valid() || vp.hasViewportFocus() || vp.state.hasFocus() {
 		return false
 	}
 	return ui.Untrack(func() bool { return vp.scroll.Y() >= vp.scroll.MaxY() })
-}
-
-func (vp *viewportController) idleForTail() bool {
-	return !vp.hoveredSig.Peek() && !vp.pressed.Valid() && !vp.hasViewportFocus() && !vp.state.hasFocus()
-}
-
-func (vp *viewportController) followTailAfterFrame() {
-	if !vp.followTail {
-		return
-	}
-	vp.followTail = false
-	// TrackScroll publishes the new offset after frame callbacks.
-	// An intervening focus or scroll takes priority over arrivals.
-	y := vp.scroll.Y()
-	vp.c.Post(func() {
-		if !vp.unmounted && vp.scroll.Y() == y && vp.idleForTail() {
-			vp.viewportEl.ScrollTo(0, math.MaxFloat32)
-		}
-	})
 }
