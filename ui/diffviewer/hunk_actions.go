@@ -212,8 +212,7 @@ func (h *hunkOverlay) clear() {
 // edits. The final result can reuse its indices without a buffer edit.
 func (v *viewer) currentHunk(a *editor.DiffHunkActions) bool {
 	d, ob := v.d, v.observed.Peek()
-	if !d.HunkActions || ob.comparing || ob.old != d.Old || ob.new != d.New ||
-		ob.oldVersion != d.Old.Version() || ob.newVersion != d.New.Version() || ui.Untrack(d.Comparing) {
+	if !d.HunkActions || ob.comparing || !ob.currentText(d) || ui.Untrack(d.Comparing) {
 		return false
 	}
 	stats := readers.UntrackValue(func() diffviewercore.StatsCache { return v.statsNow() })

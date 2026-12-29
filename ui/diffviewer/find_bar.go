@@ -12,12 +12,30 @@ import (
 // Only the native bar is positioned against the new side. A preview
 // supplies a separate slot to isolate the current renderer's contents.
 func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
+	// Background comparison can finish between press and release. A host edit
+	// can also precede the frame that publishes its version to the viewer.
+	bindReplace := func(b ui.Element, run func()) {
+		type target struct {
+			old, new                         *editor.Buffer
+			oldVersion, newVersion, revision uint64
+		}
+		allow := allowAction(b, v.dis, func() any {
+			d := v.d
+			return target{d.Old, d.New, d.Old.Version(), d.New.Version(), v.revisionPeek()}
+		})
+		b.OnClick(func() {
+			if allow() && v.live() {
+				run()
+			}
+		})
+	}
+
 	refocus := bar != slot && ui.Untrack(bar.FocusWithin)
 	v.panel(slot, "codeBlockFind", func() {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, func() {
+		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, bindReplace, func() {
 			// The native placer owns the strip's bounds.
 			bar.Relayout()
 			v.d.Refresh()
