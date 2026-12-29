@@ -38,6 +38,19 @@ func Card(state *State, options Options) ui.Element {
 	}
 	c := ui.Current()
 	alive := mount.Alive()
+	// Hosts can validate answers before expanding the card.
+	for i, q := range options.Questions {
+		if q.MultiSelect && len(q.Options) > 0 {
+			a := state.answer(i)
+			if a.checked == nil {
+				a.options = q.Options
+				a.checked = make([]*ui.Signal[bool], len(q.Options))
+				a.other = q.Other
+				a.text.OwnedWrite()
+				a.restoreChecks(a.text.Peek())
+			}
+		}
+	}
 	state.fileLimit = max(1, len(options.Files))
 	if state.file != nil && state.file.Peek() >= state.fileLimit {
 		// File clamps immediately. Notify any pre-mount readers after construction.

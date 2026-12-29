@@ -29,7 +29,7 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - Questions with options default to single choice. Set `approval.Question.MultiSelect` to show checkboxes. Questions without options always accept free-form text.
 - Set `approval.Question.Optional` to let users clear a single-choice answer on an editable card, including an unmatched recorded answer. Clearing discards any Other draft and restores `approval.State.Answer(index)` to `""`.
 - For multiple selections, `approval.State.Answer` returns a JSON array of checked labels in option order or `""` for no entries. Enable `approval.Question.Other` to append trimmed custom text when checked, nonempty and distinct from the checked labels. Unchecking Other preserves the draft.
-- Pass the same format to `approval.State.SetAnswer`. Repeated labels match successive presets first. With Other enabled, one distinct nonblank unmatched label restores the draft. Multiple such labels leave Other unchecked and display the full recorded answer alongside matched presets.
+- Pass the same format to `approval.State.SetAnswer`. Empty arrays and JSON `null` return `""` for multi-select questions. Restored nonempty answers retain their original encoding until the user edits the selection. Repeated labels match successive presets first. With Other enabled, one distinct nonblank unmatched label restores the draft. Multiple such labels leave Other unchecked and display the full recorded answer alongside matched presets.
 - The host supplies `approval.Action` callbacks. Validate the original request and authorization again on each invocation.
 - A state needs no explicit close. Release it with its owner and drop any pending text when its request expires.
 

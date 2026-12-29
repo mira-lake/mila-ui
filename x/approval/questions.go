@@ -53,10 +53,15 @@ type answer struct {
 	syncedOther    string // Last multi-select draft synchronized with text.
 }
 
-func (a *answer) restoreChecks() {
+func (a *answer) restoreChecks(raw string) {
 	var labels []*string
-	raw := a.text.Peek()
-	malformed := raw != "" && (json.Unmarshal([]byte(raw), &labels) != nil || labels == nil)
+	malformed := raw != "" && json.Unmarshal([]byte(raw), &labels) != nil
+	// Empty arrays and null both mean no selection. Preserve all other
+	// records verbatim until an edit replaces them.
+	if !malformed && len(labels) == 0 {
+		raw = ""
+	}
+	a.text.Set(raw)
 	counts := make(map[string]int, len(labels))
 	if !malformed {
 		for _, label := range labels {
@@ -316,12 +321,6 @@ func mountQuestionItem(
 		}
 		otherInputLabel := func() string { return copyOtherInputLabel(c) }
 		if q.MultiSelect {
-			if a.checked == nil {
-				a.options = q.Options
-				a.checked = make([]*ui.Signal[bool], len(q.Options))
-				a.other = q.Other
-				a.restoreChecks()
-			}
 			group := ui.Column().Key("approval-q-checkboxes").Role(ui.RoleGroup).Label(groupLabel)
 			group.Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(readOnly).Children(func() {
 				saveChecks := func() { a.saveChecks() }
@@ -432,8 +431,7 @@ func mountRecordedAnswer(c *ui.Context, a *answer, tokens ui.Reader[*theme.Token
 				return false
 			}
 		}
-		raw := a.text.Get()
-		return raw != "" && raw != "[]"
+		return a.text.Get() != ""
 	}, func() {
 		ui.Row().Key("approval-q-recorded").Style(
 			s.Width(s.Fill),

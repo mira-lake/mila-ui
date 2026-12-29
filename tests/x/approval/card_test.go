@@ -733,7 +733,7 @@ func TestQuestionMultiSelectOtherRecordedAnswers(t *testing.T) {
 		st.Answer(0) != repeated || h.HasText(repeated) {
 		t.Fatal("repeated custom label did not restore as one draft")
 	}
-	for _, raw := range []string{`["First","CustomA",42]`, `["First",null]`, `null`, `["First"`} {
+	for _, raw := range []string{`["First","CustomA",42]`, `["First",null]`, `["First"`} {
 		st.SetAnswer(0, raw)
 		h.Frame()
 		checkRecorded(raw, false)
@@ -784,10 +784,10 @@ func TestQuestionMultiSelectRecordedAnswers(t *testing.T) {
 	st.SetAnswer(0, `["Target"]`)
 	h.Frame()
 	check(`["Target"]`, true, false, false)
-	for _, raw := range []string{`["Archived"]`, "Prior answer", "[]"} {
+	for _, raw := range []string{`["Archived"]`, "Prior answer"} {
 		st.SetAnswer(0, raw)
 		h.Frame()
-		check(raw, false, false, raw != "[]")
+		check(raw, false, false, true)
 	}
 }
 
@@ -1218,5 +1218,40 @@ func TestFileNavigationFollowsSelection(t *testing.T) {
 	h.MustClick("Copy path")
 	if !st.Open() || st.File() != 1 || h.Clipboard() != "b.go" || !slices.Equal(calls, []string{"b.go", "diff b.go"}) {
 		t.Fatalf("open=%v file=%d path=%q calls=%v", st.Open(), st.File(), h.Clipboard(), calls)
+	}
+}
+
+func TestRestoredEmptyMultiSelect(t *testing.T) {
+	var st approval.State
+	st.SetAnswer(0, "[ ]")
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Questions"),
+			Questions: []approval.Question{{
+				Header: "Targets", MultiSelect: true,
+				Options: []approval.Option{{Label: "Build"}, {Label: "Test"}},
+			}},
+		})
+	})
+	h.Frame()
+	if st.Answer(0) != "" {
+		t.Errorf("collapsed restore=%q", st.Answer(0))
+	}
+	st.SetOpen(true)
+	h.Frame()
+	if st.Answer(0) != "" || h.HasText("[ ]") {
+		t.Errorf("empty restore=%q", st.Answer(0))
+	}
+	const recorded = `[ "Test", "Build" ]`
+	for _, raw := range []string{"[]", " [ ] ", "null", " null "} {
+		st.SetAnswer(0, recorded)
+		if st.Answer(0) != recorded {
+			t.Fatal("record changed before editing")
+		}
+		st.SetAnswer(0, raw)
+		h.Frame()
+		if got := st.Answer(0); got != "" || h.HasText(raw) {
+			t.Errorf("restore %q=%q", raw, got)
+		}
 	}
 }

@@ -260,7 +260,9 @@ func (st *State) Answer(index int) string {
 }
 
 // SetAnswer replaces one answer, including before mounting the card.
-// For multi-select questions, pass a JSON array of labels or "" to clear.
+// For multi-select questions, pass a JSON array of labels. Once the card
+// supplies the question type, "", empty arrays and JSON null clear the answer.
+// Nonempty records keep their original encoding until edited.
 func (st *State) SetAnswer(index int, value string) {
 	if st == nil || index < 0 {
 		return
@@ -271,10 +273,11 @@ func (st *State) SetAnswer(index int, value string) {
 	if ed := a.editor; ed != nil && ui.Untrack(ed.Composing) {
 		a.reset.Set(a.reset.Peek() + 1)
 	}
-	a.text.Set(value)
 	if a.checked != nil {
-		a.restoreChecks()
+		a.restoreChecks(value)
+		return
 	}
+	a.text.Set(value)
 	if a.selected != nil {
 		a.singleDraft = ""
 		a.selected.Set(a.selection())

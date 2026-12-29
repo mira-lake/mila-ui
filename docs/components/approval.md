@@ -40,7 +40,7 @@ Set `approval.Question.Optional` to let users clear a single-choice answer. On a
 
 Set `approval.Question.MultiSelect` to show checkboxes. The answer is a JSON array of checked labels in option order, such as `["Build","Test"]`. Enable `Other` as well to let users add a custom answer alongside presets. Checking Other appends the trimmed text last if it is nonempty and distinct from the checked labels. Unchecking Other preserves the draft. With no entries the answer is `""`.
 
-Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a selection. Preset labels take precedence, and repeated labels match successive options in order. With Other enabled, one distinct nonblank unmatched label restores the custom draft. Two or more leave Other unchecked and display the full recorded answer alongside any matched presets. The card also displays the recorded value if it cannot restore any choices, including when the JSON is malformed. Empty answers (`""` or `[]`) show no record.
+Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a selection. Preset labels take precedence, and repeated labels match successive options in order. With Other enabled, one distinct nonblank unmatched label restores the custom draft. Two or more leave Other unchecked and display the full recorded answer alongside any matched presets. The card also displays the recorded value if it cannot restore any choices, including when the JSON is malformed. Empty multi-select answers (`""`, `[]` or JSON `null`) return `""` and show no record. Restored nonempty answers keep their original encoding until the user edits the selection.
 
 ## Exact source and actions
 
