@@ -279,7 +279,8 @@ func Button(o Options) ui.Element {
 			return false
 		}
 		// Earlier handlers may have queued a disable, focus change, or unmount.
-		if !ev.Repeat && mount.FocusedEnabled(b, effDis) {
+		at := generation
+		if !ev.Repeat && mount.FocusedEnabled(b, effDis) && at == generation {
 			if valid := capture(true); valid() {
 				dispatchAction(peekAction())
 			}
