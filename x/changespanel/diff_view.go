@@ -218,13 +218,13 @@ func DiffView(state *DiffViewState, file *ui.Signal[*File], o DiffViewOptions) u
 						}
 						if !isFinitePositive(h) {
 							if winSz.Height > 108 {
-								h = winSz.Height - 108
+								h = max(panelchrome.MinBodyHeight, winSz.Height-108)
 							} else {
 								h = panelchrome.DefaultBodyHeight
 							}
 						}
 					}
-					return w, max(panelchrome.MinBodyHeight, h)
+					return w, h
 				}
 
 				body.Children(func() {

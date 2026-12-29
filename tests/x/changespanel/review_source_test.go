@@ -459,6 +459,23 @@ func TestFileActionsStayOnOriginalSource(t *testing.T) {
 	}
 }
 
+func TestShortDiffTabShowsLastLine(t *testing.T) {
+	var st changespanel.DiffViewState
+	f := ui.NewSignal(&changespanel.File{Path: "a", NewText: strings.Repeat("one\n", 60) + "last"})
+	tt := panelTester(t, func() { changespanel.DiffView(&st, f, changespanel.DiffViewOptions{}) }, 500, 120)
+	for range 4 {
+		tt.Frame()
+	}
+	st.Diff.SetScrollY(st.Diff.LineTop(editor.DiffNew, 60))
+	for range 3 {
+		tt.Frame()
+	}
+	last, ok := tt.AccessNamed("last")
+	if !ok || last.Bounds.H <= 0 || last.Bounds.Y+last.Bounds.H > 120 {
+		t.Fatalf("last line visible=%t bounds=%v", ok, last.Bounds)
+	}
+}
+
 func TestReviewMenuClosesWhenRowLeaves(t *testing.T) {
 	var st changespanel.State
 	d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one"}}}
