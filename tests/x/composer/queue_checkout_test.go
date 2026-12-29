@@ -530,3 +530,68 @@ func TestCheckoutFileAnchorOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckoutOwnerRetirement(t *testing.T) {
+	for _, mode := range []string{"remount", "disabled", "unmounted", "replacement", "remove", "clear", "clear user"} {
+		t.Run(mode, func(t *testing.T) {
+			st := composer.NewState()
+			defer st.Close()
+			a, b := dropzone.NewState(), dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "host.txt"}})
+			defer a.Close()
+			defer b.Close()
+			source := ui.NewSignal(a)
+			enabled := ui.NewSignal(true)
+			h := testkit.NewDeferred(t, func() {
+				ui.DynamicOn(source.Get, func(files *dropzone.State) {
+					if files != nil {
+						composer.Composer(st, composer.Options{Attachments: composer.AttachmentOptions{Files: files, Enabled: enabled.Get}})
+					}
+				})
+			}, 640, 360)
+			h.Frame()
+			st.ReplaceDraft("home")
+			id := st.EnqueueSubmission(composer.SubmitEvent{Attachments: []dropzone.ItemSummary{{ID: "x", Name: "old.txt"}}}).ID
+			if !st.CheckoutBlock(id) {
+				t.Fatal("checkout failed")
+			}
+			h.Frame()
+			if mode == "disabled" {
+				enabled.Set(false)
+			} else {
+				source.Set(nil)
+			}
+			h.Frame()
+			a.Close()
+			switch mode {
+			case "remount":
+				source.Set(a)
+			case "replacement":
+				source.Set(b)
+			}
+			h.Frame()
+			if st.CommitCheckout() {
+				t.Fatal("saved closed selection")
+			}
+			switch mode {
+			case "remove":
+				st.RemoveBlock(id)
+			case "clear":
+				st.ClearOrchestration()
+			case "clear user":
+				st.ClearUserOrchestration()
+			default:
+				st.CancelCheckout()
+			}
+			if st.HasActiveCheckout() || st.Text != "home" || !b.HasItem("x") {
+				t.Fatalf("failed to restore home: %q, host files %v", st.Text, b.Summaries())
+			}
+			enabled.Set(true)
+			source.Set(b)
+			h.Frame()
+			id = st.EnqueueBlock("next", nil, nil).ID
+			if !st.CheckoutBlock(id) || !st.CommitCheckout() || !b.HasItem("x") {
+				t.Fatal("new checkout blocked after previous owner closed")
+			}
+		})
+	}
+}

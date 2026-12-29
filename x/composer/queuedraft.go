@@ -390,9 +390,13 @@ func (s *State) checkoutFilesAvailable() bool {
 	if owner == nil {
 		return live == nil || live == s.att.internalFiles
 	}
-	// A closed source can no longer receive edits, but cancellation can
-	// still restore the original queue entry and the stashed text.
-	return owner == live && (s.orch.detachedSelection == nil || owner.Closed())
+	return owner == live && s.orch.detachedSelection == nil && !owner.Closed()
+}
+
+// Closing the owner destroys its selection and stashes. The queue entry
+// and stashed text can still be recovered without rebinding that owner.
+func (s *State) canDiscardCheckoutEdits() bool {
+	return s.orch.checkoutFileStash.files.Closed() || s.checkoutFilesAvailable()
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {
@@ -408,6 +412,9 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	s.att.pastedSnippets = nil
 	s.att.expandedSnippetID = ""
 	activeFiles := s.draftFiles()
+	if fileStash.files.Closed() {
+		activeFiles = nil
+	}
 	s.orch.checkoutFiles = nil
 	var files []dropzone.Item
 	for i, a := range fromCoreAttachments(snap.Attachments) {
@@ -458,6 +465,7 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	fileStash := s.orch.checkoutFileStash
+	s.orch.detachedSelection = nil
 	s.orch.checkoutFileStash = draftFileStash{}
 	if stashed == nil {
 		stashed = &composercore.DraftSnapshot{}

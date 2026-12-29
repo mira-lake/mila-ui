@@ -203,7 +203,7 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 	var stashed *composercore.DraftSnapshot
 	checkedOut := s.orch.orchestration.IsCheckedOut(blockID)
 	if checkedOut {
-		if !s.checkoutFilesAvailable() {
+		if !s.canDiscardCheckoutEdits() {
 			return TurnBlock{}, false
 		}
 		stashed = s.orch.orchestration.Checkout.StashedDraft
@@ -347,7 +347,7 @@ func (s *State) CommitCheckout() bool {
 // block verbatim in its queue slot, and restores any automatically stashed main
 // draft into the editor. Edits saved by switching to this block are unaffected.
 func (s *State) CancelCheckout() bool {
-	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() {
+	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.canDiscardCheckoutEdits() {
 		return false
 	}
 	restored, ok := s.orch.orchestration.CancelCheckout()
@@ -402,7 +402,7 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 // preserving system-managed agent callbacks and work batch cards, ending any
 // active checkout and restoring any stashed main draft into the editor.
 func (s *State) ClearUserOrchestration() {
-	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.canDiscardCheckoutEdits() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
@@ -418,7 +418,7 @@ func (s *State) ClearUserOrchestration() {
 // ClearOrchestration removes all queued blocks and ends any active checkout,
 // restoring any automatically stashed main draft into the editor.
 func (s *State) ClearOrchestration() {
-	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.canDiscardCheckoutEdits() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()

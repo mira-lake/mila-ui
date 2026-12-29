@@ -403,7 +403,7 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 // draft slot and any checkout-stashed main draft (while preserving queued
 // orchestration blocks), and returns the active slot index to 0.
 func (s *State) ClearAllDraftSlots() {
-	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.canDiscardCheckoutEdits() {
 		return
 	}
 	defer s.Refresh()
