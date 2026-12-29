@@ -145,7 +145,7 @@ func TestCancelNativeMark(t *testing.T) {
 				t.Fatal("inactive mark")
 			}
 			if tc.action == "detach" {
-				g.DiscardComposition(nil)
+				g.DiscardComposition(nil, nil)
 				if len(changes) != 0 {
 					t.Fatalf("detached notifications %q", changes)
 				}
@@ -292,7 +292,7 @@ func BenchmarkDiscardPreedit200KB(b *testing.B) {
 		m.version = buf.Version()
 		g.marked = m
 		b.StartTimer()
-		g.DiscardComposition(nil)
+		g.DiscardComposition(nil, nil)
 	}
 }
 
@@ -322,12 +322,36 @@ func TestReadOnlyCompletesUnchangedMark(t *testing.T) {
 				ro.Set(true)
 				want = []bool{false}
 			} else {
-				guard.DiscardComposition(nil)
+				guard.DiscardComposition(nil, nil)
 			}
 			w.Frame()
 			if guard.Active() || st.Composing() || st.Buffer.String() != "abc" || !slices.Equal(edits, want) {
 				t.Fatalf("buffer %q, callbacks %v, want %v", st.Buffer.String(), edits, want)
 			}
 		})
+	}
+}
+
+func TestDiscardWithOwnerHistory(t *testing.T) {
+	b := editor.NewBuffer("abc")
+	st := editor.State{Buffer: b}
+	m := &editorComposition{buffer: b, state: &st}
+	b.Transact(func() {
+		b.Edit(editor.Edit{Start: 3, End: 3, Text: "!"})
+		m.before = b.Snapshot()
+		b.Edit(editor.Edit{Text: "ni"})
+	})
+	m.version = b.Version()
+	g := CompositionGuard{marked: m}
+	var version uint64
+	g.DiscardComposition(func(b *editor.Buffer) {
+		b.Undo()
+		version = b.Version()
+	}, func(b *editor.Buffer) {
+		b.Redo()
+		version = b.Version()
+	})
+	if version != b.Version() || b.String() != "niabc!" {
+		t.Fatalf("owner at %d, buffer at %d: %q", version, b.Version(), b.String())
 	}
 }

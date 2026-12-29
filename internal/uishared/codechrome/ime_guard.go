@@ -223,9 +223,10 @@ func (m *editorComposition) settle() {
 }
 
 // DiscardComposition clears the mark and undoes an isolated preedit.
-// An owner with its own version tracking can supply its undo operation.
-func (g *CompositionGuard) DiscardComposition(undo func(*editor.Buffer)) {
-	g.discardComposition(undo, nil, true)
+// Owners tracking history can supply both operations to keep a restored
+// transaction in sync with the editor.
+func (g *CompositionGuard) DiscardComposition(undo, redo func(*editor.Buffer)) {
+	g.discardComposition(undo, redo, true)
 }
 
 func (g *CompositionGuard) discardComposition(undo, redo func(*editor.Buffer), silent bool) {
