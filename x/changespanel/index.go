@@ -83,9 +83,10 @@ func renderChangesJumpPopover(
 			if _, ok := next.files[selected.Peek()]; ok {
 				return
 			}
-			// Only opening or editing the query may choose a new default.
+			// A removed selection must not silently retarget Enter to a different file.
 			id := ""
-			if (prev == nil || prev.query != next.query) && len(next.items) > 0 {
+			if len(next.items) > 0 && (prev == nil || prev.query != next.query ||
+				(len(prev.items) == 0 && strings.TrimSpace(next.query) != "" && searchEl.Focused())) {
 				id = next.items[0].ID
 			}
 			selected.Set(id)

@@ -746,6 +746,14 @@ func TestReviewQuickJumpLiveUpdate(t *testing.T) {
 			if jumped != want {
 				t.Fatalf("jumped to %q, want %q", jumped, want)
 			}
+			if mode == "removed" {
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+				if jumped == "" {
+					t.Fatal("arrow navigation did not restore a jump target")
+				}
+			}
 		})
 	}
 }
@@ -790,5 +798,23 @@ func TestReviewStaleDraftKeepsNewSelection(t *testing.T) {
 	tt.Frame()
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "Add note"); !ok || btn.Disabled {
 		t.Fatal("selection did not become commentable after discarding the stale draft")
+	}
+}
+
+func TestReviewQuickJumpFirstAsyncMatch(t *testing.T) {
+	var st changespanel.State
+	tt, src := reviewPanel(t, &st, &changespanel.Data{Files: []changespanel.File{{Path: "a.go"}}}, &changespanel.Prefs{}, changespanel.Options{})
+	clickCenter(t, tt, ui.RoleButton, "Jump to file")
+	tt.Type("foo")
+	tt.Frame()
+	if !tt.Focused("Jump to file") {
+		t.Fatal("search lost focus")
+	}
+	src.Set(&changespanel.Data{Files: []changespanel.File{{Path: "a.go"}, {Path: "foo.go"}}})
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if st.SelectedPath != "foo.go" {
+		t.Fatalf("selected %q, want foo.go", st.SelectedPath)
 	}
 }
