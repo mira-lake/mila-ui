@@ -129,6 +129,7 @@ type viewportController struct {
 	c                        *ui.Context
 	viewportEl               ui.Element
 	scroll                   *ui.ScrollState
+	followTail               bool
 	pressed                  ui.Element
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
@@ -337,7 +338,7 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 	}
 	vp.cardsSig.Set(cur)
 	if !seen && len(cur) > 1 && vp.followingTail() {
-		vp.scroll.ScrollTo(0, math.MaxFloat32)
+		vp.followTail = true
 	}
 	return card
 }
@@ -766,6 +767,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			if vp.unmounted {
 				return
 			}
+			vp.followTailAfterFrame()
 			cards := vp.cardsSig.Peek()
 			if len(vp.pendingAnnounces) > 0 {
 				tuckedEligible := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek())

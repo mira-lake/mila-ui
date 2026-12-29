@@ -338,14 +338,14 @@ func TestExpandedStackRevealsNewNotice(t *testing.T) {
 }
 
 func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
-	for _, mode := range []string{"history", "hover", "press", "focus", "remount", "remount midway", "tail", "automatic tail"} {
+	for _, mode := range []string{"history", "scroll on arrival", "hover", "press", "focus", "remount", "remount midway", "tail", "automatic tail"} {
 		t.Run(mode, func(t *testing.T) {
 			var state notification.State
 			var viewport ui.Element
 			version := ui.NewSignal(0)
 			height := float32(300)
 			switch mode {
-			case "history", "remount", "remount midway", "tail", "automatic tail":
+			case "history", "scroll on arrival", "remount", "remount midway", "tail", "automatic tail":
 				height = 220
 			}
 			h := testkit.New(t, func() {
@@ -353,6 +353,9 @@ func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
 			}, testkit.WithSize(640, height), testkit.WithReduceMotion(true))
 			show := func(title string) {
 				state.Show(notification.Notice{Title: title, Description: "Processing files", Action: "Review " + title, OnAction: func() {}, Duration: -1})
+				if title == "Latest" && mode == "scroll on arrival" {
+					viewport.ScrollTo(0, 0)
+				}
 				h.Frame()
 				h.Frame()
 			}
@@ -384,7 +387,11 @@ func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
 			} else {
 				show("Latest")
 			}
-			if mode == "tail" || mode == "automatic tail" {
+			if mode == "scroll on arrival" {
+				if after := first(); after.H <= before.H {
+					t.Errorf("scroll to top did not expose more of first card: %v to %v", before, after)
+				}
+			} else if mode == "tail" || mode == "automatic tail" {
 				a := h.MustAccessByRole(ui.RoleStatus, "Latest")
 				if a.Offscreen || a.Bounds.H < 100 {
 					t.Errorf("latest clipped: %v", a.Bounds)
@@ -396,5 +403,30 @@ func TestExpandedStackFollowsOnlyIdleTail(t *testing.T) {
 				h.ReleaseButton(point, 0)
 			}
 		})
+	}
+}
+
+func TestArrivalBeforeTabKeepsFocusVisible(t *testing.T) {
+	var st notification.State
+	h := testkit.New(t, func() {
+		notification.Viewport(&st, notification.ViewportOptions{})
+	}, testkit.WithSize(640, 280))
+	show := func(title string) {
+		st.Show(notification.Notice{Title: title, Description: "Processing files", Duration: -1, Action: "Review " + title, OnAction: func() {}})
+	}
+	show("First")
+	h.Advance(time.Second)
+	show("Second")
+	h.Advance(time.Second)
+	if h.MustAccessByRole(ui.RoleButton, "Review First").Bounds.Empty() {
+		t.Fatal("first action initially hidden")
+	}
+
+	show("Third")
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	a := h.MustAccessByRole(ui.RoleButton, "Review First")
+	if !a.Focused || a.Offscreen || a.Bounds.Empty() {
+		t.Fatalf("focused=%t offscreen=%t bounds=%v", a.Focused, a.Offscreen, a.Bounds)
 	}
 }
