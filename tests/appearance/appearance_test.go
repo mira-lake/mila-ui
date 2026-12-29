@@ -1094,3 +1094,22 @@ func TestSettingsPanelReadingSizeRejectedCancelResyncsAndRemainsEditable(t *test
 			val.Theme.Typography.ReadingSize, accepted+1)
 	}
 }
+
+func TestReadingScaleMidpoint(t *testing.T) {
+	val := ui.NewSignal(appearance.SettingsValue{Zoom: 1, Theme: theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 15}}})
+	h := testkit.New(t, func() {
+		appearance.SettingsPanel(appearance.NewSettingsState(), val, appearance.SettingsOptions{HidePreview: true, OnThemeChange: func(next theme.AppearanceOptions) { v := val.Peek(); v.Theme = next; val.Set(v) }})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	slider := h.MustAccessByRole(ui.RoleSlider, "Reading font size").Bounds
+	mark := h.MustFind("18 DIP")
+	if mark.Y < slider.Y+slider.H || mark.X > slider.X+slider.W/2 || mark.X+mark.W < slider.X+slider.W/2 {
+		t.Fatalf("misplaced midpoint %v for slider %v", mark, slider)
+	}
+	p := ui.Point{X: slider.X + slider.W/2, Y: slider.Y + slider.H/2}
+	h.Press(p, 0)
+	h.Release(p)
+	if got := val.Peek().Theme.Typography.ReadingSize; got != 18 {
+		t.Fatalf("midpoint set %v", got)
+	}
+}

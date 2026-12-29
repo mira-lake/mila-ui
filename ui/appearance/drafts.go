@@ -472,7 +472,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		maxLabel := formatIntegerDIP(int(theme.ReadingSizeMax))
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 			ui.Text(minLabel).Style(scale)
-			ui.Text(func() string { return formatIntegerDIP(follow()) }).Style(scale)
+			ui.Text(formatIntegerDIP(int((theme.ReadingSizeMin + theme.ReadingSizeMax) / 2))).Style(scale)
 			ui.Text(maxLabel).Style(scale)
 		})
 	})
