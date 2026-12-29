@@ -1,6 +1,7 @@
 package taginput
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -90,6 +91,9 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 	if k.Mods != 0 {
 		return false
 	}
+	if k.Key == ui.KeyEnter && k.Repeat {
+		return true
+	}
 	if !edits.canEdit() {
 		switch k.Key {
 		case ui.KeyDown, ui.KeyUp, ui.KeyEnter:
@@ -138,35 +142,35 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 	}
 
 	kb.observeEditor(hub, cb)
+	if edits.comma {
+		// Menu and primary-selection pastes bypass key and text events.
+		input.OnPaste(func(text string) bool {
+			kb.ime.insertedComma = strings.HasSuffix(text, ",")
+			return false
+		})
+	}
 	input.OnKey(func(k ui.KeyEvent) bool {
 		return kb.editorKey(k, edits, cb)
 	})
-	// Undo and host assignments can clear the draft without firing OnChange.
-	ui.Watch(func() bool { return edits.draft.Get() == "" }, func(empty, _ bool) {
-		if empty {
-			kb.ime.preeditComma = false
-		}
-	})
-
 	input.OnChange(func() {
+		comma := overlay.TakePreeditSubmit(&kb.ime.insertedComma)
 		edits.duplicate.Set("")
 		if cb != nil {
 			// A clear cannot confirm a comma. Leave it to the buffer watch
 			// so choosing a row can still validate the previous query.
 			text := cb.text.Peek()
 			if text == "" {
-				kb.ime.preeditComma = false
 				return
 			}
 			// A reactive directory may depend on the text just entered.
 			edits.draft.Set(text)
 		}
-		if !edits.canEdit() {
+		if !comma || kb.composing() || kb.ime.editorCandidate != noCandidate {
 			return
 		}
-		composing := kb.composing()
-		suppress := overlay.TakePreeditSubmit(&kb.ime.preeditComma) || composing || kb.ime.editorCandidate != noCandidate
-		if edits.commitComma("", edits.draft.Peek(), suppress) && cb != nil {
+		draft := edits.draft.Peek()
+		_, end := input.TextSelection()
+		if end == utf8.RuneCountInString(draft) && edits.commitComma("", draft, false) && cb != nil {
 			cb.text.Set(edits.draft.Peek())
 		}
 	})
@@ -234,9 +238,7 @@ func (kb *tagKeyboard) insertFromChip(edits *tagEdits, typed string, fromPreedit
 		edits.draft.Set(draft + typed)
 		return
 	}
-	if fromPreedit {
-		kb.ime.preeditComma = true
-	}
+	kb.ime.insertedComma = !fromPreedit && strings.HasSuffix(typed, ",")
 	cur := draft
 	if kb.cb != nil {
 		cur = kb.cb.text.Peek()

@@ -723,3 +723,18 @@ func TestTreeActivationReadsLiveNodesOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeRequiresFreshActivation(t *testing.T) {
+	f := newTreeFixture(t)
+	f.h.Key(0, ui.KeyTab)
+	f.h.KeyPress(0, ui.KeyEnter)
+	f.h.Key(0, ui.KeyEnd)
+	treeFocused(t, f.h.Tester, "Last")
+	f.h.KeyRepeat(0, ui.KeyEnter)
+	f.h.KeyRelease(0, ui.KeyEnter)
+	treeOpen(t, f, true)
+	f.h.Key(0, ui.KeyEnter)
+	if f.value.Peek() != "last" {
+		t.Fatal("fresh Enter did not confirm")
+	}
+}

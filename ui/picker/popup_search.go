@@ -234,7 +234,7 @@ func selectPopupSearch(
 				}
 			})
 			bindPickerClick(trigger, dis, true, nil, func() { st.togglePopup() })
-			trigger.OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
+			trigger.OnKey(mount.RepeatActivation).OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
 			trigger.OnShortcut(0, ui.KeyUp, func() { st.openPopup() })
 		}
 

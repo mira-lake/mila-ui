@@ -101,7 +101,7 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 			}
 		}
 		blocked := mount.GuardTargetRelease(btn, capture)
-		btn.OnClick(func() {
+		btn.OnKey(mount.RepeatActivation).OnClick(func() {
 			if blocked() || (disabled != nil && ui.Untrack(disabled)) {
 				return
 			}
