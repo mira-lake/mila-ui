@@ -719,6 +719,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
+	state.save.syncHistory(data.OpenFiles)
 	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
 	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
 		state.leave(autoSave && state.outgoingWritable, o.OnSave)

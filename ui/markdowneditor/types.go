@@ -157,32 +157,11 @@ type markdownBaseline = codechrome.MarkdownBaseline
 // editing focus. Do not copy State after first use.
 type State struct {
 	markdownBaseline
-	mode               Mode
-	raw                string
-	frontmatter        string
-	hadTrailingNewline bool
-
-	doc                   *richtext.Document
-	richLoaded            bool
-	richSnapshotRaw       string
-	richSnapshotText      richtext.Text
-	blocks                []sourceBlock
-	revealCaret           bool
-	syncedRichVer         uint64
-	cachedRichVer         uint64
-	cachedRichMD          string
+	documentModel
 	paragraphs            *paragraphIDs
 	saveSeq, confirmedSeq uint64
-
-	sourceState       editor.State
-	sourcePrefsInited bool
-	sourceLoaded      bool
-	sourceSnapshot    sourceKey
-	sourceSnapshotRaw string
-	lastSourceVersion uint64
-	syncedSource      sourceKey
-	cachedSource      sourceKey
-	cachedSourceMD    string
+	sourceState           editor.State
+	sourcePrefsInited     bool
 
 	report               mdroundtrip.Report
 	reportValid          bool
@@ -213,4 +192,30 @@ type State struct {
 	colorModeRev     *ui.Signal[uint64]
 	view             *view
 	resumeSlash      bool
+}
+
+// documentModel excludes mounted views, preferences and save confirmations.
+type documentModel struct {
+	mode               Mode
+	raw                string
+	frontmatter        string
+	hadTrailingNewline bool
+
+	doc              *richtext.Document
+	richLoaded       bool
+	revealCaret      bool
+	richSnapshotRaw  string
+	richSnapshotText richtext.Text
+	blocks           []sourceBlock
+	syncedRichVer    uint64
+	cachedRichVer    uint64
+	cachedRichMD     string
+
+	sourceLoaded      bool
+	sourceSnapshot    sourceKey
+	sourceSnapshotRaw string
+	lastSourceVersion uint64
+	syncedSource      sourceKey
+	cachedSource      sourceKey
+	cachedSourceMD    string
 }

@@ -167,8 +167,9 @@ type Data struct {
 
 // State retains caller-owned interactive state for one mounted Panel.
 // Its zero value is ready to use; keep one instance per mounted panel and
-// window. Changing tabs retains dirty or saving documents, including code
-// undo history. Markdown restores text without undo history. Reset clears
+// window. Changing tabs retains dirty or saving documents. Paths listed
+// in Data.OpenFiles retain native undo history until closed or replaced
+// by an external revision. Reset clears
 // these sessions, overlays, timers, and view handles. Do not copy after use.
 type State struct {
 	updates        panelchrome.Updates
@@ -676,7 +677,11 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 			if q := state.save.queue; q != nil && q.markdown != nil {
 				draft := q.markdown
 				q.markdown = nil
-				readers.Untrack(func() { state.Markdown.RestoreDraft(draft.saved, draft.text) })
+				readers.Untrack(func() {
+					if draft.resume == nil || !draft.resume(draft.saved) {
+						state.Markdown.RestoreDraft(draft.saved, draft.text)
+					}
+				})
 			} else {
 				doc.loadMarkdown(&state.Markdown)
 			}

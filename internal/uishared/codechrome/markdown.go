@@ -10,7 +10,12 @@ type MarkdownBaseline struct {
 
 func (b *MarkdownBaseline) savedMarkdown() *markdownText { return &b.saved }
 
+// ResumeMarkdown restores a parked document if neither backing model was
+// changed while detached. A background save may have advanced its baseline.
+type ResumeMarkdown func(saved string) bool
+
 type markdownText struct {
+	Park      func() ResumeMarkdown
 	Text      string
 	changed   *ui.Signal[uint64]
 	confirmed *ui.Signal[uint64]

@@ -9,20 +9,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
-// A path keeps its queue and document until it is both clean and idle.
+// A path keeps its queue while dirty, saving or holding open tab history.
 // Only the selected path uses the mounted editor. Code keeps its native
-// buffer and undo stack. Markdown restores committed text and its baseline.
+// buffer. Markdown keeps committed bytes independently of its undo stack.
 type saveSession struct {
 	saveQueue
 	editor      *saveEditor
 	buffer      *editor.Buffer
 	markdown    *markdownDraft
+	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
 	hostDraft   bool // The last reader delivered to the host was non-nil.
 }
 
-type markdownDraft struct{ text, saved string }
+type markdownDraft struct {
+	text, saved string
+	resume      codechrome.ResumeMarkdown
+}
 
 func (q *saveSession) capture() saveAttempt {
 	if q.markdown != nil {
@@ -146,7 +150,17 @@ type confirmedFile struct {
 	text  string
 }
 
+func (q *saveSession) hasHistory() bool {
+	if q.markdown != nil {
+		return q.markdown.resume != nil
+	}
+	return q.buffer != nil && (q.buffer.CanUndo() || q.buffer.CanRedo())
+}
+
 func (p *savePipeline) releaseClean(q *saveSession) {
+	if !q.reload && q.keepHistory && q.hasHistory() {
+		return
+	}
 	if !q.reload && q.key.revision != q.base && q.hasDocument() {
 		const limit = 16
 		if len(p.recent) == limit {
@@ -264,9 +278,13 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	}
 	if q.key.kind == KindMarkdown {
 		replaceSelection := s.richSelection(&s.Markdown) != nil
+		provisional := replaceSelection || s.composing()
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
 		s.discardPreedit()
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
+		if q.keepHistory && !provisional {
+			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
+		}
 		if replaceSelection && p.onSaved != nil {
 			if q.dirty() {
 				p.notify(q, a.reader(KindMarkdown))
@@ -293,5 +311,33 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		p.releaseClean(q)
 	} else if flush && q.key.path != "" && !q.failed {
 		p.start(q, q.capture(), send)
+	}
+}
+
+// Only explicitly open tabs retain idle models. Closing a tab must not
+// cancel an outstanding write or discard a draft owned by the host.
+func (p *savePipeline) syncHistory(open []string) {
+	if len(p.paths) == 0 {
+		return
+	}
+	listed := make(map[string]bool, len(open))
+	for _, path := range open {
+		listed[path] = true
+	}
+	for path, q := range p.paths {
+		keep := listed[path]
+		if q.keepHistory == keep {
+			continue
+		}
+		q.keepHistory = keep
+		if keep || q == p.queue {
+			continue
+		}
+		if q.markdown != nil {
+			q.markdown.resume = nil
+		}
+		if q.flight == nil && !q.dirty() {
+			p.releaseClean(q)
+		}
 	}
 }
