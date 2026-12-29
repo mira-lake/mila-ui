@@ -251,16 +251,25 @@ func richLineEndings(raw, out string) string {
 		next[len(next)-1] = old[len(old)-1]
 		old, next = old[:len(old)-1], next[:len(next)-1]
 	}
-	// Reserve unchanged positions when the line count is stable. Otherwise
-	// use the native line diff so repeated lines move with their neighbors.
+	// Inserting and deleting the same number of lines can move an
+	// untouched paragraph without changing the line count.
 	var matches []int
-	if len(old) != len(next) && len(old) > 0 && len(next) > 0 {
+	if len(old) > 0 && len(next) > 0 {
 		diff := editor.DiffState{
 			Old: editor.NewBuffer(strings.Join(old, "\n") + "\n"),
 			New: editor.NewBuffer(strings.Join(next, "\n") + "\n"),
 		}
 		// One-based indices distinguish an unmatched row from a blank one.
 		matches = make([]int, len(next))
+		// Reserve stationary copies first so a newly duplicated line
+		// cannot also inherit their terminator.
+		if len(old) == len(next) {
+			for i, line := range next {
+				if strings.TrimSuffix(old[i], "\r") == line {
+					matches[i] = i + 1
+				}
+			}
+		}
 		i, j := 0, 0
 		for _, h := range ui.Untrack(diff.Hunks) {
 			// After deletions, two copies of a run can match equally well.
@@ -271,7 +280,9 @@ func richLineEndings(raw, out string) string {
 				j = at
 			}
 			for k := range n {
-				matches[j+k] = i + k + 1
+				if matches[j+k] == 0 && (len(old) != len(next) || matches[i+k] != i+k+1) {
+					matches[j+k] = i + k + 1
+				}
 			}
 			i, j = h.OldEnd, h.NewEnd
 		}
