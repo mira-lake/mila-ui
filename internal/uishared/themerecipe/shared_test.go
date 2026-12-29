@@ -129,8 +129,56 @@ func TestSharedPaintAllocations(t *testing.T) {
 			_ = themerecipe.ReserveFill(ink, base)
 			_ = themerecipe.InlineDiff(tok)
 			_, _, _ = themerecipe.DiffGutterWashes(base, ink, false)
+			_ = themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, tok.Surface.Raised, true, tok.HighContrast)
 		}); n != 0 {
 			t.Errorf("paint allocs in %q = %g", mode, n)
+		}
+	}
+}
+
+func TestFocusedPerimeterTrackContrastAndOLEDLift(t *testing.T) {
+	if got := themerecipe.FocusedPerimeterTrack(nil, s.RGB(1, 2, 3), s.Color{}, true, false); got.IsSet() {
+		t.Fatalf("nil tokens returned %v, want unset color", got)
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			tok := theme.Resolve(mode, hc)
+			dim := themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, tok.Surface.Raised, true, hc)
+			if dim == tok.Focus.Ring {
+				t.Errorf("%s hc=%t: dimmed track collapsed onto Focus.Ring %v", mode, hc, dim)
+			}
+			if cr := theme.ContrastRatio(dim, tok.Surface.Canvas); hc && cr < theme.ContrastNonText {
+				t.Errorf("%s hc: dim %v vs canvas %v contrast = %.2f, want >= %.1f", mode, dim, tok.Surface.Canvas, cr, theme.ContrastNonText)
+			}
+			if cr := theme.ContrastRatio(dim, tok.Surface.Raised); hc && cr < theme.ContrastNonText {
+				t.Errorf("%s hc: dim %v vs raised %v contrast = %.2f, want >= %.1f", mode, dim, tok.Surface.Raised, cr, theme.ContrastNonText)
+			}
+			if mode == theme.AppearanceBlack {
+				restCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+				dimCR := theme.ContrastRatio(dim, tok.Surface.Canvas)
+				if dimCR <= restCR {
+					t.Errorf("black hc=%t: dim %v (%.2f) did not brighten above resting control border %v (%.2f)",
+						hc, dim, dimCR, tok.Border.Control, restCR)
+				}
+			}
+			for _, tone := range []theme.Tone{tok.Status.Success, tok.Status.Warning, tok.Status.Danger, tok.Accent.Green} {
+				act := tone.Mark
+				if hc || mode == theme.AppearanceBlack {
+					act = tone.Text
+				}
+				semDim := themerecipe.FocusedPerimeterTrack(tok, act, tok.Surface.Raised, false, hc)
+				if semDim == act {
+					t.Errorf("%s hc=%t: semantic dim collapsed onto active %v", mode, hc, act)
+				}
+				if hc {
+					if cr := theme.ContrastRatio(semDim, tok.Surface.Canvas); cr < theme.ContrastNonText {
+						t.Errorf("%s hc: semantic dim %v vs canvas %.2f < 3.0", mode, semDim, cr)
+					}
+					if cr := theme.ContrastRatio(semDim, tok.Surface.Raised); cr < theme.ContrastNonText {
+						t.Errorf("%s hc: semantic dim %v vs raised %.2f < 3.0", mode, semDim, cr)
+					}
+				}
+			}
 		}
 	}
 }
