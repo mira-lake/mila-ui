@@ -42,76 +42,28 @@ func FitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) 
 	return best
 }
 
+const (
+	focusedPerimeterTrackMix          float32 = 0.42
+	focusedPerimeterTrackStrokedMix   float32 = 0.67
+	focusedPerimeterTrackHighContrast float32 = 0.73
+)
+
 // FocusedPerimeterTrack returns the subdued used-segment stroke paired with a
-// focused perimeter active color. It steps active back toward the closer outer
-// canvas or card surface so both segments read as one focused ring while
-// remaining distinct. On pure-black OLED canvases a monochrome ring lifts above
-// the resting control outline so the entire perimeter brightens on focus. High
-// contrast enforces WCAG non-text 3:1 against both canvas and cardSurface.
-func FocusedPerimeterTrack(tok *theme.Tokens, active, cardSurface s.Color, monochrome, highContrast bool) s.Color {
+// focused perimeter active color by mixing active toward backdrop (falling back
+// to Canvas when unset).
+func FocusedPerimeterTrack(tok *theme.Tokens, active, backdrop s.Color) s.Color {
 	if tok == nil || active.A == 0 {
 		return s.Color{}
 	}
-	canvas := tok.Surface.Canvas
-	if canvas.A < 255 {
-		canvas = theme.WithAlpha8(canvas, 255)
+	if !backdrop.IsSet() {
+		backdrop = tok.Surface.Canvas
 	}
-	surface := cardSurface
-	if !surface.IsSet() {
-		surface = tok.Surface.Raised
+	ratio := focusedPerimeterTrackMix
+	switch {
+	case tok.HighContrast:
+		ratio = focusedPerimeterTrackHighContrast
+	case tok.Traits.StrokeElevation:
+		ratio = focusedPerimeterTrackStrokedMix
 	}
-	if surface.A < 255 {
-		surface = theme.Composite(surface, canvas)
-	}
-	if active.A < 255 {
-		active = theme.Composite(active, canvas)
-	}
-
-	// Start interpolation from the backdrop closer in luminance to active so
-	// contrast rises monotonically against both canvas and card surface.
-	actLum := theme.RelativeLuminance(active)
-	canvLum := theme.RelativeLuminance(canvas)
-	surfLum := theme.RelativeLuminance(surface)
-	anchor := canvas
-	if (actLum > canvLum && surfLum > canvLum && surfLum < actLum) ||
-		(actLum < canvLum && surfLum < canvLum && surfLum > actLum) {
-		anchor = surface
-	}
-
-	actCanvasCR := theme.ContrastRatio(active, canvas)
-	actSurfaceCR := theme.ContrastRatio(active, surface)
-	const (
-		segmentRatio  = 3.05
-		minCanvasCR   = 1.72
-		minSurfaceCR  = 1.60
-		oledLiftScale = 1.65
-		oledMaxRatio  = 1.50
-		hcFloor       = theme.ContrastNonText + 0.08
-	)
-	targetCanvas := max(minCanvasCR, actCanvasCR/segmentRatio)
-	targetSurface := max(minSurfaceCR, actSurfaceCR/segmentRatio)
-	if monochrome && canvLum == 0 {
-		lift := min(theme.ContrastRatio(tok.Border.Control, canvas)*oledLiftScale, actCanvasCR/oledMaxRatio)
-		targetCanvas = max(targetCanvas, lift)
-		targetSurface = max(targetSurface, lift)
-	}
-	if highContrast {
-		targetCanvas = max(targetCanvas, hcFloor)
-		targetSurface = max(targetSurface, hcFloor)
-	}
-	targetCanvas = min(targetCanvas, actCanvasCR)
-	targetSurface = min(targetSurface, actSurfaceCR)
-
-	lo, hi := float32(0), float32(1)
-	best := active
-	for range 14 {
-		mid := (lo + hi) * 0.5
-		cand := anchor.Mix(active, mid)
-		if theme.ContrastRatio(cand, canvas) >= targetCanvas && theme.ContrastRatio(cand, surface) >= targetSurface {
-			best, hi = cand, mid
-		} else {
-			lo = mid
-		}
-	}
-	return best
+	return backdrop.Mix(active, ratio)
 }

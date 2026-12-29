@@ -159,7 +159,9 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 					t.Fatalf("OLED focused border tinted away from monochrome: lit=%v track=%v", focusLitPx, focusGapPx)
 				}
 			} else {
-				checkContrast("focus", focusLitPx, focusGapPx)
+				if ratio := theme.ContrastRatio(s.RGB(focusLitPx.R, focusLitPx.G, focusLitPx.B), s.RGB(focusGapPx.R, focusGapPx.G, focusGapPx.B)); ratio < 2.0 {
+					t.Errorf("focus arc %v vs track %v contrast = %.2f:1, want at least 2.0:1", focusLitPx, focusGapPx, ratio)
+				}
 				if int(focusGapPx.B) <= int(focusGapPx.R)+15 {
 					t.Fatalf("focused depleted gap %v did not adopt the focus hue", focusGapPx)
 				}

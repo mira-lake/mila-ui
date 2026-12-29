@@ -129,55 +129,84 @@ func TestSharedPaintAllocations(t *testing.T) {
 			_ = themerecipe.ReserveFill(ink, base)
 			_ = themerecipe.InlineDiff(tok)
 			_, _, _ = themerecipe.DiffGutterWashes(base, ink, false)
-			_ = themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, tok.Surface.Raised, true, tok.HighContrast)
+			_ = themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, tok.Surface.Raised)
 		}); n != 0 {
 			t.Errorf("paint allocs in %q = %g", mode, n)
 		}
 	}
 }
 
-func TestFocusedPerimeterTrackContrastAndOLEDLift(t *testing.T) {
-	if got := themerecipe.FocusedPerimeterTrack(nil, s.RGB(1, 2, 3), s.Color{}, true, false); got.IsSet() {
+func TestFocusedPerimeterTrackContrastAndSeparation(t *testing.T) {
+	if got := themerecipe.FocusedPerimeterTrack(nil, s.RGB(1, 2, 3), s.Color{}); got.IsSet() {
 		t.Fatalf("nil tokens returned %v, want unset color", got)
+	}
+	if got := themerecipe.FocusedPerimeterTrack(theme.Resolve(theme.AppearanceLight, false), s.Transparent, s.Color{}); got.IsSet() {
+		t.Fatalf("transparent active returned %v, want unset color", got)
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			tok := theme.Resolve(mode, hc)
-			dim := themerecipe.FocusedPerimeterTrack(tok, tok.Focus.Ring, tok.Surface.Raised, true, hc)
-			if dim == tok.Focus.Ring {
-				t.Errorf("%s hc=%t: dimmed track collapsed onto Focus.Ring %v", mode, hc, dim)
+			minSegCR := 2.0
+			if hc {
+				minSegCR = 1.5
 			}
-			if cr := theme.ContrastRatio(dim, tok.Surface.Canvas); hc && cr < theme.ContrastNonText {
-				t.Errorf("%s hc: dim %v vs canvas %v contrast = %.2f, want >= %.1f", mode, dim, tok.Surface.Canvas, cr, theme.ContrastNonText)
+			checkPair := func(label string, active, cardSurface s.Color) s.Color {
+				t.Helper()
+				dim := themerecipe.FocusedPerimeterTrack(tok, active, cardSurface)
+				actCR := theme.ContrastRatio(active, tok.Surface.Canvas)
+				dimCR := theme.ContrastRatio(dim, tok.Surface.Canvas)
+				if dimCR >= actCR {
+					t.Errorf("%s hc=%t %s: used track %v (CR %.2f) not dimmer than active %v (CR %.2f)",
+						mode, hc, label, dim, dimCR, active, actCR)
+				}
+				if segCR := theme.ContrastRatio(active, dim); segCR < minSegCR {
+					t.Errorf("%s hc=%t %s: active %v vs used %v contrast = %.2f, want >= %.1f",
+						mode, hc, label, active, dim, segCR, minSegCR)
+				}
+				if hc {
+					if cr := theme.ContrastRatio(dim, tok.Surface.Canvas); cr < theme.ContrastNonText {
+						t.Errorf("%s hc %s: dim %v vs canvas %v contrast = %.2f, want >= %.1f", mode, label, dim, tok.Surface.Canvas, cr, theme.ContrastNonText)
+					}
+					if cr := theme.ContrastRatio(dim, cardSurface); cr < theme.ContrastNonText {
+						t.Errorf("%s hc %s: dim %v vs surface %v contrast = %.2f, want >= %.1f", mode, label, dim, cardSurface, cr, theme.ContrastNonText)
+					}
+				}
+				return dim
 			}
-			if cr := theme.ContrastRatio(dim, tok.Surface.Raised); hc && cr < theme.ContrastNonText {
-				t.Errorf("%s hc: dim %v vs raised %v contrast = %.2f, want >= %.1f", mode, dim, tok.Surface.Raised, cr, theme.ContrastNonText)
+
+			dim := checkPair("focus", tok.Focus.Ring, tok.Surface.Raised)
+			if mode == theme.AppearanceLight {
+				planSurf := theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
+				checkPair("plan-0pct", tok.Focus.Ring, planSurf)
 			}
 			if mode == theme.AppearanceBlack {
-				restCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
-				dimCR := theme.ContrastRatio(dim, tok.Surface.Canvas)
-				if dimCR <= restCR {
-					t.Errorf("black hc=%t: dim %v (%.2f) did not brighten above resting control border %v (%.2f)",
+				if !hc && dim != s.Hex("#9F9F9F") {
+					t.Errorf("standard OLED focused track = %v, want #9F9F9F", dim)
+				}
+				if dimCR, restCR := theme.ContrastRatio(dim, tok.Surface.Canvas), theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas); dimCR <= restCR {
+					t.Errorf("black hc=%t: dim %v (%.2f) did not brighten above control border %v (%.2f)",
 						hc, dim, dimCR, tok.Border.Control, restCR)
 				}
 			}
-			for _, tone := range []theme.Tone{tok.Status.Success, tok.Status.Warning, tok.Status.Danger, tok.Accent.Green} {
-				act := tone.Mark
+
+			for _, tc := range []struct {
+				name string
+				tone theme.Tone
+			}{
+				{"success", tok.Status.Success},
+				{"warning", tok.Status.Warning},
+				{"danger", tok.Status.Danger},
+				{"plan", tok.Accent.Green},
+			} {
+				act := tc.tone.Mark
 				if hc || mode == theme.AppearanceBlack {
-					act = tone.Text
+					act = tc.tone.Text
 				}
-				semDim := themerecipe.FocusedPerimeterTrack(tok, act, tok.Surface.Raised, false, hc)
-				if semDim == act {
-					t.Errorf("%s hc=%t: semantic dim collapsed onto active %v", mode, hc, act)
+				surf := tok.Surface.Raised
+				if tc.name == "plan" && mode == theme.AppearanceLight {
+					surf = theme.Composite(tc.tone.Surface, tok.Surface.Canvas)
 				}
-				if hc {
-					if cr := theme.ContrastRatio(semDim, tok.Surface.Canvas); cr < theme.ContrastNonText {
-						t.Errorf("%s hc: semantic dim %v vs canvas %.2f < 3.0", mode, semDim, cr)
-					}
-					if cr := theme.ContrastRatio(semDim, tok.Surface.Raised); cr < theme.ContrastNonText {
-						t.Errorf("%s hc: semantic dim %v vs raised %.2f < 3.0", mode, semDim, cr)
-					}
-				}
+				checkPair(tc.name, act, surf)
 			}
 		}
 	}

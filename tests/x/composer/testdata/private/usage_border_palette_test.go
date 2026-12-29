@@ -80,7 +80,6 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 			if (theme.RelativeLuminance(tok.Surface.Canvas) < 0.5) != app.darkCanvas {
 				t.Fatalf("canvas luminance polarity mismatch on %s", app.name)
 			}
-			pal := resolveComposerPalette(tok, true, theme.TintPercent(100), theme.Tint{})
 			focusW := usageBorderFocusedStroke
 			if app.highContrast {
 				focusW = max(focusW, compactFocusWidth(tok))
@@ -93,6 +92,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 				for _, tc := range tiers {
 					for _, st := range styles {
 						for _, planAmt := range planAmounts {
+							pal := resolveComposerPalette(tok, planAmt > 0, theme.TintPercent(planAmt*100), theme.Tint{})
 							got := resolveUsageBorderSpec(tok, pal, st.style, tc.tier, tc.depleted, planAmt, inter.hovered, inter.focused, inter.disabled)
 
 							if isFocus {
@@ -109,7 +109,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									continue
 								}
 								if tc.depleted {
-									wantTrack := themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, pal.surface, true, app.highContrast)
+									wantTrack := themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, pal.surface)
 									want := usageSpec{
 										TrackColor:  wantTrack,
 										TrackWidth:  focusW,
@@ -118,6 +118,9 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									}
 									if got != want {
 										t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
+									}
+									if app.stroked && !app.highContrast && got.TrackColor != s.Hex("#9F9F9F") {
+										t.Fatalf("OLED depleted focus track = %v, want #9F9F9F", got.TrackColor)
 									}
 									if app.highContrast {
 										if cr := theme.ContrastRatio(got.TrackColor, tok.Surface.Canvas); cr < theme.ContrastNonText {
@@ -158,8 +161,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 										wantActive = planArc
 									}
 								}
-								monochrome := st.style != UsageBorderSemantic && planAmt == 0
-								wantTrack := themerecipe.FocusedPerimeterTrack(&tok, wantActive, pal.surface, monochrome, app.highContrast)
+								wantTrack := themerecipe.FocusedPerimeterTrack(&tok, wantActive, pal.surface)
 								want := usageSpec{
 									TrackColor:  wantTrack,
 									TrackWidth:  focusW,
@@ -168,6 +170,18 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								}
 								if got != want {
 									t.Fatalf("%s/%s/%s/plan=%.1f: got %+v, want %+v", inter.name, tc.name, st.name, planAmt, got, want)
+								}
+								minSegCR := 2.0
+								if app.highContrast {
+									minSegCR = 1.5
+								}
+								if segCR := theme.ContrastRatio(got.ActiveColor, got.TrackColor); segCR < minSegCR {
+									t.Fatalf("%s/%s/%s/plan=%.1f: active %v vs used %v contrast %.2f < %.1f",
+										inter.name, tc.name, st.name, planAmt, got.ActiveColor, got.TrackColor, segCR, minSegCR)
+								}
+								if theme.ContrastRatio(got.TrackColor, tok.Surface.Canvas) >= theme.ContrastRatio(got.ActiveColor, tok.Surface.Canvas) {
+									t.Fatalf("%s/%s/%s/plan=%.1f: used track %v not dimmer than active %v",
+										inter.name, tc.name, st.name, planAmt, got.TrackColor, got.ActiveColor)
 								}
 								if app.highContrast {
 									for label, col := range map[string]s.Color{"track": got.TrackColor, "active": got.ActiveColor} {

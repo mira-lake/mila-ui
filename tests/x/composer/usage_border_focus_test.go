@@ -116,8 +116,10 @@ func TestUsageBorderFocusedMonochromeAndOLEDStates(t *testing.T) {
 			tt.Frame()
 
 			minCR := 1.4
+			minSegCR := 2.0
 			if tc.highContrast {
 				minCR = theme.ContrastNonText
+				minSegCR = 1.5
 			}
 
 			// 50% focused: bottom/left lit in Focus.Ring, top-left/top-right in subdued focus shade, closed perimeter.
@@ -129,6 +131,9 @@ func TestUsageBorderFocusedMonochromeAndOLEDStates(t *testing.T) {
 			if foc50.botCR <= foc50.topLeftCR*1.15 {
 				t.Fatalf("50%% focused lit (%.2f %v) not distinct from used track (%.2f %v)",
 					foc50.botCR, foc50.botPx, foc50.topLeftCR, foc50.topLeftPx)
+			}
+			if segCR := theme.ContrastRatio(s.RGB(foc50.botPx.R, foc50.botPx.G, foc50.botPx.B), s.RGB(foc50.topLeftPx.R, foc50.topLeftPx.G, foc50.topLeftPx.B)); segCR < minSegCR {
+				t.Fatalf("50%% focused lit %v vs used %v contrast = %.2f, want >= %.1f", foc50.botPx, foc50.topLeftPx, segCR, minSegCR)
 			}
 			if tc.mode == theme.AppearanceBlack {
 				if foc50.topLeftCR <= rest50.topLeftCR*1.25 {
@@ -271,8 +276,10 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			tt.Frame()
 
 			minCR := 1.4
+			minSegCR := 2.0
 			if tc.highContrast {
 				minCR = theme.ContrastNonText
+				minSegCR = 1.5
 			}
 
 			// 50% semantic focused: green remaining arc + dimmed green used track (not blue).
@@ -288,6 +295,9 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 				t.Fatalf("semantic 50%% focused lit %.2f (%v) not distinct from used %.2f (%v)",
 					foc50.botCR, foc50.botPx, foc50.topLeftCR, foc50.topLeftPx)
 			}
+			if segCR := theme.ContrastRatio(s.RGB(foc50.botPx.R, foc50.botPx.G, foc50.botPx.B), s.RGB(foc50.topLeftPx.R, foc50.topLeftPx.G, foc50.topLeftPx.B)); segCR < minSegCR {
+				t.Fatalf("semantic 50%% focused lit %v vs used %v contrast = %.2f, want >= %.1f", foc50.botPx, foc50.topLeftPx, segCR, minSegCR)
+			}
 
 			// 20% semantic focused: amber remaining arc + dimmed amber used track.
 			remaining.Set(20)
@@ -299,6 +309,9 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			}
 			if !(foc20.topLeftPx.R > foc20.topLeftPx.B+10 && foc20.topLeftPx.G > foc20.topLeftPx.B+5) {
 				t.Fatalf("semantic 20%% focused used track %v did not keep amber hue", foc20.topLeftPx)
+			}
+			if segCR := theme.ContrastRatio(s.RGB(foc20.leftPx.R, foc20.leftPx.G, foc20.leftPx.B), s.RGB(foc20.topLeftPx.R, foc20.topLeftPx.G, foc20.topLeftPx.B)); segCR < minSegCR {
+				t.Fatalf("semantic 20%% focused lit %v vs used %v contrast = %.2f, want >= %.1f", foc20.leftPx, foc20.topLeftPx, segCR, minSegCR)
 			}
 
 			// 8% semantic focused: red remaining arc + dimmed red used track.
@@ -312,6 +325,9 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			}
 			if !(foc8.botPx.R > foc8.botPx.G+10 && foc8.botPx.R > foc8.botPx.B+10) {
 				t.Fatalf("semantic 8%% focused used bottom track %v did not keep red hue", foc8.botPx)
+			}
+			if segCR := theme.ContrastRatio(s.RGB(redLit.R, redLit.G, redLit.B), s.RGB(foc8.botPx.R, foc8.botPx.G, foc8.botPx.B)); segCR < minSegCR {
+				t.Fatalf("semantic 8%% focused lit %v vs used %v contrast = %.2f, want >= %.1f", redLit, foc8.botPx, segCR, minSegCR)
 			}
 
 			// 0% semantic focused: never flashes red; uses the subdued focus track.
@@ -371,8 +387,10 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			tt.Frame()
 
 			minCR := 1.4
+			minSegCR := 2.0
 			if tc.highContrast {
 				minCR = theme.ContrastNonText
+				minSegCR = 1.5
 			}
 
 			// 50% Plan focused: green remaining arc + dimmed green used track (not blue).
@@ -387,6 +405,9 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			if foc50.botCR <= foc50.topLeftCR*1.15 {
 				t.Fatalf("plan 50%% focused lit %.2f (%v) not distinct from used %.2f (%v)",
 					foc50.botCR, foc50.botPx, foc50.topLeftCR, foc50.topLeftPx)
+			}
+			if segCR := theme.ContrastRatio(s.RGB(foc50.botPx.R, foc50.botPx.G, foc50.botPx.B), s.RGB(foc50.topLeftPx.R, foc50.topLeftPx.G, foc50.topLeftPx.B)); segCR < minSegCR {
+				t.Fatalf("plan 50%% focused lit %v vs used %v contrast = %.2f, want >= %.1f", foc50.botPx, foc50.topLeftPx, segCR, minSegCR)
 			}
 
 			// 0% Plan focused: uses subdued focus track (not Plan green).

@@ -87,25 +87,36 @@ func readUsageBorder(u UsageBorderOptions) (float64, bool) {
 	return u.Remaining(), false
 }
 
+func semanticUsageTone(tok theme.Tokens, tier usageTier) theme.Tone {
+	switch tier {
+	case usageWarn:
+		return tok.Status.Warning
+	case usageDanger:
+		return tok.Status.Danger
+	default:
+		return tok.Status.Success
+	}
+}
+
 func resolveUsageTrack(
 	tok theme.Tokens,
 	unknown, isHover, stroked, darkElevated bool,
-) (s.Color, float32) {
+) s.Color {
 	switch {
 	case unknown && !stroked:
 		if isHover {
-			return tok.Border.Control, theme.BorderWidthBase
+			return tok.Border.Control
 		}
-		return tok.Border.Base, theme.BorderWidthBase
+		return tok.Border.Base
 	case !unknown && darkElevated:
 		if isHover {
-			return tok.Border.Strong, theme.BorderWidthBase
+			return tok.Border.Strong
 		}
-		return tok.Border.Control, theme.BorderWidthBase
+		return tok.Border.Control
 	case isHover:
-		return tok.Border.Subtle, theme.BorderWidthBase
+		return tok.Border.Subtle
 	default:
-		return tok.Border.Hairline, theme.BorderWidthBase
+		return tok.Border.Hairline
 	}
 }
 
@@ -141,7 +152,7 @@ func resolveUsageBorderSpec(
 			// Keep exhausted quota quiet instead of flashing semantic red or
 			// Plan green while still signaling active focus around the full ring.
 			return usageSpec{
-				TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, palette.surface, true, hc),
+				TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, palette.surface),
 				TrackWidth:  focusWidth,
 				ActiveColor: tok.Focus.Ring,
 				ActiveWidth: focusWidth,
@@ -151,13 +162,7 @@ func resolveUsageBorderSpec(
 		var activeColor s.Color
 		switch style {
 		case UsageBorderSemantic:
-			tone := tok.Status.Success
-			switch tier {
-			case usageWarn:
-				tone = tok.Status.Warning
-			case usageDanger:
-				tone = tok.Status.Danger
-			}
+			tone := semanticUsageTone(tok, tier)
 			if stroked || hc {
 				activeColor = tone.Text
 			} else {
@@ -179,9 +184,8 @@ func resolveUsageBorderSpec(
 				activeColor = planArc
 			}
 		}
-		monochrome := style != UsageBorderSemantic && planTintAmount == 0
 		return usageSpec{
-			TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, activeColor, palette.surface, monochrome, hc),
+			TrackColor:  themerecipe.FocusedPerimeterTrack(&tok, activeColor, palette.surface),
 			TrackWidth:  focusWidth,
 			ActiveColor: activeColor,
 			ActiveWidth: focusWidth,
@@ -191,26 +195,18 @@ func resolveUsageBorderSpec(
 	// Standard stroked-elevation (pure black) canvases stay quiet while unfocused
 	// so focusing produces a clear brightness jump; high contrast keeps control elevation.
 	darkElevated := (!stroked || hc) && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
-	track, trackWidth := resolveUsageTrack(tok, unknown, isHover, stroked, darkElevated)
+	track := resolveUsageTrack(tok, unknown, isHover, stroked, darkElevated)
 	if unknown {
 		return usageSpec{
 			TrackColor: track,
-			TrackWidth: trackWidth,
+			TrackWidth: theme.BorderWidthBase,
 		}
 	}
 
 	var activeColor s.Color
 	switch style {
 	case UsageBorderSemantic:
-		tone := tok.Status.Success
-		switch tier {
-		case usageNormal:
-			tone = tok.Status.Success
-		case usageWarn:
-			tone = tok.Status.Warning
-		case usageDanger:
-			tone = tok.Status.Danger
-		}
+		tone := semanticUsageTone(tok, tier)
 		if stroked {
 			if isHover {
 				activeColor = tone.Mark.Mix(tok.Text.Primary, 0.14)
@@ -260,7 +256,7 @@ func resolveUsageBorderSpec(
 
 	return usageSpec{
 		TrackColor:  track,
-		TrackWidth:  trackWidth,
+		TrackWidth:  theme.BorderWidthBase,
 		ActiveColor: activeColor,
 		ActiveWidth: theme.BorderWidthBase,
 	}
