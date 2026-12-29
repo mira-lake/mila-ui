@@ -34,6 +34,7 @@ type GutterProjectParams struct {
 
 // ProjectGutterBands appends clipped gutter tint rectangles for every visible
 // changed line into dst[:0], reusing dst's backing array across frames.
+// A zero wrapped row count uses the native extent excluding annotations.
 func ProjectGutterBands(
 	dst []GutterBand,
 	p GutterProjectParams,
@@ -101,9 +102,12 @@ func ProjectGutterBands(
 				if avail > float64(p.LineHeight) {
 					rows := 1
 					if wrappedRows != nil {
-						rows = max(1, wrappedRows(side, line, wrapW))
+						rows = wrappedRows(side, line, wrapW)
 					}
-					bottom = min(top+avail, top+float64(rows)*float64(p.LineHeight))
+					bottom = top + avail
+					if rows > 0 {
+						bottom = min(bottom, top+float64(rows)*float64(p.LineHeight))
+					}
 				}
 			}
 			if bottom <= visTop {

@@ -55,10 +55,15 @@ func (c *gutterWrapSideCache) wrappedRows(p *ui.Painter, buf *editor.Buffer, lin
 		c.lastLn, c.lastRow, c.hasLast = line, r, true
 		return r
 	}
-	text := buf.Line(line)
+	// Long unbroken words can make text shaping rescan each suffix.
+	// Use the editor's existing line extent instead of shaping them twice.
+	const maxShapeBytes = 2048
+	snapshot := buf.Snapshot()
 	rows := 1
-	if text != "" {
-		rows = diffviewercore.WrappedRowCount(p.ShapeText(text, fontStyle, wrapW).Height, oneH)
+	if size := snapshot.LineEnd(line) - snapshot.LineStart(line); size > maxShapeBytes {
+		rows = 0
+	} else if size > 0 {
+		rows = diffviewercore.WrappedRowCount(p.ShapeText(snapshot.Line(line), fontStyle, wrapW).Height, oneH)
 	}
 	if c.rows == nil {
 		c.rows = make(map[int]int)
