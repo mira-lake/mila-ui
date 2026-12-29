@@ -199,7 +199,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 						HideActionButtons: true,
 						ConflictFunc: func(ch shortcut.Chord, _, scope string) *shortcut.Conflict {
 							displayed = env.meta.Get().bindingIndex.Conflicts(ch, "", scope)
-							banner = conflictBanner(displayed)
+							banner = panelConflict(policy, displayed)
 							return banner
 						},
 						ActiveConflicts: func() []shortcut.Conflict {
@@ -377,6 +377,16 @@ func renderJSONDialog(env *panelEnv, st *State) {
 	}, st.JSONScroll())
 }
 
+func panelConflict(policy *shortcutcore.Panel[ui.Element], items []shortcut.Conflict) *shortcut.Conflict {
+	if len(items) == 0 {
+		policy.First = shortcutcore.Conflict{}
+		return nil
+	}
+	first := items[0]
+	policy.First = shortcutcore.Conflict{ID: first.ID, Scope: first.Scope, Label: first.Label}
+	return conflictBanner(items)
+}
+
 // Include every affected binding in the displayed conflict. The recorder
 // compares the identity again on release, including changes to hidden IDs.
 func conflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
@@ -390,11 +400,7 @@ func conflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
 		if strings.HasPrefix(id, "[") {
 			id = "[" + id
 		}
-		label := it.Label
-		if strings.TrimSpace(label) == "" {
-			label = ""
-		}
-		return &shortcut.Conflict{ID: id, Label: label, Scope: it.Scope}
+		return &shortcut.Conflict{ID: id, Label: it.Label, Scope: it.Scope}
 	}
 	var id strings.Builder
 	id.WriteByte('[')

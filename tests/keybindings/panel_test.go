@@ -1313,3 +1313,22 @@ func TestExplicitEmptyScopeSignal(t *testing.T) {
 		t.Errorf("submitted scope=%q", host.lastAddReq.Scope)
 	}
 }
+
+func TestAddNormalizedTitleError(t *testing.T) {
+	var st keybindings.State
+	st.OpenAddDialog("", "")
+	st.SetAddTitle("  Build  ")
+	o := keybindings.Options{
+		OnAdd: func(r keybindings.AddRequest) error {
+			st.SetAddTitle(r.Title)
+			return errors.New("duplicate title")
+		},
+	}
+	if st.SubmitAdd(keybindings.Data{}, o) ||
+		!st.AddOpen() ||
+		st.AddTitle() != "Build" ||
+		st.AddError() != "duplicate title" {
+		t.Fatalf("open=%v title=%q error=%q",
+			st.AddOpen(), st.AddTitle(), st.AddError())
+	}
+}

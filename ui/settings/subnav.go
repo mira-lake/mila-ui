@@ -93,9 +93,12 @@ type SubNavOptions struct {
 	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
 	// that resets to top when switching tabs.
 	Scroll *ui.ScrollState
-	// OnChange fires after a user selection updates activeID. To wait for
-	// confirmation, restore the prior ID in this callback or a synchronous
-	// watch, then set the requested ID once approved.
+	// OnChange fires after a user selection updates activeID. To keep the
+	// current panel while waiting for approval, restore the prior ID before
+	// returning and before calling ui.Flush. Restoring it after a flush
+	// rebuilds the original panel. Watches in child components or on deeply
+	// derived values may run too late to preserve local state.
+	// Set the requested ID once approved.
 	OnChange func(id string)
 }
 
@@ -155,15 +158,14 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		activeSig = ui.NewSignal("")
 	}
 
-	// Keep the current page mounted while the host processes the request.
-	// Both OnChange and its watchers may flush before rejecting a change.
-	heldID := ui.NewSignal("").OwnedWrite()
+	// Resolve the selection before publishing the panel key. A host
+	// watching a derived selection can still veto it in this pass.
+	resolvedIndex := ui.NewMemo(func() int {
+		return resolveSubNavIndex(activeSig.Get(), snapMemo.Get().items)
+	})
 	resolvedIDMemo := ui.NewMemo(func() string {
-		if id := heldID.Get(); id != "" {
-			return id
-		}
-		items := snapMemo.Get().items
-		if idx := resolveSubNavIndex(activeSig.Get(), items); idx >= 0 {
+		if idx := resolvedIndex.Get(); idx >= 0 {
+			items := snapMemo.Get().items
 			return items[idx].ID
 		}
 		return ""
@@ -175,7 +177,7 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	// Seed empty activeID signal with first enabled item without overwriting
 	// an explicit missing/disabled caller ID (fallback display semantics).
 	readers.WatchString(func() string {
-		if activeSig.Get() == "" && heldID.Get() == "" {
+		if activeSig.Get() == "" {
 			return resolvedIDMemo.Get()
 		}
 		return ""
@@ -207,14 +209,10 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		if activeSig.Peek() == id {
 			return true
 		}
-		heldID.Set(resolvedIDMemo.Peek())
-		defer heldID.Set("")
 		activeSig.Set(id)
 		if o.OnChange != nil {
 			o.OnChange(id)
 		}
-		// Apply host watchers before releasing the page. A callback may
-		// disable or unmount the navigation before focus can follow.
 		return !hostDisabled.syncNow()
 	}
 

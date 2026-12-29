@@ -220,7 +220,7 @@ type Options struct {
 	// measured width or the window width.
 	NarrowWidth float32
 	// ReplaceOnConflict labels confirmed conflicts as transfers. The host
-	// must clear overlapping entries on confirmation. Otherwise the panel
+	// must clear only the confirmed entries. Otherwise the panel
 	// describes the shortcut as shared.
 	ReplaceOnConflict bool
 	// HideAddButton hides the "+ Add keybinding" toolbar button even when OnAdd is set.
@@ -236,20 +236,19 @@ type Options struct {
 	// OnChordChange runs when a row chord is recorded, confirmed over a conflict,
 	// cleared, or reset. When nil, recorders, clear actions and row resets are
 	// read-only. On reset, detail.Scope is the target scope. A confirmed
-	// conflict that still applies triggers ChangeUseAnyway even when the
-	// chord is already the default.
+	// conflict triggers ChangeUseAnyway even for an unchanged chord.
 	// The panel displays edits until the next Data snapshot. Republish
 	// current data on rejection to restore the previous chord and scope.
 	OnChordChange func(id string, detail shortcut.ChangeDetail)
-	// OnScopeChange runs for scope edits that introduce no new overlap.
+	// OnScopeChange runs for direct scope edits without new overlaps and
+	// for resets that change the scope.
 	// Republish current data on rejection to restore the previous scope.
-	// A row reset sends a changed scope first and rechecks conflicts after
-	// the callback. A new conflict requires confirmation. OnChordChange runs
-	// if the chord changes or a confirmed conflict still applies. The old
-	// chord may briefly overlap another binding. Resolve conflicts only in
-	// OnChordChange, never by clearing bindings here. Both edits may be
-	// published together. When nil, a reset restores only the chord in the
-	// current scope and row scope selectors are disabled.
+	// A row reset confirms conflicts before calling OnScopeChange and then
+	// OnChordChange, each at most once. Disabling the panel in OnScopeChange
+	// does not interrupt the reset. Removing the row or changing its target
+	// scope or defaults does. OnChordChange reports the original confirmation,
+	// even if OnScopeChange publishes different conflicts. Resolve transfers
+	// only in OnChordChange. When nil, a reset keeps the current scope.
 	OnScopeChange func(id, scope string)
 	// OnConflict runs when a scope edit is rejected due to overlap.
 	OnConflict func(itemID string, conflict Item)
@@ -801,7 +800,7 @@ func (s *State) draft(data Data) addDraft {
 	return addDraft{
 		generation: s.addGeneration,
 		open:       s.addOpen.Peek(),
-		title:      s.addTitle.Peek(),
+		title:      strings.TrimSpace(s.addTitle.Peek()),
 		group:      effectiveAddGroup(s.addGroup.Peek(), data.Groups),
 		scope:      s.draftScope(data.Scopes),
 		chord:      s.addChord.Peek(),
@@ -826,8 +825,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	s.ensureSignals()
 	locale := i18n.ResolveLocaleIn(c)
 	draft := s.draft(data)
-	title := strings.TrimSpace(draft.title)
-	if title == "" {
+	if draft.title == "" {
 		s.setValidation(locale, "keybindingsAddErrorTitleRequired", "")
 		return false
 	}
@@ -850,7 +848,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	s.submittingAdd = true
 	defer func() { s.submittingAdd = false }()
 	err := o.OnAdd(AddRequest{
-		Title:             title,
+		Title:             draft.title,
 		Group:             draft.group,
 		Scope:             scope,
 		Chord:             chord,

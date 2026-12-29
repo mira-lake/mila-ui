@@ -34,30 +34,37 @@ func (env *panelEnv) changeScope(it Item, scope string) {
 func (env *panelEnv) changeChord(it Item, detail shortcut.ChangeDetail) bool {
 	var transferred []shortcut.Conflict
 	if detail.Reason == shortcut.ChangeUseAnyway || detail.Reason == shortcut.ChangeReset {
-		conflicts := env.meta.Peek().bindingIndex.Conflicts(detail.Current, it.ID, it.Scope)
+		conflicts := env.meta.Peek().bindingIndex.Conflicts(detail.Current, it.ID, detail.Scope)
 		current := conflictBanner(conflicts)
-		switch {
-		case current == nil && detail.Reason == shortcut.ChangeReset:
-			// A scope publication can remove the conflict or introduce one
-			// even when the chord was already at its default.
-			if it.Chord.Equal(detail.Current) {
-				return true
-			}
-			detail.Conflict = nil
-		case current == nil || detail.Conflict == nil || *current != *detail.Conflict:
+		if (current == nil) != (detail.Conflict == nil) || current != nil && *current != *detail.Conflict {
 			return false
-		default:
+		}
+		if current != nil {
 			detail.Reason = shortcut.ChangeUseAnyway
-			// The aggregate identifies the prompt, but the host expects a binding ID.
 			detail.Conflict = &conflicts[0]
 			if env.o.ReplaceOnConflict {
 				transferred = conflicts
 			}
 		}
 	}
-	it.Chord = detail.Current
+	// Publish the confirmed pair once. A snapshot from either callback
+	// supersedes the draft and must never supply new transfer targets.
+	scopeChanged := it.Scope != detail.Scope
+	it.Scope, it.Chord = detail.Scope, detail.Current
 	env.writeBinding(it, transferred)
-	env.o.OnChordChange(it.ID, detail)
+	if scopeChanged {
+		env.o.OnScopeChange(it.ID, it.Scope)
+		if !env.root.Valid() {
+			return false
+		}
+		live := env.meta.Peek().rows[rowKeyFor(it, 0, false)]
+		if live == nil || live.invalid || !sameResetTarget(it, *live.item) {
+			return false
+		}
+	}
+	if detail.Reason != shortcut.ChangeReset || !detail.Previous.Equal(detail.Current) {
+		env.o.OnChordChange(it.ID, detail)
+	}
 	return true
 }
 
@@ -79,29 +86,11 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 			if env.disabledNow() || !matches(entry.Peek()) {
 				return
 			}
-			if it.Scope != target {
-				env.changeScope(it, target)
-				it.Scope = target
-				// The scope callback can synchronously reject or rewrite the row.
-				if env.disabledNow() || !matches(entry.Peek()) {
-					return
-				}
-			}
 			detail := shortcut.ChangeDetail{ID: it.ID, Scope: target, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
 			if hasConflict {
 				detail.Conflict = &shortcut.Conflict{ID: confirmed.ID, Label: confirmed.Label, Scope: confirmed.Scope}
 			}
-			if !env.changeChord(it, detail) {
-				// Let the recorder bind the published scope before asking again.
-				env.c.Post(func() {
-					if env.disabledNow() || !policy.Trigger.Valid() || !policy.Trigger.Focused() || !matches(entry.Peek()) {
-						return
-					}
-					if env.meta.Peek().bindingIndex.FirstConflict(it.Default, it.ID, target) != nil {
-						env.requestRowReset(policy, entry, it)
-					}
-				})
-			}
+			env.changeChord(it, detail)
 		},
 	})
 }

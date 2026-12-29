@@ -108,16 +108,14 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		}
 		named := toCoreChord(NewChord(ev.Mods, ev.Key))
 		if named.Key != shortcutcore.KeyUnknown {
-			st.handledKey = ev.Key
-			state.core.DeliverPresses(named, ev.Repeat, accept)
+			state.core.DeliverPresses(named, ev.Repeat, func(ch shortcutcore.Chord) {
+				if ch == named {
+					st.handledKey = ev.Key
+				}
+				accept(ch)
+			})
 		}
 		return true
-	}
-
-	// A trailing deletion in the same batch must not clear the old value
-	// while a captured chord is waiting for its host checks.
-	if st.settlingRev != 0 && st.settlingRev == state.generation {
-		return false
 	}
 
 	// Never interfere with text inputs or swallow printable characters when idle.

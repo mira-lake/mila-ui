@@ -1480,3 +1480,75 @@ func TestExternalUnpinRevealsPreview(t *testing.T) {
 		t.Errorf("unpin scroll=%v", scroll.Y())
 	}
 }
+
+func TestUnpinScrollOverride(t *testing.T) {
+	pin := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	calls := 0
+	var seen float32
+	var other ui.Element
+	h := testkit.New(t, func() {
+		other = ui.Button("Continue")
+		settings.PinnedStage(
+			pin,
+			settings.PinnedStageOptions{
+				ViewportHeight: 360,
+				Scroll:         scroll,
+				OnPinChange: func(on bool) {
+					calls++
+					if on || pin.Peek() {
+						t.Error("wrong pin")
+					}
+					_, y, ok := scroll.Target()
+					if !ok {
+						y = scroll.Y()
+					}
+					seen = y
+					other.Focus()
+					scroll.ScrollTo(0, 120)
+				},
+			},
+			func() { ui.Text("Preview") },
+			func() { ui.Box().Style(s.Height(900)) },
+		)
+	}, testkit.WithSize(640, 500),
+		testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 250)
+	h.SettleFrames(2)
+	if scroll.Y() != 250 {
+		t.Fatalf("setup y=%v", scroll.Y())
+	}
+	h.MustClickRole(ui.RoleButton, "Unpin preview")
+	h.SettleFrames(3)
+	if !h.Focused("Continue") || calls != 1 ||
+		seen != 0 || scroll.Y() != 120 {
+		t.Fatalf("calls=%d seen=%v final=%v", calls, seen, scroll.Y())
+	}
+}
+
+func TestUnpinAfterVeto(t *testing.T) {
+	pin := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		settings.PinnedStage(pin, settings.PinnedStageOptions{Scroll: scroll, ViewportHeight: 360, OnPinChange: func(bool) {
+			pin.Set(true)
+			scroll.ScrollTo(0, 250)
+		}}, func() { ui.Text("Preview") }, func() { ui.Box().Style(s.Height(900)) })
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 250)
+	h.SettleFrames(2)
+	h.MustClickRole(ui.RoleButton, "Unpin preview")
+	h.SettleFrames(3)
+	if !pin.Peek() || scroll.Y() != 250 {
+		t.Fatalf("after veto pinned=%v y=%v", pin.Peek(), scroll.Y())
+	}
+	pin.Set(false)
+	h.SettleFrames(3)
+	if scroll.Y() != 0 {
+		t.Fatalf("external unpin left preview above viewport at y=%v", scroll.Y())
+	}
+}

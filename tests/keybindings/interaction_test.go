@@ -62,12 +62,12 @@ func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
 	if !h.state.AddRecorder.HasConflict() {
 		t.Fatal("updated confirmation missing")
 	}
-	c, _ := h.state.AddRecorder.Conflict()
-	if !strings.Contains(c.Label, h.items[0].Title) || !strings.Contains(c.Label, h.items[1].Title) {
-		t.Fatal(c)
+	first := h.items[0]
+	if c, ok := h.state.AddRecorder.Conflict(); !ok || c.ID != first.ID || c.Scope != first.Scope || c.Label != first.Title {
+		t.Errorf("first conflict = %+v", c)
 	}
-	if !strings.Contains(strings.Join(tt.Texts(), " "), c.Label) {
-		t.Errorf("confirmation omitted %q", c.Label)
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "2 · Command Palette, Toggle Diff (!terminalFocus)") {
+		t.Errorf("missing owners in confirmation: %v", tt.Texts())
 	}
 	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if !h.state.SubmitAdd(h.data(), h.options()) || !h.lastAddReq.ConfirmedConflict {
@@ -695,5 +695,107 @@ func TestRowConfirmationReportsRealBinding(t *testing.T) {
 	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if got == nil || got.ID != h.items[1].ID {
 		t.Fatalf("unexpected conflict: %v", got)
+	}
+}
+
+func TestConflictRefreshPreservesExternalFocus(t *testing.T) {
+	var st keybindings.State
+	d := shortcut.NewChord(ui.Cmd, ui.KeyD)
+	rows := []keybindings.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta", Chord: d, Default: d},
+	}
+	data := ui.NewSignalFunc(keybindings.Data{Items: rows}, nil)
+	var other ui.Element
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Column().Children(func() {
+			other = ui.Button("Other")
+			keybindings.Panel(&st, data, keybindings.Options{
+				OnChordChange: func(string, shortcut.ChangeDetail) {},
+			})
+		})
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	st.Recorder("a").Start()
+	h.SettleFrames(2)
+	h.Key(ui.Cmd, ui.KeyD)
+	h.SettleFrames(3)
+	h.MustFocus("Keep current")
+	moved := false
+	ctx.Post(func() {
+		data.Set(keybindings.Data{Items: append(rows, keybindings.Item{
+			ID: "c", Title: "Gamma",
+			Chord: d, Default: d,
+		})})
+		ctx.Post(func() {
+			other.Focus()
+			moved = other.Focused()
+		})
+	})
+	h.SettleFrames(3)
+	if !moved {
+		t.Fatal("did not take focus")
+	}
+	if !h.Focused("Other") {
+		t.Fatalf("focus stolen, Keep current=%v pending=%v",
+			h.Focused("Keep current"),
+			st.Recorder("a").HasConflict())
+	}
+}
+
+func TestPendingConflictIdentity(t *testing.T) {
+	var st keybindings.State
+	k := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	u := shortcut.NewChord(ui.Ctrl, ui.KeyU)
+	data := keybindings.Data{Items: []keybindings.Item{
+		{ID: "A", Title: "Action", Chord: k, Default: k},
+		{ID: "B", Title: "Build", Scope: "edit", Chord: u, Custom: true},
+		{ID: "C", Title: "Copy", Scope: "term", Chord: u, Custom: true},
+	}}
+	var got *shortcut.Conflict
+	h := testkit.NewDeferred(t, func() {
+		keybindings.Panel(&st, data, keybindings.Options{
+			OnChordChange: func(_ string, d shortcut.ChangeDetail) {
+				got = d.Conflict
+			},
+		})
+	}, 1000, 800, testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	h.MustClick("Action: " + k.Spoken(shortcut.PlatformAuto))
+	h.Key(ui.Ctrl, ui.KeyU)
+	h.SettleFrames(3)
+	pending, ok := st.Recorder("A").Conflict()
+	if !ok {
+		t.Fatal("missing conflict")
+	}
+	h.MustClick("Share")
+	h.SettleFrames(3)
+	if got == nil || *got != (shortcut.Conflict{ID: "B", Scope: "edit", Label: "Build"}) || pending != *got {
+		t.Fatalf("pending=%+v callback=%+v", pending, got)
+	}
+}
+
+func TestPendingConflictTitleTracksWhitespace(t *testing.T) {
+	var st keybindings.State
+	k := shortcut.NewChord(ui.Cmd, ui.KeyK)
+	rows := []keybindings.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "   ", Chord: k, Default: k}}
+	data := ui.NewSignalFunc(keybindings.Data{Items: rows}, nil)
+	h := testkit.New(t, func() {
+		keybindings.Panel(&st, data, keybindings.Options{OnChordChange: func(string, shortcut.ChangeDetail) {}})
+	}, testkit.WithSize(1000, 800))
+	h.SettleFrames(2)
+	r := st.Recorder("a")
+	r.Start()
+	h.Frame()
+	h.Key(ui.Cmd, ui.KeyK)
+	h.SettleFrames(2)
+	rows = []keybindings.Item{rows[0], {ID: "b", Chord: k, Default: k}}
+	data.Set(keybindings.Data{Items: rows})
+	h.SettleFrames(3)
+	if c, ok := r.Conflict(); !ok || c.ID != "b" || c.Label != "" {
+		t.Fatalf("conflict=%+v", c)
 	}
 }

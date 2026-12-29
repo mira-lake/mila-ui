@@ -201,6 +201,7 @@ var darwinEditShortcuts = map[string]Chord{
 type Recorder struct {
 	recording       bool
 	justStarted     bool
+	checking        bool
 	focusTrigger    bool
 	escapeHeld      bool
 	composing       bool
@@ -214,15 +215,24 @@ type Recorder struct {
 	notice          Notice
 }
 
-// Recording reports whether the recorder is actively listening for a shortcut chord.
+// Recording reports whether a recording is active, including conflict lookup.
 func (r *Recorder) Recording() bool {
 	return r != nil && r.recording
 }
 
-// CanCompleteCapture reports whether an active capture session can complete a
-// candidate chord (recording is armed and past its initial start frame).
+// CanCompleteCapture reports whether a recording can accept another chord.
 func (r *Recorder) CanCompleteCapture() bool {
-	return r != nil && r.recording && !r.justStarted
+	return r != nil && r.recording && !r.justStarted && !r.checking
+}
+
+// BeginCheck stops taking presses while keeping the recording cancelable.
+func (r *Recorder) BeginCheck() bool {
+	if !r.CanCompleteCapture() {
+		return false
+	}
+	r.checking = true
+	r.resetPresses()
+	return true
 }
 
 // Start arms capture mode for the next build and requests focus on the trigger.
@@ -254,6 +264,7 @@ func (r *Recorder) Cancel() {
 	}
 	r.recording = false
 	r.justStarted = false
+	r.checking = false
 	r.focusTrigger = false
 	r.escapeHeld = false
 	r.composing = false
@@ -557,7 +568,7 @@ func (r *Recorder) SyncReservedNotice(chord Chord, platform Platform, env HostEn
 // press/release state, macOS menu commands, and named key-down arrival
 // order during active capture.
 func (r *Recorder) ObserveInput(ev InputEvent, env HostEnv) {
-	if r == nil || !r.recording || r.justStarted {
+	if !r.CanCompleteCapture() {
 		return
 	}
 	switch ev.Kind {
@@ -610,7 +621,7 @@ func (r *Recorder) ObserveInput(ev InputEvent, env HostEnv) {
 // HandleRawKey claims an unnamed physical/HID key press when layout translation
 // leaves Key unknown, suppressing non-Escape raw keys during IME composition.
 func (r *Recorder) HandleRawKey(ev InputEvent) bool {
-	if r == nil || !r.recording || r.justStarted || ev.Key != KeyUnknown {
+	if !r.CanCompleteCapture() || ev.Key != KeyUnknown {
 		return false
 	}
 	ch, ok := EventChord(ev)

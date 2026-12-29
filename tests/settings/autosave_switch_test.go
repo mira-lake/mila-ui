@@ -749,3 +749,44 @@ func TestAutoSaveNewDraftWaitsForReceipt(t *testing.T) {
 	h.Frame()
 	h.MustAccessByRole(ui.RoleButton, "Retry save")
 }
+
+func TestAutoSaveCheckBaseline(t *testing.T) {
+	f := settings.PreferenceField[bool]{
+		ID: "notify", Known: true,
+	}
+	r := f.Begin("save")
+	if !f.Receive(r.PreferenceRequest, status.Confirmed, "off", "") {
+		t.Fatal("initial receipt rejected")
+	}
+	f.State = status.SaveUnknown
+	f.Refresh()
+	checks := 0
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{
+			Title: prop.Str("Notify"),
+			OnSave: func(settings.PreferenceChange) {
+				t.Error("unexpected write")
+			},
+			OnCheck: func(req settings.PreferenceRequest) {
+				checks++
+				if req.Request != 0 {
+					t.Fatal("unexpected token")
+				}
+				f.Value, f.Stored, f.StoredKnown = true, true, true
+				f.Version, f.StoredVersion = 1, 1
+				f.State, f.Detail = status.Confirmed, "verified"
+				f.Refresh()
+			},
+		})
+	}, testkit.WithSize(420, 320))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Check save result")
+	h.Frame()
+	_, retry := h.AccessByRole(ui.RoleButton, "Retry save")
+	if checks != 1 || !f.Stored || !f.Value ||
+		f.State != status.Confirmed || f.Version != 1 ||
+		f.Detail != "verified" || retry {
+		t.Fatalf("checks=%d state=%v version=%d detail=%q retry=%t", checks, f.State, f.Version, f.Detail, retry)
+	}
+}

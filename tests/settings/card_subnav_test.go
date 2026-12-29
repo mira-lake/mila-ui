@@ -500,9 +500,9 @@ func TestCardSelectionUsesFinalHostState(t *testing.T) {
 				settings.SubNavLayout(active, items, settings.SubNavOptions{
 					Style: style,
 					OnChange: func(string) {
-						ui.Flush()
 						active.Set(final)
 						ready = true
+						ui.Flush()
 					},
 				}, func(id string) {
 					mounts++

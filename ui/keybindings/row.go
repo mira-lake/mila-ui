@@ -53,7 +53,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
 	lookup := func(ch shortcut.Chord, id, when string) *shortcut.Conflict {
 		conflicts := env.meta.Get().bindingIndex.Conflicts(ch, id, when)
-		return conflictBanner(conflicts)
+		return panelConflict(policy, conflicts)
 	}
 
 	handleChordChange := func(detail shortcut.ChangeDetail) {
@@ -149,6 +149,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return s.Of(attrs...)
 		}),
 	)
+
+	// An edit can remove the entire focused row from the filtered results.
+	(&mount.HandoffOnRemoval{Target: st.searchEl}).WatchWithin(row)
 
 	renderTitleContent := func() {
 		ui.Text(func() string { return entryMemo.Get().item.Title }).Style(
@@ -357,5 +360,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 }
 
 func sameReset(a, b Item) bool {
-	return a.ID == b.ID && a.Scope == b.Scope && a.Chord.Equal(b.Chord) && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
+	return sameResetTarget(a, b) && a.Chord.Equal(b.Chord)
+}
+
+func sameResetTarget(a, b Item) bool {
+	return a.ID == b.ID && a.Scope == b.Scope && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
 }

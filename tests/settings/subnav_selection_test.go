@@ -100,8 +100,8 @@ func TestSubNavSelectionSequence(t *testing.T) {
 				ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
 					settings.SubNavLayout(active, items, settings.SubNavOptions{Style: style, OnChange: func(string) {
 						if mode == callback {
-							ui.Flush()
 							active.Set(before)
+							ui.Flush()
 						}
 					}}, func(id string) {
 						mounts++
@@ -266,5 +266,144 @@ func TestSubNavConsecutiveRequestsRespectHostFocus(t *testing.T) {
 		if active.Peek() != "C" || !h.MustAccessByRole(ui.RoleTab, "C").Selected || !h.HasText("Body C") || !h.Focused("External") {
 			t.Fatalf("style %d: active=%s external focus=%t texts=%v", style, active.Peek(), h.Focused("External"), h.Texts())
 		}
+	}
+}
+
+func TestSubNavSharedDraft(t *testing.T) {
+	for _, style := range []settings.SubNavStyle{settings.SubNavStyleDefault, settings.SubNavStyleCard} {
+		for _, flush := range []bool{false, true} {
+			t.Run(fmt.Sprintf("style%d/flush%t", style, flush), func(t *testing.T) {
+				drafts := map[string]string{
+					"A": "",
+					"B": "saved B",
+				}
+				field := ui.NewSignal("")
+				active := ui.NewSignal("A")
+				items := []settings.SubNavItem{
+					{ID: "A", Label: "A"},
+					{ID: "B", Label: "B"},
+				}
+				h := testkit.New(t, func() {
+					settings.SubNavLayout(
+						active,
+						items,
+						settings.SubNavOptions{
+							Style: style,
+							OnChange: func(id string) {
+								field.Set(drafts[id])
+								if flush {
+									ui.Flush()
+								}
+							},
+						},
+						func(id string) {
+							ui.TextArea(field).Label("Notes")
+							ui.Watch(field.Get, func(text, _ string) {
+								drafts[id] = text
+							})
+						},
+					)
+				}, testkit.WithSize(480, 300))
+				h.SettleFrames(2)
+				h.MustFocus("Notes")
+				h.Type("new A")
+				h.Frame()
+				if drafts["A"] != "new A" {
+					t.Fatalf("A before switch = %q", drafts["A"])
+				}
+				h.MustClickRole(ui.RoleTab, "B")
+				h.SettleFrames(2)
+				if active.Peek() != "B" ||
+					field.Peek() != "saved B" ||
+					drafts["A"] != "new A" {
+					t.Fatalf("active=%q field=%q drafts=%v", active.Peek(), field.Peek(), drafts)
+				}
+			})
+		}
+	}
+}
+
+func TestSubNavExternalVeto(t *testing.T) {
+	for _, style := range []settings.SubNavStyle{settings.SubNavStyleDefault, settings.SubNavStyleCard} {
+		t.Run(fmt.Sprint(style), func(t *testing.T) {
+			active := ui.NewSignal("A")
+			dirty := ui.NewSignal(false)
+			var mounts []string
+			veto := 0
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Button("Go to B").OnClick(func() {
+						active.Set("B")
+					})
+					items := []settings.SubNavItem{
+						{ID: "A", Label: "A"},
+						{ID: "B", Label: "B"},
+					}
+					settings.SubNavLayout(
+						active,
+						items,
+						settings.SubNavOptions{Style: style},
+						func(id string) {
+							mounts = append(mounts, id)
+							if id == "A" {
+								draft := ui.NewSignal("")
+								ui.TextInput(draft).Label("Notes").OnChange(func() { dirty.Set(true) })
+							}
+						},
+					)
+					blocked := ui.NewMemo(func() bool {
+						return active.Get() == "B" && dirty.Get()
+					})
+					ui.Watch(blocked.Get, func(block, _ bool) {
+						if block {
+							veto++
+							active.Set("A")
+						}
+					})
+				})
+			}, testkit.WithSize(480, 380))
+			h.SettleFrames(2)
+			h.MustClick("Notes")
+			h.Type("draft")
+			value := func() string {
+				return h.MustAccessByRole(
+					ui.RoleTextField, "Notes",
+				).Value
+			}
+			if value() != "draft" || !dirty.Peek() {
+				t.Fatal("draft setup")
+			}
+			h.MustClick("Go to B")
+			h.SettleFrames(3)
+			if veto != 1 ||
+				active.Peek() != "A" ||
+				!h.MustAccessByRole(ui.RoleTab, "A").Selected ||
+				len(mounts) != 1 ||
+				value() != "draft" {
+				t.Fatalf("veto=%d active=%s mounts=%v draft=%q", veto, active.Peek(), mounts, value())
+			}
+		})
+	}
+}
+
+func TestSubNavChangeFlushesHostWrites(t *testing.T) {
+	active := ui.NewSignal("A")
+	shown := ui.NewSignal(false)
+	var dialog ui.Element
+	h := testkit.New(t, func() {
+		ui.Show(shown.Get, func() { dialog = ui.Button("Confirm") })
+		items := []settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}}
+		settings.SubNavLayout(active, items, settings.SubNavOptions{OnChange: func(id string) {
+			active.Set("A")
+			shown.Set(true)
+			ui.Flush()
+			if !dialog.Valid() {
+				t.Error("host dialog was not mounted during OnChange")
+			}
+		}}, func(id string) { ui.Text("Body " + id) })
+	})
+	h.MustClickRole(ui.RoleTab, "B")
+	if !h.HasText("Body A") || !dialog.Valid() {
+		t.Fatal("veto did not retain the original page")
 	}
 }

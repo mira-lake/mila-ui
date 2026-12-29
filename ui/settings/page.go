@@ -328,11 +328,14 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		return true
 	})
 
-	ui.Watch(wantsPinMemo.Get, func(next, prev bool) {
-		if prev && !next {
+	lastPin := wantsPinMemo.Peek()
+	syncPin := func(next bool) {
+		if lastPin && !next {
 			scrollState.ScrollTo(0, 0)
 		}
-	})
+		lastPin = next
+	}
+	ui.Watch(wantsPinMemo.Get, func(next, _ bool) { syncPin(next) })
 
 	effectivePinnedMemo := ui.NewMemo(func() bool {
 		if !wantsPinMemo.Get() {
@@ -400,8 +403,11 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 				}
 				next := !pinned.Peek()
 				pinned.Set(next)
+				// The host may override the reading position in OnPinChange.
+				syncPin(next)
 				if o.OnPinChange != nil {
 					o.OnPinChange(next)
+					lastPin = pinned.Peek()
 				}
 			},
 			onMountPin: func(btn ui.Element) {

@@ -14,6 +14,8 @@ type Panel[T any] struct {
 	Trigger           T
 	Enabled, Transfer bool
 	RequestReset      func(RowReset)
+	// First is the actual binding behind the latest aggregate lookup.
+	First Conflict
 }
 
 // RowReset describes the target of a reset while its confirmation is open.

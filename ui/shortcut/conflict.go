@@ -152,6 +152,7 @@ type bannerRegistration struct {
 // pendingConflictUI attaches UI-only owner context and host lookup callbacks to
 // the active conflict generation held in RecorderState.core.
 type pendingConflictUI struct {
+	first                 shortcutcore.Conflict
 	reset                 *shortcutcore.RowReset
 	gen                   uint64
 	confirmingGen         uint64
@@ -254,36 +255,24 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		st.commit(candidate, ChangeRecorded, nil, false)
 		return
 	}
-	identity := st.identityGen
-	if !state.core.CanCompleteCapture() {
+	if !state.core.BeginCheck() {
 		return
 	}
-	// End capture in the key handler. Cancel also drains the remaining
-	// presses so they cannot replace the first accepted chord.
-	state.Cancel()
-	if !st.identityMatchesLive() || previous != boundChord(valSig) {
-		return
-	}
-	settleRev := state.generation
-	st.settlingRev = settleRev
+	identity, rev := st.identityGen, state.generation
 	valid := func() bool {
-		if st.settlingRev != settleRev {
+		if state.generation != rev || !state.recordingPeek() {
 			return false
 		}
-		if !st.alive || st.mountedState != state || state.generation != settleRev ||
-			st.identityGen != identity || !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
-			st.settlingRev = 0
+		if !st.alive || st.mountedState != state || st.identityGen != identity || !st.identityMatchesLive() ||
+			!st.isInteractive() || previous != boundChord(valSig) || !ui.Untrack(st.outer.FocusWithin) {
+			state.Cancel()
 			return false
 		}
 		return true
 	}
 	lookup.resolvePosted(st.c, candidate, valid, func(conflict shortcutcore.Conflict, hasConflict bool) {
-		st.settlingRev = 0
 		if !hasConflict || previous == candidate {
 			st.commit(candidate, ChangeRecorded, nil, false)
-			return
-		}
-		if !ui.Untrack(st.outer.FocusWithin) {
 			return
 		}
 		st.showConflict(lookup, previous, candidate, conflict, nil)
@@ -314,6 +303,7 @@ func (st *recorderController) showConflict(lookup conflictLookup, previous, cand
 	state := st.mountedState
 	gen := state.core.EnterPendingConflict(st.boundID, st.boundScope, toCoreChord(previous), toCoreChord(candidate), conflict)
 	state.pendingUI = &pendingConflictUI{
+		first:       shortcutcore.PanelFor(state).First,
 		reset:       reset,
 		gen:         gen,
 		value:       st.mountedValue,
@@ -361,6 +351,7 @@ func (s *RecorderState) applyPendingState(c *ui.Context, gen uint64, res shortcu
 			s.pendingUI.hadFocusBeforeReplace = hadFocus
 			s.pendingUI.replacingFocus = hadFocus
 			s.pendingUI.gen = next.Gen
+			s.pendingUI.first = shortcutcore.PanelFor(s).First
 		}
 		s.bump()
 		if c != nil {
@@ -844,7 +835,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					mountedPUI.replacingFocus = true
 				}
 				c.Post(func() {
-					if keepBtn.Valid() && banner.Valid() && !ui.Untrack(actions.FocusWithin) {
+					if keepBtn.Valid() && banner.Valid() && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
 						keepBtn.Focus()
 					}
 					if mountedPUI != nil {
@@ -975,7 +966,7 @@ func (state *RecorderState) pendingText(c *ui.Context, conf shortcutcore.Conflic
 	switch {
 	case strings.HasPrefix(conf.ID, `["`):
 		key += "Many"
-	case conf.Label == "":
+	case strings.TrimSpace(conf.Label) == "":
 		key += "Unnamed"
 	default:
 		key += "Named"
