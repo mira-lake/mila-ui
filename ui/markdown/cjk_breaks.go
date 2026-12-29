@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -64,16 +65,26 @@ func (st *State) collapseCJKSoftBreaks(source string, cacheRaw bool) string {
 	}
 	var b strings.Builder
 	b.Grow(len(source))
-	cursor := 0
+	st.joinedLines = make([]int, 0, len(cuts))
+	cursor, line := 0, 1
 	for _, cut := range cuts {
 		if cut.start < cursor {
 			continue
 		}
-		b.WriteString(source[cursor:cut.start])
+		part := source[cursor:cut.start]
+		b.WriteString(part)
+		// Each soft break joins one more source line to this display line.
+		line += strings.Count(part, "\n") + strings.Count(part, "\r") - strings.Count(part, "\r\n")
+		st.joinedLines = append(st.joinedLines, line)
 		cursor = cut.end
 	}
 	b.WriteString(source[cursor:])
 	return b.String()
+}
+
+func (st *State) sourceLine(line int) int {
+	removed, _ := slices.BinarySearch(st.joinedLines, line)
+	return line + removed
 }
 
 func isSoftBreakSlice(seg string) bool {

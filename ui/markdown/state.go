@@ -85,6 +85,7 @@ type State struct {
 	displayExt           parser.Extensions
 	preserveBreaks       bool
 	displaySource        string
+	joinedLines          []int
 	displayCached        bool
 	revealWhole          bool
 
@@ -115,6 +116,7 @@ func (st *State) renderSource(source string) string {
 	st.rawSource = source
 	st.revealWhole = false
 	guarded := st.guardDepth(source)
+	st.joinedLines = nil
 	st.displaySource = guarded
 	if !st.preserveBreaks {
 		if joined := st.collapseCJKSoftBreaks(guarded, guarded == source); joined != guarded {
@@ -619,6 +621,7 @@ func (st *State) retire() {
 	st.parsed, st.beforeBreaks = nil, nil
 	st.rawSource = ""
 	st.displaySource = ""
+	st.joinedLines = nil
 	st.displayCached = false
 	st.revealWhole = false
 	st.streamingActive = false

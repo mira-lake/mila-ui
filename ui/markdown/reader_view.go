@@ -136,7 +136,7 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 	if task := viewOpts.OnTask; task != nil {
 		viewOpts.OnTask = func(line int, checked bool) {
 			if m.gate.alive && !m.d.dis.sync() {
-				task(line, checked)
+				task(st.sourceLine(line), checked)
 			}
 		}
 	}

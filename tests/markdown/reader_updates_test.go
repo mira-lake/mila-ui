@@ -426,3 +426,28 @@ func TestFlowSelectAllAfterCorrection(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskSourceLineAfterSoftBreaks(t *testing.T) {
+	for _, eol := range []string{"\n", "\r\n", "\r"} {
+		t.Run(fmt.Sprintf("%q", eol), func(t *testing.T) {
+			var st markdown.State
+			var line int
+			st.Native.OnTask = func(n int, checked bool) {
+				if checked {
+					line = n
+				}
+			}
+			src := ui.NewSignal(strings.Join([]string{"中文", "段落", "", "- [ ] first", "- [ ] second"}, eol))
+			h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.ReaderOptions{}) })
+			for _, want := range []int{5, 4} {
+				h.SettleFrames(3)
+				line = 0
+				h.ClickAt(h.MustAccessByRole(ui.RoleCheckBox, "second").Bounds.Center())
+				if line != want {
+					t.Errorf("task line = %d, want %d", line, want)
+				}
+				src.Set(strings.Replace(src.Peek(), eol, "", 1))
+			}
+		})
+	}
+}
