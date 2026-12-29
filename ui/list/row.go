@@ -283,8 +283,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		readSlotRev = func() uint64 { return 0 }
 	}
 
-	childDisabled := func() bool {
-		return readItem().Disabled && !hostDisFn()
+	childDisabled := func() bool { return readItem().Disabled }
+	// Native input must remain disabled while the inherited paint state catches up.
+	bindDimming := func(el ui.Element) ui.Element {
+		readers.WatchBool(hostDisFn, func(disabled, _ bool) { el.DimDisabled(!disabled) })
+		return el
+	}
+	bindSlot := func(el ui.Element) ui.Element {
+		return bindDimming(el).Disabled(childDisabled)
 	}
 	isInteractive := func() bool {
 		return !hostDisFn() && !readItem().Disabled
@@ -500,30 +506,28 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					}
 				})
 			case leadingCustom:
-				ui.Row().
-					Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center)).
-					Disabled(childDisabled).
+				bindSlot(ui.Row().
+					Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center))).
 					Children(func() {
 						if fn := readers.UntrackValue(readItem).Leading; fn != nil {
 							fn()
 						}
 					})
 			case leadingIcon:
-				ui.Icon(func() *ui.SVG { return readItem().Icon }).
+				bindSlot(ui.Icon(func() *ui.SVG { return readItem().Icon }).
 					Style(
 						s.Width(leadingWidth),
 						s.Height(leadingWidth),
 						s.Shrink(0),
 						s.TextColor(iconColor),
-					).
-					Disabled(childDisabled).
+					)).
 					AccessHidden(true)
 			case leadingReserve:
 				ui.Box().Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0)).AccessHidden(true)
 			}
 		})
 
-		content := ui.Row().
+		content := bindSlot(ui.Row().
 			Style(
 				s.Grow(1),
 				s.MinWidth(0),
@@ -532,8 +536,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				s.FontWeight(s.Regular),
 				s.Italic(false),
 				s.LetterSpacing(0),
-			).
-			Disabled(childDisabled)
+			))
 		contentSize := content.Size()
 		contentWidthMemo := ui.NewMemo(func() float32 { return contentSize.Get().Width })
 		ctxFitMemo := ui.NewMemo(func() ctxFit {
@@ -776,15 +779,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			if o.FitTrailing && kind == trailingCustom {
 				width = s.Auto
 			}
-			ui.Row().
+			bindSlot(ui.Row().
 				Style(
 					s.MinWidth(0),
 					s.Shrink(0),
 					s.Justify(s.End),
 					s.Align(s.Center),
 					s.Width(width),
-				).
-				Disabled(childDisabled).
+				)).
 				Children(func() {
 					if kind == trailingCustom {
 						if fn := readers.UntrackValue(readItem).Trailing; fn != nil {
@@ -846,14 +848,13 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		// inner DynamicOn refreshes opaque builder closures on item updates
 		// (preserving focus path across in-place rebuilds via MyGo DynamicOn).
 		ui.Show(func() bool { return readItem().Actions != nil }, func() {
-			actions := ui.Row().
+			actions := bindSlot(ui.Row().
 				Style(
 					s.Shrink(0),
 					s.Justify(s.End),
 					s.Align(s.Center),
 					s.Width(actionsWidth),
-				).
-				Disabled(childDisabled)
+				))
 			actions.Children(func() {
 				if shared != nil && shared.slotRev != nil {
 					actRevSig := ui.NewSignal(ui.Untrack(readSlotRev) + 1).OwnedWrite()

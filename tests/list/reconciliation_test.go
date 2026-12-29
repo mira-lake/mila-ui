@@ -307,3 +307,21 @@ func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 		t.Fatalf("disabled item inspection/activation: %q %q %q", acted, selectedSig.Peek(), activated)
 	}
 }
+
+func TestDisabledRowAfterHostRecovery(t *testing.T) {
+	off := ui.NewSignal(true)
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(off).Children(func() {
+			list.Row(list.Item{ID: "a", Title: "Alpha", Disabled: true, Actions: func() { ui.Button("Run").OnClick(func() { calls++ }) }}, list.RowOptions{ActionsWidth: 100}).Style(s.Width(400))
+		})
+	}, testkit.WithSize(420, 100))
+	h.SettleFrames(3)
+	p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+	off.Set(false)
+	ui.Flush()
+	h.ClickAt(p)
+	if calls != 0 {
+		t.Fatal("disabled action ran during host recovery")
+	}
+}
