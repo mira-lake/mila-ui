@@ -208,7 +208,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 
 	filtered := ui.NewMemoFunc(func() *[]File {
 		snap := content.Get()
-		files := filterChangeFiles(snap.data.Files, prefs.HideTests, query.Get())
+		files := filterChangeFiles(snap.data.Files, prefs.HideTests, query.Get(), state.draft)
 		return &files
 	}, nil)
 
@@ -849,9 +849,12 @@ func changesScopeLabel(c *ui.Context, scope Scope) string {
 	}
 }
 
-func filterChangeFiles(files []File, hideTests bool, query string) []File {
+func filterChangeFiles(files []File, hideTests bool, query string, draft *inlineDraft) []File {
 	indices, all := threadcore.FilterChangeFileIndices(len(files), hideTests, query, func(i int) (string, bool) {
-		return files[i].Path, files[i].IsTest
+		file := files[i]
+		// Reveal only the requested draft without changing the saved preference.
+		reveal := draft != nil && draft.reveal && !draft.stale && draft.path == file.Path && draft.staged == file.Staged
+		return file.Path, file.IsTest && !reveal
 	})
 	if all {
 		return files
@@ -929,15 +932,22 @@ func jumpToChangeFile(state *State, prefs *Prefs, file File, allowStaging bool, 
 	state.SelectedPath = file.Path
 	state.selectedStaged = file.Staged
 	state.hasSelectedStaged = true
+	state.revealChangeFile(prefs, file, fileKey)
+	if onSelect != nil {
+		onSelect(file.Path)
+	}
+}
+
+func (state *State) revealChangeFile(prefs *Prefs, file File, fileKey threadcore.ChangeEntryKey) {
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
 	if needle := threadcore.NormalizeQuery(state.FilterQuery); needle != "" && !threadcore.ContainsFold(file.Path, needle) {
 		state.FilterQuery = ""
 	}
-	if (prefs == nil || prefs.SeparateNoiseFiles()) && isNoiseChangeFile(file) {
+	if prefs.SeparateNoiseFiles() && isNoiseChangeFile(file) {
 		state.NoiseGroupOpen = true
 	}
 	state.setEntryExpanded(fileKey, true, false)
 	state.pendingJumpKey = fileKey
-	if onSelect != nil {
-		onSelect(file.Path)
-	}
 }

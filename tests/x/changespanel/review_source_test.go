@@ -626,6 +626,69 @@ func TestFileHeaderRefreshPreservesInteraction(t *testing.T) {
 	}
 }
 
+func TestDraftReturnsThroughHiddenFile(t *testing.T) {
+	for _, mode := range []string{"filter", "noise", "tests", "collapsed", "context"} {
+		t.Run(mode, func(t *testing.T) {
+			st := changespanel.State{NoiseGroupOpen: true}
+			prefs := &changespanel.Prefs{IndexClosed: true}
+			d := changespanel.Data{Files: []changespanel.File{{Path: "a.go", NewText: "first", IsGenerated: mode == "noise", IsTest: mode == "tests"}, {Path: "b.go", NewText: "second"}}}
+			if mode == "context" {
+				st.ShowFullFile = map[string]bool{"a.go": true}
+				unchanged := "first\n" + strings.Repeat("same\n", 9)
+				d.Files[0].OldText = unchanged + "before"
+				d.Files[0].NewText = unchanged + "after"
+			}
+			st.ExpandAll(d.Files)
+			tt, _ := reviewPanel(t, &st, &d, prefs, changespanel.Options{OnAddNote: func(changespanel.ReviewNote) {}})
+			add := func(text string) {
+				row, ok := tt.AccessNamed(text)
+				if !ok {
+					t.Fatalf("missing line %s", text)
+				}
+				tt.ClickAt(ui.Point{X: row.Bounds.X - 12, Y: row.Bounds.Center().Y})
+				tt.Frame()
+				clickCenter(t, tt, ui.RoleButton, "Add note")
+				for range 4 {
+					tt.Frame()
+				}
+			}
+			add("first")
+			tt.Type("keep")
+			switch mode {
+			case "filter":
+				st.FilterQuery = "b.go"
+			case "noise":
+				st.NoiseGroupOpen = false
+			case "tests":
+				prefs.HideTests = true
+			case "collapsed":
+				st.SetExpanded("a.go", false)
+			case "context":
+				delete(st.ShowFullFile, "a.go")
+			}
+			st.Refresh()
+			for range 3 {
+				tt.Frame()
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); ok {
+				t.Fatal("draft not hidden")
+			}
+			add("second")
+			field, ok := tt.AccessByRole(ui.RoleTextField, "Add note")
+			if !ok || !field.Focused || field.Value != "keep" {
+				t.Fatalf("draft visible=%t focused=%t value=%q", ok, field.Focused, field.Value)
+			}
+			if mode == "tests" {
+				clickCenter(t, tt, ui.RoleButton, "Cancel")
+				tt.Frame()
+				if _, visible := tt.AccessByRole(ui.RoleButton, "a.go"); visible || !prefs.HideTests {
+					t.Fatal("draft changed the test filter")
+				}
+			}
+		})
+	}
+}
+
 func TestReviewWrappedFirstJump(t *testing.T) {
 	st := changespanel.State{NotesOpen: true, ShowFullFile: map[string]bool{"a": true}}
 	d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: strings.Repeat(strings.Repeat("word ", 60)+"\n", 109) + "destination\nmore"}}, Notes: []changespanel.ReviewNote{{ID: "one", Path: "a", Line: 110, Body: "note"}}}

@@ -268,6 +268,8 @@ type inlineDraft struct {
 	end          int
 	text         string
 	focusPending bool
+	fullContext  bool
+	reveal       bool
 }
 
 // Options configures layout width, persistent preferences, accessible

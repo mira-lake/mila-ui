@@ -25,7 +25,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func openInlineDraft(state *State, source reviewSource, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
+func openInlineDraft(state *State, prefs *Prefs, source reviewSource, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
 	lo, hi := threadcore.NormalizeLineRange(start, end)
 	if d := state.draft; d != nil {
 		if d.stale {
@@ -36,9 +36,14 @@ func openInlineDraft(state *State, source reviewSource, fileKey threadcore.Chang
 				input.Focus()
 				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 			} else {
+				data := derefChangesData(panelchrome.PeekPtr(state.source))
+				file, ok := findChangeFile(data.Files, d.path, d.staged, d.hasStaged)
+				if !ok {
+					return
+				}
 				d.focusPending = true
-				state.setEntryExpanded(d.fileKey, true, false)
-				state.pendingJumpKey = d.fileKey
+				d.reveal = true
+				state.revealChangeFile(prefs, file, d.fileKey)
 				state.pendingScrollFileKey = d.fileKey
 				state.pendingScrollLine = d.end + 1
 				state.pendingScrollOld = d.side == editor.DiffOld
@@ -53,6 +58,7 @@ func openInlineDraft(state *State, source reviewSource, fileKey threadcore.Chang
 		start:        lo,
 		end:          hi,
 		focusPending: true,
+		fullContext:  state.ShowFullFile[source.path],
 	}
 }
 
@@ -318,7 +324,7 @@ func renderLineSelectionBar(
 					return
 				}
 				defer state.Refresh()
-				openInlineDraft(state, source, fileKey, sel.Side, lo, hi)
+				openInlineDraft(state, o.Prefs, source, fileKey, sel.Side, lo, hi)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
@@ -364,7 +370,7 @@ func configureDiffAnnotations(
 				return
 			}
 			defer state.Refresh()
-			openInlineDraft(state, source, fileKey, r.Side, r.Start, r.End)
+			openInlineDraft(state, o.Prefs, source, fileKey, r.Side, r.Start, r.End)
 		}
 	} else {
 		entry.state.OnGutterButton = nil

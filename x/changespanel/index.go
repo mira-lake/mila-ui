@@ -76,7 +76,7 @@ func renderChangesJumpPopover(
 			data := snap.data
 			dupPaths := snap.dupPaths
 			q := query.Peek()
-			matches := filterChangeFiles(data.Files, prefs.HideTests, q)
+			matches := filterChangeFiles(data.Files, prefs.HideTests, q, state.draft)
 			items, fileByID, _ := indexItems(state, matches, data.AllowStaging, dupPaths)
 
 			jumpTo := func(id string) {
