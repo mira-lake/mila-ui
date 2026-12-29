@@ -801,7 +801,7 @@ func (s *State) draft(data Data) addDraft {
 	return addDraft{
 		generation: s.addGeneration,
 		open:       s.addOpen.Peek(),
-		title:      s.addTitle.Peek(),
+		title:      strings.TrimSpace(s.addTitle.Peek()),
 		group:      effectiveAddGroup(s.addGroup.Peek(), data.Groups),
 		scope:      s.draftScope(data.Scopes),
 		chord:      s.addChord.Peek(),
@@ -826,8 +826,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	s.ensureSignals()
 	locale := i18n.ResolveLocaleIn(c)
 	draft := s.draft(data)
-	title := strings.TrimSpace(draft.title)
-	if title == "" {
+	if draft.title == "" {
 		s.setValidation(locale, "keybindingsAddErrorTitleRequired", "")
 		return false
 	}
@@ -850,7 +849,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	s.submittingAdd = true
 	defer func() { s.submittingAdd = false }()
 	err := o.OnAdd(AddRequest{
-		Title:             title,
+		Title:             draft.title,
 		Group:             draft.group,
 		Scope:             scope,
 		Chord:             chord,
