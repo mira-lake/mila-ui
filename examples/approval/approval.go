@@ -62,7 +62,7 @@ func Approval02(state *approval.State, decision *ui.Signal[string]) {
 	answered := func() bool { return decision.Get() != "" }
 	approval.Card(state, approval.Options{
 		Name: prop.Str("2 files"), Summary: prop.Str("PDF → Markdown"), Files: files,
-		Note:     prop.Str("In Source, you can view or copy the full proposed file. Your decision covers both files. No files are written."),
+		Note:     prop.Str("In Source, you can view or copy the full proposed file. No files are written."),
 		ReadOnly: answered, Attention: prop.Not(answered),
 		Status: func() string {
 			if answered() {

@@ -1,4 +1,5 @@
 {
+  "approvalActionScope": "Applies to all {count} files",
   "approvalActionsLabel": "Approval actions",
   "approvalBinaryPatchNotice": "Binary file change (line diff unavailable).",
   "approvalCommandLabel": "Command",

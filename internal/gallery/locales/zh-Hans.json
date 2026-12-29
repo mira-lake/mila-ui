@@ -11192,7 +11192,7 @@
   "requestReviewQuestionsTitle": "选择格式并填写标题",
   "requestReviewQuestionsPurpose": "选择导出格式并填写报告标题，回答仅保留在本地。",
   "requestReviewCommandNote": "本例仅在本地记录决定，不执行命令。",
-  "requestReviewScope": "在“原文”中可查看或复制当前文件拟修改后的完整内容。一次决定适用于两个文件，示例不会写入文件。",
+  "requestReviewScope": "在“原文”中可查看或复制当前文件拟修改后的完整内容。示例不会写入文件。",
   "requestReviewFiles": "{count} 个文件",
   "requestReviewFilesPending": "待确认",
   "requestReviewProposal": "PDF → Markdown",
