@@ -91,3 +91,79 @@ func TestGridStationaryDragTracksGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestGridStationaryDragTracksBothRows(t *testing.T) {
+	for _, height := range []float32{248, 72} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			var data []reorderlist.GridItem
+			for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H"} {
+				data = append(data, reorderlist.GridItem{ID: id, Label: id})
+			}
+			gap, pad := ui.NewSignal[float32](40), ui.NewSignal[float32](0)
+			var moves []reorderlist.Move
+			checks := 0
+			h := testkit.New(t, func() {
+				reorderlist.Grid(data, reorderlist.GridOptions{
+					MinWidth: 120, Height: 64,
+					CanMove:   func(reorderlist.Move) bool { checks++; return true },
+					OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+				}).Style(s.Size(s.Fill), s.GapX(6), s.GapY(gap.Get), s.PaddingTop(pad.Get))
+			}, testkit.WithSize(420, height), testkit.WithReduceMotion(true))
+			p := ui.Point{X: 220, Y: 86}
+			if height == 72 {
+				p.Y = 32
+			}
+			h.Press(h.MustAccessByRole(ui.RoleListItem, "A").Bounds.Center(), 0)
+			h.MoveTo(p)
+			h.Advance(time.Second)
+			if checks == 0 {
+				t.Fatal("missing preview")
+			}
+			checks = 0
+			if height == 72 {
+				gap.Set(20)
+			} else {
+				gap.Set(6)
+				pad.Set(34)
+			}
+			h.Advance(time.Second)
+			refreshed := checks
+			h.Release(p)
+			if refreshed == 0 || len(moves) != 1 || moves[0].To != 1 {
+				t.Fatalf("refreshed=%d moves=%+v", refreshed, moves)
+			}
+		})
+	}
+}
+
+func TestGridStationaryDragSteadyFrame(t *testing.T) {
+	items := make([]reorderlist.GridItem, 600)
+	for i := range items {
+		id := fmt.Sprint(i)
+		items[i] = reorderlist.GridItem{ID: id, Label: id}
+	}
+	var moves []reorderlist.Move
+	var preview int
+	h := testkit.New(t, func() {
+		reorderlist.Grid(items, reorderlist.GridOptions{
+			MinWidth: 120, Height: 64,
+			CanMove:   func(m reorderlist.Move) bool { preview = m.To; return true },
+			OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+		}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(420, 248))
+	p := ui.Point{X: 220, Y: 150}
+	h.Press(h.MustAccessByRole(ui.RoleListItem, "0").Bounds.Center(), 0)
+	h.MoveTo(p)
+	h.Advance(time.Second)
+	if n := testing.AllocsPerRun(50, func() { h.Frame() }); n != 0 {
+		t.Fatalf("steady drag frame allocations = %v", n)
+	}
+	p.Y = 238
+	h.MoveTo(p)
+	h.Advance(400 * time.Millisecond)
+	want := preview
+	h.Release(p)
+	if want <= 10 || len(moves) != 1 || moves[0].To != want {
+		t.Fatalf("auto-scroll preview=%d moves=%+v", want, moves)
+	}
+}

@@ -20,9 +20,12 @@ const gridGapDIP = theme.SpaceInline
 type gridOverlayKey uint64
 
 type gridMeasuredCell struct {
+	el  ui.Element
 	idx int
 	r   ui.Rect
 }
+
+func (c gridMeasuredCell) changed() bool { return c.el.LayoutBounds() != c.r }
 
 type gridCellRec struct {
 	id     string
@@ -93,8 +96,7 @@ type gridDragState struct {
 	suppressClickID  string
 
 	lastGridLB       ui.Rect
-	layoutCell       ui.Element
-	lastCellLB       ui.Rect
+	layoutCells      [2]gridMeasuredCell
 	lastGridShown    ui.Rect
 	lastWinSize      ui.Size
 	lastDir          ui.Direction
@@ -385,7 +387,7 @@ func (d *gridDragState) mountOverlay() {
 			lx, ly, ok := d.grid.Element.WindowToLocal(d.lastWinPt.X, d.lastWinPt.Y)
 			projectionChanged := ok != d.hasLocalPt || ok && (lx != d.lastLocalPt.X || ly != d.lastLocalPt.Y)
 			if gridLB != d.lastGridLB || shown != d.lastGridShown || winSz != d.lastWinSize || curDir != d.lastDir ||
-				projectionChanged || d.layoutCell.LayoutBounds() != d.lastCellLB {
+				projectionChanged || d.layoutCells[0].changed() || d.layoutCells[1].changed() {
 				d.refreshDragTarget(d.lastWinPt, false)
 			}
 		})
@@ -684,7 +686,7 @@ func (d *gridDragState) cancel(keepSuppress bool) {
 func (d *gridDragState) finishVisuals(snap bool) {
 	d.stopAutoScroll()
 	d.lifted = false
-	d.layoutCell = ui.Element{}
+	d.layoutCells = [2]gridMeasuredCell{}
 	d.validDrop = false
 	d.hasLocalPt = false
 	d.poseSynced = false
@@ -716,6 +718,7 @@ func (d *gridDragState) finishVisuals(snap bool) {
 }
 
 func (d *gridDragState) invalidateCandidate() {
+	d.layoutCells = [2]gridMeasuredCell{}
 	d.validDrop = false
 	d.targetIdx = d.fromIdx
 	if d.disallowedSig.Peek() {
@@ -764,24 +767,18 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool 
 		}
 		return false
 	}
-	pos := d.positions()
-	if !d.measureGrid(pos, items) {
-		d.invalidateCandidate()
-		return false
-	}
 	d.lastGridLB = d.grid.Element.LayoutBounds()
 	d.lastGridShown = d.grid.Element.Shown()
 	d.lastWinSize = d.c.Size().Peek()
 	d.lastDir = curDir
 	lx, ly, ok := d.grid.Element.WindowToLocal(winPt.X, winPt.Y)
-	if !ok {
-		d.hasLocalPt = false
+	localPt := ui.Point{X: lx, Y: ly}
+	d.lastLocalPt, d.hasLocalPt = localPt, ok
+	pos := d.positions()
+	if !ok || !d.measureGrid(pos, len(items)) {
 		d.invalidateCandidate()
 		return false
 	}
-	localPt := ui.Point{X: lx, Y: ly}
-	d.lastLocalPt = localPt
-	d.hasLocalPt = true
 
 	// Project the floating card rect from grid-local coordinates to window
 	// coordinates so transformed (scaled/translated) ancestors match visually.

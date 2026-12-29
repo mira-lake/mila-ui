@@ -15,8 +15,7 @@ import (
 // measureGrid linearly derives grid column count and row/column strides from
 // full mounted rows. When mounted cells do not expose a complete row (or all
 // items on a single row), it stops without guessing and returns false.
-func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
-	totalItems := len(items)
+func (d *gridDragState) measureGrid(pos map[string]int, totalItems int) bool {
 	if d.grid == nil || !d.grid.Valid() || totalItems <= 0 {
 		return false
 	}
@@ -40,29 +39,18 @@ func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
 		if lb.W <= 0 || lb.H <= 0 {
 			continue
 		}
-		localY := lb.Y - gridLB.Y
-		// Ignore off-screen rows pinned by virtual focus/press retention so
-		// contiguous visible rows determine column count and vertical stride.
-		if localY+lb.H <= 0 || localY >= gridLB.H {
+		c := gridMeasuredCell{idx: idx, el: rec.el, r: lb}
+		cells = append(cells, c)
+		if !c.inGrid(gridLB) {
 			continue
 		}
-		c := gridMeasuredCell{
-			idx: idx,
-			r: ui.Rect{
-				X: lb.X - gridLB.X,
-				Y: localY,
-				W: lb.W,
-				H: lb.H,
-			},
-		}
-		cells = append(cells, c)
 		if idx < minIdx {
 			minIdx = idx
 			minCell = c
 		}
 	}
 	d.measuredBuf = cells
-	if len(cells) == 0 {
+	if minIdx == math.MaxInt {
 		return false
 	}
 
@@ -79,6 +67,9 @@ func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
 		nextRowFirst gridMeasuredCell
 	)
 	for _, c := range cells {
+		if !c.inGrid(gridLB) {
+			continue
+		}
 		dy := c.r.Y - minCell.r.Y
 		if dy < 0 {
 			dy = -dy
@@ -140,9 +131,8 @@ func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
 		if row0Count <= 0 || row0MaxIdx-minCell.idx+1 != row0Count {
 			return false
 		}
-		var ok bool
-		cols, strideX, strideY, ok = d.measureAdjacentOverscanRow(pos, gridLB, minCell, row0Count, row0MaxIdx, totalItems, cellW, cellH, halfH, strideX)
-		if !ok {
+		cols, strideX, strideY, nextRowFirst = d.measureAdjacentOverscanRow(minCell, row0Count, row0MaxIdx, totalItems, strideX)
+		if cols == 0 {
 			return false
 		}
 	}
@@ -156,14 +146,7 @@ func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
 	}
 	row0Y := minCell.r.Y - float32(aRow)*strideY
 
-	// A cell in the second visible row also tracks row spacing changes
-	// without rescanning the mounted cells on every frame.
-	sample := minCell
-	if hasNextRow {
-		sample = nextRowFirst
-	}
-	d.layoutCell = d.mounted[items[sample.idx].ID].el
-	d.lastCellLB = d.layoutCell.LayoutBounds()
+	d.layoutCells = [2]gridMeasuredCell{minCell, nextRowFirst}
 	d.cols = cols
 	d.cellW = cellW
 	d.cellH = cellH
@@ -171,72 +154,61 @@ func (d *gridDragState) measureGrid(pos map[string]int, items []GridItem) bool {
 	d.gapY = max(float32(0), strideY-cellH)
 	d.strideX = strideX
 	d.strideY = strideY
-	d.col0X = col0X
-	d.row0Y = row0Y
+	d.col0X = col0X - gridLB.X
+	d.row0Y = row0Y - gridLB.Y
 	return true
 }
 
-func (d *gridDragState) mountedLocalRect(pos map[string]int, gridLB ui.Rect, wantIdx int) (ui.Rect, bool) {
-	for id, rec := range d.mounted {
-		if !rec.el.Valid() {
-			continue
-		}
-		if idx, ok := pos[id]; ok && idx == wantIdx {
-			lb := rec.el.LayoutBounds()
-			if lb.W <= 0 || lb.H <= 0 {
-				return ui.Rect{}, false
-			}
-			return ui.Rect{X: lb.X - gridLB.X, Y: lb.Y - gridLB.Y, W: lb.W, H: lb.H}, true
+// Pinned rows outside the viewport can supply spacing but cannot anchor the visible grid.
+func (c gridMeasuredCell) inGrid(grid ui.Rect) bool {
+	return c.r.Y+c.r.H > grid.Y && c.r.Y < grid.Y+grid.H
+}
+
+func (d *gridDragState) measuredCell(idx int) gridMeasuredCell {
+	for _, cell := range d.measuredBuf {
+		if cell.idx == idx {
+			return cell
 		}
 	}
-	return ui.Rect{}, false
+	return gridMeasuredCell{}
 }
 
 func (d *gridDragState) measureAdjacentOverscanRow(
-	pos map[string]int,
-	gridLB ui.Rect,
-	minCell gridMeasuredCell,
-	row0Count, row0MaxIdx, totalItems int,
-	cellW, cellH, halfH, strideX float32,
-) (cols int, outStrideX, outStrideY float32, ok bool) {
+	minCell gridMeasuredCell, row0Count, row0MaxIdx, totalItems int, strideX float32,
+) (cols int, outStrideX, outStrideY float32, anchor gridMeasuredCell) {
+	cellW, cellH := minCell.r.W, minCell.r.H
+	halfH := cellH * 0.5
 	// Prefer the immediately following overscan row when the visible row is complete.
 	if row0MaxIdx+1 < totalItems && minCell.idx%row0Count == 0 {
-		if nextR, found := d.mountedLocalRect(pos, gridLB, row0MaxIdx+1); found && nextR.Y > minCell.r.Y+halfH {
-			sy := nextR.Y - minCell.r.Y
+		if next := d.measuredCell(row0MaxIdx + 1); next.r.H > 0 && next.r.Y > minCell.r.Y+halfH {
+			sy := next.r.Y - minCell.r.Y
 			sx := strideX
 			if row0Count == 1 {
 				sx = cellW + max(float32(0), sy-cellH)
 			}
 			if sy > 0 && sx > 0 {
-				return row0Count, sx, sy, true
+				return row0Count, sx, sy, next
 			}
 		}
 	}
 	// Otherwise inspect the immediately preceding mounted row (handles full or partial last row).
 	if minCell.idx <= 0 {
-		return 0, 0, 0, false
+		return 0, 0, 0, gridMeasuredCell{}
 	}
-	prevAnchor, found := d.mountedLocalRect(pos, gridLB, minCell.idx-1)
-	if !found || prevAnchor.Y >= minCell.r.Y-halfH {
-		return 0, 0, 0, false
+	prevAnchor := d.measuredCell(minCell.idx - 1)
+	if prevAnchor.r.H <= 0 || prevAnchor.r.Y >= minCell.r.Y-halfH {
+		return 0, 0, 0, gridMeasuredCell{}
 	}
 	prevCount := 0
 	prevMinIdx := math.MaxInt
 	prevMaxIdx := -1
 	var prevMinX float32
-	for id, rec := range d.mounted {
-		if !rec.el.Valid() {
+	for _, cell := range d.measuredBuf {
+		idx := cell.idx
+		if idx >= minCell.idx {
 			continue
 		}
-		idx, inPos := pos[id]
-		if !inPos || idx < 0 || idx >= minCell.idx {
-			continue
-		}
-		lb := rec.el.LayoutBounds()
-		if lb.W <= 0 || lb.H <= 0 {
-			continue
-		}
-		dy := (lb.Y - gridLB.Y) - prevAnchor.Y
+		dy := cell.r.Y - prevAnchor.r.Y
 		if dy < 0 {
 			dy = -dy
 		}
@@ -246,7 +218,7 @@ func (d *gridDragState) measureAdjacentOverscanRow(
 		prevCount++
 		if idx < prevMinIdx {
 			prevMinIdx = idx
-			prevMinX = lb.X - gridLB.X
+			prevMinX = cell.r.X
 		}
 		if idx > prevMaxIdx {
 			prevMaxIdx = idx
@@ -254,15 +226,15 @@ func (d *gridDragState) measureAdjacentOverscanRow(
 	}
 	if prevCount <= 0 || prevMaxIdx != minCell.idx-1 || prevMaxIdx-prevMinIdx+1 != prevCount ||
 		minCell.idx%prevCount != 0 || row0Count > prevCount {
-		return 0, 0, 0, false
+		return 0, 0, 0, gridMeasuredCell{}
 	}
-	sy := minCell.r.Y - prevAnchor.Y
+	sy := minCell.r.Y - prevAnchor.r.Y
 	sx := strideX
 	if prevCount == 1 {
 		sx = cellW + max(float32(0), sy-cellH)
 	} else if sx <= 0 {
-		if nextInPrev, hasNext := d.mountedLocalRect(pos, gridLB, prevMinIdx+1); hasNext {
-			dx := nextInPrev.X - prevMinX
+		if nextInPrev := d.measuredCell(prevMinIdx + 1); nextInPrev.r.H > 0 {
+			dx := nextInPrev.r.X - prevMinX
 			if dx < 0 {
 				dx = -dx
 			}
@@ -270,9 +242,9 @@ func (d *gridDragState) measureAdjacentOverscanRow(
 		}
 	}
 	if sy <= 0 || sx <= 0 {
-		return 0, 0, 0, false
+		return 0, 0, 0, gridMeasuredCell{}
 	}
-	return prevCount, sx, sy, true
+	return prevCount, sx, sy, prevAnchor
 }
 
 func (d *gridDragState) slotLocalRect(slotIdx int) ui.Rect {
