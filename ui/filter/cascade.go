@@ -640,6 +640,18 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							} else {
 								recoverSubmenuFocus(0)
 							}
+						} else if snap := peekSubSnap(); snap.source.hasSelection {
+							id := snap.source.selectedID
+							// MenuBase focuses the first enabled item after building the
+							// submenu. Pointer opens keep focus in the parent.
+							c.Post(func() {
+								if !subAlive || !child.Valid() || !ui.Untrack(child.FocusWithin) {
+									return
+								}
+								if row := peekSubSnap().byID[id]; row.valid && row.row.Selected && !row.row.Disabled {
+									optEls[id].Focus(ui.FocusOptions{FocusVisible: true})
+								}
+							})
 						}
 
 						// Registered AFTER ui.For(optionIDs) so LIFO cleanup runs FIRST

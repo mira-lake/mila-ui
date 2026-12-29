@@ -849,7 +849,7 @@ func mountEditor(
 			})
 
 			// Keep the localized width reserved so Clear never replaces Add under the pointer.
-			empty := func() bool { _ = env.dataVer.Get(); return len(env.condsSnap) == 0 }
+			empty := ui.NewMemo(func() bool { _ = env.dataVer.Get(); return len(env.condsSnap) == 0 })
 			clearBtn := button.Button(func() string {
 				return env.label(env.labels.Clear, "filterClearAll")
 			}, button.Options{
@@ -859,6 +859,7 @@ func mountEditor(
 				},
 			}).Style(
 				s.Height(filterControlHeight),
+				s.Invisible(empty.Get),
 				s.Padding(0, 8),
 				s.Dynamic(func() s.Attr {
 					tok := env.tokens.Get()
@@ -867,16 +868,14 @@ func mountEditor(
 						s.FontSize(tok.Typography.Caption),
 						s.TextColor(tok.Text.Muted),
 					}
-					if empty() {
-						attrs = append(attrs, s.Opacity(0))
-					} else if !env.isDisabled() && env.canChange() {
+					if !env.isDisabled() && env.canChange() {
 						attrs = append(attrs, s.Hover(s.TextColor(tok.Text.Primary)))
 					}
 					return s.Of(attrs...)
 				}),
 			)
-			clearBtn.AccessHidden(empty).IgnoreInput(empty).Disabled(func() bool {
-				return empty() || !env.canChange() || env.condsPending.Get()
+			clearBtn.Disabled(func() bool {
+				return empty.Get() || !env.canChange() || env.condsPending.Get()
 			})
 			env.clearBtn = clearBtn
 			ui.OnCleanup(func() {

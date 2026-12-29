@@ -519,3 +519,39 @@ func TestUnavailableChoiceSourceChange(t *testing.T) {
 		}
 	}
 }
+
+func TestCascadeFocusCurrentChoice(t *testing.T) {
+	var state filter.State
+	values := ui.NewSignalFunc([]filter.Condition{{ID: "kept", Field: "activity", Operator: "period", Values: []string{"7d"}}}, nil)
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fields(), filter.Options{MenuStyle: filter.CascadingMenu, OnChange: values.Set})
+	}, testkit.WithSize(1000, 800))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	h.Key(0, ui.KeyEnd)
+	h.Key(0, ui.KeyRight)
+	if !access(t, h.Tester, ui.RoleMenuItemRadio, "Past 7 days").Focused {
+		t.Error("selected option did not receive focus")
+	}
+	h.Key(0, ui.KeyEnter)
+	if values.Peek()[0].Values[0] != "7d" {
+		t.Fatal("Enter replaced selection")
+	}
+}
+
+func TestEmptyClearSkipped(t *testing.T) {
+	var state filter.State
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{OnChange: func([]filter.Condition) {}})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(900, 400))
+	h.SetLocale("en")
+	absent(t, h.Tester, ui.RoleButton, "Clear all")
+	h.MustFocus("Add filter")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("Tab did not skip empty clear")
+	}
+}
