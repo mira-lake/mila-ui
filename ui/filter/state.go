@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Kind describes stored values. Editor offers finite Choice facets; other kinds
@@ -219,4 +220,61 @@ func cloneFields(src []Field) []Field {
 		out[i] = f
 	}
 	return out
+}
+
+func (env *filterEnv) watchRestoreAddFocus() {
+	ui.Effect(func() {
+		add := env.addSlot.Get()
+		if env.c.Root().FocusWithin() && (!add.Valid() || !add.Focused()) && env.restoreAddFocus {
+			env.restoreAddFocus = false
+		}
+	})
+	ui.AfterFrame(func() {
+		if env.restoreAddFocus && env.c.FocusInOverlay() {
+			env.restoreAddFocus = false
+		}
+	})
+}
+
+func (env *filterEnv) maybeRestoreAddFocus() {
+	if !env.alive || !env.restoreAddFocus || env.fieldsPending.Peek() || env.condsPending.Peek() {
+		return
+	}
+	env.restoreAddFocus = false
+	stamp := env.restoreAddStamp
+	env.c.Post(func() {
+		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || env.openSig.Peek() ||
+			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() ||
+			env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
+			return
+		}
+		if addEl := env.addSlot.Peek(); addEl.Valid() {
+			addEl.Focus()
+		}
+	})
+}
+
+// A first load suspends the watcher before apply. A refresh returns
+// the last snapshot while reporting a pending update.
+func watchSource[T any](env *filterEnv, read func() []T, loading *ui.Signal[bool], apply func([]T)) {
+	var next []T
+	readers.Watch(func() bool {
+		pending := true
+		defer func() {
+			if pending && !loading.Peek() {
+				if addEl := env.addSlot.Peek(); addEl.Valid() && ui.Untrack(addEl.Focused) {
+					env.restoreAddFocus = true
+					env.restoreAddStamp = [2]uint64{env.s.dismissGen, env.menuSessionGen}
+				}
+			}
+			loading.Set(pending)
+		}()
+		pending = ui.IsPending(func() { next = read() })
+		return false
+	}, func() {
+		if !loading.Peek() {
+			apply(next)
+			env.maybeRestoreAddFocus()
+		}
+	})
 }

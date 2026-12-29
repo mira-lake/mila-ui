@@ -19,11 +19,27 @@ type paletteDialog struct {
 	results    ui.Reader[*projection]
 	active     ui.Reader[string]
 	tok        ui.Reader[*theme.Tokens]
-	activeGate *overlay.AvailabilityGate
+	activeRow  ui.Element
+	unseen     bool // Current highlight has not yet been confirmed visible after a refresh.
+	reveal     func()
 	generation uint64 // A callback can reopen the dialog before a held press ends.
 }
 
-func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) *overlay.AvailabilityGate {
+func (d *paletteDialog) activeVisible() bool {
+	return d.activeRow.Valid() && !d.activeRow.Shown().Empty()
+}
+
+func (d *paletteDialog) revealIfUnseen() bool {
+	if !d.unseen || d.activeVisible() {
+		return false
+	}
+	if d.reveal != nil {
+		d.reveal()
+	}
+	return true
+}
+
+func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 	c := ui.Current()
 	alive := mount.Alive()
 	gate := overlay.TrackAvailability(el, nil, nil)
@@ -103,7 +119,6 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) *
 			action()
 		}
 	})
-	return gate
 }
 
 func (d *paletteDialog) renderResults(readGeo func() geometry, title func() string, choose func(string)) {
@@ -148,9 +163,49 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}))
 	editor.Controls(list.Element)
 
-	// Visible still describes the previous layout until ScrollTo runs.
-	pendingReveal := false
-	ui.AfterFrame(func() { pendingReveal = false })
+	scroll := ui.NewScrollState()
+	list.Element.TrackScroll(scroll)
+	scrollEdge := func(at, first, end int) {
+		var align s.Alignment
+		if at < first {
+			align = s.Start
+		} else if at >= end {
+			align = s.End
+		}
+		list.ScrollTo(at, align)
+	}
+	revealActive := func() {
+		if at, ok := results.Peek().byID[active.Peek()]; ok {
+			first, end := list.Visible()
+			scrollEdge(at, first, end)
+		}
+	}
+	d.reveal = revealActive
+	ui.OnCleanup(func() { d.reveal, d.unseen = nil, false })
+
+	// follow keeps a visible highlight in view after layout or editor focus return.
+	follow, synced := false, false
+	ui.Watch(scroll.Y, func(cur, prev float32) {
+		if synced && cur != prev {
+			follow = false
+		}
+	})
+	ui.AfterFrame(func() {
+		if d.activeVisible() {
+			d.unseen, follow = false, false
+		} else if follow && ui.Untrack(editor.Focused) {
+			follow = false
+			revealActive()
+		} else if follow && !synced {
+			c.Post(func() { synced = true })
+		}
+	})
+	readers.WatchBool(editor.Focused, func(focused, _ bool) {
+		if focused && follow {
+			follow = false
+			revealActive()
+		}
+	})
 	type location struct {
 		projection *projection
 		id         string
@@ -161,27 +216,31 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		cur := next.(location)
 		prev, _ := previous.(location)
 		p, old := cur.projection, prev.projection
-		var align s.Alignment
 		if old != nil && (p.scope != old.scope || p.query != old.query) {
+			follow, synced, d.unseen = false, false, false
 			list.ScrollTo(0, s.Start)
 		} else if old != nil && old != p && prev.id != "" {
-			// A refresh may change heights even when the row index is stable.
-			// Preserve the viewport if the user has scrolled past the highlight.
 			first, end := list.Visible()
-			if at := old.byID[prev.id]; !ui.Untrack(editor.Focused) || !pendingReveal && (at < first || at >= end) {
+			oldAt, okOld := old.byID[prev.id]
+			newAt, okNew := p.byID[cur.id]
+			if !okNew || !(follow || okOld && oldAt >= first && oldAt < end) {
 				return
 			}
-			// A retained row can still report its old position until layout.
-			// Use the nearest edge when its new index is outside the viewport.
-			if at := p.byID[cur.id]; at < first {
-				align = s.Start
-			} else if at >= end {
-				align = s.End
+			follow, synced, d.unseen = true, false, true
+			if !ui.Untrack(editor.Focused) {
+				return
 			}
+			// A partially clipped same-row refresh waits for AfterFrame so unchanged layout never shifts rows.
+			if cur.id == prev.id && oldAt == newAt && (!d.activeRow.Valid() || d.activeRow.Shown().H < d.activeRow.Bounds().H-0.5) {
+				return
+			}
+			scrollEdge(newAt, first, end)
+			return
+		} else if old == p && cur.id != prev.id {
+			follow, synced, d.unseen = false, false, false
 		}
-		if at := p.byID[cur.id]; cur.id != "" && (prev.id != "" || at > 1) {
-			pendingReveal = true
-			list.ScrollTo(at, align)
+		if at, ok := p.byID[cur.id]; ok && cur.id != "" && (prev.id != "" || at > 1) {
+			list.ScrollTo(at, 0)
 		}
 	})
 }
@@ -263,13 +322,18 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	row := ui.ButtonBase().Role(ui.RoleOption).Label(func() string { return item().Label }).Description(func() string { return item().Detail }).
 		AccessSelected(selected.Get).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
 		OnHover(hover.Set)
-	gate := d.bind(row, func() { choose(id) }, press.Set)
+	d.bind(row, func() { choose(id) }, press.Set)
 	readers.WatchBool(selected.Get, func(on, _ bool) {
 		if on {
 			editor.ActiveDescendant(row)
-			d.activeGate = gate
-		} else if d.activeGate == gate {
-			d.activeGate = nil
+			d.activeRow = row
+		} else if d.activeRow == row {
+			d.activeRow = ui.Element{}
+		}
+	})
+	ui.OnCleanup(func() {
+		if d.activeRow == row {
+			d.activeRow = ui.Element{}
 		}
 	})
 	rowSurface := func() theme.RowSurface {

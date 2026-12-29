@@ -29,7 +29,8 @@ type comboNav struct {
 	hoveredID    string
 	skipNextMove bool
 	vscroll      *popupScroll
-	cancelScroll func()
+	unseen       bool // Current highlight has not yet been confirmed visible after a status/reorder transition.
+	scrollID     string
 }
 
 func newComboNav(c *ui.Context, writable bool, readSelected func() string) *comboNav {
@@ -62,16 +63,10 @@ func (n *comboNav) keepOpenOnBlur(frame, panel ui.Element, keepFrame bool) bool 
 
 func (n *comboNav) cleanup() {
 	n.alive = false
-	stopCancel(&n.cancelScroll)
 	n.panel = ui.Element{}
 	n.rowEls = nil
-	n.hoveredID = ""
-	n.in = nil
-	n.preedit = nil
-	n.filtered = nil
-	n.dis = nil
-	n.readSelected = nil
-	n.vscroll = nil
+	n.hoveredID, n.unseen, n.scrollID = "", false, ""
+	n.in, n.preedit, n.filtered, n.dis, n.readSelected, n.vscroll = nil, nil, nil, nil, nil, nil
 }
 
 func (n *comboNav) composing() bool {
@@ -80,12 +75,33 @@ func (n *comboNav) composing() bool {
 
 func (n *comboNav) close() bool {
 	wasOpen := n.openSig.Peek()
-	stopCancel(&n.cancelScroll)
 	n.openSig.Set(false)
 	n.filterActive.Set(false)
 	n.activeID.Set("")
+	n.unseen, n.scrollID = false, ""
 	n.vscroll.reset()
 	return wasOpen
+}
+
+func (n *comboNav) rowVisible(id string) bool {
+	el := n.rowEls[id]
+	return id != "" && el.Valid() && !el.Shown().Empty()
+}
+
+func (n *comboNav) revealUnseen(snap *popupSnapshot, id string, blockInvalid bool) bool {
+	if !n.unseen {
+		return false
+	}
+	valid := id != "" && (snap == nil || !snap.suppressed && snap.enabledIndex(id) >= 0)
+	if valid && n.rowVisible(id) {
+		n.unseen = false
+		return false
+	}
+	if valid {
+		n.requestScroll(id)
+		return true
+	}
+	return blockInvalid
 }
 
 func (n *comboNav) pinActive(id string) {
@@ -122,6 +138,7 @@ func (n *comboNav) open(filtering bool, dir int) {
 	}
 	n.filterActive.Set(filtering)
 	n.openSig.Set(true)
+	n.unseen, n.scrollID = n.filtered != nil && n.filtered.Peek().suppressed, ""
 	id := n.initialHighlight(filtering, dir)
 	n.pinActive(id)
 	n.requestScroll(id)
@@ -136,11 +153,15 @@ func (n *comboNav) step(dir int) {
 		return
 	}
 	snap := n.filtered.Peek()
+	if n.revealUnseen(snap, n.activeID.Peek(), false) {
+		return
+	}
 	enabled := snap.enabledIDs
 	if len(enabled) == 0 {
 		n.activeID.Set("")
 		return
 	}
+	n.unseen = false
 	at := snap.enabledIndex(n.activeID.Peek())
 	var next int
 	switch {
@@ -153,6 +174,7 @@ func (n *comboNav) step(dir int) {
 	}
 	id := enabled[next]
 	n.pinActive(id)
+	n.scrollID = id
 	if !n.rowEls[id].Valid() {
 		n.requestScroll(id)
 	} else {
@@ -164,22 +186,37 @@ func (n *comboNav) step(dir int) {
 // IDs change while the popup is open.
 func (n *comboNav) watchEnabled() {
 	var shownQuery pickercore.Query
+	ui.AfterFrame(func() {
+		if !n.alive || !n.openSig.Peek() {
+			return
+		}
+		if n.rowVisible(n.activeID.Peek()) {
+			n.unseen, n.scrollID = false, ""
+		} else if n.scrollID != "" && (n.filtered == nil || !n.filtered.Peek().suppressed) && (n.vscroll == nil || !n.vscroll.active) {
+			n.scrollID = ""
+		}
+	})
 	ui.Watch(n.filtered.Get, func(next, prev *popupSnapshot) {
 		if !n.alive || !n.openSig.Peek() {
-			shownQuery = pickercore.Query{}
+			shownQuery, n.unseen, n.scrollID = pickercore.Query{}, false, ""
 			return
 		}
-		enabled := next.enabledIDs
-		cur := n.activeID.Peek()
+		enabled, cur := next.enabledIDs, n.activeID.Peek()
 		if next.suppressed {
-			// Keep the navigation target until the catalog is available again.
+			n.unseen = true
+			if n.scrollID != cur && !n.rowVisible(cur) {
+				cur = ""
+			}
+			n.scrollID = cur
 			return
 		}
+		restoring := prev != nil && prev.suppressed
 		// Status changes can hide several edits before results return.
 		changed := prev == nil || !next.query.Equal(shownQuery)
 		shownQuery = next.query
 		if len(enabled) == 0 {
 			n.activeID.Set("")
+			n.scrollID = ""
 			return
 		}
 		valid := next.enabledIndex(cur) >= 0
@@ -188,13 +225,20 @@ func (n *comboNav) watchEnabled() {
 		resultsChanged := prev == nil || !slices.Equal(enabled, prev.enabledIDs)
 		if editing && resultsChanged && (!valid || changed) {
 			n.activeID.Set(enabled[0])
+			n.unseen = restoring
 			n.requestScroll(enabled[0])
 		} else if !valid {
 			n.activeID.Set("")
-		} else if prev != nil && !prev.suppressed {
+			n.scrollID = ""
+		} else if restoring {
+			if cur != "" && n.scrollID == cur {
+				n.requestScroll(cur)
+			}
+		} else if prev != nil {
 			before, _ := prev.rowIndex(cur)
 			after, _ := next.rowIndex(cur)
-			if el := n.rowEls[cur]; before != after && el.Valid() && !el.Shown().Empty() {
+			if before != after && (n.scrollID == cur || n.rowVisible(cur)) {
+				n.unseen = true
 				n.requestScroll(cur)
 			}
 		}
@@ -246,12 +290,17 @@ func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
 				return false
 			}
 			id := n.activeID.Peek()
-			if id == "" && n.filterActive.Peek() && n.filtered != nil {
-				if enabled := n.filtered.Peek().enabledIDs; len(enabled) > 0 {
-					id = enabled[0]
-				}
+			var snap *popupSnapshot
+			if n.filtered != nil {
+				snap = n.filtered.Peek()
 			}
-			if id != "" {
+			if n.revealUnseen(snap, id, true) {
+				return true
+			}
+			if id == "" && n.filterActive.Peek() && snap != nil && !snap.suppressed && len(snap.enabledIDs) > 0 {
+				id = snap.enabledIDs[0]
+			}
+			if id != "" && (snap == nil || !snap.suppressed && snap.enabledIndex(id) >= 0) {
 				onConfirm(id)
 			}
 			return true
@@ -315,6 +364,7 @@ func (n *comboNav) bindPanel(panel ui.Element, enabled func(string) bool) {
 		n.skipNextMove = false
 		id := n.hoveredID
 		if moved && id != "" && id != n.activeID.Peek() && (enabled == nil || enabled(id)) {
+			n.unseen, n.scrollID = false, ""
 			n.activeID.Set(id)
 		}
 	})
@@ -347,6 +397,9 @@ func (n *comboNav) bindRow(id string, item ui.Element) {
 	if n.openSig.Peek() && n.activeID.Peek() == id && n.in != nil && n.in.Valid() {
 		n.in.ActiveDescendant(item)
 	}
+	if n.openSig.Peek() && n.scrollID == id && (n.vscroll == nil || !n.vscroll.active) {
+		item.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	ui.OnCleanup(func() {
 		if n.rowEls != nil && n.rowEls[id] == item {
 			delete(n.rowEls, id)
@@ -357,23 +410,20 @@ func (n *comboNav) bindRow(id string, item ui.Element) {
 	})
 }
 
-// requestScroll also handles opening before the eager rows have mounted.
+// requestScroll handles both virtual lists and eager rows that mount or lay
+// out after the request.
 func (n *comboNav) requestScroll(id string) {
 	if id == "" {
 		return
 	}
-	stopCancel(&n.cancelScroll)
+	n.scrollID = id
 	n.vscroll.request(id)
 	if n.vscroll != nil && n.vscroll.active {
 		return
 	}
-	n.cancelScroll = mount.AfterFirstLayout(func() {
-		n.cancelScroll = nil
-		if !n.alive || !n.openSig.Peek() || n.activeID.Peek() != id || (n.vscroll != nil && n.vscroll.active) {
-			return
-		}
-		n.vscroll.scrollRow(id, n.rowEls)
-	})
+	if row := n.rowEls[id]; row.Valid() {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 }
 
 // A modifier change can replay the pointer over a newly opened popup.

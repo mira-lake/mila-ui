@@ -114,20 +114,22 @@ type filterEnv struct {
 	gate           *overlay.AvailabilityGate
 	readHidden     func() bool
 
-	condsSnap      []Condition
-	fieldsSnap     []Field
-	fieldsSource   uint64
-	removeBtns     map[filtercore.ConditionKey]ui.Element
-	clearBtn       ui.Element
-	clickPanel     ui.Element
-	cascadePanel   ui.Element
-	cascadeChild   ui.Element
-	menuSessionGen uint64
-	stageGen       uint64
-	menuOpenStamp  sourceStamp
-	menuOpenConds  []Condition
-	menuWasOpen    bool
-	alive          bool
+	condsSnap       []Condition
+	fieldsSnap      []Field
+	fieldsSource    uint64
+	removeBtns      map[filtercore.ConditionKey]ui.Element
+	clearBtn        ui.Element
+	clickPanel      ui.Element
+	cascadePanel    ui.Element
+	cascadeChild    ui.Element
+	menuSessionGen  uint64
+	stageGen        uint64
+	menuOpenStamp   sourceStamp
+	menuOpenConds   []Condition
+	menuWasOpen     bool
+	restoreAddFocus bool
+	restoreAddStamp [2]uint64
+	alive           bool
 }
 
 func (env *filterEnv) captureSource() sourceStamp {
@@ -203,22 +205,6 @@ func sourceReady[T any](read func() []T) bool {
 		})
 	})
 	return ready && !pending
-}
-
-// A first load suspends the watcher before apply. A refresh returns
-// the last snapshot while reporting a pending update.
-func watchSource[T any](read func() []T, loading *ui.Signal[bool], apply func([]T)) {
-	var next []T
-	readers.Watch(func() bool {
-		pending := true
-		defer func() { loading.Set(pending) }()
-		pending = ui.IsPending(func() { next = read() })
-		return false
-	}, func() {
-		if !loading.Peek() {
-			apply(next)
-		}
-	})
 }
 
 func (env *filterEnv) canChange() bool {
@@ -656,7 +642,7 @@ func mountEditor(
 	// Synchronize reactive host fields independently so condition edits never
 	// clone fields or trigger redundant menu/chip rebuilds.
 	if fieldsDyn {
-		watchSource(readFields, env.fieldsPending, func(nextFields []Field) {
+		watchSource(env, readFields, env.fieldsPending, func(nextFields []Field) {
 			if !env.alive {
 				return
 			}
@@ -672,11 +658,15 @@ func mountEditor(
 	// Synchronize reactive host conditions independently so equal snapshots do
 	// not clone conditions, touch fields, or bump dataVer.
 	if condsDyn {
-		watchSource(readConds, env.condsPending, func(nextConds []Condition) {
+		watchSource(env, readConds, env.condsPending, func(nextConds []Condition) {
 			if env.alive {
 				env.syncConditions(nextConds)
 			}
 		})
+	}
+
+	if fieldsDyn || condsDyn {
+		env.watchRestoreAddFocus()
 	}
 
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).

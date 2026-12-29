@@ -45,7 +45,14 @@ func mountPickerRows(keys func() []string, active *ui.Signal[string], scroll *po
 			}
 			last = req.seq
 			if i, ok := position(req.id); ok && req.id == active.Peek() {
-				list.ScrollTo(i, 0)
+				first, end := list.Visible()
+				var align s.Alignment
+				if i < first {
+					align = s.Start
+				} else if i >= end {
+					align = s.End
+				}
+				list.ScrollTo(i, align)
 			}
 		})
 	})

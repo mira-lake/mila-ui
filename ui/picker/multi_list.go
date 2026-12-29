@@ -105,16 +105,17 @@ type listViewport interface {
 // the catalog exceeds multiVirtualThreshold, and carries viewport position
 // across eager-to-virtual and status recovery transitions.
 type multiPopupSession struct {
-	virtual     bool
-	everMount   bool
-	dropHandoff bool
-	handoff     multiScrollHandoff
-	eagerSV     ui.Element
-	eagerScroll *ui.ScrollState
-	eagerQuery  pickercore.Query
-	virtList    listViewport
-	laidSnap    *popupSnapshot
-	laidUnavail int
+	virtual      bool
+	everMount    bool
+	dropHandoff  bool
+	statusReqSeq uint64
+	handoff      multiScrollHandoff
+	eagerSV      ui.Element
+	eagerScroll  *ui.ScrollState
+	eagerQuery   pickercore.Query
+	virtList     listViewport
+	laidSnap     *popupSnapshot
+	laidUnavail  int
 }
 
 func (sess *multiPopupSession) bindEager(sv ui.Element, q pickercore.Query) {
@@ -510,6 +511,7 @@ func mountMultiVirtualList(
 			sess.virtList = nil
 			sess.laidSnap = nil
 			vscroll.active = false
+			sess.statusReqSeq = vscroll.req.Peek().seq
 		}
 	})
 
@@ -563,7 +565,7 @@ func mountMultiVirtualList(
 	curQuery := ui.Untrack(h.readSnap).query
 	sameQuery := !restoring || (!drop && (!sess.handoff.hasQuery || sess.handoff.query.Equal(curQuery)))
 	if restoring && sameQuery {
-		lastSeq = vscroll.req.Peek().seq
+		lastSeq = sess.statusReqSeq
 	}
 	if !sameQuery {
 		sess.handoff = multiScrollHandoff{}

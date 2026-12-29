@@ -96,7 +96,10 @@ type Options struct {
 // Palette mounts a modal command search. It returns a passive owner in the
 // calling tree. Use Configure to customize the panel. A nil state mounts
 // nothing. Up and Down wrap, Enter chooses the highlighted result, and Escape
-// returns focus without choosing.
+// returns focus without choosing. When a background refresh replaces or moves
+// the highlighted result offscreen, the first Up, Down, or Enter scrolls it
+// into view without advancing or invoking; once seen (even after manually
+// scrolling away), Enter chooses it directly.
 func Palette[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 	return mountPalette(state, readers.SplitList[Item](items).Getter(), o)
 }
@@ -246,14 +249,13 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 	}
 	active := ui.NewSignal("").OwnedWrite()
 	dialog := paletteDialog{rtl: mount.WatchRTL(c, panel), results: results, active: active, editor: editor.Element, tok: tok}
-	replacement := false
 	reconcile := func(cur, prev *projection) {
 		id := active.Peek()
 		if prev == nil || cur.scope != prev.scope || cur.query != prev.query {
-			replacement = false
+			dialog.unseen = false
 			active.Set(cur.next("", 1))
 		} else if !cur.selectable(id) {
-			replacement = len(prev.rows) != 0
+			dialog.unseen = len(prev.rows) != 0
 			active.Set(cur.next("", 1))
 		}
 	}
@@ -289,18 +291,20 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		}
 		switch key {
 		case ui.KeyDown, ui.KeyUp:
+			if dialog.revealIfUnseen() {
+				return true
+			}
 			delta := 1
 			if key == ui.KeyUp {
 				delta = -1
 			}
-			replacement = false
+			dialog.unseen = false
 			active.Set(currentResults().next(active.Peek(), delta))
 		case ui.KeyEnter:
 			if !editor.Focused() {
 				return false
 			}
-			// A background fallback may still be outside the user's viewport.
-			if replacement && (dialog.activeGate == nil || !dialog.activeGate.Peek().InView) {
+			if dialog.revealIfUnseen() {
 				return true
 			}
 			choose(active.Peek())
