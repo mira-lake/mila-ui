@@ -151,7 +151,7 @@ func (q *saveSession) external(doc *Document) bool {
 func (q *saveSession) adopt(doc *Document) {
 	// A watcher can publish an earlier save even after a newer external load.
 	q.base, q.conflict = doc.Revision, nil
-	q.buffer, q.markdown = nil, nil
+	q.buffer, q.markdown, q.richReceipt = nil, nil, nil
 	q.reload, q.failed, q.autoEnabled = true, false, false
 }
 
@@ -391,8 +391,11 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		// The mounted rich editor exposes the selection deletion to draft
 		// observers. A queued write above still needs the pre-composition text.
 		if ok && active && q.key.kind == KindMarkdown && p.onSaved != nil && q.editor.edits.richSelection(q.editor.md) != nil {
-			q.richReceipt = q.editor.edits.richBefore
+			before := q.editor.edits.richBefore
 			a.markdown = readers.UntrackValue(func() string { return q.editor.md.Markdown() })
+			if a.markdown != *before {
+				q.richReceipt = before
+			}
 			same = a.markdown == f.markdown
 		}
 		if ok && !same && p.onSaved != nil {

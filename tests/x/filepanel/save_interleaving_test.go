@@ -195,3 +195,38 @@ func TestReplaceDuringConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestRichCaretReceipt(t *testing.T) {
+	for _, mode := range []string{"commit", "leave", "readonly"} {
+		t.Run(mode, func(t *testing.T) {
+			w := openSession(t, "rich.md", true)
+			w.panel.Markdown.Document().SetSelection(1, 1)
+			w.Compose("x", 1)
+			w.Frame()
+			var notices []string
+			w.onDraft = func() {
+				if w.draft == nil {
+					notices = append(notices, "released")
+				} else {
+					notices = append(notices, w.draft())
+				}
+			}
+			w.replies[0]("2", nil)
+			w.Frame()
+			n := 1
+			switch mode {
+			case "commit":
+				w.Type("X")
+				n = 2
+			case "leave":
+				w.leaveDocument()
+			case "readonly":
+				w.ro.Set(true)
+			}
+			w.Frame()
+			if len(notices) != n || notices[0] != "released" {
+				t.Fatalf("drafts %q", notices)
+			}
+		})
+	}
+}
