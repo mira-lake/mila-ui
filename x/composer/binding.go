@@ -372,6 +372,10 @@ func Composer(state *State, o Options) ui.Element {
 		}
 		st.canInteract = func() bool { return b.enabled() }
 		b.observe()
+		// A source change can synchronously close the composer before its first frame.
+		if !b.current() || b.frame.Peek() == nil {
+			return
+		}
 
 		shell.Children(func() { composerContent(shell, b) })
 	})
