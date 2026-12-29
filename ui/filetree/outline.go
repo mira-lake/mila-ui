@@ -50,6 +50,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 			}
 		}
 	})
+	host.OnPointerMove(func(_, _ float32) { rt.suppressPath.Set(false) })
 	cancelDrag := func() { rt.cancelIssuedDrag() }
 	host.OnPressInside(cancelDrag).OnPressOutside(func() {
 		// A press on the header can interrupt an outstanding disclosure click.

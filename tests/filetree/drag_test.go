@@ -326,3 +326,44 @@ func TestHoverObservesPolicyChangeDuringValidation(t *testing.T) {
 		t.Fatal("revoked move executed")
 	}
 }
+
+func TestDropDismissesTargetPath(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(q filetree.FileTreeActionRequest) { st.ResolveAction(q, "") }})
+	}, testkit.WithSize(500, 320))
+	to := dragFileOver(h, "docs")
+	h.Advance(time.Second)
+	if !h.HasText("/docs") {
+		t.Fatal("missing destination path during drag")
+	}
+	h.Release(to)
+	h.Advance(time.Second)
+	if h.HasText("/docs") {
+		t.Fatal("destination tooltip survived release")
+	}
+	h.MoveTo(h.MustFind("two.go").Center())
+	h.Advance(time.Second)
+	if !h.HasText("/src/two.go") {
+		t.Fatal("pointer movement did not restore path hints")
+	}
+}
+
+func TestDragCopyClearsDestinationRow(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	to := dragFileOver(h, "docs")
+	left := *h.Image()
+	left.Pix = append([]byte(nil), left.Pix...)
+	h.MoveTo(ui.Point{X: to.X + 100, Y: to.Y})
+	right := h.Image()
+	for y := int(to.Y) - 6; y <= int(to.Y)+6; y++ {
+		for x := 1; x < 480; x++ {
+			if left.RGBAAt(x, y) != right.RGBAAt(x, y) {
+				t.Fatal("drag copy moved across the destination row")
+			}
+		}
+	}
+}

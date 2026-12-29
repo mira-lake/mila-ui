@@ -81,6 +81,9 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 
 func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rowEl := r.Element()
+	// The grip can be anywhere in the source row. Leave a full row
+	// clear even when the pointer is at the bottom of the destination.
+	rowEl.DragLook(s.Translate(0, 2*rt.rowHeight))
 	rowEl.OnDragging(func(active bool) {
 		if !rt.alive {
 			return
@@ -443,7 +446,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			}
 			return s.CursorDefault
 		}),
-	).Tooltip(func() string {
+	)
+	ui.TooltipBase(content, func() string {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		if m == nil {
@@ -457,7 +461,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			return n.Path + "\n" + rt.text("Ignored")
 		}
 		return n.Path
-	})
+	}, func(tip ui.Element) { tip.Hidden(rt.suppressPath.Get) })
 
 	// Drag-over and drop target hooks on the row content.
 	content.OnDragOver(func(payload filedrag.Payload, over bool) {
