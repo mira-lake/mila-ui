@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"testing"
+	"time"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -909,5 +910,22 @@ func TestRemoveDoesNotFollowNextVariable(t *testing.T) {
 	tt.ClickAt(p)
 	if len(f.values) != 0 {
 		t.Fatal("independent click ignored")
+	}
+}
+
+func TestVariableKeyOverflowHint(t *testing.T) {
+	f, tt := setup(t)
+	const name = "EXTRA_LONG_CONFIGURATION_VARIABLE_FOR_THE_APPLICATION"
+	f.values[0].Key = name
+	f.publish()
+	tt.Frame()
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+	if !ok {
+		t.Fatal("missing key")
+	}
+	tt.MoveTo(field.Bounds.Center())
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, name); !ok {
+		t.Fatalf("missing full key hint: %v", tt.Texts())
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/envcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -440,6 +441,7 @@ func (e *editor) row(r *rowState) {
 					ReadOnly:    readOnly,
 					Invalid:     keyInvalid,
 				})
+				e.keyPreview(key.Element, r.key)
 				// Retiring a focused native editor otherwise leaves one pending blink.
 				ui.OnCleanup(func() {
 					key.ReadOnly(true)
@@ -514,5 +516,34 @@ func (e *editor) row(r *rowState) {
 		ui.Show(func() bool { return r.issue.Get() != "" }, func() {
 			ui.Text(problem).Style(paintutil.DangerCaption(e.tokens)).Role(ui.RoleAlert)
 		})
+	})
+}
+
+// A native editor scrolls horizontally instead of ellipsizing. Keep it mounted
+// for hit testing and show a passive single line only while clipped and idle.
+func (e *editor) keyPreview(key ui.Element, value ui.Reader[string]) {
+	pad, _ := inputframe.FieldPadding(button.Small, inputframe.Outlined)
+	var preview ui.Element
+	ui.Column().Style(s.Position(s.Absolute), s.Insets(theme.BorderWidthBase), s.PaddingX(pad), s.Justify(s.Center)).IgnoreInput(true).AccessHidden(true).Children(func() {
+		preview = ui.Text(value.Get).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(func() float32 { return inputframe.FieldFontSize(e.tokens.Get(), button.Small) }), paintutil.EditorInk(e.tokens)).IgnoreInput(true).AccessHidden(true)
+	})
+	cut := preview.Truncated()
+	show := func() bool { return cut.Get() && !key.Focused() }
+	preview.Style(s.Opacity(func() float32 {
+		if show() {
+			return 1
+		}
+		return 0
+	}))
+	key.Style(s.Opacity(func() float32 {
+		if show() {
+			return 0
+		}
+		return 1
+	})).Tooltip(func() string {
+		if show() {
+			return value.Get()
+		}
+		return ""
 	})
 }
