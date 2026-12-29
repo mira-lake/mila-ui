@@ -18,6 +18,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	rowActionSize = 22
+	rowActionFade = 14
+)
+
 type taskAction string
 
 const (
@@ -212,7 +217,13 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 			}
 			return t.Elapsed
 		}
-		ui.Text(trailing).Tooltip(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.FontFeatures("tnum"), s.MaxWidth(s.Percent(35)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
+		ui.Text(trailing).Tooltip(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.Dynamic(func() s.Attr {
+			// Unknown tasks keep their status next to the single output action.
+			if task().Status == TaskUnknown && !data.Get().target.ambiguous && openTask.callback(task(), m.Options) != nil && (hover.Get() || row.FocusWithin()) {
+				return s.Of(s.MarginEnd(rowActionSize+rowActionFade), s.NoShrink(true))
+			}
+			return s.Attr{}
+		}), s.FontFeatures("tnum"), s.MaxWidth(s.Percent(35)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
 		// A changed fingerprint can replace every action on the same row.
 		var buttons [3]ui.Element
 		mount.KeyedAny(func() any { return data.Get().target }, func(raw any) {
@@ -229,7 +240,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 }
 
 func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, stops *mount.RowClicks) {
-	const fadeW = 14
+	const fadeW = rowActionFade
 	rtl := rightToLeft(row)
 	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
 		if rtl.Get() {
@@ -252,7 +263,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 	actions.Children(func() {
 		add := func(i int, a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
-				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
+				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(rowActionSize))
 				m.trackActionFocus(buttons[:], i, b, available)
 				click := func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))

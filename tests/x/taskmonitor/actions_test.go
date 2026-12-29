@@ -485,3 +485,18 @@ func TestStopDoesNotFollowNextTask(t *testing.T) {
 		t.Fatalf("stopped %v", calls)
 	}
 }
+
+func TestUnknownStatusClearsAction(t *testing.T) {
+	h := &taskActionHost{rawTasks: []taskmonitor.Task{{ID: "a", Title: "Build", Status: taskmonitor.TaskUnknown, CanOpen: true}}}
+	h.OnOpen = func(string) {}
+	tt := h.mount(t, taskSurfaces[1])
+	b, ok := tt.AccessByRole(ui.RoleButton, "View output: Build")
+	if !ok {
+		t.Fatal("missing output")
+	}
+	tt.MoveTo(b.Bounds.Center())
+	tt.Advance(time.Second)
+	if r, ok := tt.Find("Status unknown"); !ok || r.X+r.W > b.Bounds.X {
+		t.Fatalf("status %v overlaps action %v", r, b.Bounds)
+	}
+}
