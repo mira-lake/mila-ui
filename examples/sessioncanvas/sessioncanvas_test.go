@@ -2,6 +2,7 @@ package sessioncanvasexamples_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -49,10 +50,11 @@ func TestSessionCanvasExamplesSmoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		var state sessioncanvas.State
-		streaming := ui.NewSignal(false)
+		streaming := ui.NewSignal(true)
 		flows := map[int]*markdown.FlowLayout{1: {}}
+		body := ui.NewSignal("firstpart\n\n")
 		rows := []sessioncanvasexamples.TranscriptRow{
-			{ID: 1, Markdown: "First turn output", Meta: "10:00"},
+			{ID: 1, LiveMarkdown: body.Get, Meta: "10:00"},
 		}
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
@@ -64,8 +66,14 @@ func TestSessionCanvasExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		if !tt.HasText("First turn output") {
+		tt.Advance(time.Second)
+		if !tt.HasText("firstpart") {
 			t.Fatalf("missing VirtualTranscript row: %v", tt.Texts())
+		}
+		body.Set(body.Peek() + "continued")
+		tt.Advance(time.Second)
+		if !tt.HasText("continued") {
+			t.Fatalf("stale transcript: %v", tt.Texts())
 		}
 	})
 

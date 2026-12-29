@@ -14,6 +14,8 @@ type TranscriptRow struct {
 	ID       int
 	Markdown string
 	Meta     string
+	// LiveMarkdown reads a streaming row's full text from its own signal.
+	LiveMarkdown prop.Text
 }
 
 // WorkspaceCanvas demonstrates Canvas with EnvFooter, CachePolicyControl,
@@ -103,7 +105,11 @@ func VirtualTranscript(
 	flows map[int]*markdown.FlowLayout,
 ) ui.Element {
 	return sessioncanvas.ListCanvas(state, rows, func(r TranscriptRow) int { return r.ID }, func(r TranscriptRow) {
-		sessioncanvas.Reply(nil, r.Markdown, sessioncanvas.ReplyOptions{
+		body := r.LiveMarkdown
+		if body == nil {
+			body = func() string { return r.Markdown }
+		}
+		sessioncanvas.Reply(nil, body, sessioncanvas.ReplyOptions{
 			Streaming: streaming.Get,
 			Metadata:  prop.Str(r.Meta),
 			Flow:      flows[r.ID],
