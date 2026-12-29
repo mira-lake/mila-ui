@@ -445,6 +445,7 @@ type Tokens struct {
 	lightPreset        PresetID
 	darkPreset         PresetID
 	hasAccentSeed      bool
+	customAccent       bool
 	accentSeed         s.Color
 	// Surface holds the neutral ground, container, hover, press, and overlay fills.
 	Surface SurfaceTokens

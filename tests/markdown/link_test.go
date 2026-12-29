@@ -2,6 +2,7 @@ package markdown_test
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -22,19 +23,16 @@ func TestReaderLinkPaint(t *testing.T) {
 			}, testkit.WithMode(mode), testkit.WithSize(360, 160))
 			h.Frame()
 			tok := theme.Resolve(mode, false)
-			ink := tok.Native.Accent
-			if mode == theme.AppearanceDark {
-				ink = tok.Action.InlineText
-			}
+			ink, line := tok.ReadingLink()
 			ratio := theme.ContrastRatio(ink, tok.Surface.Canvas)
 			body := theme.ContrastRatio(tok.Text.Primary, tok.Surface.Canvas)
 			t.Logf("link %v on %v: %.2f, body %.2f", ink, tok.Surface.Canvas, ratio, body)
 			if mode == theme.AppearanceDark && (ratio < 4.5 || ratio >= body) {
 				t.Fatalf("dark link contrast %.2f, body %.2f", ratio, body)
 			}
-			line := ink
-			if mode == theme.AppearanceBlack {
-				line = tok.Border.FrameFocus
+			if !line.IsSet() {
+				line = ink
+			} else {
 				if ratio := theme.ContrastRatio(line, tok.Surface.Canvas); ratio < 2.5 || ratio > 3.5 {
 					t.Fatalf("resting underline contrast = %.2f", ratio)
 				}
@@ -46,13 +44,7 @@ func TestReaderLinkPaint(t *testing.T) {
 					if h.CountColorIn(r, ink, 35) < 2 {
 						t.Errorf("%q hover=%v: missing ink %v in %v", label, hover, ink, r)
 					}
-					// An underline covers the width of the run in one scanline.
-					lines := 0
-					for y := r.Y; y < r.Y+r.H; y++ {
-						if float32(h.CountColorIn(ui.Rect{X: r.X, Y: float32(int(y)), W: r.W, H: 1}, line, 12)) >= .85*r.W {
-							lines++
-						}
-					}
+					lines := decorationRows(h, r, line)
 					want := 0
 					if hover || mode == theme.AppearanceBlack {
 						want = 1
@@ -142,28 +134,86 @@ func TestReaderLinkStreamAccent(t *testing.T) {
 	}
 }
 
+// A decoration covers the run in one scanline.
+func decorationRows(h *testkit.Harness, r ui.Rect, ink s.Color) int {
+	rows := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		if float32(h.CountColorIn(ui.Rect{X: r.X, Y: float32(y), W: r.W, H: 1}, ink, 8)) >= .85*r.W {
+			rows++
+		}
+	}
+	return rows
+}
+
 func TestReaderLinkDecorationSwitch(t *testing.T) {
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark}
 	custom := &nativemd.Theme{Link: s.RGB(204, 127, 94), LinkUnderline: true}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			markdown.Reader(nil, "[Embedded](target) and ~~removed~~", markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
+			markdown.Reader(nil, "[Embedded](target)\n\n~~removed~~", markdown.ReaderOptions{HideHeader: true, Flow: &markdown.FlowLayout{}})
 			markdown.Reader(nil, "[Custom](target)", markdown.ReaderOptions{HideHeader: true, Theme: custom})
 		})
 	}, testkit.WithAppearanceOptions(opts), testkit.WithSize(320, 180))
 	h.Frame()
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceLight, theme.AppearanceBlack, theme.AppearanceDark} {
-		opts.Mode = mode
-		h.SetAppearanceOptions(opts)
-		line := theme.Resolve(theme.AppearanceBlack, false).Border.FrameFocus
+	for _, o := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceLight, Accent: s.RGB(202, 70, 95)},
+		{Mode: theme.AppearanceBlack, Accent: s.RGB(40, 103, 168)},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+		{Mode: theme.AppearanceDark},
+	} {
+		h.MoveTo(ui.Point{X: 300, Y: 160})
+		h.SetAppearanceOptions(o)
+		tok := theme.ResolveOptions(o, false)
+		ink := tok.Native.Accent
+		if o.Mode == theme.AppearanceDark || o.Accent.IsSet() {
+			ink = tok.Action.InlineText
+		}
+		hover, strike := ink, tok.Text.Primary
 		r := h.MustAccessByRole(ui.RoleLink, "Embedded").Bounds
-		got := h.CountColorIn(r, line, 2)
-		if (got >= int(r.W)-2) != (mode == theme.AppearanceBlack) {
-			t.Errorf("%s: embedded link has %d gray pixels for width %g", mode, got, r.W)
+		if h.CountColorIn(r, ink, 8) < 3 {
+			t.Errorf("%s missing ink %v", o.Mode, ink)
 		}
-		r = h.MustAccessByRole(ui.RoleLink, "Custom").Bounds
-		if h.CountColorIn(r, custom.Link, 2) < int(r.W)-2 {
-			t.Errorf("%s: custom underline did not retain host ink", mode)
+		if o.Mode == theme.AppearanceBlack {
+			hover = tok.Border.FrameFocus
+			if o.HighContrast {
+				hover = tok.Border.Hairline
+			}
+			strike = hover
+			if decorationRows(h, r, hover) != 1 {
+				t.Errorf("missing resting line %v", hover)
+			}
 		}
+		h.MoveTo(ui.Point{X: r.X + 5, Y: r.Y + r.H/2})
+		h.Frame()
+		if decorationRows(h, r, hover) != 1 {
+			t.Errorf("%s missing hover line %v", o.Mode, hover)
+		}
+		removed := h.MustFind("removed")
+		removed.W = min(removed.W, 40)
+		if decorationRows(h, removed, strike) != 1 {
+			t.Errorf("%s missing strike %v in %v", o.Mode, strike, removed)
+		}
+		if decorationRows(h, h.MustAccessByRole(ui.RoleLink, "Custom").Bounds, custom.Link) != 1 {
+			t.Errorf("%s: custom underline did not retain host ink", o.Mode)
+		}
+	}
+}
+
+func BenchmarkReaderOLEDScroll(b *testing.B) {
+	var st markdown.State
+	b.Cleanup(st.Reset)
+	src := strings.Repeat("Paragraph with **emphasis**.\n\n~~~go\nfunc value() int { return 42 }\n~~~\n\n", 30)
+	h := testkit.New(b, func() {
+		markdown.Reader(&st, src, markdown.ReaderOptions{Height: 400, HideHeader: true})
+	}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(620, 420))
+	h.Frame()
+	scroll := st.Scroll()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		scroll.ScrollTo(0, float32(i%100)*10)
+		h.Frame()
 	}
 }

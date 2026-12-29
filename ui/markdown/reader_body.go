@@ -389,15 +389,12 @@ func (m *readerBodyMount) buildViewportSection() {
 	viewportFrame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	// Native Markdown inherits one decoration ink for all runs. Scope it
 	// below the header and find bar, across both single and windowed views.
-	if th := m.d.o.Theme; th == nil || !th.Link.IsSet() {
-		viewportFrame.Style(s.Dynamic(func() s.Attr {
-			tok := m.presMemo.Get().tok
-			if _, underline := tok.ReadingLink(); underline {
-				return s.DecorationColor(tok.Border.FrameFocus)
-			}
-			return s.Attr{}
-		}))
-	}
+	viewportFrame.Style(s.Dynamic(func() s.Attr {
+		if line := m.presMemo.Get().underline; line.IsSet() {
+			return s.DecorationColor(line)
+		}
+		return s.Attr{}
+	}))
 	viewportFrame.Children(func() {
 		mountView := func() { m.mountMarkdownView() }
 		if boundedH > 0 {
