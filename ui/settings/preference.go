@@ -134,6 +134,13 @@ func (f *PreferenceField[T]) Refresh() {
 		return
 	}
 	f.checkDraft()
+	if f.State == status.Confirmed && f.StoredKnown && !readers.Same(f.Value, f.Stored) {
+		if f.Version == f.StoredVersion {
+			f.Version++
+		}
+		f.State = status.Unsaved
+		f.Detail = ""
+	}
 	f.bump()
 }
 

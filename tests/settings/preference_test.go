@@ -273,3 +273,17 @@ func TestSecretPointerLifetime(t *testing.T) {
 		t.Error("close retained a secret")
 	}
 }
+
+func TestRefreshAfterConfirmation(t *testing.T) {
+	f := settings.PreferenceField[bool]{Value: true, Known: true}
+	req := f.Begin("save")
+	if !f.Receive(req.PreferenceRequest, status.Confirmed, "saved", "") {
+		t.Fatal("confirmation rejected")
+	}
+	f.Value = false
+	f.Refresh()
+	f.Refresh()
+	if f.Version != req.Version+1 || f.State != status.Unsaved || f.ReceiptDetail() != "" || !f.Stored || f.PendingRequest().Request != 0 {
+		t.Fatalf("version=%d state=%v detail=%q stored=%t", f.Version, f.State, f.Detail, f.Stored)
+	}
+}
