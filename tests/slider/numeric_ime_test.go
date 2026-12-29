@@ -177,3 +177,74 @@ func TestSliderInputIMEBlurAndResetFocusHistory(t *testing.T) {
 		t.Fatalf("external source update did not replace draft: got %q, want 30", got)
 	}
 }
+
+func TestSliderInputKeepFocusAfterTrackPress(t *testing.T) {
+	value := ui.NewSignal(50.0)
+	h := testkit.New(t, func() {
+		slider.Input(value, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("Level"), Step: 1}, InputLabel: prop.Str("Exact level")}).KeepFocus()
+	}, testkit.WithSize(340, 120))
+	h.MustFocus("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("60")
+	track := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
+	h.ClickAt(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("7")
+	if got := sliderAccess(t, h, ui.RoleTextField, "Exact level"); !got.Focused || got.Value != "7" {
+		t.Fatalf("first digit: focused=%t value=%q", got.Focused, got.Value)
+	}
+	h.Type("5")
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != 75 {
+		t.Fatalf("typed 75, got %g (draft %q)", value.Peek(), sliderAccess(t, h, ui.RoleTextField, "Exact level").Value)
+	}
+}
+
+func TestSliderRefocusContinuesDraft(t *testing.T) {
+	for _, edit := range []string{"compose", "selection", "type"} {
+		t.Run(edit, func(t *testing.T) {
+			value := ui.NewSignal(20.0)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					slider.Input(value, 0, 100, slider.SliderInputOptions{InputLabel: prop.Str("Exact level")})
+					ui.Button("Other")
+				})
+			}, testkit.WithSize(360, 160))
+			h.MustFocus("Exact level")
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Type("75.0")
+			h.MustFocus("Other")
+			h.MustFocus("Exact level")
+			switch edit {
+			case "compose":
+				h.Compose("9", 1)
+			case "selection":
+				h.Key(ui.Ctrl, ui.KeyA)
+			case "type":
+				h.Key(ui.Ctrl, ui.KeyA)
+				h.Type("4")
+			}
+			want := "75.0"
+			if edit == "type" {
+				want = "4"
+			}
+			h.SettleFrames(3)
+			after := sliderAccess(t, h, ui.RoleTextField, "Exact level")
+			if value.Peek() != 20 || after.Value != want || !after.Focused {
+				t.Fatalf("value=%g draft=%q, want %q", value.Peek(), after.Value, want)
+			}
+			if edit == "selection" {
+				h.Type("6")
+				if got := sliderAccess(t, h, ui.RoleTextField, "Exact level").Value; got != "6" {
+					t.Fatalf("selection changed: %q", got)
+				}
+				h.MustFocus("Other")
+				h.SettleFrames(3)
+				if value.Peek() != 6 {
+					t.Fatalf("final blur committed %g", value.Peek())
+				}
+			}
+		})
+	}
+}

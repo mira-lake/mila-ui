@@ -172,12 +172,11 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 						return
 					}
 					if (ev.Kind == ui.InputPointerDown && ev.Button == 0) || isSliderStepKey(ev) {
-						sliderIntent = true
-						wasFocused = false
+						// Only a marked draft can flush a late edit on blur.
+						sliderIntent = preedit != nil && preedit.Marked()
 						pendingBlurCommit = false
 						blurPostGen++
-						composing := preedit != nil && preedit.Marked()
-						replaceDraft(valSig.Peek(), composing)
+						replaceDraft(valSig.Peek(), sliderIntent)
 					}
 				})
 				sliderEl.OnChange(func() {
