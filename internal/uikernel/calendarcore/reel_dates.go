@@ -137,9 +137,6 @@ func wallSlot(y int, mo time.Month, d, h, m int, loc *time.Location, preferred t
 }
 
 func momentOnCivilDay(day, preferred time.Time, hr, mn, step int, loc *time.Location) (time.Time, bool) {
-	if day.IsZero() {
-		return time.Time{}, false
-	}
 	if loc == nil {
 		loc = time.UTC
 	}

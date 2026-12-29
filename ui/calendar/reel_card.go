@@ -379,6 +379,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			detail = formatReelDetail(curCtx, state.core.Draft)
 		}
 
+		// The zero instant is editable, but reserved for clearing the binding.
 		return &reelCardSnap{
 			state:         state,
 			value:         val,
@@ -402,7 +403,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			readOnly:      readOnly,
 			reduced:       reduced,
 			unavailable:   unavailable,
-			canConfirm:    valid && !readOnly && !disabled,
+			canConfirm:    valid && !state.core.Draft.IsZero() && !readOnly && !disabled,
 			showCancel:    o.ShowCancel,
 			rtl:           rtl,
 			headline:      headline,
