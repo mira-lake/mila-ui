@@ -437,7 +437,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, source threadcore.Ch
 	key := makeChangesDiffKey(file, ignoreWS)
 	// A revision invalidates selections, but resetting identical buffers
 	// would remount the draft editor and interrupt composition.
-	replace := !entry.synced || !entry.source.SameBuffers(source)
+	replace := !entry.synced || !entry.source.SameContent(source, false, false)
 	if replace || entry.diffKey.ContentChanged(key) {
 		entry.source = source
 		entry.state.SetSelectedLines(editor.DiffLineRange{}, false)

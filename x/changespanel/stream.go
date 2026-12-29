@@ -27,13 +27,11 @@ func changesHeaderBg(tok *theme.Tokens) s.Color {
 }
 
 type changeStreamItem struct {
-	root         string
-	scope        Scope
-	allowStaging bool
-	file         File
-	fileKey      threadcore.ChangeEntryKey
-	notes        []indexedReviewNote
-	isFirst      bool
+	file     File
+	identity threadcore.ChangeFileIdentity
+	fileKey  threadcore.ChangeEntryKey
+	notes    []indexedReviewNote
+	isFirst  bool
 }
 
 type changesStreamModel struct {
@@ -86,10 +84,11 @@ func renderChangesStream(
 			ek := threadcore.ChangeFileElementKey(fk)
 			normalKeys = append(normalKeys, ek)
 			entries[ek] = changeStreamItem{
-				file:    file,
-				fileKey: fk,
-				notes:   notesByKey[fk],
-				isFirst: rendered == 0,
+				file:     file,
+				identity: snap.idByKey[fk],
+				fileKey:  fk,
+				notes:    notesByKey[fk],
+				isFirst:  rendered == 0,
 			}
 			rendered++
 		}
@@ -105,10 +104,11 @@ func renderChangesStream(
 				ek := threadcore.ChangeFileElementKey(fk)
 				noiseKeys = append(noiseKeys, ek)
 				entries[ek] = changeStreamItem{
-					file:    file,
-					fileKey: fk,
-					notes:   notesByKey[fk],
-					isFirst: false,
+					file:     file,
+					identity: snap.idByKey[fk],
+					fileKey:  fk,
+					notes:    notesByKey[fk],
+					isFirst:  false,
 				}
 			}
 		}
@@ -243,8 +243,6 @@ func renderChangeFileSection(
 	entryData := ui.NewMemoFunc(func() *changeStreamItem {
 		m := model.Get()
 		if item, ok := m.entries[elemKey]; ok {
-			data := m.snap.data
-			item.root, item.scope, item.allowStaging = data.RootPath, data.Scope, data.AllowStaging
 			return &item
 		}
 		return nil
@@ -252,8 +250,7 @@ func renderChangeFileSection(
 		if a == nil || b == nil {
 			return a == b
 		}
-		return a.root == b.root && a.scope == b.scope && a.allowStaging == b.allowStaging &&
-			a.file == b.file && a.fileKey == b.fileKey && a.isFirst == b.isFirst && slices.Equal(a.notes, b.notes)
+		return a.file == b.file && a.identity == b.identity && a.fileKey == b.fileKey && a.isFirst == b.isFirst && slices.Equal(a.notes, b.notes)
 	})
 
 	initItem := entryData.Peek()
@@ -358,8 +355,8 @@ func renderChangeFileSection(
 					})
 				}
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
-					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file).ChangeFileIdentity, bk == 3, diffLayout(m.split.Peek()), state, prefs)
-					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes, measured)
+					h, diffChanged := syncChangeDiffEntry(entry, item.file, item.identity, bk == 3, diffLayout(m.split.Peek()), state, prefs)
+					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.identity, item.fileKey, entry, item.notes, measured)
 					return h, diffChanged || annChanged
 				}
 				initModel := model.Peek()
@@ -383,7 +380,7 @@ func renderChangeFileSection(
 					}, func(value any) {
 						sel := value.(diffLineSelection)
 						if item := entryData.Peek(); sel.ok && item != nil {
-							renderLineSelectionBar(state, model, o, item.file, item.fileKey, entry, sel.lines)
+							renderLineSelectionBar(state, model, o, item.file, item.identity, item.fileKey, entry, sel.lines)
 						}
 					})
 				} else {
@@ -526,7 +523,7 @@ func renderStickyFileHeader(
 		if cur == nil {
 			return false
 		}
-		return state.isFileViewed(cur.file)
+		return state.isFileViewed(cur.file, cur.identity.AllowStaging)
 	})
 	pathTooltip := func() string {
 		cur := entryData.Get()
@@ -559,7 +556,7 @@ func renderStickyFileHeader(
 	var source threadcore.ChangeFileIdentity
 	var version, menuVersion uint64
 	current := func() bool {
-		return matchesFileIdentity(source, derefChangesData(panelchrome.PeekPtr(state.source)))
+		return fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
 	}
 	toggleViewed := func() {
 		cur := entryData.Peek()
@@ -567,8 +564,8 @@ func renderStickyFileHeader(
 			return
 		}
 		defer state.Refresh()
-		next := !state.isFileViewed(cur.file)
-		state.setFileViewed(cur.file, next)
+		next := !state.isFileViewed(cur.file, cur.identity.AllowStaging)
+		state.setFileViewed(cur.file, cur.identity.AllowStaging, next)
 		if next {
 			state.setEntryExpanded(fileKey, false, true)
 		} else {
@@ -606,7 +603,7 @@ func renderStickyFileHeader(
 	readers.WatchChange(func() any { return entryData.Get() }, func() {
 		var next threadcore.ChangeFileIdentity
 		if item := entryData.Peek(); item != nil {
-			next = sourceOf(model.Peek().snap.data, item.file).ChangeFileIdentity
+			next = item.identity
 		}
 		if source == next {
 			return

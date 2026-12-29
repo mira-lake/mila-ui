@@ -86,7 +86,7 @@ func TestQuickJumpAllowsRevealedDraftTestFile(t *testing.T) {
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("popover still open")
 	}
-	if target == "" || len(calls) != 1 || calls[0] != target || st.SelectedPath != target {
+	if target != "foo_test.go" || len(calls) != 1 || calls[0] != "foo_test.go" || st.SelectedPath != "foo_test.go" {
 		t.Fatalf("target=%q calls=%v selected=%q", target, calls, st.SelectedPath)
 	}
 }

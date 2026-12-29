@@ -174,3 +174,75 @@ func TestNoteMetadataRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestInlineDeleteBeforeLayoutAcrossOrigin(t *testing.T) {
+	for _, change := range []string{"root", "scope"} {
+		for _, timing := range []string{"before-layout", "after-frame"} {
+			for _, input := range []string{"space", "pointer"} {
+				t.Run(change+"/"+timing+"/"+input, func(t *testing.T) {
+					snap := func(root string, scope changespanel.Scope) *changespanel.Data {
+						return &changespanel.Data{
+							RootPath: root,
+							Scope:    scope,
+							Files:    []changespanel.File{{Path: "a", Revision: "r1", OldText: "old", NewText: "one"}},
+							Notes:    []changespanel.ReviewNote{{Path: "a", Line: 1, ID: "n", Body: "original"}},
+						}
+					}
+					d := snap("/one", changespanel.ScopeUncommitted)
+					var state changespanel.State
+					state.ExpandAll(d.Files)
+					var deleted []string
+					var src *ui.Signal[*changespanel.Data]
+					tt, src := reviewPanel(t, &state, d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+						OnDeleteNote: func(id string) {
+							cur := src.Peek()
+							deleted = append(deleted, cur.RootPath+":"+string(cur.Scope)+":"+id)
+						},
+					})
+					const label = "Delete note"
+					btn, ok := tt.Find(label)
+					if !ok {
+						t.Fatal("missing delete button")
+					}
+					if input == "pointer" {
+						tt.Press(btn.Center(), 0)
+					} else {
+						if err := tt.Focus(label); err != nil {
+							t.Fatal(err)
+						}
+						tt.KeyPress(0, ui.KeySpace)
+					}
+					if change == "root" {
+						src.Set(snap("/two", changespanel.ScopeUncommitted))
+					} else {
+						src.Set(snap("/one", changespanel.ScopeBranch))
+					}
+					if timing == "after-frame" {
+						for range 3 {
+							tt.Frame()
+						}
+					}
+					if input == "pointer" {
+						tt.Release(btn.Center())
+					} else {
+						tt.KeyRelease(0, ui.KeySpace)
+					}
+					if len(deleted) != 0 {
+						t.Fatalf("stale delete crossed %s boundary (%s): %v", change, timing, deleted)
+					}
+					for range 3 {
+						tt.Frame()
+					}
+					// A fresh click on the new card must still delete in the new origin.
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					if len(deleted) != 1 {
+						t.Fatalf("fresh delete after %s switch failed: %v", change, deleted)
+					}
+				})
+			}
+		}
+	}
+}

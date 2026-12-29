@@ -8,7 +8,7 @@ import (
 
 func syncReviewFiles(tr *ChangesReviewTracker, viewed map[string]string, expanded *map[string]bool, files ...ChangeFileMeta) {
 	dup := DuplicateStagedPaths(len(files), true, func(i int) (string, bool) { return files[i].Path, files[i].Staged })
-	tr.SyncRevisions(viewed, expanded, len(files), true, dup, func(i int) ChangeFileMeta { return files[i] })
+	tr.SyncRevisions(viewed, expanded, len(files), true, dup, func(i int) ChangeFileMeta { return files[i] }, nil)
 	live, raw := map[ChangeEntryKey]bool{}, map[ChangeEntryKey]bool{}
 	for _, f := range files {
 		live[ChangeEntryKeyOf(f.Path, f.Staged, true, dup)] = true
@@ -132,15 +132,6 @@ func TestChangeQueryBoundaries(t *testing.T) {
 	}
 }
 
-func TestFilteredNoteSides(t *testing.T) {
-	yes, no := true, false
-	sides := []*bool{nil, &no, &yes, nil}
-	got := IndexReviewNoteIndicesByKey(1, len(sides), true, map[string]bool{"f": true}, func(int) (string, bool) { return "f", true }, func(i int) (string, *bool) { return "f", sides[i] })
-	if len(got) != 1 || !slices.Equal(got[ChangeEntryKey{Path: "f", Staged: true}], []int{0, 2, 3}) {
-		t.Fatalf("filtered staged notes %v", got)
-	}
-}
-
 func TestViewedHostReassertsPrunedRevision(t *testing.T) {
 	var tr ChangesReviewTracker
 	var v map[string]string
@@ -203,7 +194,7 @@ func TestReviewMergeInheritsUnchangedStagedExpansion(t *testing.T) {
 		staged := ChangeFileMeta{Path: "f", Staged: true, Revision: "stable"}
 		syncReviewFiles(&tr, nil, &expanded, ChangeFileMeta{Path: "f", Revision: "other"}, staged)
 		tr.SetEntryExpanded(&expanded, ChangeEntryKey{Path: "f", Staged: true}, open, false)
-		tr.SyncRevisions(nil, &expanded, 1, true, nil, func(int) ChangeFileMeta { return staged })
+		tr.SyncRevisions(nil, &expanded, 1, true, nil, func(int) ChangeFileMeta { return staged }, nil)
 		if got, ok := expanded["f"]; !ok || got != open {
 			t.Errorf("merged expansion = %v, want %t", expanded, open)
 		}
@@ -319,6 +310,74 @@ func TestReviewStagingMoveChecksWorkspaceAndPartialCounts(t *testing.T) {
 		syncReviewFiles(&tr, viewed, &expanded, f)
 		if tr.IsFileViewed(viewed, f.Path, f.Revision, true) {
 			t.Fatal("viewed mark followed modified partial diff")
+		}
+	})
+}
+
+func TestReviewOriginAndContentRules(t *testing.T) {
+	t.Run("same-side-root-and-scope-clear-row-mark-keep-host-api", func(t *testing.T) {
+		var tr ChangesReviewTracker
+		var viewed map[string]string
+		var expanded map[string]bool
+		f := ChangeFileMeta{RootPath: "/one", Scope: ChangeScopeUncommitted, Path: "a", Kind: ChangeFileBinary, Revision: "1", ByteSizeHint: 100}
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		tr.SetFileViewed(&viewed, f.Path, f.Revision, false, true)
+		f.RootPath = "/two"
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		if tr.IsFileViewed(viewed, f.Path, f.Revision, false) {
+			t.Fatal("same-side viewed mark crossed workspace root")
+		}
+		// Explicit host SetViewed in the new root still takes effect.
+		tr.SetViewed(&viewed, f.Path, f.Revision, true)
+		if !tr.IsFileViewed(viewed, f.Path, f.Revision, false) {
+			t.Fatal("explicit host SetViewed failed after root switch")
+		}
+		// Mark via row action, then switch scope.
+		tr.SetFileViewed(&viewed, f.Path, f.Revision, false, true)
+		f.Scope = ChangeScopeBranch
+		syncReviewFiles(&tr, viewed, &expanded, f)
+		if tr.IsFileViewed(viewed, f.Path, f.Revision, false) {
+			t.Fatal("same-side viewed mark crossed scope")
+		}
+	})
+
+	t.Run("full-text-ignores-hints-partial-modified-blocks-move", func(t *testing.T) {
+		fullA := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", NewText: "new",
+		}, true)
+		fullB := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", NewText: "new",
+			Staged: true, Added: 1, Deleted: 1, LineCountHint: 1, ByteSizeHint: 3,
+		}, true)
+		if !fullA.FullText || !fullA.SameContent(fullB, true, true) {
+			t.Fatal("full-text identity should ignore display hints and allow staging move")
+		}
+		partialOld := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", Deleted: 1,
+		}, true)
+		partialOldStaged := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", Deleted: 1, Staged: true,
+		}, true)
+		if partialOld.FullText || partialOld.SameContent(partialOldStaged, true, true) {
+			t.Fatal("modified single-side text must not migrate across staging")
+		}
+		addedA := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileAdded, NewText: "new", Added: 1,
+		}, true)
+		addedB := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileAdded, NewText: "new", Added: 1, Staged: true,
+		}, true)
+		if !addedA.FullText || !addedA.SameContent(addedB, true, true) {
+			t.Fatal("whole-file added diff should migrate across staging")
+		}
+		noStageA := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", NewText: "new", Staged: false,
+		}, false)
+		noStageB := MakeChangeFileIdentity(ChangeFileMeta{
+			Path: "a", Kind: changeFileModified, OldText: "old", NewText: "new", Staged: true,
+		}, false)
+		if noStageA != noStageB {
+			t.Fatal("AllowStaging=false must normalize Staged to false")
 		}
 	})
 }

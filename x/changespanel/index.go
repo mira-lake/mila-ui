@@ -372,7 +372,7 @@ func renderIndexTree(
 		},
 		Trailing: func(item filetree.Item) {
 			if file, ok := tree.files[item.ID]; ok {
-				renderIndexTrailing(file, state.isFileViewed(file))
+				renderIndexTrailing(file, state.isFileViewed(file, data.AllowStaging))
 				return
 			}
 			if count, ok := tree.counts[item.ID]; ok {
@@ -403,7 +403,7 @@ func indexItems(state *State, files []File, staging bool, duplicates map[string]
 		if duplicates[file.Path] {
 			name = sideLabel(name, file.Staged, locale)
 		}
-		viewed := state.isFileViewed(file)
+		viewed := state.isFileViewed(file, staging)
 		items = append(items, list.Item{
 			ID: id, Title: name, Context: dir,
 			Leading:  func() { icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{}) },

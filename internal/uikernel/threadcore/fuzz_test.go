@@ -78,7 +78,7 @@ func FuzzChangesQueryAndReviewTracker(f *testing.F) {
 		}); rc < 0 || rc > len(entries) {
 			t.Fatalf("ReviewedCount = %d out of [0, %d]", rc, len(entries))
 		}
-		tr.SyncRevisions(viewed, &expanded, len(entries), allowStaging, dups, func(i int) threadcore.ChangeFileMeta { return entries[i] })
+		tr.SyncRevisions(viewed, &expanded, len(entries), allowStaging, dups, func(i int) threadcore.ChangeFileMeta { return entries[i] }, nil)
 		_ = threadcore.ComputeDiffStatsExtremes(len(entries), func(i int) (string, threadcore.ChangeFileKind, uint64, uint64) {
 			return entries[i].Path, entries[i].Kind, entries[i].Added, entries[i].Deleted
 		})
