@@ -27,6 +27,14 @@ func openSession(t *testing.T, path string, auto bool) *sessionWindow {
 func mountSession(t *testing.T, path string, auto bool, width float32) *sessionWindow {
 	t.Helper()
 	doc := &filepanel.Document{Path: path, Revision: "1", Content: "A"}
+	w := mountPanelDocument(t, doc, auto, width)
+	w.replace("B")
+	return w
+}
+
+func mountPanelDocument(t *testing.T, doc *filepanel.Document, auto bool, width float32) *sessionWindow {
+	t.Helper()
+	path := doc.Path
 	w := &sessionWindow{saveWindow: &saveWindow{
 		visible: ui.NewSignal(true), doc: ui.NewSignal(doc),
 		data:  ui.NewSignal(&filepanel.Data{Document: doc}),
@@ -58,7 +66,6 @@ func mountSession(t *testing.T, path string, auto bool, width float32) *sessionW
 	w.SetLocale("en")
 	w.Frame()
 	clickEditorBody(t, w.Tester, path)
-	w.replace("B")
 	return w
 }
 

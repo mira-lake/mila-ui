@@ -686,7 +686,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 					}
 				})
 			} else {
-				doc.loadMarkdown(&state.Markdown)
+				q.importDraft(doc).loadMarkdown(&state.Markdown)
 			}
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
@@ -751,7 +751,7 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if q := state.save.queue; q != nil && q.buffer != nil {
 		buf, q.buffer = q.buffer, nil
 	} else {
-		buf = doc.newCodeBuffer()
+		buf = q.importDraft(doc).newCodeBuffer()
 	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key

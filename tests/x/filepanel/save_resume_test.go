@@ -70,9 +70,12 @@ func TestResumeUnsentWrite(t *testing.T) {
 func TestResumeWithdrawnDraft(t *testing.T) {
 	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
 		t.Run(path, func(t *testing.T) {
-			w := mountSession(t, path, true, 760)
+			w := mountPanelDocument(t, &filepanel.Document{Path: path, Content: "A", Revision: "1"}, true, 760)
 			draft := "B"
 			w.selectDocument(&filepanel.Document{Path: path, Content: "A", Revision: "2", Draft: &draft})
+			if got := w.panelText(path); got != draft {
+				t.Fatalf("restored draft %q", got)
+			}
 			clickEditorBody(t, w.Tester, path)
 			w.replace("A")
 			if w.panel.HasUnsavedChanges(path) {

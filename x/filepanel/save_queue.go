@@ -172,9 +172,8 @@ func (p *savePipeline) publish(q *saveSession, doc *Document, keepDirty bool) {
 func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	q.adopt(doc)
 	p.discard(q.key.path, reportChange)
-	// A peer confirmation can clean the editor while a write still
-	// defers the host's release. Only a delivered draft needs a release.
-	if q.hostDraft != nil {
+	// A different draft on the replacement already belongs to the host.
+	if q.hostDraft != nil && (doc.Draft == nil || *doc.Draft == q.hostDraft()) {
 		p.notify(q, nil)
 	} else {
 		p.discard(q.key.path, reportDraft)

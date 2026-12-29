@@ -198,23 +198,46 @@ type draftRelease struct {
 }
 
 func (p *savePipeline) releaseDrafts(doc *Document) *Document {
+	var pending []draftRelease
 	for _, release := range p.releases {
-		if doc != nil && doc.Path == release.session.key.path && doc.Draft != nil {
+		samePath := doc != nil && doc.Path == release.session.key.path
+		if samePath && doc.Loading {
+			pending = append(pending, release)
+			continue
+		}
+		if samePath && doc.Draft != nil {
+			next := *doc
+			doc = &next
 			if *doc.Draft != release.read() {
-				// A replacement draft at the confirmed revision also supersedes
-				// the clean undo history parked by the previous mount.
-				if q := p.queue; q == release.session && doc.Revision == q.base {
+				// A replacement draft supersedes parked history, including a
+				// confirmed snapshot restored before its revision was published.
+				if q := p.queue; q != nil && (q.buffer != nil || q.markdown != nil) && !q.dirty() {
+					a := q.capture()
+					next.Content = a.text(q.key.kind)
 					q.buffer, q.markdown = nil, nil
 				}
 				continue
 			}
-			// The release callback runs after the editor has loaded this snapshot.
-			clean := *doc
-			clean.Draft = nil
-			doc = &clean
+			next.Draft = nil
 		}
 		p.notify(release.session, nil)
 	}
-	p.releases = nil
+	p.releases = pending
+	return doc
+}
+
+// Imported drafts and readers sent to the host share one lifetime.
+// An external load may precede delivery of the old reader's release.
+func (q *saveSession) importDraft(doc *Document) *Document {
+	if q == nil || doc.Draft == nil {
+		return doc
+	}
+	draft := *doc.Draft
+	if q.hostDraft != nil && q.hostDraft() == draft {
+		clean := *doc
+		clean.Draft = nil
+		return &clean
+	}
+	q.hostDraft = func() string { return draft }
 	return doc
 }
