@@ -422,6 +422,18 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			}),
 		)
 
+	var readOnlyBody ui.Element
+	revealCard := func() {
+		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		// In a short viewport the quote may occupy the entire visible card.
+		body := readingSlot.Element()
+		if editingMemo.Peek() {
+			body = editorSlot.Element()
+		} else if peekBool(rv.readOnly) {
+			body = readOnlyBody
+		}
+		body.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	card.Children(func() {
 		// Quote header row (locate button when current, informational group when historical).
 		quoteRow := ui.Row().
@@ -541,7 +553,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						}
 					}
 				})
-				attachLocationReveal(c, st, quoteBtn, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)
+				attachLocationReveal(c, st, quoteBtn, revealCard, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)
 			})
 
 			notValidMemo := ui.NewMemo(func() bool { return !rv.validMemo.Get() })
@@ -677,7 +689,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 		})
 
 		ui.Show(showReadOnlyText, func() {
-			ui.Text(displayComment).
+			ui.Text(displayComment).Ref(&readOnlyBody).
 				Selectable().
 				Style(
 					s.LineHeight(1.5),

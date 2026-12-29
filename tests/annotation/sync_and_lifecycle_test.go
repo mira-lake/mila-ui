@@ -1066,6 +1066,9 @@ func TestLocateScrollsOffscreenTargetInSharedScrollViewBeforeFocusing(t *testing
 	if !tt.Focused("Locate source for annotation 1") {
 		t.Fatal("LocateNote did not scroll offscreen Review into view and focus its quote")
 	}
+	if body, ok := tt.AccessByRole(ui.RoleButton, "Annotation 1"); !ok || body.Offscreen || body.Bounds.Y+body.Bounds.H > 260 {
+		t.Errorf("body outside viewport: %+v", body.Bounds)
+	}
 
 	// Now Reader marker 1 is scrolled offscreen above; LocateSource must scroll back up and focus it.
 	if !st.LocateSource(note.ID) {

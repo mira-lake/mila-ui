@@ -704,13 +704,14 @@ func mountParagraphMarker(r *readerMount, noteID uint64) {
 		}
 	})
 
-	attachLocationReveal(c, st, marker, noteID, true, r.locSeqSig, r.gate, func() bool { return r.disabledNow() }, r.currentMemo)
+	attachLocationReveal(c, st, marker, nil, noteID, true, r.locSeqSig, r.gate, func() bool { return r.disabledNow() }, r.currentMemo)
 }
 
 func attachLocationReveal(
 	c *ui.Context,
 	st *State,
 	target ui.Element,
+	revealCard func(),
 	noteID uint64,
 	source bool,
 	locSeqSig *ui.Signal[uint64],
@@ -750,6 +751,13 @@ func attachLocationReveal(
 		return !a.Hidden && !a.Inactive && !a.Disabled && !a.IgnoreInput && !disabledNow() && isValidPeek()
 	}
 
+	reveal := func() {
+		if revealCard != nil {
+			revealCard()
+			return
+		}
+		target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
 	tryReveal := func(initialMount bool) {
 		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
 			return
@@ -761,7 +769,7 @@ func attachLocationReveal(
 				target.AutoFocus()
 			}
 			if target.Bounds().H > 0 {
-				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				reveal()
 				target.Focus()
 				if ui.Untrack(target.Focused) {
 					pending := st.core.BeginLocationPlacement()
@@ -775,7 +783,7 @@ func attachLocationReveal(
 			return
 		}
 		if !initialMount && canScrollPeek() && target.Bounds().H > 0 {
-			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			reveal()
 			target.Repaint()
 		}
 	}
@@ -830,7 +838,7 @@ func attachLocationReveal(
 				return
 			}
 			if st.core.ConsumeLocationIfPlaced(noteID, source, true) {
-				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				reveal()
 				target.Focus()
 			}
 		})
