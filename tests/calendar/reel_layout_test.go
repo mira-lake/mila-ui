@@ -54,3 +54,44 @@ func TestTimeOnlyReelPreservesBoundDateAfterRelativeLayout(t *testing.T) {
 		t.Fatalf("time-only edit mutated original date: got=%v want=%v confirmed=%v", got, want, confirmed)
 	}
 }
+
+func TestTimeOnlyReelEmptyBinding(t *testing.T) {
+	today := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
+	minDay := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, mode := range []string{"direct", "switch", "back"} {
+		t.Run(mode, func(t *testing.T) {
+			var state calendar.DateReelState
+			value := ui.NewSignal(time.Time{})
+			layout := ui.NewSignal(calendar.DateReelRelative)
+			if mode == "direct" {
+				layout.Set(calendar.DateReelTime)
+			}
+			h := testkit.New(t, func() {
+				ui.DynamicOn(layout.Get, func(l calendar.DateReelLayout) {
+					calendar.DateReel(&state, value, calendar.DateReelOptions{
+						Layout: l, Clock: calendar.DateReelClock24, MinuteStep: 5,
+						Today:       func() time.Time { return today },
+						Constraints: func() calendar.DateConstraints { return calendar.DateConstraints{Min: minDay} },
+					})
+				})
+			}, testkit.WithSize(520, 560), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			layout.Set(calendar.DateReelTime)
+			h.Frame()
+			h.MustClickRole(ui.RoleStepper, "Hour")
+			h.Key(0, ui.KeyDown)
+			want := today.Add(time.Hour)
+			if mode == "back" {
+				layout.Set(calendar.DateReelRelative)
+				h.Frame()
+				h.MustClickRole(ui.RoleStepper, "Hour")
+				want = minDay.Add(10 * time.Hour)
+			}
+			h.Key(0, ui.KeyEnter)
+			if !value.Peek().Equal(want) {
+				t.Fatalf("confirmed %v, want %v", value.Peek(), want)
+			}
+		})
+	}
+}
