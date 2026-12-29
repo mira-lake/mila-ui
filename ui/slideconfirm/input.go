@@ -301,6 +301,9 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	travel := x - start
 	if travel >= slideDragSlop {
 		st.draggedSig.Set(true)
+	} else if travel <= 0 {
+		// Keep the drag tolerance only while still ahead of the press.
+		st.draggedSig.Set(false)
 	}
 	progress := min(max(st.grabProgress+travel/span, 0), 1)
 	if ev.Kind == ui.PointerMove {
