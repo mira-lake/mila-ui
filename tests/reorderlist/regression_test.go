@@ -2474,3 +2474,33 @@ func TestListItemSelectableMatchesSelectionConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestListRebuildDuringDragReleasesState(t *testing.T) {
+	var state reorderlist.State
+	rebuilt := ui.NewSignal(false)
+	var moves []reorderlist.Move
+	tt := testkit.New(t, func() {
+		ui.DynamicOn(rebuilt.Get, func(next bool) {
+			items := []reorderlist.Item{{ID: "a", Title: "Alpha", Disabled: next}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
+			reorderlist.List(&state, items, reorderlist.Options{OnReorder: func(m reorderlist.Move) { moves = append(moves, m) }})
+		})
+	}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	end := ui.Point{X: x, Y: y + 60}
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(end)
+	if !state.Dragging() {
+		t.Fatal("drag did not start")
+	}
+	rebuilt.Set(true)
+	tt.Frame()
+	tt.Release(end)
+	state.FocusHandle("b")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(200 * time.Millisecond)
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "b", From: 1, To: 2}) {
+		t.Fatalf("moves after rebuild = %+v", moves)
+	}
+}
