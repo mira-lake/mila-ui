@@ -211,49 +211,6 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 	return calls, roots, symbols, true
 }
 
-// For forms without copied code, follow named render functions from the
-// registered callback. Their actual import scopes identify the public controls.
-func (g *gallerySource) renderCalls(row bindings, packages publicPackages) []controlCall {
-	var calls []controlCall
-	seen := map[*ast.FuncDecl]bool{}
-	var visit func(ast.Node) bool
-	visit = func(node ast.Node) bool {
-		call, ok := node.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		imports := g.imports[g.fset.File(call.Pos()).Name()]
-		if ctl, ok := packages.publicCall(call, imports, false); ok {
-			calls = append(calls, ctl)
-		} else if fn := g.namedFunction(call.Fun); fn != nil && strings.HasPrefix(fn.Name.Name, "render") && !seen[fn] {
-			seen[fn] = true
-			ast.Inspect(fn.Body, visit)
-		}
-		return true
-	}
-	for _, field := range []string{"customRender", "render"} {
-		if render := fieldExpr(row, field); render != nil {
-			if fn := g.namedFunction(render); fn != nil {
-				seen[fn] = true
-				ast.Inspect(fn.Body, visit)
-			} else {
-				ast.Inspect(render, visit)
-			}
-		}
-	}
-	// Some factories take the actual render callback at the registration.
-	if call, ok := row["registration"].(*ast.CallExpr); ok {
-		ast.Inspect(call, func(node ast.Node) bool {
-			if fn, ok := node.(*ast.FuncLit); ok {
-				ast.Inspect(fn.Body, visit)
-				return false
-			}
-			return true
-		})
-	}
-	return calls
-}
-
 func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages, asset galleryExamples) {
 	f.assetStatus = asset.status
 	fragments, exists := asset.forms[f.Code]
@@ -280,7 +237,7 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		roots = append(roots, direct...)
 	}
 	if g != nil && (len(f.examples) == 0 || len(calls) == 0 && f.assetStatus == "unreadable") {
-		calls = g.renderCalls(row, packages)
+		calls = g.renderCalls(row, packages, f)
 	}
 	rendered, controls := map[string]bool{}, map[string]bool{}
 	for _, call := range calls {

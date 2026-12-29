@@ -19,16 +19,7 @@ type sourceLocation struct {
 func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []sourceLocation {
 	var sources []sourceLocation
 	add := func(kind, symbol string, node ast.Node) {
-		const maxLocations = 8
-		if len(sources) == maxLocations {
-			return
-		}
-		start := g.fset.PositionFor(node.Pos(), false)
-		end := g.fset.PositionFor(node.End(), false)
-		loc := sourceLocation{kind, start.Filename, start.Line, end.Line, symbol}
-		if !slices.Contains(sources, loc) {
-			sources = append(sources, loc)
-		}
+		sources = g.addSource(sources, kind, symbol, node)
 	}
 	add("registration", asString(fields["Code"]), registration)
 	factory := registration
@@ -64,6 +55,20 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 			}
 			return true
 		})
+	}
+	return sources
+}
+
+func (g *gallerySource) addSource(sources []sourceLocation, kind, symbol string, node ast.Node) []sourceLocation {
+	const maxLocations = 8
+	if len(sources) == maxLocations {
+		return sources
+	}
+	start := g.fset.PositionFor(node.Pos(), false)
+	end := g.fset.PositionFor(node.End(), false)
+	loc := sourceLocation{kind, start.Filename, start.Line, end.Line, symbol}
+	if !slices.Contains(sources, loc) {
+		sources = append(sources, loc)
 	}
 	return sources
 }

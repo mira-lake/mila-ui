@@ -20,6 +20,8 @@ type gallerySource struct {
 	globals     map[string]ast.Expr
 	ordinals    map[string]int
 	funcs       map[string]*ast.FuncDecl
+	methods     map[member]*ast.FuncDecl
+	fields      map[member]string
 	zh          map[string]string
 	en          map[string]string
 	imports     map[string]map[string]string
@@ -42,6 +44,8 @@ func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, e
 		globals:  map[string]ast.Expr{},
 		ordinals: map[string]int{},
 		funcs:    map[string]*ast.FuncDecl{},
+		methods:  map[member]*ast.FuncDecl{},
+		fields:   map[member]string{},
 		imports:  map[string]map[string]string{},
 	}
 	if g.zh, err = decodeMessages(in.zh, "zh-Hans"); err != nil {
@@ -57,8 +61,14 @@ func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, e
 			case *ast.FuncDecl:
 				if node.Recv == nil {
 					g.funcs[node.Name.Name] = node
+				} else if receiver := localType(node.Recv.List[0].Type); receiver != "" {
+					g.methods[member{receiver, node.Name.Name}] = node
 				}
 			case *ast.GenDecl:
+				if node.Tok == token.TYPE {
+					g.indexFields(node)
+					continue
+				}
 				for ordinal, spec := range valueSpecs(node) {
 					for i, name := range spec.Names {
 						if i < len(spec.Values) {
@@ -164,6 +174,8 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 	}
 	eval := func(expr ast.Expr) any { return g.eval(expr, scope, depth+1) }
 	switch node := node.(type) {
+	case *ast.FuncLit:
+		return node
 	case *ast.BasicLit:
 		switch node.Kind {
 		case token.STRING:
@@ -329,7 +341,7 @@ func dataBinary(op token.Token, x, y any) any {
 }
 
 func (g *gallerySource) entry(literal *ast.CompositeLit, scope evalScope, depth int) bindings {
-	row := bindings{}
+	row := bindings{"scope": maps.Clone(scope)}
 	for _, elt := range literal.Elts {
 		if field, ok := elt.(*ast.KeyValueExpr); ok {
 			if key, ok := field.Key.(*ast.Ident); ok {

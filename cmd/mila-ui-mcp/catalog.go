@@ -146,7 +146,6 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 			return nil, fmt.Errorf("duplicate catalog code %s", code)
 		}
 		row["sources"] = g.formSources(raw, row)
-		row["registration"] = raw
 		rows[key] = row
 	}
 	return rows, nil

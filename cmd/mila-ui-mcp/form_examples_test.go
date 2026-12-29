@@ -314,3 +314,17 @@ func TestApprovalExamplesUnderToolCalls(t *testing.T) {
 		t.Fatalf("x/approval examples = %d, truncated = %v, error = %v", len(example.Examples), example.Truncated, err)
 	}
 }
+
+func TestGallerySourceOnlyControls(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, tc := range []struct{ code, want, exclude, method string }{
+		{"ToolCall-08", "x/toolcall.Thinking", "", "render"},
+		{"Settings-01", "ui/settings.Nested", "ui/settings.SubNavLayout", "renderSectionsShowcase"},
+		{"Settings-02", "ui/settings.SubNavLayout", "ui/settings.Nested", "renderSubNavShowcase"},
+	} {
+		ex, err := c.example(tc.code)
+		if err != nil || !slices.Contains(ex.Controls, tc.want) || slices.Contains(ex.Controls, tc.exclude) || !slices.ContainsFunc(ex.Sources, func(loc sourceLocation) bool { return loc.Symbol == tc.method }) {
+			t.Errorf("%s: %v controls %v sources %v", tc.code, err, ex.Controls, ex.Sources)
+		}
+	}
+}
