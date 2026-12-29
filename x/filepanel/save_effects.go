@@ -111,7 +111,7 @@ func (p *savePipeline) run(e saveEffect) {
 		doc, valid = p.source(q.key)
 		if !valid {
 			if e.kind == sendWrite {
-				p.invalidate(q)
+				p.invalidate(q, doc)
 			}
 			return
 		}

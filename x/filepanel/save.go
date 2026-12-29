@@ -51,7 +51,7 @@ type savePipeline struct {
 	view         bool
 	source       func(docSyncKey) (*Document, bool)
 	onSaved      func(string, func() string)
-	canAutoSave  func() bool
+	followUp     func(*Document, saveIntent) saveHandler
 	gate         *overlay.AvailabilityGate
 	timer        saveTimer
 	target       docSyncKey
@@ -67,7 +67,7 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 		if p.gate == gate {
 			p.gate = nil
 			p.releaseDetached()
-			p.onSaved, p.canAutoSave = nil, nil
+			p.onSaved, p.followUp = nil, nil
 		}
 	})
 }
@@ -172,11 +172,11 @@ func (p *savePipeline) autoSaveReady(c *ui.Context, key docSyncKey, enabled, can
 		p.queue.failed = false
 	}
 	p.lastAutoSave = enabled
-	if !enabled || !canSave || p.queue.paused() {
+	if !enabled || p.queue.paused() {
 		p.cancelAutoSave()
 		return false
 	}
-	return p.updateAutoSave(c, key, dirty, turnedOn, inputPending)
+	return p.updateAutoSave(c, key, dirty, turnedOn, inputPending || !canSave)
 }
 
 // Native source markers can catch up after typing, a toolbar undo, or
@@ -228,7 +228,7 @@ func (s *State) saveEditor() saveEditor {
 
 func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string, error))) {
 	if !s.inputPending() {
-		s.save.submit(key, send)
+		s.save.submit(key, explicitSave, send)
 	}
 }
 
@@ -275,7 +275,7 @@ func (s *State) flushAutoSave(send func(SaveRequest, func(string, error))) {
 		dirty = s.hasMDSynced && s.mdSyncedKey == key && ui.Untrack(func() bool { return s.Markdown.Dirty() })
 	}
 	if dirty && !s.inputPending() {
-		s.saveDocument(key, send)
+		s.save.submit(key, automaticSave, send)
 	} else {
 		s.cancelAutoSave()
 	}
@@ -292,7 +292,7 @@ func (s *ViewState) inputPending() bool {
 
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
-		s.save.submit(key, o.OnSave)
+		s.save.submit(key, explicitSave, o.OnSave)
 	}
 }
 

@@ -118,7 +118,7 @@ func TestDiscardViewRetiresPendingSave(t *testing.T) {
 	s.save.attach(&Document{Path: key.path, Revision: "1"}, key, saveEditor{code: &s.Code, md: &s.Markdown, edits: &s.fileEdits})
 	q := s.save.queue
 	var done func(string, error)
-	s.save.submit(key, func(_ SaveRequest, complete func(string, error)) { done = complete })
+	s.save.submit(key, explicitSave, func(_ SaveRequest, complete func(string, error)) { done = complete })
 	s.discardDocument()
 	done("late", nil)
 	if q.flight != nil || q.editor != nil || s.save.queue != nil {

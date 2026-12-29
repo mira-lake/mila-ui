@@ -206,7 +206,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 			p.retire(q)
 		} else {
 			p.queue, q.editor = nil, nil
-			q.flight.queued = false
+			q.flight.queued = noSave
 		}
 		return
 	}
@@ -228,12 +228,15 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	}
 	p.queue, q.editor = nil, nil
 	if q.flight != nil {
-		q.flight.queued = flush && q.hasDocument() && !q.submittedSession()
+		q.flight.queued = noSave
+		if flush && q.hasDocument() && !q.submittedSession() {
+			q.flight.queued = automaticSave
+		}
 		return
 	}
 	if !q.dirty() {
 		p.retire(q)
-	} else if flush && !q.failed {
+	} else if flush && q.key.path != "" && !q.failed {
 		p.start(q, q.capture(), send)
 	}
 }

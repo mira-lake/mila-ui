@@ -494,7 +494,7 @@ func (s *State) detach() {
 	// must not receive another write after unmount.
 	for _, q := range s.save.paths {
 		if q.flight != nil {
-			q.flight.queued = false
+			q.flight.queued = noSave
 		}
 	}
 	s.rootHandle = ui.Element{}

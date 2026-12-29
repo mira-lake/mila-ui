@@ -84,12 +84,22 @@ func (a *saveAttempt) text(kind Kind) string {
 	return snapshotText(a.code)
 }
 
+type saveHandler func(SaveRequest, func(string, error))
+
+type saveIntent uint8
+
+const (
+	noSave saveIntent = iota
+	explicitSave
+	automaticSave
+)
+
 type saveFlight struct {
 	id   uint64
 	base string
 	saveAttempt
 	latest              *Document
-	queued              bool
+	queued              saveIntent
 	pendingConfirmation bool
 }
 
@@ -238,7 +248,7 @@ func (e *saveEditor) available(kind Kind) bool {
 	return e != nil && (kind == KindMarkdown || e.code.Buffer != nil)
 }
 
-func (p *savePipeline) submit(key docSyncKey, send func(SaveRequest, func(string, error))) {
+func (p *savePipeline) submit(key docSyncKey, intent saveIntent, send func(SaveRequest, func(string, error))) {
 	p.begin()
 	defer p.end()
 	q := p.queue
@@ -247,7 +257,7 @@ func (p *savePipeline) submit(key docSyncKey, send func(SaveRequest, func(string
 	}
 	p.cancelAutoSave()
 	if f := q.flight; f != nil {
-		f.queued = true
+		f.queued = intent
 		return
 	}
 	a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(key.kind) })
@@ -269,10 +279,14 @@ func (p *savePipeline) start(q *saveSession, a saveAttempt, send func(SaveReques
 	p.enqueue(saveEffect{kind: sendWrite, session: q, id: p.nextID, send: send})
 }
 
-func (p *savePipeline) invalidate(q *saveSession) {
+func (p *savePipeline) invalidate(q *saveSession, doc *Document) {
 	if p.view {
 		p.retireViewSave()
 		q.failed = !q.conflicted()
+	} else if doc != nil {
+		// A different kind at the same path is still in this workspace.
+		// Let attach release the previous host reader on replacement.
+		q.flight = nil
 	} else {
 		p.retire(q)
 	}
@@ -290,15 +304,22 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 		defer p.end()
 		doc, valid := p.source(q.key)
 		if !valid {
-			p.invalidate(q)
+			p.invalidate(q, doc)
 			return
 		}
 		p.observe(q, doc, false)
-		p.finish(q, revision, err, send)
+		followUp := send
+		if !p.view {
+			followUp = nil
+			if f.queued != noSave && p.followUp != nil {
+				followUp = p.followUp(doc, f.queued)
+			}
+		}
+		p.finish(q, revision, err, followUp)
 	})
 }
 
-func (p *savePipeline) finish(q *saveSession, revision string, err error, send func(SaveRequest, func(string, error))) {
+func (p *savePipeline) finish(q *saveSession, revision string, err error, send saveHandler) {
 	f := q.flight
 	q.flight = nil
 	current := !q.reload && q.base == f.base
@@ -322,7 +343,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 	dirty := q.dirty()
 	p.publish(q, f.latest, p.view && (dirty || q.composing()))
 	var draft func() string
-	if !q.reload && q.hasDocument() && (f.queued || current && err != nil || ok && p.onSaved != nil) {
+	if !q.reload && q.hasDocument() && (f.queued != noSave || current && err != nil || ok && p.onSaved != nil) {
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
 		if same && err != nil {
@@ -336,10 +357,10 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send f
 		if current && err != nil && f.pendingConfirmation {
 			dirty = p.applyMarkdownConfirmation(q, a)
 			if !dirty {
-				f.queued = false
+				f.queued = noSave
 			}
 		}
-		if !same && f.queued && !q.paused() && (active || p.canAutoSave != nil && p.canAutoSave()) {
+		if !same && f.queued != noSave && !q.paused() && send != nil {
 			if active {
 				p.cancelAutoSave()
 			}
