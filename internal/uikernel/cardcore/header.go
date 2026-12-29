@@ -167,7 +167,6 @@ func ResolveCallFrame(in CallFrameInput) CallFramePlan {
 		}
 	}
 	running := in.Busy && !in.RecapBeam && !in.CompactionField && !in.RetryField
-	plan.ShowRunningFrame = running && !in.SoftAttention && !attentionFrame && !in.Failed
 	if running && !in.ActivityMarkerOnly && !in.ShowingDetail {
 		plan.ShowActivityOutline = true
 	} else if in.StrokeElevation && plan.Edge != BorderNone && !attentionFrame && !in.Failed {
@@ -178,6 +177,8 @@ func ResolveCallFrame(in CallFrameInput) CallFramePlan {
 			plan.OLEDState = OLEDHover
 		}
 	}
+	// An expanded stroke already occupies the focus tier.
+	plan.ShowRunningFrame = running && !in.SoftAttention && !attentionFrame && !in.Failed && plan.OLEDState != OLEDFocus
 	return plan
 }
 

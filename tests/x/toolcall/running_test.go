@@ -179,3 +179,68 @@ func TestRunningNonDisclosurePress(t *testing.T) {
 	}
 	h.Release(p)
 }
+
+func TestRunningRowScopedFrame(t *testing.T) {
+	for _, opts := range []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack}, {Mode: theme.AppearanceBlack, HighContrast: true},
+	} {
+		t.Run(fmt.Sprintf("%s/hc%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
+			app := theme.NewAppearance(opts)
+			tok := app.Tokens()
+			open, busy, failed := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				theme.WithAppearance(app, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Background(tok.Surface.Canvas)).Children(func() {
+						toolcall.ToolCall(open, toolcall.Options{
+							Name: prop.Str("Run"), Style: toolcall.Outlined,
+							Busy: busy.Get, Failed: failed.Get,
+							Detail: func() { ui.Text("Output") },
+						})
+					})
+				})
+			}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(420, 120), testkit.WithReduceMotion(true))
+			check := func(state string) {
+				t.Helper()
+				busy.Set(false)
+				idle := readRowPaint(h)
+				busy.Set(true)
+				running := readRowPaint(h)
+				failed.Set(true)
+				if got := readRowPaint(h); got != running {
+					t.Errorf("%s: failure changed running paint from %v to %v", state, running, got)
+				}
+				failed.Set(false)
+				if opts.Mode == theme.AppearanceBlack {
+					if running.face != idle.face || running.edge.R < idle.edge.R || running.edge.R != running.edge.G || running.edge.G != running.edge.B {
+						t.Errorf("%s: black row lost elevation or changed fill: %v -> %v", state, idle, running)
+					}
+					if state == "rest" && (running.face != tok.Surface.Canvas || running.edge.R <= idle.edge.R || running.edge.R >= tok.Border.FrameFocus.R) {
+						t.Errorf("running edge outside resting and focus tiers: %v -> %v", idle, running)
+					}
+				} else if state != "hover" {
+					stroke := tok.Border.Subtle
+					if open.Peek() {
+						stroke = tok.Border.Base
+					}
+					want := theme.Composite(stroke, running.face)
+					if running.face == idle.face || !testkit.RGBANear(testkit.ColorFromStyle(running.edge), testkit.ColorFromStyle(want), 1) {
+						t.Errorf("%s: expected a running wash with edge %v, got %v -> %v", state, want, idle, running)
+					}
+				}
+			}
+			check("rest")
+			h.MoveTo(ui.Point{X: 210, Y: 20})
+			check("hover")
+			h.MoveTo(ui.Point{X: 2, Y: 2})
+			h.Key(0, ui.KeyTab)
+			check("focus")
+			hdr := h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+			if !h.AreaHasColor(ui.Rect{X: 210, Y: hdr.Y, W: 4, H: 6}, tok.Focus.Ring, 2) {
+				t.Error("running disclosure lost its local focus ring")
+			}
+			open.Set(true)
+			check("expanded")
+		})
+	}
+}

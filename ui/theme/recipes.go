@@ -116,7 +116,7 @@ func (tok *Tokens) RunningFrameStyle(fill s.Color) s.Attr {
 		return s.Attr{}
 	}
 	if tok.appearanceTraits().StrokeElevation {
-		return s.BorderColor(tok.Border.Subtle.Mix(tok.Border.FrameFocus, .5))
+		return s.BorderColor(tok.Border.FrameHover.Mix(tok.Border.FrameFocus, .6))
 	}
 	seed := tok.AccentSeed()
 	// At this opacity the normal action blue reads gray on warm surfaces.

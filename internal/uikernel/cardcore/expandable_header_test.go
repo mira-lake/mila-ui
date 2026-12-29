@@ -410,6 +410,7 @@ func TestRunningFrameExclusions(t *testing.T) {
 	for _, in := range []CallFrameInput{
 		{Busy: true, Attention: true}, {Busy: true, AttentionFrame: true}, {Busy: true, SoftAttention: true},
 		{Busy: true, RetryField: true}, {Busy: true, CompactionField: true}, {Busy: true, RecapBeam: true},
+		{Busy: true, ShowingDetail: true, StrokeElevation: true},
 	} {
 		if ResolveCallFrame(in).ShowRunningFrame {
 			t.Errorf("unexpected running frame for %+v", in)
