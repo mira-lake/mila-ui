@@ -173,6 +173,11 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 				markedVer = doc.Version()
 			}
 			if !*committing && el.Valid() {
+				// Blur commits the native mark before OnFocusLeave runs.
+				// Hosts must see this edit as committed during OnChange.
+				if pending && !ui.Untrack(el.Focused) {
+					clearMark()
+				}
 				v.updateSlash()
 				if shortcut && v.o.OnChange != nil {
 					shortcut = false
