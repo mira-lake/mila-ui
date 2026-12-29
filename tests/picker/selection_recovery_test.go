@@ -103,3 +103,24 @@ func TestTreeReloadPreservesRemoveFocus(t *testing.T) {
 		t.Fatalf("Enter changed selection to %v instead of removing missing", ids.Peek())
 	}
 }
+
+func TestPopupSearchOpensWithoutEnabledRows(t *testing.T) {
+	for _, empty := range []bool{true, false} {
+		value := ui.NewSignal("a")
+		choices := ui.NewSignalFunc([]picker.SelectOption(nil), nil)
+		if !empty {
+			choices.Set([]picker.SelectOption{{ID: "a", Label: "Alpha", Disabled: true}})
+		}
+		h := testkit.New(t, func() {
+			picker.Select(value, choices, picker.SelectOptions{Label: prop.Str("Choice"), Query: ui.NewSignal(""), PopupSearch: true})
+		}, testkit.WithReduceMotion(true))
+		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+		value.Set("b")
+		choices.Set([]picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
+		h.SettleFrames(2)
+		h.Key(0, ui.KeyEnter)
+		if value.Peek() != "b" {
+			t.Errorf("empty=%t: selected %q, want b", empty, value.Peek())
+		}
+	}
+}

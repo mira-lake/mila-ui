@@ -66,25 +66,22 @@ func (st *popupSearchCtrl) openPopup() {
 	}
 
 	st.hoveredOptID = ""
-	if st.ro.hasStatusPeek() {
-		if st.core.Open(nil, nil, "", qText) {
-			st.deferInit = st.single != nil
-			st.deferInitQuery = qText
-			st.activeID.Set("")
-			st.openSig.Set(true)
+	var cat pickercore.OptionCatalog
+	var unique []int
+	var singleID string
+	if !st.ro.hasStatusPeek() {
+		if st.single != nil {
+			singleID = st.single.Peek()
 		}
-		return
+		snap := st.snapMemo.Peek()
+		cat = snap.index.Catalog
+		unique = snap.popupIndices(&st.ps)
 	}
-	singleID := ""
-	if st.single != nil {
-		singleID = st.single.Peek()
-	}
-	snap := st.snapMemo.Peek()
-	cat := snap.index.Catalog
-	u := snap.popupIndices(&st.ps)
-
-	if st.core.Open(cat, u, singleID, qText) {
-		st.activeID.Set(st.core.ActiveID())
+	if st.core.Open(cat, unique, singleID, qText) {
+		id := st.core.ActiveID()
+		st.deferInit = st.single != nil && id == ""
+		st.deferInitQuery = qText
+		st.activeID.Set(id)
 		st.openSig.Set(true)
 	}
 }
