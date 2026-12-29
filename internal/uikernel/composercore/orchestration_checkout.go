@@ -111,6 +111,7 @@ func (q *OrchestrationQueue) saveMessages(idx int, current DraftSnapshot, remove
 	messages := make([]QueuedMessage, 0, len(block.Messages))
 	for i, original := range block.Messages {
 		edit, visited := c.drafts[i]
+		delete(c.drafts, i)
 		if i == c.MessageIndex {
 			edit, visited = current.Clone(), true
 		}

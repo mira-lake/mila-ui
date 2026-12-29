@@ -756,3 +756,20 @@ func TestCheckoutMessageEditsFollowReorderedTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestSavedCheckoutMessageOwnership(t *testing.T) {
+	var q OrchestrationQueue
+	block := q.EnqueueMessage(QueuedMessage{Text: "first"})
+	q.Blocks[0].Messages = append(q.Blocks[0].Messages, QueuedMessage{Text: "second"})
+	q.BeginCheckout(block.ID, DraftSnapshot{})
+	old := q.Checkout
+	old.SelectMessage(1, DraftSnapshot{Text: "edited", Attachments: []QueuedAttachment{{Name: "kept"}}})
+	q.CommitCheckout(DraftSnapshot{Text: "second"})
+	stale, _ := old.SelectMessage(0, DraftSnapshot{})
+	if len(stale.Attachments) > 0 {
+		stale.Attachments[0].Name = "changed"
+	}
+	if got := q.Blocks[0].Messages[0].Attachments[0].Name; got != "kept" {
+		t.Fatalf("saved file %q", got)
+	}
+}
