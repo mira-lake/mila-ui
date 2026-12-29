@@ -1,6 +1,7 @@
 package segmented
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -320,6 +321,7 @@ func (m *thumbMotion) paintThumb(
 	p *ui.Painter,
 	r ui.Rect,
 	tok *theme.Tokens,
+	trackBg s.Color,
 	curID string,
 	radius float32,
 	stillNow bool,
@@ -340,6 +342,11 @@ func (m *thumbMotion) paintThumb(
 		return
 	}
 
+	paint := func(box ui.Rect) {
+		box.X += r.X
+		box.Y += r.Y
+		paintThumbBox(p, box, radius, tok, trackBg, dimmed)
+	}
 	if stillNow {
 		if m.animating {
 			m.paintedSettled = true
@@ -350,7 +357,7 @@ func (m *thumbMotion) paintThumb(
 		m.lastRect = target
 		m.hasPos = true
 		m.lastID = curID
-		paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
+		paint(target)
 		return
 	}
 
@@ -359,7 +366,7 @@ func (m *thumbMotion) paintThumb(
 		m.lastID = curID
 		m.lastRect = target
 		m.animsSynced = false
-		paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
+		paint(target)
 		return
 	}
 
@@ -370,7 +377,7 @@ func (m *thumbMotion) paintThumb(
 			m.animsSynced = false
 			m.paintedSettled = true
 			m.markPendingStop(true, target)
-			paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
+			paint(target)
 			return
 		}
 		ax, ay, aw, ah := m.animX.Peek(), m.animY.Peek(), m.animW.Peek(), m.animH.Peek()
@@ -378,10 +385,10 @@ func (m *thumbMotion) paintThumb(
 			m.animsSynced = false
 			m.paintedSettled = true
 			m.markPendingStop(true, target)
-			paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
+			paint(target)
 			return
 		}
-		paintThumbBox(p, ui.Rect{X: r.X + ax, Y: r.Y + ay, W: aw, H: ah}, radius, tok, dimmed)
+		paint(ui.Rect{X: ax, Y: ay, W: aw, H: ah})
 		return
 	}
 
@@ -390,15 +397,14 @@ func (m *thumbMotion) paintThumb(
 		m.animsSynced = false
 	}
 	m.lastID = curID
-	paintThumbBox(p, ui.Rect{X: r.X + target.X, Y: r.Y + target.Y, W: target.W, H: target.H}, radius, tok, dimmed)
+	paint(target)
 }
 
-func paintThumbBox(p *ui.Painter, box ui.Rect, radius float32, tok *theme.Tokens, dimmed bool) {
+func paintThumbBox(p *ui.Painter, box ui.Rect, radius float32, tok *theme.Tokens, trackBg s.Color, dimmed bool) {
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
 	// The moving thumb is opaque so its face stays legible over the track.
-	trackBg := p.Theme().Resolve(tok.Surface.Base)
 	face := theme.Composite(p.Theme().Resolve(tok.Selection.Surface), trackBg)
 	edge := p.Theme().Resolve(tok.Selection.Border)
 	if dimmed {

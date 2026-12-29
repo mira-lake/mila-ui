@@ -158,6 +158,14 @@ func segmentedOptionInk(tok *theme.Tokens, active, disabled bool) s.Color {
 	return tok.Text.Secondary
 }
 
+func (ctx *optionContext) feedbackColors(tok *theme.Tokens) (hover, pressed, hoverInk s.Color) {
+	if ctx.o.Recessed {
+		_, _, hover, pressed, hoverInk = tok.SegmentedRecess()
+		return hover, pressed, hoverInk
+	}
+	return tok.Surface.Hover, tok.Surface.Pressed, tok.Text.Secondary
+}
+
 func menuSlotChrome(st *segmentedMeasureStyle, slotW float32) (leadPad, endGap, trigW, trigPadEnd float32) {
 	leadPad = segmentedMenuLeadPad(st.iconOnly, st.padding, st.padY)
 	endGap = segmentedMenuContentGap
@@ -187,7 +195,7 @@ const (
 
 func attachMenuSlotFeedback(
 	slot, radio ui.Element,
-	activeInk *ui.Signal[bool],
+	feedback *ui.Signal[menuFeedbackKind],
 	ctx *optionContext,
 	id string,
 	menuOpen *ui.Signal[bool],
@@ -219,16 +227,11 @@ func attachMenuSlotFeedback(
 		return menuFeedbackNone
 	}
 
-	var lastKind menuFeedbackKind
 	sync := func(forceRepaint bool) {
 		kind := feedbackKind()
-		bright := kind == menuFeedbackPressed
-		if activeInk.Peek() != bright {
-			activeInk.Set(bright)
-		}
-		changed := kind != lastKind
-		lastKind = kind
-		if !changed && !forceRepaint {
+		if feedback.Peek() != kind {
+			feedback.Set(kind)
+		} else if !forceRepaint {
 			return
 		}
 		if forceRepaint || ctx.selection.peek() != id {
@@ -244,12 +247,13 @@ func attachMenuSlotFeedback(
 			if p.Disabled() || ctx.selection.peek() == id || r.W <= 0 || r.H <= 0 {
 				return
 			}
+			hover, pressed, _ := ctx.feedbackColors(tok)
 			var fill s.Color
-			switch feedbackKind() {
+			switch feedback.Peek() {
 			case menuFeedbackPressed:
-				fill = p.Theme().Resolve(tok.Surface.Pressed)
+				fill = p.Theme().Resolve(pressed)
 			case menuFeedbackHover:
-				fill = p.Theme().Resolve(tok.Surface.Hover)
+				fill = p.Theme().Resolve(hover)
 			default:
 				return
 			}
@@ -383,10 +387,13 @@ func renderSegmentedPlainOption(
 		var hoverAttr, pressAttr, cursorAttr s.Attr
 		if !optDisabled {
 			cursorAttr = s.Cursor(s.CursorPointer)
+			pressed := tok.Surface.Pressed
 			if !isSelected {
-				hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
+				var hover, ink s.Color
+				hover, pressed, ink = ctx.feedbackColors(tok)
+				hoverAttr = s.Hover(s.Background(hover), s.TextColor(ink))
 			}
-			pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
+			pressAttr = s.Pressed(s.Background(pressed), s.TextColor(tok.Text.Primary))
 		}
 
 		return s.Of(
@@ -463,13 +470,18 @@ func renderSegmentedMenuOption(
 	var onSlotRadioPointer func(ui.PointerEvent)
 	var onSlotRadioPress func(bool)
 	var suppressNextRadioOpen bool
-	activeInk := ui.NewSignal(false)
+	feedback := ui.NewSignal(menuFeedbackNone)
 	inkAttr := s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()
 		dis := effDisabled.Get()
-		bright := !dis && (ctx.selection.read() == id || menuOpen.Get() || activeInk.Get())
+		kind := feedback.Get()
+		active := ctx.selection.read() == id || menuOpen.Get() || kind == menuFeedbackPressed
+		ink := segmentedOptionInk(tok, active, dis)
+		if !dis && !active && kind == menuFeedbackHover {
+			_, _, ink = ctx.feedbackColors(tok)
+		}
 		return s.Of(
-			s.TextColor(segmentedOptionInk(tok, bright, dis)),
+			s.TextColor(ink),
 			s.Disabled(s.TextColor(tok.Disabled.Text)),
 		)
 	})
@@ -656,7 +668,7 @@ func renderSegmentedMenuOption(
 		})
 	})
 
-	onSlotRadioPointer, onSlotRadioPress = attachMenuSlotFeedback(slot, radio, activeInk, ctx, id, menuOpen, effDisabled)
+	onSlotRadioPointer, onSlotRadioPress = attachMenuSlotFeedback(slot, radio, feedback, ctx, id, menuOpen, effDisabled)
 
 	slot.Style(s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()

@@ -55,7 +55,10 @@ segmented.Segmented(visibleRange, []segmented.SegmentOption{
 `Icon`, accessible `Description`, and `Disabled`. `IconOnly` still requires a
 label; an item without an icon falls back to visible text. Do not nest actions.
 `segmented.Options` adds `Size` (Medium by default), `Block`, `Round`, `Vertical`,
-`IconOnly`, and `OnChange`. Chain `.Disabled(...)` on the returned element to
+`Recessed`, `IconOnly`, and `OnChange`. Set `Recessed` on cards that share the
+default track color (`Surface.Base`), such as grouped settings cards. Leave it
+off on `Surface.Canvas` and flat settings rows. Pure black keeps its default
+track and interaction colors. Chain `.Disabled(...)` on the returned element to
 disable the group, and control reduced motion via `theme.WithReducedMotion` or
 `motion.Adopt`. The track adds 4 DIP padding on each
 side. Large supports a 44 DIP item target; Small is for pointer-driven density.

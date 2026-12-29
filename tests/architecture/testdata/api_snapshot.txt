@@ -5810,6 +5810,7 @@ pkg ui/segmented
     field Block bool
     field Vertical bool
     field Round bool
+    field Recessed bool
     field IconOnly bool
     field OnChange func(id string)
   type SegmentOption struct
@@ -7321,6 +7322,7 @@ pkg ui/theme
     method (*Tokens) InlineWash(tone Tone) style.Color
     method (*Tokens) ReadingLink() (ink style.Color, underline style.Color)
     method (*Tokens) RunningFrameStyle(fill style.Color) style.Attr
+    method (*Tokens) SegmentedRecess() (track style.Color, backing style.Color, hover style.Color, pressed style.Color, hoverInk style.Color)
     method (Tokens) AccentSeed() style.Color
     method (Tokens) BackdropPalette() BackdropPalette
     method (Tokens) Catalog() []TokenSpec

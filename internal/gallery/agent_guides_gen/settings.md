@@ -29,7 +29,7 @@ Build settings pages with sections, local navigation, pinned previews, inline re
 
 ## Key Contracts & Pitfalls
 
-- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px hairlines); use `settings.SurfaceFlat` inside framed surfaces to avoid nested cards. Set `PageHeaderOptions.BackLabel` and `OnBack` on subpages.
+- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (1px hairlines). Set `segmented.Options.Recessed` on grouped cards. Leave it off on `settings.SurfaceFlat`. Set `PageHeaderOptions.BackLabel` and `OnBack` on subpages.
 - Active `RowOptions.Modified` or positive `SectionOptions.ModifiedCount` shows Reset with `OnReset`, a dot otherwise. When a focused Reset disappears, focus returns to the disclosure or tint slider. `TintRowOptions.OnCancel` reports aborted tint drags.
 - `PinnedStage` hides its pin toggle unless `ViewportHeight > 0` or `FillHeight: true`; pass a per-page `*ui.ScrollState` to restore scroll across tab switches.
 - To confirm a page change asynchronously, restore the previous `activeID` in `SubNavOptions.OnChange` or a synchronous `ui.Watch` so the current panel stays mounted. Set the requested ID only after approval.
