@@ -321,3 +321,20 @@ func TestPackageExamplesPreferCallsOverReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestExampleSymbolVariants(t *testing.T) {
+	packages := checkoutPackages(t, "ui/icons")
+	for _, name := range []string{"Grid2x2", "Grid2X2"} {
+		code := "icons." + name + "()"
+		f := form{Code: "Sample-01", sources: []sourceLocation{{Kind: "registration"}}}
+		f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{f.Code: {code + "; " + code}}})
+		c := componentCatalog{packages: packages, modules: []catalogModule{{forms: []form{f}}}}
+		example, err := c.example("ui/icons")
+		if err != nil || len(example.Examples) != 1 {
+			t.Errorf("%s lost from icon examples: %v", name, err)
+		}
+		if got := f.examples[0].symbols["ui/icons"]; !slices.Equal(got, []string{"grid2x2"}) {
+			t.Errorf("%s indexed as %v", name, got)
+		}
+	}
+}

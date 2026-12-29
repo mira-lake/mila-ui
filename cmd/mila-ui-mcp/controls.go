@@ -181,7 +181,10 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 	symbols = map[string][]string{}
 	add := func(pkg, name string) {
 		term := strings.ToLower(name)
-		if packages.byPath[pkg].symbols[term] == name {
+		info := packages.byPath[pkg]
+		// Distinct exported functions can have the same folded spelling.
+		_, function := info.functions[name]
+		if (function || info.symbols[term] == name) && !slices.Contains(symbols[pkg], term) {
 			symbols[pkg] = append(symbols[pkg], term)
 		}
 	}
