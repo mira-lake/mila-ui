@@ -224,7 +224,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		}
 	})
 
-	b.mountTriggerPopup(parts, readMenu, menuID, readMenuLabel, itemDisabled)
+	b.mountTriggerPopup(parts, readMenu, menuID, readMenuLabel)
 }
 
 func (b *menuBarState) mountTriggerPopup(
@@ -232,7 +232,6 @@ func (b *menuBarState) mountTriggerPopup(
 	readMenu *ui.Memo[*MenuBarMenu],
 	menuID string,
 	readMenuLabel func() string,
-	itemDisabled ui.Reader[bool],
 ) {
 	var pendingIntoGen uint64
 	stepPeer := func(step int) bool {
@@ -272,10 +271,9 @@ func (b *menuBarState) mountTriggerPopup(
 				blockAction = false
 				return
 			}
-			if !b.alive || b.syncUnavailable() || itemDisabled.Peek() {
-				return
-			}
-			if b.opts.OnAction != nil {
+			// The popup checks its anchor and entry before toggling Checked.
+			// The toggle itself may disable this menu.
+			if b.alive && b.gate.Peek().CanAct() && b.opts.OnAction != nil {
 				b.opts.OnAction(id)
 			}
 		},

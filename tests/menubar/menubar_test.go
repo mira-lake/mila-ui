@@ -768,3 +768,20 @@ func TestMenuBarKeyboardConfirmQuietsStationaryPointerHover(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuBarCheckDisablesMenu(t *testing.T) {
+	checked := ui.NewSignal(false)
+	var actions []string
+	h := testkit.New(t, func() {
+		menubar.MenuBar(ui.NewSignal(""), func() []menubar.MenuBarMenu {
+			menus := barMenus(checked)
+			menus[2].Disabled = checked.Get()
+			return menus
+		}, menubar.Options{OnAction: func(id string) { actions = append(actions, id) }})
+	}, testkit.WithSize(500, 400))
+	menuClick(t, h.Tester, "Edit")
+	menuClick(t, h.Tester, "Show toolbar")
+	if !checked.Peek() || len(actions) != 1 || actions[0] != "check" {
+		t.Fatalf("checked=%t actions=%v", checked.Peek(), actions)
+	}
+}
