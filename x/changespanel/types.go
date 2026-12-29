@@ -290,15 +290,16 @@ func (source reviewSource) matches(data Data) bool {
 
 type inlineDraft struct {
 	reviewSource
-	fileKey      threadcore.ChangeEntryKey
-	stale        bool
-	side         editor.DiffSide
-	start        int
-	end          int
-	text         string
-	focusPending bool
-	fullContext  bool
-	reveal       bool
+	fileKey       threadcore.ChangeEntryKey
+	stale         bool
+	side          editor.DiffSide
+	start         int
+	end           int
+	text          string
+	focusPending  bool
+	fullContext   bool
+	reveal        bool
+	revealContext bool
 }
 
 // Options configures layout width, persistent preferences, accessible
@@ -538,6 +539,9 @@ func (s *State) setShowFullFile(path string, full bool) {
 	}
 	if !full {
 		delete(s.ShowFullFile, path)
+		if s.draft != nil && s.draft.Path == path {
+			s.draft.revealContext = false
+		}
 		return
 	}
 	if s.ShowFullFile == nil {

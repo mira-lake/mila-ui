@@ -483,7 +483,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, source threadcore.Ch
 
 	wantContext := 0
 	d := state.draft
-	if state.ShowFullFile[file.Path] || (d != nil && d.reveal && d.fullContext && !d.stale && d.ChangeFileIdentity == source) {
+	if state.ShowFullFile[file.Path] || (d != nil && d.revealContext && !d.stale && d.ChangeFileIdentity == source) {
 		wantContext = max(entry.state.Old.LineCount(), entry.state.New.LineCount()) + 1
 	}
 	if entry.state.ContextLines != wantContext {

@@ -132,3 +132,112 @@ func TestQuickJumpKeepsSelectionOnFirstVisibleAndUnstagedFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestBlankDraftDoesNotHijackNewNote(t *testing.T) {
+	d := changespanel.Data{Files: []changespanel.File{
+		{Path: "a", NewText: "first"},
+		{Path: "b", NewText: "second"},
+	}}
+	var st changespanel.State
+	st.ExpandAll(d.Files)
+	var got []changespanel.ReviewNote
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+		OnAddNote: func(n changespanel.ReviewNote) { got = append(got, n) },
+	})
+	open := func(text string) {
+		t.Helper()
+		r, ok := tt.AccessNamed(text)
+		if !ok {
+			t.Fatal(text)
+		}
+		tt.ClickAt(ui.Point{X: r.Bounds.X - 12, Y: r.Bounds.Center().Y})
+		tt.Frame()
+		clickCenter(t, tt, ui.RoleButton, "Add note")
+		for range 3 {
+			tt.Frame()
+		}
+	}
+	open("first")
+	tt.Type(" ")
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Add to queue"); !ok || !a.Disabled {
+		t.Fatal("expected empty draft")
+	}
+	st.SetExpanded("a", false)
+	for range 3 {
+		tt.Frame()
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); ok {
+		t.Fatal("draft still visible")
+	}
+	open("second")
+	tt.Type("review")
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	if len(got) != 1 || got[0].Path != "b" || got[0].Body != "review" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRevealedDraftRespectsShowWholeFileOff(t *testing.T) {
+	const tail = "\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
+	files := []changespanel.File{
+		{Path: "a.txt", OldText: "old" + tail, NewText: "first" + tail},
+		{Path: "b.txt", NewText: "second"},
+	}
+	st := changespanel.State{ShowFullFile: map[string]bool{"a.txt": true}}
+	st.ExpandAll(files)
+	tt, _ := reviewPanel(t, &st, &changespanel.Data{Files: files}, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+		OnAddNote: func(changespanel.ReviewNote) {},
+	})
+	add := func(text string) {
+		t.Helper()
+		row, ok := tt.AccessNamed(text)
+		if !ok {
+			t.Fatalf("missing %s", text)
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X - 12, Y: row.Bounds.Center().Y})
+		tt.Frame()
+		clickCenter(t, tt, ui.RoleButton, "Add note")
+		for range 4 {
+			tt.Frame()
+		}
+	}
+	add("first")
+	tt.Type("keep")
+	tt.Frame()
+	st.SetExpanded("a.txt", false)
+	for range 3 {
+		tt.Frame()
+	}
+	add("second")
+	st.SetExpanded("a.txt", true)
+	for range 3 {
+		tt.Frame()
+	}
+	if _, ok := tt.AccessNamed("12"); !ok {
+		t.Fatal("missing full context")
+	}
+	header, ok := tt.AccessByRole(ui.RoleButton, "a.txt")
+	if !ok {
+		t.Fatal("missing header")
+	}
+	tt.RightClickAt(header.Bounds.Center())
+	tt.Frame()
+	if err := tt.Click("Show whole file"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if st.ShowFullFile["a.txt"] {
+		t.Fatal("switch still set")
+	}
+	for range 3 {
+		tt.Frame()
+	}
+	_, present := tt.AccessNamed("12")
+	if !tt.HasText("unmodified lines") || present {
+		t.Fatalf("ShowFullFile=%v tail=%v folded=%v", st.ShowFullFile, present, tt.HasText("unmodified lines"))
+	}
+}

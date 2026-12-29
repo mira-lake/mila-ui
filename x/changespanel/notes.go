@@ -31,7 +31,7 @@ func openInlineDraft(state *State, prefs *Prefs, source reviewSource, fileKey th
 		if d.stale {
 			return
 		}
-		if d.text != "" || (d.ChangeFileIdentity == source.ChangeFileIdentity && d.side == side && d.start == lo && d.end == hi) {
+		if strings.TrimSpace(d.text) != "" || (d.ChangeFileIdentity == source.ChangeFileIdentity && d.side == side && d.start == lo && d.end == hi) {
 			if input := state.draftInputHandle; input.Valid() {
 				input.Focus()
 				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
@@ -43,6 +43,9 @@ func openInlineDraft(state *State, prefs *Prefs, source reviewSource, fileKey th
 				}
 				d.focusPending = true
 				d.reveal = true
+				if !state.ShowFullFile[d.Path] && d.fullContext {
+					d.revealContext = true
+				}
 				state.revealChangeFile(prefs, file, d.fileKey)
 				state.pendingScrollFileKey = d.fileKey
 				state.pendingScrollSource = d.ChangeFileIdentity
@@ -82,7 +85,7 @@ func validateInlineDraft(state *State, data Data, dupPaths map[string]bool) {
 	}
 	d.stale = true
 	d.oldText, d.newText = "", ""
-	if d.text == "" {
+	if strings.TrimSpace(d.text) == "" {
 		clearInlineDraft(state)
 	}
 }
