@@ -641,3 +641,23 @@ func TestRailAliasChangesOnActivation(t *testing.T) {
 		t.Fatalf("refreshes after alias change: %v", refreshed)
 	}
 }
+
+func TestRailResumeOwner(t *testing.T) {
+	first := quotapool.Pool{ID: "a", Label: "First", Account: "one"}
+	second := quotapool.Pool{ID: "b", Label: "Second", Account: "two"}
+	f := newRailFixture(t, first, second)
+	f.click(t, "First")
+	hoverButton(t, f.tt, "Second")
+	f.tt.Advance(45 * time.Millisecond)
+	f.enterCard(t, "Second")
+	f.checkRefreshes(t, first)
+	f.tt.SetWindowActive(false)
+	f.tt.Advance(time.Second)
+	second.Account = "three"
+	f.data.Set([]quotapool.Pool{first, second})
+	f.tt.Advance(time.Second)
+	f.checkRefreshes(t)
+	f.tt.SetWindowActive(true)
+	f.tt.Advance(time.Second)
+	f.checkRefreshes(t)
+}

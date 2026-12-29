@@ -33,6 +33,7 @@ type rail struct {
 	leave                         *overlay.LeaveGrace
 	cancelRefresh                 func()
 	pendingItem                   *railItem
+	pendingAccount                string
 	alive, queued, exiting        bool
 }
 
@@ -294,6 +295,7 @@ func (r *rail) pauseRefresh() {
 func (r *rail) stopRefresh() {
 	r.pauseRefresh()
 	r.pendingItem = nil
+	r.pendingAccount = ""
 	r.state.core.PendingRefresh = metercore.RailRefresh{}
 }
 
@@ -371,6 +373,7 @@ func (item *railItem) refreshSelection(next *selection, p Pool, delay bool) {
 	}
 	if delay {
 		r.pendingItem = item
+		r.pendingAccount = p.Account
 		st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
 		item.stepRefresh()
 	} else {
@@ -391,7 +394,7 @@ func (item *railItem) refresh() {
 
 func (item *railItem) stepRefresh() {
 	r := item.rail
-	if !item.owns() {
+	if !item.owns() || item.pool.Peek().Account != r.pendingAccount {
 		r.stopRefresh()
 		return
 	}
