@@ -916,6 +916,10 @@ func (state *State) finishDockEdit(button ui.Element, returnToEditor bool) {
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = false
 	} else if returnToEditor {
+		// A closing preview button still holds overlay focus until unmount.
+		if button != state.ed.editorHandle {
+			mount.Blur(button)
+		}
 		state.ed.pendingFocusID = ""
 		state.ed.pendingFocusEditor = true
 	}
