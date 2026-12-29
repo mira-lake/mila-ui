@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -151,6 +152,24 @@ func (m *tabMiddlePress) clear() {
 	*m = tabMiddlePress{}
 }
 
+// An uncommitted mark protects the document against external replacement,
+// but only committed text belongs in the tab's dirty indicator.
+func (s *State) tabDirty(path string, autoSave bool) bool {
+	q := s.save.queue
+	if q != nil && q.key.path == path {
+		if autoSave {
+			return false
+		}
+		if q.key.kind == KindMarkdown && s.Markdown.Composing() {
+			return q.capture().markdown != codechrome.SavedMarkdown(&s.Markdown).Get()
+		}
+		if q.key.kind != KindMarkdown && s.Code.Composing() {
+			return s.codeBeforeDirty
+		}
+	}
+	return s.HasUnsavedChanges(path)
+}
+
 func renderFilesRow1Header(
 	state *State,
 	prefs *Prefs,
@@ -169,7 +188,7 @@ func renderFilesRow1Header(
 		_ = toolsReader.Get()
 		var dirty map[string]bool
 		for _, path := range snap.openFiles {
-			if state.HasUnsavedChanges(path) {
+			if state.tabDirty(path, snap.autoSaveActive) {
 				if dirty == nil {
 					dirty = make(map[string]bool)
 				}
@@ -226,7 +245,6 @@ func renderFilesRow1Header(
 			stripSnap := ui.NewMemoFunc(func() *filesTabStripSnap {
 				snap := snapReader.Get()
 				dirty := dirtyTabs.Get()
-				_ = toolsReader.Get().dirty
 				// Track typography, zoom, and locale so cached tab text widths invalidate accurately.
 				tok := tokens.Get()
 				labelText := panelLabel()

@@ -12,6 +12,7 @@ import (
 )
 
 type fileEdits struct {
+	codeBeforeDirty  bool
 	ime              codechrome.CompositionGuard
 	richBefore       *string
 	pendingRich      func()
@@ -132,7 +133,10 @@ func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancel
 
 func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, readOnly func() bool, cancelSave func(), changed func(*editor.Buffer, bool)) {
 	e.ime.WatchReadOnly(st, readOnly)
-	e.ime.WatchCode(st, handle, cancelSave, changed)
+	e.ime.WatchCode(st, handle, func() {
+		e.codeBeforeDirty = st.Buffer.Modified()
+		cancelSave()
+	}, changed)
 }
 
 func retireEditor(el ui.Element) {

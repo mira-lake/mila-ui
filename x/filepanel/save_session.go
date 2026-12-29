@@ -73,6 +73,10 @@ func (q *saveSession) composing() bool {
 func (q *saveSession) markSaved(a *saveAttempt) {
 	if q.key.kind != KindMarkdown {
 		a.source.MarkSavedAt(a.code)
+		if q.editor != nil && q.editor.edits.composing() {
+			committed := q.capture()
+			q.editor.edits.codeBeforeDirty = !committed.same(q.key.kind, a)
+		}
 		return
 	}
 	if q.markdown != nil {
