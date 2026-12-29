@@ -10,6 +10,7 @@ import (
 )
 
 func TestDateReelMidnightConfirmation(t *testing.T) {
+	east := time.FixedZone("UTC+08", 8*3600)
 	today := time.Date(2026, 6, 1, 14, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name  string
@@ -17,6 +18,8 @@ func TestDateReelMidnightConfirmation(t *testing.T) {
 	}{
 		{"home", time.Time{}.Add(5 * time.Minute)},
 		{"rounded", time.Time{}.Add(time.Minute)},
+		{"local midnight", time.Date(1, 1, 1, 0, 5, 0, 0, east)},
+		{"local zero instant", time.Date(1, 1, 1, 8, 5, 0, 0, east)},
 		{"ordinary", time.Date(2026, 6, 2, 0, 5, 0, 0, time.UTC)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,9 +48,13 @@ func TestDateReelMidnightConfirmation(t *testing.T) {
 			if tc.name != "rounded" {
 				h.Key(0, ui.KeyHome)
 			}
-			want := tc.start.Truncate(24 * time.Hour)
+			want := tc.start.Truncate(time.Hour)
 			if state.Draft() != want || value.Peek() != tc.start || len(changes) != 0 {
 				t.Fatal("before Enter", state.Draft(), value.Peek(), changes)
+			}
+			h.Frame()
+			if btn := h.MustAccessByRole(ui.RoleButton, "Confirm"); btn.Disabled != want.IsZero() {
+				t.Errorf("Confirm disabled=%t draft=%v", btn.Disabled, want)
 			}
 			h.Key(0, ui.KeyEnter)
 			h.SettleFrames(2)
@@ -56,7 +63,7 @@ func TestDateReelMidnightConfirmation(t *testing.T) {
 					t.Fatalf("reserved midnight cleared value: %v changes=%v", value.Peek(), changes)
 				}
 				h.MustClick("Afternoon")
-				want = want.Add(14 * time.Hour)
+				want = time.Date(1, 1, 1, 14, 0, 0, 0, tc.start.Location())
 				if state.Draft() != want {
 					t.Fatalf("preset=%v want %v", state.Draft(), want)
 				}

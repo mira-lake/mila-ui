@@ -144,7 +144,6 @@ func momentOnCivilDay(day, preferred time.Time, hr, mn, step int, loc *time.Loca
 		step = 1
 	}
 	y, mo, dd := day.Date()
-	wantDate := DateNumber(day)
 	if cand, ok := wallSlot(y, mo, dd, hr, mn, loc, preferred); ok {
 		return cand, true
 	}
@@ -152,18 +151,18 @@ func momentOnCivilDay(day, preferred time.Time, hr, mn, step int, loc *time.Loca
 	for total := startMin + step; total < 24*60; total += step {
 		h, m := total/60, total%60
 		c := time.Date(y, mo, dd, h, m, 0, 0, loc)
-		if DateNumber(c) == wantDate && c.Hour() == h && c.Minute() == m {
+		if sameYMD(c, y, mo, dd) && c.Hour() == h && c.Minute() == m {
 			return c, true
 		}
 	}
 	for total := startMin - step; total >= 0; total -= step {
 		h, m := total/60, total%60
 		c := time.Date(y, mo, dd, h, m, 0, 0, loc)
-		if DateNumber(c) == wantDate && c.Hour() == h && c.Minute() == m {
+		if sameYMD(c, y, mo, dd) && c.Hour() == h && c.Minute() == m {
 			return c, true
 		}
 	}
-	if start := CivilDate(y, mo, dd, loc); DateNumber(start) == wantDate {
+	if start := CivilDate(y, mo, dd, loc); sameYMD(start, y, mo, dd) {
 		return start, true
 	}
 	return time.Time{}, false
