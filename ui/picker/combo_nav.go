@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
@@ -162,8 +163,10 @@ func (n *comboNav) step(dir int) {
 // watchEnabled reconciles the active highlight whenever the filtered enabled
 // IDs change while the popup is open.
 func (n *comboNav) watchEnabled() {
+	var shownQuery pickercore.Query
 	ui.Watch(n.filtered.Get, func(next, prev *popupSnapshot) {
 		if !n.alive || !n.openSig.Peek() {
+			shownQuery = pickercore.Query{}
 			return
 		}
 		enabled := next.enabledIDs
@@ -172,20 +175,20 @@ func (n *comboNav) watchEnabled() {
 			// Keep the navigation target until the catalog is available again.
 			return
 		}
+		// Status changes can hide several edits before results return.
+		changed := prev == nil || !next.query.Equal(shownQuery)
+		shownQuery = next.query
 		if len(enabled) == 0 {
 			n.activeID.Set("")
 			return
 		}
-		changed := prev == nil || !next.query.Equal(prev.query)
 		valid := next.enabledIndex(cur) >= 0
 		// A host query can update before the input edit callback runs.
 		editing := n.filterActive.Peek() || (prev != nil && len(prev.enabledIDs) > 0 && changed && !next.query.Empty())
 		resultsChanged := prev == nil || !slices.Equal(enabled, prev.enabledIDs)
 		if editing && resultsChanged && (!valid || changed) {
 			n.activeID.Set(enabled[0])
-			if changed || !prev.suppressed {
-				n.requestScroll(enabled[0])
-			}
+			n.requestScroll(enabled[0])
 		} else if !valid {
 			n.activeID.Set("")
 		} else if prev != nil && !prev.suppressed {

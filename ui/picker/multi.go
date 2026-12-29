@@ -116,13 +116,7 @@ func selectCombo(
 				return &popupSnapshot{}
 			}
 			if ro.hasStatus() {
-				// Preserve the query at suspension to distinguish restoration
-				// from a new query issued while the list was hidden.
-				out := &popupSnapshot{suppressed: true}
-				if ro.query != nil {
-					out.query = ps.queryCache.Compile(ro.query.Peek())
-				}
-				return out
+				return &popupSnapshot{suppressed: true}
 			}
 			snap := snapMemo.Get()
 			cat := snap.index.Catalog

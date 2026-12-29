@@ -124,3 +124,58 @@ func TestPopupSearchOpensWithoutEnabledRows(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchEditDuringStatusChange(t *testing.T) {
+	query, selected := ui.NewSignal(""), ui.NewSignal("")
+	loading, errText := ui.NewSignal(false), ui.NewSignal("")
+	h := testkit.New(t, func() {
+		picker.SearchSelect(query, selected, []picker.SearchOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, picker.SearchOptions{Label: prop.Str("Choice"), Loading: loading.Get, Error: errText.Get, OnSelect: selected.Set})
+	}, testkit.WithReduceMotion(true))
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+	h.Type("a")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyDown)
+	assertFocusedOption(t, h, "Beta")
+	loading.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyBackspace)
+	if query.Peek() != "" {
+		t.Fatalf("query=%q", query.Peek())
+	}
+	errText.Set("Failed")
+	loading.Set(false)
+	h.Frame()
+	errText.Set("")
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "a" {
+		t.Fatalf("selected=%q, want a", selected.Peek())
+	}
+}
+
+func TestInlineMissingHighlightAfterLoading(t *testing.T) {
+	loading := ui.NewSignal(false)
+	nodes := ui.NewSignalFunc(itemChoices(80, false, false), nil)
+	h, _, _ := mountMultiWindow(t, nodes, nil, multiTestModes[0], 360, 300, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Loading: loading.Get}})
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+	h.Type("Item")
+	for range 18 {
+		h.Key(0, ui.KeyDown)
+	}
+	h.SettleFrames(3)
+	if !h.MustAccessByRole(ui.RoleListItem, "Item 000").Offscreen {
+		t.Fatal("first row still visible")
+	}
+	loading.Set(true)
+	h.Frame()
+	choices := itemChoices(80, false, false)
+	for i := 15; i <= 20; i++ {
+		choices[i].Disabled = true
+	}
+	nodes.Set(choices)
+	loading.Set(false)
+	h.SettleFrames(4)
+	if h.MustAccessByRole(ui.RoleListItem, "Item 000").Offscreen {
+		t.Error("first enabled row not revealed")
+	}
+}
