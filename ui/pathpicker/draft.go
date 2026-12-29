@@ -42,7 +42,7 @@ func (s *State) CloseDialog() {
 	}
 }
 
-func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Style) *State {
+func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Style, preloaded bool) *State {
 	if s.dialogDraft == nil {
 		s.dialogDraft = &State{}
 	}
@@ -80,6 +80,11 @@ func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Styl
 		// Reuse ready directory snapshot immediately when it matches the dialog's
 		// starting directory so opening the dialog never flickers.
 		d.seedDirectory(startDir, style, s.snapshot())
+		// Without a loader the draft cannot rediscover a known failure.
+		if preloaded && s.dir.Status != pathcore.LoadReady && pathcore.EqualPath(s.dir.LoadedDir, startDir, style) {
+			d.dir = s.dir
+			d.dir.InvalidateLoad()
+		}
 	}
 	return d
 }

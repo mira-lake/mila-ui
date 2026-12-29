@@ -223,3 +223,20 @@ func TestEmptyInputCannotCreateMissingBase(t *testing.T) {
 	h.Key(0, ui.KeyEscape)
 	h.Key(0, ui.KeyEnter)
 }
+
+func TestDialogKeepsPreloadedDirectoryFailure(t *testing.T) {
+	st := pathpicker.NewState("/missing")
+	defer st.Close()
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadNotFound})
+	value := ui.NewSignal("/missing/")
+	h := newEnTester(t, func() {
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{
+			CreatePolicy: pathpicker.CreateForbidden,
+			OnConfirm:    func(e pathpicker.ConfirmEvent) { t.Errorf("missing directory confirmed %+v", e) },
+		}})
+	}, 880, 680)
+	st.OpenDialog()
+	h.Frame()
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+}

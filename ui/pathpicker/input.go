@@ -156,7 +156,7 @@ func (h *binding) attached() {
 			return
 		}
 		v := h.view.Peek()
-		draft := state.ensureDialogDraft(v.sess.parts, v.sess.style)
+		draft := state.ensureDialogDraft(v.sess.parts, v.sess.style, h.opts.OnLoadDirectory == nil)
 		dlgOpen := ui.NewSignal(true)
 		ui.Watch(func() bool {
 			return h.browseGen.Get() == gen && !state.closed && !h.view.Get().readOnly
