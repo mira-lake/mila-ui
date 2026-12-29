@@ -734,7 +734,7 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 		}
 	}
 	if files != nil {
-		s.transferFileSelection(files, files.Clear)
+		s.transferFileSelection(files, func() { files.Clear() })
 	}
 }
 

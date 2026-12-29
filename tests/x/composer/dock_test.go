@@ -237,3 +237,87 @@ func TestComposerDockLocaleUpdatesChipLabels(t *testing.T) {
 		t.Fatalf("collapsed attachment label did not update: %v", tt.Texts())
 	}
 }
+
+func TestDockActivationOwnership(t *testing.T) {
+	for _, mode := range []string{"card", "paste", "reference", "replace", "pin"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			ro := ui.NewSignal(false)
+			f.opts.ReadOnly = ro.Get
+			f.opts.Dock.ShowReferences = prop.True
+			f.opts.Attachments.Enabled = prop.True
+			f.opts.Toolbar.OnPinnedChange = func([]string) { t.Error("unexpected pin notification") }
+			ref := func(token string) {
+				f.state.ReplaceDraftWithReferences(token, []composer.Reference{{ID: token, Token: token, Trigger: composer.TriggerMention, RuneEnd: len(token)}})
+			}
+			var label string
+			switch mode {
+			case "card":
+				f.state.AddDraftAttachment(composer.QueuedAttachment{Kind: "file", Name: "card.txt"})
+				label = "Remove card.txt"
+			case "paste":
+				f.state.AddPastedSnippet("one\ntwo")
+				label = "Remove pasted text (2 lines)"
+			case "pin":
+				f.actions[0].Pinnable = true
+				label = "Pin References to toolbar"
+			default:
+				ref("@alpha.go")
+				label = "Remove alpha.go"
+			}
+			f.remount()
+			if mode == "pin" {
+				click(t, f.Harness, "More actions")
+			}
+			f.MustFocus(label)
+			f.batch(func() {
+				if mode == "replace" {
+					ref("@beta.go")
+				} else {
+					ro.Set(true)
+				}
+			}, func() { f.Key(0, ui.KeyEnter) })
+			if mode == "pin" {
+				if len(f.state.PinnedActions) != 0 {
+					t.Fatalf("pinned %v", f.state.PinnedActions)
+				}
+			} else if len(f.state.DraftAttachments())+len(f.state.PastedSnippets())+len(f.state.References()) != 1 {
+				t.Fatalf("unexpected removal: %q", f.state.Text)
+			}
+		})
+	}
+}
+
+func TestDockUploadProgressDuringPress(t *testing.T) {
+	for _, action := range []string{"Remove", "Retry"} {
+		t.Run(action, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			f := newCompletionInputTest(t)
+			var attempts []dropzone.UploadAttempt
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, Dropzone: dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempts = append(attempts, a); return nil }}}
+			f.remount()
+			files.AddCandidates([]dropzone.Candidate{{Name: "target.txt", Size: 1}, {Name: "other.txt", Size: 1}})
+			if len(attempts) != 2 {
+				t.Fatal("upload")
+			}
+			progress := attempts[0]
+			if action == "Retry" {
+				attempts[0].Fail("failed", true)
+				progress = attempts[1]
+			}
+			f.Frame()
+			r := f.MustFind(action + " target.txt")
+			p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+			f.Press(p, 0)
+			if !progress.SetProgress(42) {
+				t.Fatal("progress")
+			}
+			f.Release(p)
+			f.Frame()
+			if action == "Remove" && files.HasItem(attempts[0].ItemID()) || action == "Retry" && len(attempts) != 3 {
+				t.Fatalf("click lost: %v", files.Summaries())
+			}
+		})
+	}
+}

@@ -248,7 +248,7 @@ func renderPastedSnippetChip(
 				ui.Row().Key("paste-popover-footer").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(8, 12, 8, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
 						allow := func() bool {
-							return state.canInteract != nil && state.canInteract() && available()
+							return state.acceptsInsertion() && available()
 						}
 						rmBtn := button.Button(composerText("composerAttachmentRemoveTip", nil), button.Options{
 							Icon: icons.Trash2,

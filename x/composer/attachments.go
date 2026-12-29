@@ -458,7 +458,7 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
-func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.State, progress ui.Reader[map[string]float32], item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
 	chipText := item.Name
 	chipTip := item.Name
 	if anchor := state.att.attachmentAnchors[item.ID]; anchor.Badge != "" {
@@ -484,14 +484,16 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		iconColor = palette.mention.Text
 	}
 	mutable := !o.disabled && !o.readOnly
-	epoch := files.Epoch()
+	epoch := ui.Untrack(func() uint64 { return files.Epoch() })
 	current := func() bool {
 		return state.orch.activeFiles == files && files.Epoch() == epoch && files.HasItem(item.ID) &&
 			state.acceptsInsertion() && readers.PeekBool(o.Attachments.Enabled)
 	}
 	switch item.Status {
 	case dropzone.StatusUploading:
-		spec.status = fmt.Sprintf("%d%%", int(math.Round(float64(max(0, min(100, item.Progress))))))
+		spec.status = func() string {
+			return fmt.Sprintf("%d%%", int(math.Round(float64(max(0, min(100, progress.Get()[item.ID]))))))
+		}
 	case dropzone.StatusFailed:
 		spec.failed = true
 		spec.bg = tok.Status.Danger.Surface
