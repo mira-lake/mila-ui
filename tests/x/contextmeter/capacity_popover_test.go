@@ -752,3 +752,39 @@ func TestCapacityCompactWithUnknownWindow(t *testing.T) {
 		t.Fatalf("compact calls = %d, open = %v", calls, st.Open())
 	}
 }
+
+func TestCapacityTabShowsReadableRow(t *testing.T) {
+	amount := contextmeter.ContextAmount{Known: true, Amount: 15}
+	st := contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
+		Ref:  contextmeter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"},
+		Used: amount, Readable: true, CategoriesComparable: true,
+		Categories: []contextmeter.ContextCategory{{ID: "tools", Name: "Tools", Readable: true, Value: amount}},
+	})
+	st.SetExpanded(true)
+	var reads []string
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Justify(s.End)).Children(func() {
+			contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{
+				Compact: true, Placement: surface.PlacementAboveEnd, OnCompact: func() {},
+				Read: func(r contextmeter.ContextRead) { reads = append(reads, r.Category) },
+			})
+		})
+	}, testkit.WithSize(270, 245), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Advance(time.Second)
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	row := h.MustAccessByRole(ui.RoleButton, "Tools, 15")
+	if !row.Focused {
+		t.Fatal("Tab missed Tools")
+	}
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(reads, []string{"tools"}) {
+		t.Fatalf("reads=%v", reads)
+	}
+	if row.Bounds.Empty() || row.Bounds.H < row.UnclippedBounds.H {
+		t.Fatalf("focused Tools height=%g of %g", row.Bounds.H, row.UnclippedBounds.H)
+	}
+}

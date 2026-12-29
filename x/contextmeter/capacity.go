@@ -263,24 +263,32 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 			mountContextWindowStatus(c, readComp)
 		})
 
+		const capacityPadding = 14
 		ui.Show(popoverMountedSig, func() {
 			paintutil.InertOwner().Disabled(avail.Disabled.Get).Children(func() {
 				surface.PopoverWith(triggerBtn, popoverOpenSig, surface.PopoverOptions{
 					Placement: o.Placement,
 					Width:     contextCapacityPopoverWidth,
 					NoScroll:  true,
-					Padding:   14,
+					Padding:   capacityPadding,
 					Gap:       10,
 					Configure: func(panel ui.Element) {
-						// Keep the footer pinned only when the header, wrapped actions
-						// and at least one detail row can share the available height.
-						size := panel.Size()
-						panel.Style(s.Overflow(func() s.OverflowMode {
-							if size.Get().Height < 200 {
-								return s.Scroll
+						// Footer actions wrap. Pin them only if one full
+						// detail row still fits between them.
+						overflow := ui.NewSignal(s.Scroll).OwnedWrite()
+						panel.Style(s.Overflow(overflow.Get))
+						ui.AfterFrame(func() {
+							top, bottom := pv.header.LayoutBounds(), pv.footer.LayoutBounds()
+							fixed := bottom.Y + bottom.H - top.Y
+							if pv.details.Valid() {
+								fixed += 24 - pv.details.LayoutBounds().H
 							}
-							return s.Clip
-						}))
+							mode := s.Scroll
+							if pv.footer.Valid() && fixed+2*(capacityPadding+1) <= panel.LayoutBounds().H {
+								mode = s.Clip
+							}
+							overflow.Set(mode)
+						})
 						// Capture-phase cross-tree verification: reject floating popover input
 						// synchronously if the anchor/host became disabled with zero intermediate frames.
 						mount.ObserveInput(panel, func(ev ui.InputEvent) {
@@ -310,6 +318,8 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 }
 
 type capacityPopoverView struct {
+	header, details, footer ui.Element
+
 	c                   *ui.Context
 	alive               *bool
 	st                  *ContextCapacityState
@@ -447,7 +457,7 @@ func mountContextCapacityPopover(pv *capacityPopoverView) {
 }
 
 func (pv *capacityPopoverView) mountHeroHeader(planMemo ui.Reader[*capacityPlanSnap], activeIdxMemo ui.Reader[int]) {
-	ui.Row().Style(
+	ui.Row().Ref(&pv.header).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Align(s.Center),
@@ -732,7 +742,7 @@ func (pv *capacityPopoverView) mountDetailRows(inputs ui.Reader[*ContextSnapshot
 			return &out
 		}, sameCapacityDetailRows)
 
-		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.PaddingEnd(theme.SpaceTight), s.Gap(2)).Children(func() {
+		ui.ScrollView().Ref(&pv.details).Style(s.Width(s.Fill), s.MinHeight(24), s.Shrink(1), s.PaddingEnd(theme.SpaceTight), s.Gap(2)).Children(func() {
 			metertrack.ForRows(func() []string { return rows.Get().keys }, func(k string) {
 				entry := readers.MemoFunc(func() *capacityDetailRow {
 					r := rows.Get().byKey[k]
@@ -852,7 +862,7 @@ func (pv *capacityPopoverView) mountFooterActions(popAlive *bool, planMemo ui.Re
 		return planMemo.Get().plan.HasDetails || canReadFullMemo.Get() || hasCompact
 	}, func() {
 		divider.Divider(divider.Options{Decorative: true})
-		ui.Row().Style(
+		ui.Row().Ref(&pv.footer).Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.Align(s.Center),
