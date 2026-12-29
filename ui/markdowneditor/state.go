@@ -486,6 +486,10 @@ func (s *State) Document() *richtext.Document {
 			s.richLoaded = false
 		}
 		if s.syncRich(s.sourceMarkdown()) {
+			if attempt > retries {
+				// Rebind version observers after the replacement has a baseline.
+				s.publish()
+			}
 			break
 		}
 	}

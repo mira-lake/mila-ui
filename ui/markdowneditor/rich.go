@@ -136,7 +136,7 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 	doc := cfg.doc
 	var el ui.Element
 	live := func() bool {
-		return el.Valid() && v.input == el && v.doc == doc && v.Mode() == ModeRich && v.available()
+		return el.Valid() && v.available() && v.input == el && v.doc == doc && v.Mode() == ModeRich
 	}
 	var pressed, hit, open bool
 	mark := v.richComposition()
@@ -160,9 +160,16 @@ func (v *view) mountRich(cfg richConfig, committing *bool) {
 			if marking && pending && doc.Text().Len() < beforeMark {
 				markedVer = doc.Version()
 			}
-			if !*committing && live() && !v.readOnlyPeek() {
-				v.updateSlash()
-				v.changed()
+			if !*committing && el.Valid() {
+				// Native shortcuts can perform another edit before returning.
+				// Let the host edit only the final document of this input event.
+				version := doc.Version()
+				ui.Current().Post(func() {
+					if live() && doc.Version() == version && !v.readOnlyPeek() {
+						v.updateSlash()
+						v.changed()
+					}
+				})
 			}
 		},
 		OnLink: func(url string) {
