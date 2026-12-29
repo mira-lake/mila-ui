@@ -37,6 +37,7 @@ func swatchesStrip(
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
 	readSwatches func() []s.Color,
+	refreshSwatches func(),
 	maxSwatches int,
 	readDisabled func() bool,
 	readReadOnly func() bool,
@@ -47,6 +48,9 @@ func swatchesStrip(
 	registerCancel func(func()) func(),
 	onMenuState func(*ui.Signal[bool], bool),
 ) {
+	// A plain palette getter may change while the popup is closed or
+	// between gestures. Proposals must use the current host palette.
+	refreshSwatches()
 	maxLimit := maxSwatches
 	if maxLimit <= 0 {
 		maxLimit = 7
@@ -131,9 +135,16 @@ func swatchesStrip(
 			if act.kind != swatchDrop && act.kind != swatchSelect {
 				drag.cancel(true)
 			}
+			refreshSwatches()
 			curSwatches := peekSwatches()
 			f := act.apply(st, colorSig, curSwatches, maxLimit, nativeTheme(tokens.Peek()), onChange, onSwatchesChange)
-			if alive && f != nil {
+			if !alive {
+				return
+			}
+			if act.kind != swatchSelect {
+				refreshSwatches()
+			}
+			if f != nil {
 				store.pendingFocus = f
 				ui.Flush()
 				if !alive {

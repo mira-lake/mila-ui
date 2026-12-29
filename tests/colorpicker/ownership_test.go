@@ -233,3 +233,36 @@ func TestColorChangeRebindPreservesNewDraft(t *testing.T) {
 		t.Fatalf("rebound=%t draft=%q", active.Peek() == b, st.Draft())
 	}
 }
+
+func TestSwatchesReadExternalChanges(t *testing.T) {
+	for _, reopen := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reopen=%t", reopen), func(t *testing.T) {
+			st := colorpicker.NewState(true, colorpicker.FormatHex)
+			col := ui.NewSignal(s.Hex("#445566"))
+			var palette []s.Color
+			h := testkit.New(t, func() {
+				colorpicker.ColorPicker(st, col, colorpicker.Options{
+					Swatches:         func() []s.Color { return palette },
+					OnSwatchesChange: func(next []s.Color) { palette = next },
+				})
+			}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			if reopen {
+				st.SetOpen(false)
+				h.Frame()
+			}
+			palette = []s.Color{s.Hex("#112233")}
+			if reopen {
+				st.SetOpen(true)
+				h.Frame()
+				if _, ok := h.AccessByRole(ui.RoleButton, "Select swatch #112233"); !ok {
+					t.Error("reopened picker omitted imported swatch")
+				}
+			}
+			h.MustClick("Save current color")
+			if !slices.Equal(palette, []s.Color{s.Hex("#112233"), col.Peek()}) {
+				t.Fatalf("saved palette=%v", palette)
+			}
+		})
+	}
+}
