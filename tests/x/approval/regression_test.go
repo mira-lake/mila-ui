@@ -339,3 +339,48 @@ func TestApprovalHeaderHoverAndFocusRingOLED(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalWaitsForRestrictions(t *testing.T) {
+	for _, kind := range []string{"card", "action"} {
+		t.Run(kind, func(t *testing.T) {
+			var st approval.State
+			st.SetOpen(true)
+			hits := 0
+			var supply *ui.AsyncSource[bool]
+			h := testkit.New(t, func() {
+				pending, src := ui.NewAsyncSource[bool]()
+				supply = src
+				opt := approval.Options{
+					Name:         prop.Str("Review"),
+					Questions:    []approval.Question{{Header: "Reason"}},
+					Actions:      []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
+					OnConfirmKey: func(e ui.KeyEvent) bool { return e.Mods == ui.Ctrl },
+				}
+				if kind == "card" {
+					opt.ReadOnly = pending.Get
+				} else {
+					opt.Actions[0].Disabled = pending.Get
+				}
+				approval.Card(&st, opt)
+			}, testkit.WithSize(520, 480), testkit.WithReduceMotion(true))
+			if kind == "card" {
+				h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+				h.Type("draft")
+				if st.Answer(0) != "" {
+					t.Error("edited while permission was pending")
+				}
+			}
+			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Approve")))
+			h.Key(ui.Ctrl, ui.KeyEnter)
+			if hits != 0 {
+				t.Fatalf("pending permission allowed %d approvals", hits)
+			}
+			supply.Resolve(false)
+			h.Frame()
+			h.MustClick("Approve")
+			if hits != 1 {
+				t.Fatalf("approved %d times after resolution", hits)
+			}
+		})
+	}
+}

@@ -72,7 +72,7 @@ func Card(state *State, options Options) ui.Element {
 	})
 
 	hasPayload := options.Command != nil || len(options.Files) > 0 || len(options.Questions) > 0
-	readOnly := func() bool { return prop.ReadBool(options.ReadOnly) }
+	readOnly := approvalRestriction(options.ReadOnly)
 	isFailed := func() bool { return prop.ReadBool(options.Failed) }
 	isSucceeded := func() bool { return prop.ReadBool(options.Succeeded) }
 	missingDetail := func() bool { return prop.ReadBool(options.MissingDetail) || !hasPayload }
@@ -323,6 +323,18 @@ func isExplicitActionKey(key string) bool {
 	return true
 }
 
+// A suspended reader has no decision yet. Watch commits only a successful
+// sample, and the direct read still catches changes in the current input batch.
+func approvalRestriction(read prop.Bool) func() bool {
+	if read == nil {
+		return readers.False
+	}
+	ready := ui.NewSignal(false).OwnedWrite()
+	restriction := ui.NewMemo(read)
+	readers.WatchBool(restriction.Get, func(_, _ bool) { ready.Set(true) })
+	return func() bool { return !ready.Get() || read() }
+}
+
 func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, unavailable func(keyboard bool) bool) {
 	variant := button.Neutral
 	if act.Primary {
@@ -330,7 +342,8 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 	} else if act.Danger {
 		variant = button.Danger
 	}
-	disabled := func() bool { return act.OnClick == nil || readOnly() || prop.ReadBool(act.Disabled) }
+	restricted := approvalRestriction(act.Disabled)
+	disabled := func() bool { return act.OnClick == nil || readOnly() || restricted() }
 	enabled := func(keyboard bool) bool { return !unavailable(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
 	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key).Disabled(disabled)
 	// Only a primary press on this button can arm the following click.
