@@ -4,31 +4,40 @@ import "github.com/egoist/mygo/ui"
 
 // FocusReveal follows one keyboard target in a retained list.
 type FocusReveal struct {
-	row   ui.Element
-	shown ui.Reader[bool]
+	row  ui.Element
+	away bool
 }
 
-// Track starts sampling visibility when the row takes focus.
+// Track remembers the most recent target while its list is mounted.
 func (r *FocusReveal) Track(row ui.Element) {
 	row.OnFocus(func(in bool) {
 		if in {
 			r.row = row
-			r.shown = row.InView(ui.InViewOptions{})
+			r.Sample()
 		}
 	})
 }
 
-// ScrolledAway reports whether the last focused row was already offscreen
-// before removal or disablement cleared focus.
-func (r *FocusReveal) ScrolledAway(row ui.Element) bool {
-	return r.shown != nil && r.row == row && !r.shown.Peek()
+// Sample retains one visibility bit for lists that recover focus after
+// the focused element has been retired and its geometry is gone.
+func (r *FocusReveal) Sample() {
+	if r.row.Valid() {
+		r.away = r.row.Shown().Empty()
+	}
 }
 
-// Refresh runs in the data watcher. InView samples the preceding frame,
-// while ScrollIntoView resolves against the new layout. Reading visibility
-// without subscribing lets a user scroll away without pulling the row back.
+// ScrolledAway reports whether the last focused row was outside its viewport.
+func (r *FocusReveal) ScrolledAway(row ui.Element) bool {
+	if row.Valid() {
+		return row.Shown().Empty()
+	}
+	return r.row == row && r.away
+}
+
+// Refresh samples the previous layout synchronously, including when focus
+// arrived in this turn. ScrollIntoView resolves against the new layout.
 func (r *FocusReveal) Refresh() {
-	if r.row.Valid() && ui.Untrack(r.row.FocusVisible) && r.shown.Peek() {
+	if r.row.Valid() && ui.Untrack(r.row.FocusVisible) && !r.row.Shown().Empty() {
 		r.row.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 	}
 }

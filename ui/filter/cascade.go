@@ -421,6 +421,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						subAlive := true
 						optEls := make(map[string]ui.Element)
 						subKBGuard := attachCascadeKBRevealGuard(child)
+						ui.AfterFrame(func() { subKBGuard.reveal.Sample() })
 						var (
 							subScratch       filtercore.Scratch
 							lastFocusedOptID string
