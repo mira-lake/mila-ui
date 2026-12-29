@@ -687,6 +687,7 @@ func buildTreeTable(
 			return ""
 		}
 		if treetablecore.IsNoticeKey(key) {
+			structSig.Get()
 			loc := i18n.ResolveLocaleIn(c)
 			prefix := n.DisplayLabel() + " · "
 			switch n.Status {
@@ -700,7 +701,6 @@ func buildTreeTable(
 		}
 		return n.DisplayLabel()
 	})
-
 	tableInView = tbl.Element.InView(ui.InViewOptions{})
 	rtlReader = mount.WatchRTL(c, tbl.Element)
 	tbl.Element.Disabled(closedSig.Get)

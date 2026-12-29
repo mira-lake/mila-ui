@@ -465,6 +465,17 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 		t.Fatal("Legacy disclosure did not report Expanded=true after expand")
 	}
 	mustRowAccessPlace(t, h, "Legacy · Loading children…", 2, 1, 1)
+	if err := st.ReceiveChildren(gotReq, nil, errors.New("offline")); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	mustRowAccessPlace(t, h, "Legacy · offline", 2, 1, 1)
+	if _, ok := h.AccessByRole(ui.RoleRow, "Legacy · Loading children…"); ok {
+		t.Fatal("loading row survived failure")
+	}
+	h.MustClick("Retry loading")
+	h.Frame()
+	mustRowAccessPlace(t, h, "Legacy · Loading children…", 2, 1, 1)
 }
 
 func mustRowAccessPlace(t *testing.T, h *testkit.Harness, rowLabel string, wantLevel, wantPos, wantSize int) {
