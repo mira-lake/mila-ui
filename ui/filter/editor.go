@@ -114,6 +114,7 @@ type filterEnv struct {
 
 	condsSnap      []Condition
 	fieldsSnap     []Field
+	fieldsSource   uint64
 	removeBtns     map[filtercore.ConditionKey]ui.Element
 	clearBtn       ui.Element
 	clickPanel     ui.Element
@@ -476,6 +477,7 @@ func mountEditor(
 		onChange:        o.OnChange,
 		condsSnap:       cloneConditions(initConds),
 		fieldsSnap:      cloneFields(initFields),
+		fieldsSource:    st.dismissGen,
 		alive:           true,
 	}
 	st.env = env
@@ -646,6 +648,7 @@ func mountEditor(
 				return
 			}
 			env.fieldsSnap = cloneFields(nextFields)
+			env.fieldsSource = env.s.dismissGen
 			env.bumpData()
 		})
 	}

@@ -451,3 +451,71 @@ func TestUnavailableChoiceDoesNotBorrowAnotherLabel(t *testing.T) {
 		t.Fatal(remove.Description)
 	}
 }
+
+func TestUnavailableChoiceSummary(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ids  []string
+		want string
+	}{
+		{"mixed", []string{"p1", "retired"}, "Atlas, Value unavailable"},
+		{"operator", []string{"retired"}, "Value unavailable"},
+		{"disabled", []string{"p3", "p1"}, "中文项目 · Value unavailable, Atlas"},
+		{"literal", []string{"Value unavailable"}, "Value unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state filter.State
+			fs := fields()
+			fs[0].Kind = filter.Multiple
+			fs[0].Options[2].Disabled = true
+			values := []filter.Condition{{ID: "kept", Field: "project", Operator: "neq", Values: tc.ids}}
+			h := testkit.New(t, func() { filter.Editor(&state, values, fs, filter.Options{OnChange: func([]filter.Condition) {}}) }, testkit.WithSize(1000, 400))
+			h.SetLocale("en")
+			access(t, h.Tester, ui.RoleButton, "Remove Project: is not "+tc.want)
+		})
+	}
+}
+
+func TestUnavailableChoiceKeepsOnlyMissingName(t *testing.T) {
+	var state filter.State
+	fs := fields()
+	fs[0].Kind = filter.Multiple
+	fieldsSig := ui.NewSignalFunc(fs, nil)
+	values := []filter.Condition{{ID: "kept", Field: "project", Operator: "neq", Values: []string{"p1", "p3"}}}
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fieldsSig, filter.Options{OnChange: func([]filter.Condition) {}})
+	}, testkit.WithSize(1000, 400))
+	h.SetLocale("en")
+	access(t, h.Tester, ui.RoleButton, "Remove Project: is not Atlas, 中文项目")
+	fs[0].Options = fs[0].Options[1:]
+	fs[0].Options[1].Label = "New title"
+	fieldsSig.Set(fs)
+	h.Frame()
+	access(t, h.Tester, ui.RoleButton, "Remove Project: is not Atlas · Value unavailable, New title")
+}
+
+func TestUnavailableChoiceSourceChange(t *testing.T) {
+	for _, dismiss := range []bool{true, false} {
+		var state filter.State
+		fs := fields()
+		fieldsSig := ui.NewSignalFunc(fs, nil)
+		values := []filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+		h := testkit.New(t, func() {
+			filter.Editor(&state, values, fieldsSig, filter.Options{OnChange: func([]filter.Condition) {}})
+		}, testkit.WithSize(900, 400))
+		h.SetLocale("en")
+		access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
+		if dismiss {
+			state.Dismiss()
+			h.SettleFrames(2)
+		} else {
+			fs[0].Label = "Workspace"
+		}
+		fs[0].Options = fs[0].Options[1:]
+		fieldsSig.Set(fs)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleButton, "Remove "+fs[0].Label+": Value unavailable"); !ok {
+			t.Errorf("source retained previous label: %v", h.Texts())
+		}
+	}
+}

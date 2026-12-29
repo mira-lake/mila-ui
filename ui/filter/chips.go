@@ -41,13 +41,12 @@ func renderFilterChips(env *filterEnv) {
 	)
 
 	var chipScratch filtercore.Scratch
-	type rememberedValue struct {
-		condition Condition
-		label     string
-	}
-	var previous map[filtercore.ConditionKey]rememberedValue
-	var source uint64
-	ui.OnCleanup(func() { chipScratch = filtercore.Scratch{} })
+	var previous filtercore.ChipLabels
+	source := env.s.dismissGen
+	ui.OnCleanup(func() {
+		chipScratch = filtercore.Scratch{}
+		previous = nil
+	})
 
 	empty := &chipSnapshot{}
 	projected := ui.NewMemo(func() *chipSnapshot {
@@ -64,29 +63,19 @@ func renderFilterChips(env *filterEnv) {
 		unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 		fc := fieldCatalog(env.fieldsSnap)
 		cc := conditionCatalog(env.condsSnap)
-		items := filtercore.ProjectChips(&fc, &cc, unavailableText, &chipScratch)
+		// After Dismiss the old fields can still be visible while the next
+		// dataset loads. Do not seed its history from those fields.
+		var items []filtercore.Chip
+		if env.fieldsSource == source {
+			items = filtercore.ProjectChipsWithLabels(&fc, &cc, unavailableText, &chipScratch, &previous)
+		} else {
+			items = filtercore.ProjectChips(&fc, &cc, unavailableText, &chipScratch)
+		}
 		snap := &chipSnapshot{keys: make([]string, len(items)), byKey: make(map[string]filtercore.Chip, len(items))}
-		next := make(map[filtercore.ConditionKey]rememberedValue, len(items))
 		for i, chip := range items {
-			cond := env.condsSnap[i]
-			if chip.Issue == nil {
-				next[chip.Key] = rememberedValue{cond, chip.DisplaySummary}
-			} else if chip.Issue == filtercore.IssueUnavailableValue {
-				last, ok := previous[chip.Key]
-				if chip.RawSummary == chip.DisplaySummary && chip.DisplaySummary != "" {
-					last = rememberedValue{cond, chip.DisplaySummary}
-					ok = true
-				}
-				chip.DisplaySummary = unavailableText
-				if ok && conditionEqual(last.condition, cond) && last.label != "" {
-					chip.DisplaySummary = last.label + " · " + unavailableText
-					next[chip.Key] = last
-				}
-			}
 			k := "cond:" + chip.Key.ID + ":" + strconv.Itoa(chip.Key.Occurrence)
 			snap.keys[i], snap.byKey[k] = k, chip
 		}
-		previous = next
 		return snap
 	})
 	keys := func() []string { return projected.Get().keys }

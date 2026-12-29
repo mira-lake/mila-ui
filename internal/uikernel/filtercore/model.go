@@ -220,7 +220,7 @@ func sameConditions(a []Condition, aNil bool, b ConditionCatalog) bool {
 
 // valueSummary keeps raw IDs for diagnostics when unavailable is empty.
 func valueSummary(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch) string {
-	raw, display := valueSummaries(fields, fieldIndex, v, unavailable, scratch)
+	raw, display := valueSummaries(fields, fieldIndex, v, unavailable, scratch, nil)
 	if unavailable == "" {
 		return raw
 	}
@@ -274,7 +274,7 @@ func buildOptionIndex(fields FieldCatalog, fieldIndex int, scratch *Scratch) map
 // IDs) and the display summary (falling back to unavailable) in a single pass
 // over v.Values, sharing one string whenever every value resolves to a unique
 // option.
-func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch) (raw, display string) {
+func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailable string, scratch *Scratch, remember func(id, label string) string) (raw, display string) {
 	var parts []string
 	if scratch != nil {
 		parts = scratch.parts[:0]
@@ -294,59 +294,46 @@ func valueSummaries(fields FieldCatalog, fieldIndex int, v Condition, unavailabl
 	if optIdx != nil && scratch != nil {
 		defer scratch.releaseIntMap(&scratch.optionIndex, optIdx)
 	}
-	hasMissing := false
+	var shown []string
 	for _, id := range v.Values {
-		label := id
-		found := false
+		var option Option
+		var found bool
 		if optIdx != nil {
 			if idx, ok := optIdx[id]; ok && idx >= 0 {
-				label = fields.OptionAt(fieldIndex, idx).Label
-				found = true
+				option, found = fields.OptionAt(fieldIndex, idx), true
 			}
 		} else if hasField {
-			if o, ok := findUniqueOption(fields, fieldIndex, id); ok {
-				label = o.Label
-				found = true
+			option, found = findUniqueOption(fields, fieldIndex, id)
+		}
+		rawLabel := id
+		if found {
+			rawLabel = option.Label
+		}
+		label := option.Label
+		if remember != nil {
+			label = remember(id, label)
+		}
+		if unavailable != "" && (!found || option.Disabled) {
+			if shown == nil {
+				shown = make([]string, len(parts), len(v.Values)+1)
+				copy(shown, parts)
+			}
+			if label == "" {
+				label = unavailable
+			} else {
+				label += " · " + unavailable
 			}
 		}
-		if !found {
-			hasMissing = true
+		if shown != nil {
+			shown = append(shown, label)
 		}
-		parts = append(parts, label)
+		parts = append(parts, rawLabel)
 	}
-	joinParts := func(p []string) string {
-		switch len(p) {
-		case 0:
-			return ""
-		case 1:
-			return p[0]
-		default:
-			return strings.Join(p, ", ")
-		}
-	}
-	raw = joinParts(parts)
-	sameSummary := unavailable == "" || !hasMissing
-	if sameSummary {
-		display = raw
-	} else {
-		offset := 0
-		if v.Text != "" {
-			offset = 1
-		}
-		for idx, id := range v.Values {
-			found := false
-			if optIdx != nil {
-				if i, ok := optIdx[id]; ok && i >= 0 {
-					found = true
-				}
-			} else if hasField {
-				_, found = findUniqueOption(fields, fieldIndex, id)
-			}
-			if !found {
-				parts[offset+idx] = unavailable
-			}
-		}
-		display = joinParts(parts)
+	raw = strings.Join(parts, ", ")
+	sameSummary := shown == nil
+	display = raw
+	if !sameSummary {
+		display = strings.Join(shown, ", ")
 	}
 	if scratch != nil {
 		clear(parts)

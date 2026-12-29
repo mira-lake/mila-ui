@@ -395,6 +395,27 @@ type Chip struct {
 // raw summary, and display summary, reusing bounded scratch storage when
 // provided.
 func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableText string, scratch *Scratch) []Chip {
+	return ProjectChipsWithLabels(fields, conditions, unavailableText, scratch, nil)
+}
+
+type optionKey struct {
+	condition       ConditionKey
+	field           FieldMeta
+	operator, value string
+}
+
+// ChipLabels remembers displayed names only for options still in the selection.
+type ChipLabels map[optionKey]string
+
+// ProjectChipsWithLabels carries forward option names for missing selections
+// within one dataset. A nil history disables name retention.
+func ProjectChipsWithLabels(fields FieldCatalog, conditions ConditionCatalog, unavailableText string, scratch *Scratch, history *ChipLabels) []Chip {
+	var previous, next ChipLabels
+	if history != nil {
+		previous = *history
+		*history = nil
+	}
+
 	if conditions == nil {
 		if scratch != nil {
 			scratch.chips = nil
@@ -470,9 +491,27 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 		if issues != nil {
 			issue = issues[i]
 		}
-		rawSummary, displaySummary := valueSummaries(fields, fieldIdx, v, unavailableText, scratch)
+		key := ConditionKey{ID: v.ID, Occurrence: occ}
+		var remember func(string, string) string
+		if history != nil && fieldIdx >= 0 && (issue == nil || issue == IssueUnavailableValue) {
+			field := fields.FieldAt(fieldIdx)
+			remember = func(id, label string) string {
+				k := optionKey{key, field, v.Operator, id}
+				if label == "" {
+					label = previous[k]
+				}
+				if label != "" {
+					if next == nil {
+						next = make(ChipLabels, n)
+					}
+					next[k] = label
+				}
+				return label
+			}
+		}
+		rawSummary, displaySummary := valueSummaries(fields, fieldIdx, v, unavailableText, scratch, remember)
 		chips = append(chips, Chip{
-			Key:            ConditionKey{ID: v.ID, Occurrence: occ},
+			Key:            key,
 			FieldIndex:     fieldIdx,
 			FieldLabel:     fieldLabel,
 			RawSummary:     rawSummary,
@@ -481,6 +520,9 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 		})
 	}
 
+	if history != nil {
+		*history = next
+	}
 	if scratch != nil {
 		if issues != nil {
 			if keepIssues && cap(issues) <= maxReusableEntries {
