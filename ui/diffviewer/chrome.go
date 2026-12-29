@@ -173,6 +173,7 @@ func (v *viewer) toolbar() {
 				}
 				if o.Layout == nil {
 					d.Layout = next
+					v.enterLayout()
 				}
 				if o.OnLayoutChange != nil {
 					o.OnLayoutChange(next)

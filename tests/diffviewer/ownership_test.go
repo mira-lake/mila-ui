@@ -460,3 +460,47 @@ func TestDiffViewerMountBeforePreviousCleanup(t *testing.T) {
 		t.Error("replacement find bar not functional")
 	}
 }
+
+func TestLayoutCallbackRevealsHunk(t *testing.T) {
+	src := strings.Repeat("same\n", 70)
+	d := editor.DiffState{
+		Old:             editor.NewBuffer(src + "old"),
+		New:             editor.NewBuffer(src + "new"),
+		ExpandUnchanged: true,
+		Editable:        true,
+	}
+	rev := ui.NewSignal(uint64(0))
+	calls := 0
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{
+			Height:   180,
+			Controls: true,
+			Revision: rev.Get,
+			OnLayoutChange: func(l editor.DiffLayout) {
+				calls++
+				if l != editor.DiffUnified || d.Layout != l {
+					t.Fatal("layout not committed")
+				}
+
+				d.GoToHunk(0)
+			},
+		})
+	}, 700, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	d.Old = editor.NewBuffer(src + "other")
+	rev.Set(1)
+	tt.Frame()
+	if err := tt.Click("Unified view"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	line := d.CursorPos().Line
+	y, h := d.ScrollY(), d.ViewportHeight()
+	top := d.LineTop(editor.DiffNew, 70)
+	t.Logf("calls=%d line=%d top=%g viewport=[%g,%g)",
+		calls, line, top, y, y+h)
+	if calls != 1 || line != 70 || top < y || top >= y+h {
+		t.Fatal("layout jump lost")
+	}
+}

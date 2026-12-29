@@ -191,6 +191,13 @@ func (v *viewer) resetComparison() {
 	v.resetOther = true
 }
 
+func (v *viewer) enterLayout() {
+	if v.resetOther {
+		v.resetOther = false
+		v.d.SetScrollY(0)
+	}
+}
+
 func (v *viewer) configure(next viewConfig, refresh bool) {
 	d := v.d
 	if next.old == nil {
@@ -221,9 +228,8 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			v.resetComparison()
 		}
 	} else {
-		if prev.layout != next.layout && v.resetOther {
-			d.SetScrollY(0)
-			v.resetOther = false
+		if prev.layout != next.layout {
+			v.enterLayout()
 		}
 		if prev.ignoreWhitespace != next.ignoreWhitespace || prev.comparesEditable() != next.comparesEditable() {
 			v.splitWord.Reset()
