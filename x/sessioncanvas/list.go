@@ -29,7 +29,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	read := source.Snapshot()
 	jump := sessionJump{index: -1, rows: make(map[int]ui.ListRow)}
 	restore := state.listPlace
-	if restore.scroll != state.Scroll || state.pendingLatest {
+	if restore.scroll != state.Scroll || state.follow == followRequested {
 		restore = sessionPlace{}
 	}
 	// A pending reveal can request new rows during an exit animation,
@@ -71,7 +71,6 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 		return -1
 	}
 	pending := -1
-	var pendingKey int
 	var footer bool
 	var appliedHeight float32
 	cancel := func() {
@@ -87,7 +86,8 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 	}
 	readTarget := func() target {
 		x, y, active := scroll.Target()
-		return target{x, y, active}
+		// Only an unapplied target can overwrite a row placement.
+		return target{x, y, active && !scroll.Scrolling()}
 	}
 	var earlier target
 	c := ui.Current()
@@ -108,7 +108,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			case footer:
 				list.ScrollTo(pending, style.End)
 			case pending > 0 && hasCompanion && appliedHeight > 0:
-				jump.index, jump.key, jump.placed = pending, pendingKey, false
+				jump.index, jump.placed = pending, false
 				list.Reveal(pending, -min(lane.top, appliedHeight/2), appliedHeight)
 			default:
 				list.ScrollTo(pending, style.Start)
@@ -140,7 +140,7 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 				cancel()
 				state.listPlace = sessionPlace{}
 			} else if pending >= 0 {
-				if index := resolve(items, pending, pendingKey); index < 0 {
+				if index := resolve(items, pending, jump.key); index < 0 {
 					cancel()
 				} else if index != pending {
 					pending, placed = index, false
@@ -213,7 +213,6 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 			list.FollowEnd()
 			if latest {
 				cancel()
-				list.ScrollToEnd()
 			} else {
 				list.HoldPlace()
 			}
@@ -224,8 +223,9 @@ func newSessionList[T any](state *State, lane sessionColumn, source readers.List
 				return false
 			}
 			cancel()
+			state.releaseLatest()
 			earlier = ui.Untrack(readTarget)
-			pending, pendingKey, footer, placed = index, key(items[index]), end, false
+			pending, jump.key, footer, placed = index, key(items[index]), end, false
 			place()
 			return true
 		},

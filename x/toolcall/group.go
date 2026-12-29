@@ -183,19 +183,21 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 
 	// Share a stable category snapshot across reconciliation and the toolbar.
 	if source := o.Filters; source != nil {
-		var snapshot []GroupFilter
+		// A suspended filter source must not suspend disclosure or new requests.
+		// A source may also be constant. Publish only changes, keeping nil
+		// distinct from a resolved empty catalog until the first result.
+		var filters []GroupFilter
 		version := readers.VersionMemo(func() bool {
 			next := source()
-			if slices.Equal(snapshot, next) {
+			if filters != nil && slices.Equal(filters, next) {
 				return false
 			}
-			snapshot = slices.Clone(next)
+			filters = append([]GroupFilter{}, next...)
 			return true
 		})
-		o.Filters = func() []GroupFilter {
-			version.Get()
-			return snapshot
-		}
+		snapshot := ui.NewSignalFunc([]GroupFilter(nil), nil).OwnedWrite()
+		readers.WatchUint64(version.Get, func(_, _ uint64) { snapshot.Set(filters) })
+		o.Filters = snapshot.Get
 	}
 
 	// Sync cardcore.GroupState reactively outside the tracked read scope.
@@ -235,7 +237,10 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 		prevFilter := state.core.Filter()
 		before := state.admittedRequests(next.revealIDs)
 		state.core.Open = next.open
-		coreFilters := state.copyCoreFilters(next.filters)
+		coreFilters := state.filterBuf
+		if o.Filters == nil || next.filters != nil {
+			coreFilters = state.copyCoreFilters(next.filters)
+		}
 		syncRes := state.core.Sync(cardcore.GroupSyncInput{
 			FollowingText: next.follow,
 			Reading:       next.reading,
@@ -275,7 +280,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			a.moreOpen == b.moreOpen &&
 			a.unavail == b.unavail &&
 			slices.Equal(a.revealIDs, b.revealIDs) &&
-			slices.Equal(a.filters, b.filters)
+			(a.filters == nil) == (b.filters == nil) && slices.Equal(a.filters, b.filters)
 	})
 
 	initProgress := float32(0)

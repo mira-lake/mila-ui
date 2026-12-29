@@ -150,10 +150,9 @@ func (a *toolHeaderActions) bindButton(
 		return action
 	}
 	mount.BindAvailableClick(el, func() bool {
-		a := env.gate.Get()
-		return a.Hidden || a.Disabled
+		return env.gate.Get().Hidden || env.syncDisabled()
 	}, func() {
-		if !alive || env.syncDisabled() {
+		if !alive {
 			return
 		}
 		if fn := actionNow(); fn != nil {

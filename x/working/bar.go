@@ -231,6 +231,26 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 		pad = s.Padding(1, 10)
 	}
 	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), pad)
+	trailingWidth := ui.NewSignal(float32(0))
+	size := root.Size()
+	room := barRoom(size, o, trailingWidth)
+	// Drop decoration before fixed controls crowd out the status.
+	tight := ui.NewMemo(func() bool {
+		if o.Minimal || o.Trailing == nil || size.Get().Width <= 0 {
+			return false
+		}
+		available := room.Get()
+		if state.Get().hasMetrics {
+			available -= compactDetailButtonSize
+		}
+		return available < 48
+	})
+	root.Style(s.Dynamic(func() s.Attr {
+		if tight.Get() {
+			return s.Of(s.Gap(3), s.PaddingX(4))
+		}
+		return s.Attr{}
+	}))
 	var clock workingBarClock
 	var face workingFaceTransition
 	bindPaint(root, func() { _ = state.Get() }, func() { face.ready = false; clock.moving = false },
@@ -243,17 +263,16 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 			activity(o.Activity, func() { _ = state.Get() }, func() activitySample {
 				b := state.Peek()
 				return activitySample{active: b.active, phase: b.phase, thinking: b.thinking}
-			}, &face, &clock)
+			}, &face, &clock).Hidden(tight)
 		}
 		preferred := workingStatusText(root, state, &clock, tokens)
-		trailingWidth := ui.NewSignal(float32(0))
 		ui.Show(func() bool { return state.Get().hasMetrics }, func() {
-			renderBarMetrics(root, obs, o, state, preferred, trailingWidth, tokens)
+			renderBarMetrics(obs, o, state, preferred, room, tokens)
 		})
 		if !o.Minimal && o.Trailing != nil {
 			ui.Show(func() bool { return state.Get().hasMetrics }, func() {
-				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
-			}, func() { ui.Spacer().Style(s.MinWidth(4)) })
+				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true}).Hidden(tight)
+			}, func() { ui.Spacer().Style(s.MinWidth(4)).Hidden(tight) })
 			row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(o.Trailing)
 			size := row.Size()
 			ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) { trailingWidth.Set(w) })
@@ -266,9 +285,26 @@ type barFit struct {
 	detailWidth, budget float32
 }
 
-func renderBarMetrics(root ui.Element, obs *ui.Memo[*BarData], o BarOptions, state *ui.Memo[*barState], preferred, trailingWidth ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) {
+func barRoom(size ui.Reader[ui.Size], o BarOptions, trailingWidth ui.Reader[float32]) ui.Reader[float32] {
+	return ui.NewMemo(func() float32 {
+		// Compression depends only on fixed slots, so wording changes
+		// cannot move the Details button.
+		room := size.Get().Width - 20 - 7
+		if o.Docked {
+			room -= 2
+		}
+		if !o.HideActivity {
+			room -= 35
+		}
+		if o.Trailing != nil {
+			room -= trailingWidth.Get() + 15
+		}
+		return room
+	})
+}
+
+func renderBarMetrics(obs *ui.Memo[*BarData], o BarOptions, state *ui.Memo[*barState], preferred, available ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) {
 	c := ui.Current()
-	size := root.Size()
 	src := metricsSource{
 		snapshot:     func() MetricsSnapshot { return obs.Get().Snapshot },
 		peekSnapshot: func() MetricsSnapshot { return obs.Peek().Snapshot },
@@ -282,18 +318,7 @@ func renderBarMetrics(root ui.Element, obs *ui.Memo[*BarData], o BarOptions, sta
 		return metricsDetailButtonWidth(c, label.Get(), font)
 	})
 	fit := ui.NewMemoFunc(func() *barFit {
-		// Compression depends only on fixed slots, so wording changes
-		// cannot move the Details button.
-		room := size.Get().Width - 20 - 7
-		if o.Docked {
-			room -= 2
-		}
-		if !o.HideActivity {
-			room -= 35
-		}
-		if o.Trailing != nil {
-			room -= trailingWidth.Get() + 15
-		}
+		room := available.Get()
 		w := fullWidth.Get()
 		if room-w < workingMinFullDetailStatusWidth {
 			return &barFit{compact: true, detailWidth: compactDetailButtonSize}

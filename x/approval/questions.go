@@ -302,21 +302,12 @@ func mountQuestionItem(
 					}
 				}
 				ui.OnCleanup(finish)
-				editor.Element.Key(key).OnFocusLeave(finish)
-				mount.ObserveInput(editor.Element, func(ev ui.InputEvent) {
-					switch ev.Kind {
-					case ui.InputCompose:
-						if ev.Text != "" {
-							ime.owner = editor
-						} else {
-							finish()
-						}
-					case ui.InputText:
-						finish()
-					}
-				})
-				readers.WatchBool(editor.Composing, func(composing, was bool) {
-					if was && !composing {
+				// Window blur can leave the native preedit intact.
+				editor.Element.Key(key)
+				readers.WatchBool(editor.Composing, func(composing, _ bool) {
+					if composing {
+						ime.owner = editor
+					} else {
 						finish()
 					}
 				})

@@ -214,6 +214,10 @@ func (s *CompanionState) DismissTransient() {
 	s.clearTransient()
 }
 
+func canReturnFocus(c *ui.Context, panel ui.Element) bool {
+	return panel.FocusWithin() || !c.FocusInOverlay() && !c.Root().FocusWithin()
+}
+
 func companionPanel(slot *ui.Element) func(ui.Element) {
 	return func(panel ui.Element) {
 		*slot = panel.TabStop(true).FocusRing(false).AutoFocus()
@@ -525,7 +529,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 				target = state.settingsHandle
 			}
 		}
-		returnFocus := restore && !isHidden && (panel.FocusWithin() || target.Focused())
+		returnFocus := restore && !isHidden && (canReturnFocus(c, panel) || target.Focused())
 		if restore || isHidden {
 			config.Set(false)
 			peek.Set(false)
@@ -538,7 +542,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 					return
 				}
 				// Another control may have taken focus while the panel closed.
-				if target.Valid() && (panel.FocusWithin() || !c.FocusInOverlay() && !c.Root().FocusWithin()) {
+				if target.Valid() && canReturnFocus(c, panel) {
 					target.Focus()
 				}
 			})
@@ -628,6 +632,7 @@ func renderCompanionAnchorAndPopovers(
 	leadingActions func(),
 	onPrefsChange func(CompanionPrefs),
 ) {
+	c := ui.Current()
 	label := func() string {
 		if canDock.Get() {
 			if docked.Get() {
@@ -859,7 +864,7 @@ func renderCompanionAnchorAndPopovers(
 			Label:     panelchrome.PropTextOr(labels.Panel, "Companion panel"),
 			Configure: companionPanel(&state.previewPanel),
 			OnDismiss: func() {
-				if state.previewPanel.FocusWithin() {
+				if canReturnFocus(c, state.previewPanel) {
 					state.anchorHandle.Focus()
 				}
 			},

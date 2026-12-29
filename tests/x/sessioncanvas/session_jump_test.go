@@ -339,3 +339,148 @@ func TestSessionListPendingNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestFollowLatestBeforeUnmount(t *testing.T) {
+	v := newJumpView(t, 49)
+	v.check(t, 49, 56)
+	v.state.FollowLatest()
+	v.visible.Set(false)
+	v.Advance(time.Second)
+	v.visible.Set(true)
+	for range 4 {
+		v.Frame()
+	}
+	if !v.state.AtEnd() {
+		t.Fatalf("lost follow at %v", v.state.Scroll.Y())
+	}
+}
+
+func TestRowJumpInterruptsAnimation(t *testing.T) {
+	v := newJumpView(t, 49)
+	v.check(t, 49, 56)
+	scroll := v.state.Scroll
+	scroll.ScrollTo(0, scroll.MaxY(), ui.Animation{Duration: time.Second})
+	v.Frame()
+	v.Advance(400 * time.Millisecond)
+	if !scroll.Scrolling() {
+		t.Fatal("no animation")
+	}
+	if !v.state.ScrollToRow(8) {
+		t.Fatal("jump failed")
+	}
+	v.check(t, 8, 56)
+	if scroll.Scrolling() {
+		t.Error("animation still active")
+	}
+}
+
+func TestFollowAcrossNavigation(t *testing.T) {
+	for _, mode := range []string{"pending", "moving", "external"} {
+		t.Run(mode, func(t *testing.T) {
+			v := newJumpView(t, 49)
+			v.check(t, 49, 56)
+			scroll := v.state.Scroll
+			switch mode {
+			case "pending":
+				scroll.ScrollTo(0, 0)
+			case "moving":
+				scroll.ScrollTo(0, 0, ui.Animation{Duration: time.Second})
+				v.Frame()
+				v.Advance(200 * time.Millisecond)
+			}
+			v.state.FollowLatest()
+			ui.Flush()
+			v.visible.Set(false)
+			v.Frame()
+			v.Advance(time.Second)
+			if mode == "external" {
+				scroll.ScrollTo(0, 120)
+			}
+			v.visible.Set(true)
+			for range 4 {
+				v.Frame()
+			}
+			if mode == "external" {
+				if !almostEqual(scroll.Y(), 120, 1) {
+					t.Fatalf("external position lost: %v", scroll.Y())
+				}
+			} else if !v.state.AtEnd() {
+				t.Fatalf("lost follow at %v/%v", scroll.Y(), scroll.MaxY())
+			}
+		})
+	}
+}
+
+func TestCanvasFollowBeforeLayout(t *testing.T) {
+	for _, external := range []bool{false, true} {
+		var a, b sessioncanvas.State
+		active := ui.NewSignal(&a)
+		tt := panelTester(t, func() {
+			ui.DynamicOn(active.Get, func(st *sessioncanvas.State) {
+				sessioncanvas.Canvas(st, sessioncanvas.Options{Body: func() { ui.Text("Body").Style(s.Height(3000)) }})
+			})
+		}, 800, 600)
+		tt.Frame()
+		if a.Scroll.MaxY() <= 0 {
+			t.Fatal("not scrollable")
+		}
+		a.FollowLatest()
+		active.Set(&b)
+		tt.Frame()
+		if external {
+			a.Scroll.ScrollTo(0, 120)
+		}
+		active.Set(&a)
+		tt.Frame()
+		tt.Frame()
+		if external {
+			if a.Scroll.Y() != 120 {
+				t.Errorf("external position lost: %v", a.Scroll.Y())
+			}
+		} else if !a.AtEnd() {
+			t.Errorf("lost follow at %v", a.Scroll.Y())
+		}
+	}
+}
+
+func TestRowJumpSupersedesQueuedAnimation(t *testing.T) {
+	v := newJumpView(t, 49)
+	v.check(t, 49, 56)
+	scroll := v.state.Scroll
+	scroll.ScrollTo(0, scroll.MaxY(), ui.Animation{Duration: time.Second})
+	if !v.state.ScrollToRow(8) {
+		t.Fatal("jump failed")
+	}
+	v.check(t, 8, 56)
+	if scroll.Scrolling() {
+		t.Error("old animation still playing")
+	}
+}
+
+func TestRapidSessionSwitchKeepsLatestRequest(t *testing.T) {
+	var a, b sessioncanvas.State
+	active := ui.NewSignal(&a)
+	data := make([]int, 100)
+	for i := range data {
+		data[i] = i
+	}
+	tt := panelTester(t, func() {
+		ui.DynamicOn(active.Get, func(st *sessioncanvas.State) {
+			sessioncanvas.ListCanvas(st, data, func(n int) int { return n }, func(n int) {
+				ui.Textf("Prompt %d", n).Style(s.Height(220))
+			}, sessioncanvas.Options{})
+		})
+	}, 800, 600)
+	tt.Frame()
+	a.FollowLatest()
+	for _, st := range []*sessioncanvas.State{&b, &a, &b, &a} {
+		active.Set(st)
+		ui.Flush()
+	}
+	for range 4 {
+		tt.Frame()
+	}
+	if !a.AtEnd() || b.Scroll == nil {
+		t.Fatalf("session A at %v/%v after rapid switch", a.Scroll.Y(), a.Scroll.MaxY())
+	}
+}

@@ -2,6 +2,7 @@ package sessioncanvas
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -41,16 +42,29 @@ const (
 type State struct {
 	mountedScroll *ui.ScrollState
 	// Scroll binds external tracking at mount. Remount to replace it.
-	Scroll        *ui.ScrollState
-	track         ui.Element
-	list          *sessionList
-	lastSize      ui.Size
-	follow        bool
-	pendingLatest bool
-	listAway      bool
-	listPlace     sessionPlace
+	Scroll    *ui.ScrollState
+	track     ui.Element
+	list      *sessionList
+	lastSize  ui.Size
+	follow    followMode
+	listAway  bool
+	listPlace sessionPlace
 	// Companion holds transient overlay, settings popover, and reorder state for the embedded CompanionPane.
 	Companion CompanionState
+}
+
+type followMode uint8
+
+const (
+	followOff followMode = iota
+	followAtEnd
+	followRequested
+)
+
+func (s *State) releaseLatest() {
+	if s.follow == followRequested {
+		s.follow = followAtEnd
+	}
 }
 
 // Refresh publishes direct edits to retained canvas fields. Call Refresh on the
@@ -69,11 +83,10 @@ func (s *State) FollowLatest() {
 	if s == nil {
 		return
 	}
-	s.follow = true
+	s.follow = followRequested
 	s.listAway = false
 	s.listPlace = sessionPlace{}
-	s.pendingLatest = !s.track.Valid()
-	if !s.pendingLatest {
+	if s.track.Valid() {
 		if s.list != nil {
 			s.list.follow(true)
 			if _, _, pending := s.mountedScroll.Target(); !pending {
@@ -403,6 +416,14 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 		s.listAway = !ui.Untrack(s.list.atEnd)
 	}
 	scroll := panelchrome.ScrollState(&s.Scroll)
+	external := ui.Untrack(func() bool {
+		_, target, active := scroll.Target()
+		return active && target != math.MaxFloat32
+	})
+	if external {
+		s.releaseLatest()
+		s.listPlace = sessionPlace{}
+	}
 	var scrollEl ui.Element
 	s.list = nil
 	if makeList != nil {
@@ -416,24 +437,30 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 	scrollEl.Key("session-canvas-scroll").TrackScroll(scroll).Ref(&s.track).
 		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		ScrollbarInsets(style.Pad(4, 0, 4, 0))
-	if s.follow {
+	if s.follow != followOff {
 		y := ui.Untrack(scroll.Y)
-		latest := s.pendingLatest || y >= ui.Untrack(scroll.MaxY) && (s.list == nil || !s.listAway)
+		latest := !external && (s.follow == followRequested || y >= ui.Untrack(scroll.MaxY) && (s.list == nil || !s.listAway))
 		if s.list != nil {
 			// TrackScroll restores a list by its top row and offset.
 			// Replaying an estimated absolute Y would lose that anchor.
 			s.list.follow(latest)
 		} else {
 			scrollEl.FollowEnd()
-			if !latest {
+			if !latest && !external {
 				scroll.ScrollTo(0, y)
 			}
 		}
 		if latest {
-			s.pendingLatest = false
+			s.follow = followRequested
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
 	}
+	// A retiring track can consume a target without ever displaying it.
+	ui.AfterFrame(func() {
+		if s.follow == followRequested && s.track == scrollEl && scrollEl.Bounds().H > 0 {
+			s.releaseLatest()
+		}
+	})
 	ui.OnCleanup(func() {
 		if s.track == scrollEl {
 			// The last few DIPs can round to MaxY in an estimated track.
@@ -451,6 +478,7 @@ func (s *State) bindReadingInput(host, track, body ui.Element, scroll *ui.Scroll
 	unlock := s.holdSelection(track, body, scroll)
 	takeOver := func() {
 		unlock()
+		s.releaseLatest()
 		if list != nil {
 			list.cancel()
 		}
@@ -465,19 +493,28 @@ func (s *State) bindReadingInput(host, track, body ui.Element, scroll *ui.Scroll
 		// steps to the row anchor. Keep the list's key handler.
 		return list != nil && !ev.Precise && ui.Untrack(scroll.Y) >= 1<<24 && list.scrollBy(ev.DY)
 	})
+	// Children get first refusal. Native buttons activate on Space
+	// after key propagation, so leave that key to the focused child.
+	scrollKey := func(k ui.Key) bool {
+		switch k {
+		case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd, ui.KeySpace:
+			return true
+		}
+		return false
+	}
+	track.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == 0 && scrollKey(ev.Key) && !c.FocusTakesText() && (ev.Key != ui.KeySpace || track.Focused()) {
+			takeOver()
+		}
+		return false
+	})
 	// With no focused control, scroll keys go to the track under the pointer.
 	var over bool
 	host.OnHover(func(inside bool) { over = inside })
 	ui.Watch(func() bool {
-		for _, k := range c.KeysDown() {
-			switch k {
-			case ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd, ui.KeySpace:
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(c.KeysDown(), scrollKey)
 	}, func(down, _ bool) {
-		if down && !c.FocusTakesText() && !c.FocusInOverlay() && (ui.Untrack(track.FocusWithin) || over && !ui.Untrack(c.Root().FocusWithin)) {
+		if down && over && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
 			takeOver()
 		}
 	})
@@ -500,7 +537,7 @@ func (s *State) holdSelection(track, body ui.Element, scroll *ui.ScrollState) fu
 		root := drag.Get()
 		return root.Valid() && root.FocusWithin() && track.FocusWithin()
 	}, func(active, _ bool) {
-		if !active || !s.follow || !s.AtEnd() {
+		if !active || s.follow == followOff || !s.AtEnd() {
 			return
 		}
 		y := ui.Untrack(scroll.Y)

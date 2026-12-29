@@ -168,9 +168,16 @@ func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapsho
 	return entrySelection{core: core, rows: rows, key: ui.NewSignal(uint64(0)).OwnedWrite(), indexed: indexed}
 }
 
-func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(Entry, uint64)) *entryList {
+func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, collapsed func() bool, row func(Entry, uint64)) *entryList {
 	indexed := r.indexed || r.rows.Peek().index != nil
-	list := ui.List[uint64, uint64](func() []uint64 { return r.rows.Get().keys },
+	list := ui.List[uint64, uint64](func() []uint64 {
+		// Keep focus on the list, with no native type-ahead or
+		// accessibility targets while the rail is collapsed.
+		if collapsed != nil && collapsed() {
+			return nil
+		}
+		return r.rows.Get().keys
+	},
 		func(k uint64) uint64 { return k },
 		func(k uint64, item ui.ListRow) {
 			// Replacing a pressed entry retires its gesture even if the ID stays.

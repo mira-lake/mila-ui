@@ -32,6 +32,7 @@ func renderCompanionConfigPopover(
 	available func() bool,
 	onPrefsChange func(CompanionPrefs),
 ) {
+	c := ui.Current()
 	settingsTitle := panelchrome.PropTextOr(labels.SettingsTitle, "Companion panel settings")
 	cardsHeading := panelchrome.PropTextOr(labels.CardsHeading, "Companion cards")
 	dragHint := panelchrome.PropTextOr(labels.DragHint, "Drag to reorder")
@@ -45,7 +46,7 @@ func renderCompanionConfigPopover(
 		Label:     settingsTitle,
 		Configure: companionPanel(&state.configPanel),
 		OnDismiss: func() {
-			if state.configPanel.FocusWithin() {
+			if canReturnFocus(c, state.configPanel) {
 				if state.configOpenedBySettings {
 					state.settingsHandle.Focus()
 				} else {
