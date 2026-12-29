@@ -17,6 +17,7 @@ type saveWindow struct {
 	view     filepanel.ViewState
 	root     *ui.Signal[string]
 	visible  *ui.Signal[bool]
+	disabled *ui.Signal[bool]
 	doc      *ui.Signal[*filepanel.Document]
 	data     *ui.Signal[*filepanel.Data]
 	requests []filepanel.SaveRequest
@@ -42,7 +43,7 @@ func openDraftWindow(t *testing.T, standalone, auto bool, path, initial string) 
 func openFileWindow(t *testing.T, standalone, auto bool, doc *filepanel.Document) *saveWindow {
 	t.Helper()
 	path := doc.Path
-	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(doc)}
+	w := &saveWindow{disabled: ui.NewSignal(false), root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(doc)}
 	if path == "doc.md" {
 		w.view.Markdown.SetMode(markdowneditor.ModeSource)
 		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
@@ -62,7 +63,7 @@ func openFileWindow(t *testing.T, standalone, auto bool, doc *filepanel.Document
 		}
 		ui.Watch(w.view.HasUnsavedChanges, func(dirty, _ bool) { w.dirty = dirty })
 		ui.Show(w.visible.Get, func() {
-			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, ScopeKey: "workspace", RetainOnUnmount: true, ReadOnly: w.ro.Get, Prefs: prefs, OnSave: save})
+			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, ScopeKey: "workspace", RetainOnUnmount: true, ReadOnly: w.ro.Get, Prefs: prefs, OnSave: save}).Disabled(w.disabled)
 		})
 	}, 760, 560)
 	w.SetLocale("en")

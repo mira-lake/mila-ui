@@ -190,8 +190,8 @@ func renderFilesMarkdownViewer(
 		if edited && state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
-		if !ro && prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
-			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, ro)
+		if !ro && prefs.AutoSave && o.OnSave != nil {
+			state.scheduleAutoSave(docPath, KindMarkdown, dirty, edited)
 		}
 		o.reportEdit(&state.save, docPath, edited, md, nil)
 	}
@@ -330,8 +330,8 @@ func renderFilesCodeViewer(
 			if edited && state.PreviewPath == docPath {
 				state.PreviewPath = ""
 			}
-			if !ro && prefs.AutoSave && o.OnSave != nil && (edited || !state.draftSubmitted()) {
-				state.scheduleAutoSave(prefs.AutoSave, docPath, kind, dirty, ro)
+			if !ro && prefs.AutoSave && o.OnSave != nil {
+				state.scheduleAutoSave(docPath, kind, dirty, edited)
 			}
 			o.reportEdit(&state.save, docPath, edited, "", buf)
 			if state.reveal.needsSync(snapReader.Peek().data.Document) {

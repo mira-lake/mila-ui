@@ -23,7 +23,6 @@ type saveSession struct {
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
-	seenDraft   *string
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
@@ -98,6 +97,18 @@ func (q *saveSession) dirty() bool {
 	})
 }
 
+func (q *saveSession) committedDirty() bool {
+	if e := q.editor; e != nil {
+		if q.key.kind == KindMarkdown && e.md.Composing() {
+			return q.capture().markdown != codechrome.SavedMarkdown(e.md).Get()
+		}
+		if q.key.kind != KindMarkdown && e.code.Composing() {
+			return e.edits.codeBeforeDirty
+		}
+	}
+	return q.dirty()
+}
+
 // Rich preedit can leave the saved text untouched. Wait for the
 // composition to settle before retiring a draft or adopting a conflict.
 func (q *saveSession) unsettled() bool {
@@ -158,16 +169,16 @@ func (p *savePipeline) watchMarkdown(md *markdowneditor.State, inputPending func
 		}
 		p.begin()
 		defer p.end()
-		q.confirm(false, baseline.Text)
 		committed := q.capture()
-		manual := q.failed || q.autoStopped
+		manual := q.failed || !p.activeTarget() && committed.markdown != q.mdBase
+		q.confirm(false, baseline.Text)
 		p.settle(q, nil, &saveAttempt{markdown: baseline.Text})
 		dirty := committed.markdown != baseline.Text
 		if !dirty {
 			if manual || q.conflicted() && !inputPending() {
 				p.refresh(q)
 			}
-		} else if !q.paused() && !q.autoStopped && q.autoEnabled && !p.activeTarget() {
+		} else if !q.paused() && !manual && q.autoEnabled && !p.activeTarget() {
 			p.target = q.key
 			p.refresh(q)
 		}
@@ -184,10 +195,9 @@ func (q *saveSession) savedMarkdown() string {
 // A successful receipt can precede the host snapshot by several tab
 // switches. Keep the confirmed bytes without retaining an editor or history.
 type confirmedFile struct {
-	key       docSyncKey
-	owned     []string
-	text      string
-	seenDraft *string
+	key   docSyncKey
+	owned []string
+	text  string
 }
 
 func (q *saveSession) hasHistory() bool {
@@ -215,7 +225,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 		key := q.key
 		key.revision = q.base
 		a := q.capture()
-		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.seenDraft})
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind)})
 	}
 	p.retire(q)
 }
@@ -234,7 +244,6 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			return
 		}
 		q.base = saved.key.revision
-		q.seenDraft = saved.seenDraft
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
@@ -256,7 +265,6 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
 	q.codeBase = editor.Snapshot{}
-	q.seenDraft = nil
 }
 
 func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Document {
@@ -279,7 +287,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Docu
 			p.paths[key.path] = q
 		}
 	}
-	seen := p.observe(q, doc, false)
+	p.observe(q, doc, false)
 	if existing {
 		// Reconsider only a publication deferred by a pending submission.
 		// A newer local edit still needs the receipt before it can be replaced.
@@ -293,6 +301,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Docu
 	}
 	q.editor = &e
 	p.queue = q
+	seen := p.draftIDs[key.path].Value() == doc.Draft
 	// Hosts without a draft listener can rebuild an older snapshot
 	// after a successful write. Only suppress their own delayed revisions.
 	lagging := p.onSaved == nil && doc.Revision != q.base && slices.Contains(q.owned, doc.Revision)
@@ -329,11 +338,12 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	q := p.queue
 	// Settling a native commit can rearm the outgoing timer.
 	defer p.cancelAutoSave()
-	q.autoEnabled = false
 	q.richReceipt = nil
+	before := s.richSelection(&s.Markdown)
+	provisional := before != nil || s.composing()
+	s.leaveEditor(q, s.codeHandle, &s.Markdown)
 	if q.reload {
 		// A superseded editor must never become a parked draft.
-		s.discardPreedit(q)
 		if q.flight == nil {
 			p.retire(q)
 		} else {
@@ -343,19 +353,25 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		return
 	}
 	if q.key.kind == KindMarkdown {
-		before := s.richSelection(&s.Markdown)
-		provisional := before != nil || s.composing()
-		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
-		s.discardPreedit(q)
-		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
+		text := readers.UntrackValue(func() string { return s.Markdown.Markdown() })
+		if before != nil {
+			text = *before
+		}
+		q.markdown = &markdownDraft{text: text, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
 			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
-		s.discardPreedit(q)
 		q.buffer = s.Code.Buffer
 	}
+	// A same-batch keystroke can precede its change notification.
+	manual := false
+	if flush && p.needsManualSave(q) {
+		a := draftSnapshot{saveAttempt: q.capture(), baseline: q.baseline}
+		manual = a.sameDraft(q.hostDraft, q.key.kind)
+	}
+	q.autoEnabled = q.autoEnabled && manual
 	p.queue, q.editor = nil, nil
 	p.settle(q, nil, nil)
 	if f := q.flight; f != nil {
@@ -370,7 +386,7 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	}
 	if !q.dirty() {
 		p.releaseClean(q)
-	} else if flush && q.key.path != "" && !q.paused() {
+	} else if flush && !manual && q.key.path != "" && !q.paused() {
 		p.start(q, q.capture(), send)
 	}
 }

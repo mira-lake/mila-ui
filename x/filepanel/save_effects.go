@@ -222,7 +222,7 @@ func (p *savePipeline) settleDraft(q *saveSession, replacement *Document, confir
 			}
 		}
 		if confirmed != nil && !dirty {
-			q.resumeAutoSave()
+			q.failed = false
 			if p.queue == q {
 				p.cancelAutoSave()
 			}
@@ -289,9 +289,6 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 // then only that specific reader is stale, even if the text repeats.
 func (p *savePipeline) importDraft(doc *Document) *Document {
 	q := p.queue
-	if q != nil && q.key.kind == KindMarkdown {
-		q.mdBase = doc.Content
-	}
 	if q == nil || !doc.hasDraft() {
 		return doc
 	}

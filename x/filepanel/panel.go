@@ -252,7 +252,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			kind:           kind,
 			readOnlyOpt:    roOpt,
 			readOnly:       readOnly,
-			autoSaveActive: prefs.AutoSave && !state.save.queue.paused() && !readOnly && o.OnSave != nil,
+			autoSaveActive: prefs.AutoSave && !state.save.needsManualSave(state.save.queue) && !readOnly && o.OnSave != nil,
 			panelWidth:     pw,
 			wide:           wide,
 
@@ -454,8 +454,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				return (mode << 1) | dirBit
 			}, func(packed, _ int) {
 				// A tree swap can replace the source editor without changing documents.
-				if state.composing() {
-					state.discardPreedit(state.save.queue)
+				if state.inputPending() {
+					state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 					state.Refresh()
 				}
 				bodyKey.Set(packed)
@@ -712,7 +712,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
-	rootChanged := (len(state.save.paths) != 0 || len(state.save.recent) != 0 || len(state.save.releases) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath
+	rootChanged := (len(state.save.paths) != 0 || len(state.save.draftIDs) != 0 || len(state.save.recent) != 0 || len(state.save.releases) != 0 || state.lastDocKind != KindAuto || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath
 	if rootChanged {
 		state.retireRoot()
 		syncFilesDocument(state, data.RootPath, nil, KindAuto, false)
@@ -722,15 +722,15 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	state.documentRoot = data.RootPath
 	autoSave := !unavailable && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
-	// Finish any native shortcut before the outgoing editor loses its
-	// draft callback. A selection under composition is settled by leave.
-	if state.hasMDSynced && state.outgoingWritable && !state.inputPending() &&
-		(!data.Document.ready() || data.Document.Path != state.mdSyncedKey.path) {
-		state.Markdown.Dismiss()
-	}
-	if q := state.save.queue; q != nil && (data.Document == nil || data.Document.Path != q.key.path) {
-		q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
-		state.leave(autoSave && state.outgoingWritable, o.OnSave)
+	if q := state.save.queue; q != nil {
+		d := data.Document
+		switch {
+		case d == nil || d.Path != q.key.path:
+			q.keepHistory = slices.Contains(data.OpenFiles, q.key.path)
+			state.leave(autoSave && state.outgoingWritable, o.OnSave)
+		case !d.ready() || q.key.kind != resolveDocumentKind(d):
+			state.leaveEditor(q, state.codeHandle, &state.Markdown)
+		}
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	data.Document = state.reconcileSave(data.Document)
@@ -739,6 +739,10 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
+	if doc.ready() && state.lastDocPath == doc.Path && (state.hasCodeSynced && state.codeSyncedKey != q.key ||
+		state.hasMDSynced && state.mdSyncedKey != q.key) {
+		state.leaveEditor(q, state.codeHandle, &state.Markdown)
+	}
 	// Resetting a forced source view can reparse the previous rich document.
 	// Detach it first so that the parked history remains at its saved version.
 	if state.reveal.forcedMarkdown && (doc == nil || doc.Path != state.reveal.path) {
@@ -761,15 +765,9 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	if doc == nil || state.lastDocPath != doc.Path || state.syncedRootPath != data.RootPath {
 		state.pathMenuOpen = false
 	}
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || state.lastDocPath != doc.Path || kind != KindMarkdown {
-		state.Markdown.Dismiss()
-	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
 	if !showCode && state.hasCodeSynced {
-		state.discardPreedit(state.save.queue)
-	}
-	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
-		retireEditor(state.codeHandle)
+		state.leaveEditor(q, state.codeHandle, &state.Markdown)
 	}
 	syncFilesDocument(state, data.RootPath, doc, kind, showCode)
 	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)
@@ -785,13 +783,14 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 
-	if q == nil {
+	if q == nil || !doc.ready() {
+		state.save.pauseAutoSave()
 		return
 	}
 	if !prefs.AutoSave {
 		q.failed = false
 	}
-	enabled := autoSave && !readOnly && doc.ready()
+	enabled := autoSave && !readOnly
 	// A workspace replacement is not a request to save its restored draft.
 	request := enabled && !rootChanged && !rebind && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
 	q.autoEnabled = enabled
@@ -812,7 +811,12 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
+	published := doc
 	doc, load := s.save.reconcile(doc, synced, false, s.saveEditor())
+	// A receipt can observe a publication without ever loading its draft.
+	if published.ready() && !s.save.queue.liveWrite() {
+		s.save.observeDraft(published)
+	}
 	doc = s.save.releaseDrafts(doc)
 	if load {
 		s.loadGen++

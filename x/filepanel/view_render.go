@@ -696,12 +696,8 @@ func (state *ViewState) moveRoot(rootPath string) {
 			f.queued = noSave
 			state.save.publish(q, f.latest, q.unsettled())
 			f.latest = nil
-		} else if !state.inputPending() {
-			q.retainDraft(nil)
 		}
-		if q.paused() || q.autoStopped {
-			state.editorChanged()
-		}
+		state.save.refresh(q)
 	}
 	state.optionsMenuOpen, state.pathMenuOpen = false, false
 	if state.previewKey.active {
@@ -728,12 +724,13 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.scopeKey = o.ScopeKey
 	preserveDraft := ready && ui.Untrack(func() bool { return state.HasUnsavedChanges() })
 	state.save.reconcile(doc, &state.draft, preserveDraft, saveEditor{code: &state.Code, md: &state.Markdown, edits: &state.fileEdits})
+	if !ready {
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
+	}
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		state.waitForDocument()
-		retireEditor(state.codeHandle)
-		state.Markdown.Dismiss()
 		if state.previewKey.active {
 			state.ImageViewer.Dismiss()
 			state.previewKey = fileViewPreviewKey{}
@@ -758,6 +755,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.retainedMDSource = retainedCodePosition{}
 			state.retainedRich = retainedRichPosition{}
 			state.restoreGen++
+			state.save.queue.mdBase = doc.Content
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
 			state.editorChanged()
@@ -814,8 +812,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	if !showCode {
 		state.reveal.clearHighlight()
-		state.discardPreedit(state.save.queue)
-		retireEditor(state.codeHandle)
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		if !doc.display(kind).SupportsDualPreviewSource() || !doc.hasDraft() {
 			if reload && state.Code.Buffer != nil {
 				state.Code.Buffer = nil
@@ -829,7 +826,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	if state.Code.Buffer == nil || reload {
 		state.retainedCode = retainedCodePosition{}
 		state.restoreGen++
-		retireEditor(state.codeHandle)
+		state.leaveEditor(state.save.queue, state.codeHandle, &state.Markdown)
 		state.Code.Buffer = doc.newCodeBuffer(state.save.queue)
 		state.draft = key
 		state.editorChanged()

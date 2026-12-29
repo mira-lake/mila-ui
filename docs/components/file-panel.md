@@ -11,7 +11,9 @@
 
 ## Ownership and boundaries
 
-Keep the last saved text in `Document.Content` and its version in `Revision`. To resume unsaved work, set `Document.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Source edits preserve individual line endings in change callbacks, drafts, and save requests. Rich Markdown keeps unchanged line endings and uses CRLF for new or changed lines only when it outnumbers LF in the loaded snapshot. Clear only the draft that was saved.
+Keep the last saved text in `Document.Content` and its version in `Revision`. Set `Document.Draft` to restore unsaved text on load. Use the same pointer when publishing the same draft again. Give every new draft a new immutable pointer, including an empty draft (`new("")`). Never modify the value in place or reuse a shared pointer. A nil pointer loads the saved text. In particular, without `OnDraftChange`, if a save succeeds with an empty revision, sending the old draft under a new pointer can restore it on reopen.
+
+Source edits preserve individual line endings in change callbacks, drafts, and save requests. Rich Markdown keeps unchanged line endings and uses CRLF for new or changed lines only when it outnumbers LF in the loaded snapshot. Clear only the draft that was saved.
 
 `Document.Loading` replaces the editor with a loading indicator and clears editor focus. When refreshing an open file in the background, keep `Loading` false and publish the new revision when the content arrives.
 
