@@ -46,23 +46,13 @@ type testActionNode struct {
 	hasIcon    bool
 	hasReason  bool
 	children   testActionList
-	onVisit    func(*testActionNode)
 }
 
 type testActionList []testActionNode
 
 func (l testActionList) Len() int { return len(l) }
-func (l testActionList) SliceKey() any {
-	if len(l) == 0 {
-		return nil
-	}
-	return &l[0]
-}
 func (l testActionList) ActionMetaAt(i int) ActionItemMeta {
 	a := &l[i]
-	if a.onVisit != nil {
-		a.onVisit(a)
-	}
 	return ActionItemMeta{
 		ID:          a.id,
 		Section:     a.section,
@@ -302,20 +292,6 @@ func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
 		t.Fatal("missing nested action must return -1")
 	}
 
-	// HasConfirmableAction finds nested confirmable items, skips out-of-range and hold items.
-	if !HasConfirmableAction(actions, "sub-confirm") {
-		t.Fatal("expected sub-confirm to be confirmable")
-	}
-	if HasConfirmableAction(actions, "sub-hold") {
-		t.Fatal("hold action must not be treated as click-confirmable")
-	}
-	if HasConfirmableAction(actions, "ignored-neg") || HasConfirmableAction(actions, "ignored-high") {
-		t.Fatal("out-of-range sections must not be confirmable")
-	}
-	if HasConfirmableAction(actions, "") || HasConfirmableAction(nil, "dup") {
-		t.Fatal("empty id or nil list must return false")
-	}
-
 	// Entry classification, eligibility, icon-badge placement, and action flags.
 	if ClassifyEntry(true, true, true) != KindSubmenu {
 		t.Fatal("Children must take precedence")
@@ -376,8 +352,8 @@ func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
 	}
 }
 
-func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
-	// Finite acyclic chains at depths 31, 32, and 33 must all resolve and remain confirmable.
+func TestResolveDeepActionPaths(t *testing.T) {
+	// Finite acyclic chains at depths 31, 32, and 33 must all resolve.
 	for _, depth := range []int{31, 32, 33} {
 		t.Run("depth-"+strconv.Itoa(depth), func(t *testing.T) {
 			leaf := testActionList{{id: "target", section: 2, hasConfirm: true, hasInvoke: true}}
@@ -390,85 +366,17 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 				steps = append(steps, ActionStep{Section: 1, Key: IdentityKey{ID: "node-" + strconv.Itoa(lvl), Occurrence: 1}})
 			}
 			path := AppendActionPath(steps, ActionStep{Section: 2, Key: IdentityKey{ID: "target", Occurrence: 1}})
-			if !HasConfirmableAction(cur, "target") {
-				t.Fatalf("depth %d: HasConfirmableAction returned false for valid acyclic tree", depth)
-			}
 			list, idx := ResolveActionPath(cur, path)
 			if idx < 0 || &list.(testActionList)[idx] != &leaf[0] {
 				t.Fatalf("depth %d: ResolveActionPath = (%v, %d), want &leaf[0]", depth, list, idx)
 			}
-			// Disabling a mid-chain ancestor must block both path resolution and confirmation lookup.
+			// Disabling a mid-chain ancestor must block path resolution.
 			cur[0].children[0].disabled = true
-			if HasConfirmableAction(cur, "target") {
-				t.Fatalf("depth %d: disabled ancestor did not block HasConfirmableAction", depth)
-			}
 			if _, idx := ResolveActionPath(cur, path); idx >= 0 {
 				t.Fatalf("depth %d: disabled ancestor did not block ResolveActionPath", depth)
 			}
 		})
 	}
-
-	// Shared DAG subtrees must NOT trigger false-positive cycle rejection.
-	t.Run("shared-dag-subtree", func(t *testing.T) {
-		sharedVisits := 0
-		shared := testActionList{{
-			id: "leaf", section: 0, hasConfirm: true, hasInvoke: true,
-			onVisit: func(*testActionNode) { sharedVisits++ },
-		}}
-		root := testActionList{
-			{id: "branch-a", section: 0, children: shared},
-			{id: "branch-b", section: 0, children: shared},
-		}
-		if HasConfirmableAction(root, "absent") {
-			t.Fatal("absent ID unexpectedly returned true")
-		}
-		if sharedVisits > 1 {
-			t.Fatalf("shared subtree visited %d times, want at most one", sharedVisits)
-		}
-		// Disabling the first branch still allows the second branch to reach the shared leaf.
-		root[0].disabled = true
-		if !HasConfirmableAction(root, "leaf") {
-			t.Fatal("shared DAG subtree unreachable through second enabled branch")
-		}
-	})
-
-	// True cycles (1-node, 2-node, and deep cycle)
-	// must terminate cleanly without hiding non-cyclic sibling actions.
-	t.Run("true-cycles", func(t *testing.T) {
-		self := testActionList{{id: "self", section: 0}}
-		self[0].children = self
-		if HasConfirmableAction(self, "target") {
-			t.Fatal("self-cycle returned true for missing target")
-		}
-
-		a := testActionList{{id: "a", section: 0}}
-		b := testActionList{{id: "b", section: 0}}
-		a[0].children = b
-		b[0].children = a
-		if HasConfirmableAction(a, "target") {
-			t.Fatal("2-node cycle returned true for missing target")
-		}
-
-		// Build a 22-level chain whose tail loops back to level 4, plus a sibling confirmable leaf.
-		chain := make([]testActionList, 22)
-		for i := range chain {
-			chain[i] = testActionList{{id: "c-" + strconv.Itoa(i), section: 0}}
-		}
-		for i := range len(chain) - 1 {
-			chain[i][0].children = chain[i+1]
-		}
-		chain[len(chain)-1][0].children = chain[4]
-		withSibling := testActionList{
-			chain[0][0],
-			{id: "reachable", section: 2, hasConfirm: true, hasInvoke: true},
-		}
-		if !HasConfirmableAction(withSibling, "reachable") {
-			t.Fatal("deep cycle prevented reaching sibling confirmable leaf")
-		}
-		if HasConfirmableAction(withSibling, "missing") {
-			t.Fatal("deep cycle returned true for missing target")
-		}
-	})
 }
 
 func TestHotIdentityAndDispatchZeroAllocs(t *testing.T) {
@@ -504,24 +412,6 @@ func TestHotIdentityAndDispatchZeroAllocs(t *testing.T) {
 		_, _ = CanDispatchEntry(false, false, false, true, true)
 	}); allocs != 0 {
 		t.Fatalf("FindOccurrenceIndex + CanDispatchEntry allocs = %v, want 0", allocs)
-	}
-}
-
-func TestActionSliceViews(t *testing.T) {
-	items := testActionList{{id: "parent"}, {id: "target", hasInvoke: true, hasConfirm: true}}
-	items[0].children = items
-	if !HasConfirmableAction(items[:1], "target") {
-		t.Fatal("longer child view lost its last action")
-	}
-}
-
-func BenchmarkSharedActions(b *testing.B) {
-	items := testActionList{{id: "leaf", hasInvoke: true, hasConfirm: true}}
-	for range 20 {
-		items = testActionList{{id: "left", children: items}, {id: "right", children: items}}
-	}
-	for b.Loop() {
-		HasConfirmableAction(items, "missing")
 	}
 }
 

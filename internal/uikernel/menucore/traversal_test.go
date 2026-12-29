@@ -8,9 +8,6 @@ import (
 func TestEmptyActionAncestorBlocksConfirmation(t *testing.T) {
 	actions := testActionList{{children: testActionList{{id: "delete", hasConfirm: true, hasInvoke: true}}}}
 	path := ActionPath{Root: ActionStep{Key: IdentityKey{Occurrence: 1}}, Deep: []ActionStep{{Key: IdentityKey{ID: "delete", Occurrence: 1}}}}
-	if HasConfirmableAction(actions, "delete") {
-		t.Error("found confirmation below disabled parent")
-	}
 	if _, idx := ResolveActionPath(actions, path); idx >= 0 {
 		t.Error("resolved path through disabled parent")
 	}

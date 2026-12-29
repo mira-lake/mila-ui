@@ -184,14 +184,11 @@ type ActionSummary struct {
 }
 
 // ActionList provides read-only indexed access to a level of action items and
-// their nested children without copying host slices. SliceKey must be stable
-// and comparable (typically a pointer to the first item). A nil key is
-// suitable only for unshared acyclic lists.
+// their nested children without copying host slices.
 type ActionList interface {
 	Len() int
 	ActionMetaAt(i int) ActionItemMeta
 	ActionChildrenAt(i int) ActionList
-	SliceKey() any
 }
 
 // SummarizeActions scans count action items once using inspect, ignoring items
@@ -219,54 +216,4 @@ func SummarizeActions(count int, inspect func(i int) (section int, hasChildren, 
 		}
 	}
 	return sum
-}
-
-// HasConfirmableAction reports whether any reachable, enabled, non-hold action
-// in valid sections (0..3) matches id and can remain armed for confirmation.
-// Each enabled list view is visited at most once per query. Its descendants
-// have the same eligibility regardless of which enabled parent led to it.
-func HasConfirmableAction(actions ActionList, id string) bool {
-	if id == "" || actions == nil || actions.Len() == 0 {
-		return false
-	}
-	type frame struct {
-		list   ActionList
-		cursor int
-	}
-	var buf [16]frame
-	stack := buf[:0]
-	seen := make(map[listKey]struct{})
-	push := func(list ActionList) {
-		if list == nil || list.Len() == 0 {
-			return
-		}
-		if head := list.SliceKey(); head != nil {
-			key := listKey{head, list.Len()}
-			if _, ok := seen[key]; ok {
-				return
-			}
-			seen[key] = struct{}{}
-		}
-		stack = append(stack, frame{list: list})
-	}
-	push(actions)
-	for len(stack) > 0 {
-		top := &stack[len(stack)-1]
-		if top.cursor >= top.list.Len() {
-			*top = frame{}
-			stack = stack[:len(stack)-1]
-			continue
-		}
-		idx := top.cursor
-		top.cursor++
-		meta := top.list.ActionMetaAt(idx)
-		if canEnterAction(meta) {
-			push(top.list.ActionChildrenAt(idx))
-			continue
-		}
-		if meta.ID == id && ActionItemIsConfirmable(meta) {
-			return true
-		}
-	}
-	return false
 }

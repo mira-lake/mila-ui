@@ -218,8 +218,7 @@ type ActionMenuOptions struct {
 	OnDismiss func()
 }
 
-// Include this opening's dispatch guards in the same metadata used for
-// both live path validation and confirmation scans.
+// Live path validation includes this opening's dispatch guards.
 type actionSlice struct {
 	items []ActionItem
 	core  *menucore.ActionState
@@ -227,14 +226,6 @@ type actionSlice struct {
 
 // Len returns the number of actions in the slice.
 func (s actionSlice) Len() int { return len(s.items) }
-
-// SliceKey returns the backing array pointer for cycle detection.
-func (s actionSlice) SliceKey() any {
-	if len(s.items) == 0 {
-		return nil
-	}
-	return &s.items[0]
-}
 
 // ActionMetaAt returns metadata for entry i without boxing child slices.
 func (s actionSlice) ActionMetaAt(i int) menucore.ActionItemMeta {
@@ -429,8 +420,6 @@ func (s *actionSession) syncIntent() {
 func hasArmedAction(core *menucore.ActionState, actions []ActionItem) bool {
 	id := core.ArmedID()
 	list := actionSlice{actions, core}
-	if live := list.resolve(core.ArmedPath()); live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
-		return true
-	}
-	return menucore.HasConfirmableAction(list, id)
+	live := list.resolve(core.ArmedPath())
+	return live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live))
 }

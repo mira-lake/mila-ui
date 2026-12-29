@@ -519,3 +519,69 @@ func TestMenuSearchPageKeyKeepsSession(t *testing.T) {
 		t.Fatal("PageDown lost keyboard session")
 	}
 }
+
+func TestArmedActionMovesSection(t *testing.T) {
+	var st menu.ActionMenuState
+	section := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{ID: "delete", Label: "Delete", Section: section.Get(), ConfirmLabel: "Confirm", OnInvoke: func(string) { t.Fatal("unexpected invocation") }}}
+		}}, ui.Element{})
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+	h.MustClick("Actions")
+	h.MustClick("Delete")
+	if st.ArmedID() != "delete" {
+		t.Fatal("action not armed")
+	}
+	section.Set(1)
+	h.Frame()
+	if st.ArmedID() != "" || h.HasText("Confirm") {
+		t.Fatal("confirmation followed a different path")
+	}
+}
+
+func TestArmedActionSubmenuIdentity(t *testing.T) {
+	var st menu.ActionMenuState
+	calls := 0
+	actions := func(reorder, move bool) []menu.ActionItem {
+		del := menu.ActionItem{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm", OnInvoke: func(string) { calls++ }}
+		first := menu.ActionItem{ID: "first", Label: "First", Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(string) {}}}}
+		second := menu.ActionItem{ID: "second", Label: "Second", Children: []menu.ActionItem{{ID: "pin", Label: "Pin", OnInvoke: func(string) {}}}}
+		if move {
+			second.Children = append(second.Children, del)
+		} else if reorder {
+			first.Children = append(first.Children, del)
+		} else {
+			first.Children = append([]menu.ActionItem{del}, first.Children...)
+		}
+		return []menu.ActionItem{first, second}
+	}
+	source := ui.NewSignalFunc(actions(false, false), nil)
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: source.Get}, ui.Element{})
+	}, testkit.WithSize(800, 420), testkit.WithReduceMotion(true))
+	h.MustClick("Actions")
+	h.MustClick("First")
+	h.MustClick("Delete")
+	for _, reorder := range []bool{false, true} {
+		source.Set(actions(reorder, false))
+		h.Frame()
+		if st.ArmedID() != "delete" || !h.HasText("Confirm") || calls != 0 {
+			t.Fatalf("same path lost confirmation after replacement, reorder=%t", reorder)
+		}
+	}
+	source.Set(actions(false, true))
+	h.Frame()
+	if st.ArmedID() != "" {
+		t.Fatal("confirmation followed the action to another submenu")
+	}
+	h.MustClick("Second")
+	h.MustClick("Delete")
+	if st.ArmedID() != "delete" || calls != 0 {
+		t.Fatal("new path did not require separate confirmation")
+	}
+	h.MustClick("Confirm")
+	if calls != 1 {
+		t.Fatalf("confirmed calls=%d", calls)
+	}
+}
