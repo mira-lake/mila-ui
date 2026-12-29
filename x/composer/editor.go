@@ -251,7 +251,13 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 }
 
 func (s *State) projectPills(text string, refs []composercore.TrackedRef, o resolvedOptions) composercore.PillProjection {
-	spans := composercore.ComputeHighlightsWithOptions(text, refs, commandHighlightLookup(o.compItems, s.ed.selectedCommand), o.verbatimWrap)
+	known := commandHighlightLookup(o.compItems, s.ed.selectedCommand)
+	var spans []composercore.HighlightSpan
+	if o.verbatimWrap {
+		spans = composercore.ComputeHighlightsWithOptions(text, refs, known, true)
+	} else {
+		spans = composercore.ComputeHighlights(text, refs, known)
+	}
 	return composercore.ProjectInlinePills(text, spans)
 }
 
