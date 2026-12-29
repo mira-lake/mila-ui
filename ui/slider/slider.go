@@ -143,9 +143,12 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			if slidercore.SameFloat(cur, next) {
 				return
 			}
-			lastOwnWrite = next
-			hasLastOwnWrite = true
 			valSig.Set(next)
+			lastOwnWrite = valSig.Peek()
+			hasLastOwnWrite = true
+			if slidercore.SameFloat(cur, lastOwnWrite) {
+				return
+			}
 			control.SetChanged()
 		}
 

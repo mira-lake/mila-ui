@@ -891,3 +891,33 @@ func TestRangeSliderReleaseAfterTranslation(t *testing.T) {
 		t.Fatalf("stationary release changed range to %g, %g", low.Peek(), high.Peek())
 	}
 }
+
+func TestDragAcrossCoalescedWrite(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			value := ui.NewSignalFunc(20., func(a, b float64) bool { return int(a) == int(b) })
+			var control ui.Element
+			commits := 0
+			h := testkit.New(t, func() {
+				switch kind {
+				case "single":
+					control = slider.Slider(value, 0, 100, slider.Options{})
+				case "range":
+					control = slider.RangeSlider(value, ui.NewSignal(90.), 0, 100, slider.Options{})
+				case "elastic":
+					control = slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{OnCommit: func() { commits++ }})
+				}
+			}, testkit.WithSize(420, 150))
+			p := control.Bounds().Center()
+			h.Press(p, 0)
+			p.X++
+			h.MoveTo(p)
+			p.X += 40
+			h.MoveTo(p)
+			h.Release(p)
+			if value.Peek() < 58 || kind == "elastic" && commits != 1 {
+				t.Fatalf("value=%g commits=%d", value.Peek(), commits)
+			}
+		})
+	}
+}

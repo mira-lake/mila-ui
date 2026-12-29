@@ -141,13 +141,16 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			if !lowChanged && !highChanged {
 				return false
 			}
-			lastOwnLow, lastOwnHigh = nextLow, nextHigh
-			hasLastOwnPair = true
 			if lowChanged {
 				lowSig.Set(nextLow)
 			}
 			if highChanged {
 				highSig.Set(nextHigh)
+			}
+			lastOwnLow, lastOwnHigh = lowSig.Peek(), highSig.Peek()
+			hasLastOwnPair = true
+			if slidercore.SameFloat(curLow, lastOwnLow) && slidercore.SameFloat(curHigh, lastOwnHigh) {
+				return false
 			}
 			group.SetChanged()
 			return true

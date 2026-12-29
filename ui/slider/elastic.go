@@ -258,11 +258,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		if slidercore.SameFloat(cur, next) {
 			return false
 		}
-		lastOwnWrite = next
-		hasLastOwnWrite = true
 		valSig.Set(next)
+		lastOwnWrite = valSig.Peek()
+		hasLastOwnWrite = true
+		if slidercore.SameFloat(cur, lastOwnWrite) {
+			return false
+		}
 		if isPointer {
-			commitState.preview(next)
+			commitState.preview(lastOwnWrite)
 		}
 		el.SetChanged()
 		return slidercore.SameFloat(valSig.Peek(), next)
