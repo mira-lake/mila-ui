@@ -41,6 +41,34 @@ func TestRecordingRequiresReadyBindings(t *testing.T) {
 	}
 }
 
+func TestOutsideClickEndsRecordingWithRetainedFocus(t *testing.T) {
+	var state shortcut.RecorderState
+	value := ui.NewSignal(shortcut.Chord{})
+	var clicks, calls, changes int
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Shortcut(ui.Ctrl, ui.KeyJ, func() { calls++ })
+			shortcut.Recorder(value, &state, shortcut.RecorderOptions{OnChange: func(shortcut.ChangeDetail) { changes++ }})
+			ui.Button("Help").KeepFocus().OnClick(func() { clicks++ })
+		})
+	})
+	state.Start()
+	h.Frame()
+	if !state.Recording() {
+		t.Fatal("expected recording to start")
+	}
+	help := h.MustFind("Help").Center()
+	h.Press(help, 0)
+	if state.Recording() {
+		t.Error("outside press left recorder active")
+	}
+	h.Release(help)
+	h.Key(ui.Ctrl, ui.KeyJ)
+	if changes != 0 || clicks != 1 || calls != 1 || state.Recording() || !value.Peek().IsZero() {
+		t.Fatalf("changes=%d clicks=%d commands=%d recording=%t chord=%v", changes, clicks, calls, state.Recording(), value.Peek())
+	}
+}
+
 func TestConfirmationRechecksPostedConflict(t *testing.T) {
 	var state shortcut.RecorderState
 	value := ui.NewSignal(shortcut.Chord{})
@@ -74,5 +102,51 @@ func TestConfirmationRechecksPostedConflict(t *testing.T) {
 	h.SettleFrames(3)
 	if owner != "preview" || len(delivered) != 1 || delivered[0] != "print" {
 		t.Fatalf("owner=%q deliveries=%v", owner, delivered)
+	}
+}
+
+func TestRecorderPressInsideAttachedPanel(t *testing.T) {
+	var state shortcut.RecorderState
+	clicks := 0
+	h := testkit.New(t, func() {
+		group := shortcut.Recorder(ui.NewSignal(shortcut.Chord{}), &state, shortcut.RecorderOptions{})
+		ui.AttachTo(group, ui.Placement{}, func(ui.Element) {
+			ui.Button("Details").KeepFocus().OnClick(func() { clicks++ })
+		})
+	}, testkit.WithSize(480, 240))
+	state.Start()
+	h.Frame()
+	h.MustClick("Details")
+	if clicks != 1 || !state.Recording() {
+		t.Fatalf("clicks=%d recording=%t", clicks, state.Recording())
+	}
+	h.SetLocale("en")
+	cancel := h.MustFind("Cancel recording").Center()
+	h.Press(cancel, 0)
+	if !state.Recording() {
+		t.Fatal("inside press canceled capture before release")
+	}
+	h.Release(cancel)
+	if state.Recording() {
+		t.Fatal("cancel button did not end capture")
+	}
+}
+
+func TestRecorderStartsFromOutsideClick(t *testing.T) {
+	var state shortcut.RecorderState
+	value := ui.NewSignal(shortcut.Chord{})
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			shortcut.Recorder(value, &state, shortcut.RecorderOptions{})
+			ui.Button("Start").KeepFocus().OnClick(state.Start)
+		})
+	})
+	h.MustClick("Start")
+	if !state.Recording() {
+		t.Fatal("opening click canceled recording")
+	}
+	h.Key(ui.Ctrl, ui.KeyJ)
+	if value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyJ) {
+		t.Fatalf("recorded %v", value.Peek())
 	}
 }

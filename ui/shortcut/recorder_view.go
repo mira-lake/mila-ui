@@ -381,6 +381,13 @@ func renderRecorderView(st *recorderController) {
 
 			triggerBlocked := bindActionGuard(trigger, isDisabledNow, identityKey)
 			trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
+			endRecording := func() {
+				st.handledKey = ui.KeyUnknown
+				if st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
+					st.mountedState.Cancel()
+				}
+			}
+			outer.OnPressOutside(endRecording)
 			trigger.OnFocus(func(in bool) {
 				triggerFocused.Set(in)
 				if bar.Valid() {
@@ -390,10 +397,7 @@ func renderRecorderView(st *recorderController) {
 					trigger.Repaint()
 				}
 				if !in {
-					st.handledKey = ui.KeyUnknown
-					if st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
-						st.mountedState.Cancel()
-					}
+					endRecording()
 				}
 			})
 			trigger.OnClick(func() {
