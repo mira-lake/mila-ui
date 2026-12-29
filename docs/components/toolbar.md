@@ -110,8 +110,10 @@ func (h *Host) View() {
 - **Leaf actions** share the same signal and callbacks inline and in `More`.
   Set `Checked` to a writable `*ui.Signal[bool]` for a toggle. Add `Switch: true`
   for an immediate switch. A read-only `ui.Reader[bool]` shows a disabled control
-  that tracks its value. A click, Enter or Space updates a writable signal once
-  and calls `OnClick` and `Options.OnAction` once each when supplied. If the
+  that tracks its value. Each activation updates the writable signal, then calls
+  `OnClick` and `Options.OnAction` when supplied. Anonymous items dispatch
+  `OnAction("")`. Holding Enter on a stable leaf can repeat the action.
+  Use `Busy` to block repeat submissions while work is pending. If the
   item loses focus or its `Checked` binding changes during a press, release
   the pointer or key and press again to activate the new target. Commands
   in an open `More` menu follow `Item.ID` across list, locale and badge changes.

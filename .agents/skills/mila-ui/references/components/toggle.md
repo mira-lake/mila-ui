@@ -11,7 +11,7 @@ Immediate-effect boolean switches (`toggle.Switch`) and labeled setting rows (`t
 - Use `toggle.Switch` for standalone immediate boolean settings and `toggle.SwitchRow` for full-row settings with wrapping `Title`, `Description`, optional `Icon`, `Card`, `Warning`, and `Error`.
 - Use `settings.AutoSaveSwitch` (in `ui/settings`) with `*settings.PreferenceField[bool]` when toggling triggers async persistence with saving/confirmed/failed/unknown receipt tracking.
 - Do not use `ui/toggle` for choices submitted later inside a form (`ui/checkbox`), multi-item inline formatting strips (`button.ToggleGroup`), or mutually exclusive options (`ui/segmented`).
-- Observe changes with `OnChange` and do not invert the bound signal again there; native `SwitchBase` mutates a writable `*ui.Signal[bool]` first. `OnClick` takes the single click slot and replaces the built-in pointer and keyboard activation.
+- Observe changes with `OnChange` and do not invert the bound signal again there; native `SwitchBase` mutates a writable `*ui.Signal[bool]` first. On `Switch` and `SwitchRow`, custom `OnClick` replaces click and keyboard activation but leaves drag enabled. A drag can commit via `OnChange` and then fire the custom click on release.
 
 ## Entry Points & Forms
 
