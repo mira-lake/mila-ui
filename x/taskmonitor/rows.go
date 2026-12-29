@@ -269,7 +269,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		add := func(i int, a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(rowActionSize))
-				m.trackActionFocus(buttons[:], i, b, available)
+				schedule := m.trackActionFocus(buttons[:], i, b, available)
 				invoke := func() bool {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if !ok {
@@ -279,6 +279,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 					if fn == nil {
 						return false
 					}
+					schedule()
 					fn(current.ID)
 					return true
 				}
@@ -298,7 +299,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 	overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{ReduceMotion: true, HoveredReader: hover})
 }
 
-func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, available func() bool) {
+func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, available func() bool) func() {
 	if buttons != nil {
 		buttons[i] = b
 		ui.OnCleanup(func() {
@@ -307,16 +308,33 @@ func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, av
 			}
 		})
 	}
-	// A popup can close and reopen before the posted focus update runs.
+	c := ui.Current()
+	active, hidden := c.WindowActive(), c.WindowHidden()
 	fallback := m.focusFallback.Target
-	handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
-		if !fallback.Valid() || !available() {
-			return nil
-		}
-		return append(buttons, fallback)
-	}}
 	mount.IgnoreInheritedRepeat(b)
-	handoff.Watch(b)
+	focused, queued := false, false
+	b.OnFocus(func(on bool) { focused = on })
+	// Queue once before host posts, or on cleanup for external updates.
+	schedule := func() {
+		if queued || !focused || !active.Peek() || hidden.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if b.Valid() || !focused || !fallback.Valid() || !active.Peek() || hidden.Peek() || !available() {
+				return
+			}
+			for _, target := range append(buttons, fallback) {
+				if c.FocusInOverlay() || c.Root().FocusWithin() {
+					return
+				}
+				target.Focus()
+			}
+		})
+	}
+	ui.OnCleanup(schedule)
+	return schedule
 }
 
 func (m *monitor) spinner() {
@@ -375,9 +393,10 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
 			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
-			m.trackActionFocus(nil, 0, b, available)
+			schedule := m.trackActionFocus(nil, 0, b, available)
 			m.click(b, available, func() {
 				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
+					schedule()
 					m.OnClearFinished()
 				}
 			})

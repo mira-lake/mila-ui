@@ -231,17 +231,35 @@ func TestPanelFocusFollowsReplacedActions(t *testing.T) {
 }
 
 func TestMonitorFocusAfterActionRemoval(t *testing.T) {
+	testActionRemoval(t, false)
+}
+
+func TestPostedBlur(t *testing.T) {
+	testActionRemoval(t, true)
+}
+
+func testActionRemoval(t *testing.T, blur bool) {
+	t.Helper()
 	for _, mode := range []string{"panel-clear", "popup-clear", "popup-stop"} {
 		t.Run(mode, func(t *testing.T) {
 			var st taskmonitor.State
+			var ctx *ui.Context
+			var opens int
 			jobs := []taskmonitor.Task{{ID: "one", Title: "Build", CanStop: true, CanOpen: true}, {ID: "two", Title: "Test", Status: taskmonitor.TaskCompleted}}
 			tasks := ui.NewSignalFunc(jobs, nil)
-			o := taskmonitor.Options{Title: prop.Str("Jobs"), OnOpen: func(string) {}, OnStop: func(string) {
+			finish := func(next []taskmonitor.Task) {
+				tasks.Set(next)
+				if blur {
+					ctx.Post(ctx.Blur)
+				}
+			}
+			o := taskmonitor.Options{Title: prop.Str("Jobs"), OnOpen: func(string) { opens++ }, OnStop: func(string) {
 				job := jobs[0]
 				job.Status = taskmonitor.TaskCompleted
-				tasks.Set([]taskmonitor.Task{job, jobs[1]})
-			}, OnClearFinished: func() { tasks.Set(jobs[:1]) }}
+				finish([]taskmonitor.Task{job, jobs[1]})
+			}, OnClearFinished: func() { finish(jobs[:1]) }}
 			h := testkit.New(t, func() {
+				ctx = ui.Current()
 				if mode == "panel-clear" {
 					taskmonitor.Panel(&st, tasks, o)
 				} else {
@@ -262,6 +280,16 @@ func TestMonitorFocusAfterActionRemoval(t *testing.T) {
 			h.Key(0, ui.KeyEnter)
 			h.Frame()
 			h.Frame()
+			if blur {
+				if h.Focused(want) || h.Focused(action) {
+					t.Errorf("host blur lost after %s", action)
+				}
+				h.Key(0, ui.KeyEnter)
+				if opens != 0 || mode == "panel-clear" && !st.Expanded() || mode != "panel-clear" && !st.Open() {
+					t.Fatal("Enter activated a fallback after host blur")
+				}
+				return
+			}
 			if !h.Focused(want) {
 				t.Fatalf("focus did not move from %s to %s", action, want)
 			}
