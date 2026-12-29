@@ -817,10 +817,10 @@ func TestGitPanelActionMenuCommandReasonAndHoldConfirm(t *testing.T) {
 	}
 	dx, dy := discardItem.Bounds.X+discardItem.Bounds.W/2, discardItem.Bounds.Y+discardItem.Bounds.H/2
 
-	// Short press (200ms < 600ms) must NOT trigger destructive discard.
+	// Releasing past the midpoint must still cancel the discard.
 	tt.MoveTo(ui.Point{X: dx, Y: dy})
 	tt.Press(ui.Point{X: dx, Y: dy}, 0)
-	tt.Advance(200 * time.Millisecond)
+	tt.Advance(400 * time.Millisecond)
 	tt.Release(ui.Point{X: dx, Y: dy})
 	tt.Frame()
 	if len(calls) != 0 {

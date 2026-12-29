@@ -410,13 +410,16 @@ func TestSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
 }
 
 func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
-	for _, mutation := range []string{"swap", "delete", "disable", "nil-callback", "to-hold", "out-of-section"} {
+	for _, mutation := range []string{"swap", "delete", "disable", "nil-callback", "to-hold", "remove-confirm", "out-of-section"} {
 		t.Run("click/"+mutation, func(t *testing.T) {
 			var state menu.ActionMenuState
 			var calls []string
 			actions := []menu.ActionItem{
 				{ID: "rename", Label: "Rename", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "rename:"+obj) }},
 				{ID: "pin", Label: "Pin", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "pin:"+obj) }},
+			}
+			if mutation == "remove-confirm" {
+				actions[0].ConfirmLabel = "Confirm rename"
 			}
 			h := testkit.New(t, func() {
 				menu.ActionMenu(&state, menu.ActionMenuOptions{
@@ -440,6 +443,8 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 				actions[0].Disabled = true
 			case "nil-callback":
 				actions[0].OnInvoke = nil
+			case "remove-confirm":
+				actions[0].ConfirmLabel = ""
 			case "to-hold":
 				actions[0].HoldDuration = time.Second
 			case "out-of-section":
