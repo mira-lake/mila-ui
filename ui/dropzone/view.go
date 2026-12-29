@@ -352,6 +352,10 @@ func View(s *State, o Options) ui.Element {
 			v.zoneHovered.Set(over && v.availableNow())
 		})
 		inner.OnKey(func(ev ui.KeyEvent) bool {
+			// A row action can transfer focus to another action before key-up.
+			if ev.Key == ui.KeyEnter && ev.Mods == 0 && ev.Repeat {
+				return true
+			}
 			if ev.Mods == ui.Cmd && ev.Key == ui.KeyV {
 				if !ev.Repeat {
 					v.pasteHeld.Set(v.pasteFiles())

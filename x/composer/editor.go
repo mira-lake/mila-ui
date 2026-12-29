@@ -826,7 +826,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		now := svc.Now()
 		if slot != state.editorSlotKey() {
 			commitCanonicalKeyText(k, state, o)
-			if !handleSubmitKey(k, state, o, submitText) {
+			if !handleSubmitKey(k, repeated, state, o, submitText) {
 				handleDraftBoxKey(k, now, state, o)
 			}
 			return true

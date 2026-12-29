@@ -109,3 +109,23 @@ func TestDraftInputAfterHostEdit(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldSubmitKey(t *testing.T) {
+	for _, mod := range []ui.Modifiers{0, ui.Cmd} {
+		f := newCompletionInputTest(t)
+		if mod == 0 {
+			f.opts.SubmitShortcut = composer.SubmitEnter
+		}
+		sent := 0
+		f.onSubmit = func(composer.SubmitEvent) { sent++ }
+		f.remount()
+		click(t, f.Harness, "Message composer")
+		f.Type("once")
+		f.KeyPress(mod, ui.KeyEnter)
+		f.KeyRepeat(mod, ui.KeyEnter)
+		f.KeyRelease(mod, ui.KeyEnter)
+		if sent != 1 {
+			t.Errorf("sent %d messages for one press", sent)
+		}
+	}
+}

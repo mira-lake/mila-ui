@@ -14,7 +14,7 @@ import (
 )
 
 func TestHeldDeleteStopsAtOneRow(t *testing.T) {
-	for _, key := range []ui.Key{ui.KeyDelete, ui.KeyBackspace} {
+	for _, key := range []ui.Key{ui.KeyDelete, ui.KeyBackspace, ui.KeyEnter} {
 		h := newZoneHost(t, "root", dropzone.Item{ID: "first", Name: "first.txt"}, dropzone.Item{ID: "next", Name: "next.txt"})
 		h.focusFirstRow(t)
 		h.KeyPress(0, key)

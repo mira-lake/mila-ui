@@ -15,7 +15,7 @@ var composerExpansionEase = ui.CubicBezier(1.0/3, 0, 2.0/3, 1)
 
 func handleTextKey(
 	k ui.TextKey,
-	repeatedEscape bool,
+	repeated bool,
 	now time.Time,
 	state *State,
 	o resolvedOptions,
@@ -78,7 +78,7 @@ func handleTextKey(
 		if o.status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
 			o.EscapeStop != EscapeStopOff && !composerAttachmentsPreparing(o, files) &&
 			state.draftEmpty(liveCanonicalKeyText(k, state), o.hasAttachments, files) {
-			if repeatedEscape {
+			if repeated {
 				return true
 			}
 			switch o.EscapeStop {
@@ -100,16 +100,19 @@ func handleTextKey(
 		return false
 	}
 
-	return handleSubmitKey(k, state, o, submitText) || handleDraftBoxKey(k, now, state, o)
+	return handleSubmitKey(k, repeated, state, o, submitText) || handleDraftBoxKey(k, now, state, o)
 }
 
-func handleSubmitKey(k ui.TextKey, state *State, o resolvedOptions, submitText func(string, *SendMode) bool) bool {
+func handleSubmitKey(k ui.TextKey, repeated bool, state *State, o resolvedOptions, submitText func(string, *SendMode) bool) bool {
 	override, opposite := oppositeSendModeShortcut(k, state, o.Options)
 	var sendMode *SendMode
 	if opposite && !state.HasActiveCheckout() {
 		sendMode = &override
 	}
 	if sendMode != nil || isSubmitKey(k, o.SubmitShortcut) {
+		if repeated {
+			return true
+		}
 		current := liveCanonicalKeyText(k, state)
 		state.clearDraftPreviewImmediate()
 		if submitText(current, sendMode) {
