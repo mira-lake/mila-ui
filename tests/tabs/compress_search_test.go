@@ -1531,6 +1531,11 @@ func TestTabSearchStaysClosedAfterScrollingAway(t *testing.T) {
 }
 
 func TestCompressedTabRepaintsAttention(t *testing.T) {
+	t.Run("compress", func(t *testing.T) { checkAttentionDot(t, tabs.TabOverflowCompress, 0) })
+	t.Run("scroll", func(t *testing.T) { checkAttentionDot(t, tabs.TabOverflowScroll, 44) })
+}
+
+func checkAttentionDot(t *testing.T, mode tabs.TabOverflowMode, maxWidth float32) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		attn := ui.NewSignal("Unsaved")
 		selected := ui.NewSignal("0")
@@ -1542,7 +1547,7 @@ func TestCompressedTabRepaintsAttention(t *testing.T) {
 				}
 				items[1].Attention = attn.Get()
 				return items
-			}, tabs.Options{Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress, Compact: true})
+			}, tabs.Options{Variant: tabs.Deck, Overflow: mode, Compact: true, MaxTabWidth: maxWidth})
 		}, testkit.WithSize(800, 180), testkit.WithReduceMotion(true))
 		h.SetDirection(dir)
 		h.Frame()
