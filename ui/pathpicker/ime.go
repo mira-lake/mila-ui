@@ -134,9 +134,16 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	available := func() bool {
 		return h.allowed() && visible.Peek() && !readers.PeekBool(h.opts.ReadOnly)
 	}
+	// An editor squeezed out of view still owes traversal and dismissal to the dialog.
+	dialogKey := func(k ui.Key) bool {
+		return h.open != nil && (k == ui.KeyTab || k == ui.KeyEscape) && !ed.Composing() && !src.Preedit().Marked()
+	}
 	ed.OnKey(func(k ui.KeyEvent) bool {
-		if !h.allowed() || !visible.Peek() || (k.Key == ui.KeyEnter && k.Repeat) {
+		if !h.allowed() || (k.Key == ui.KeyEnter && k.Repeat) {
 			return true
+		}
+		if !visible.Peek() {
+			return !dialogKey(k.Key)
 		}
 		if readers.PeekBool(h.opts.ReadOnly) {
 			return false
@@ -160,7 +167,7 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	})
 	ed.OnTextKey(func(k ui.TextKey) bool {
 		if !available() {
-			return !readers.PeekBool(h.opts.ReadOnly)
+			return !readers.PeekBool(h.opts.ReadOnly) && !(h.allowed() && dialogKey(k.Key))
 		}
 		if src.Preedit().Composing(k) {
 			return true

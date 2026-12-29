@@ -139,10 +139,13 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 				}), s.Shrink(0)).AccessHidden(true)
 			})
 			h.mountEditor(autoFocus)
-			// Clear only the query tail. Escape belongs to the enclosing picker.
+			// Reserve space for the editor before adding a clear button.
+			size := frame.Size()
+			const minClearWidth = 16 + 15 + 2*8 + 2*theme.ControlHeightMini
 			ui.Show(func() bool {
 				v := h.view.Get()
-				return v.sess.parts.Query != "" && !v.disabled
+				width := size.Get().Width
+				return v.sess.parts.Query != "" && !v.disabled && (width == 0 || width >= minClearWidth)
 			}, func() {
 				clearBtn := button.IconButton(i18n.Live(c, "pathPickerClearFilter"), icons.X(), button.Style{
 					Variant: button.Quiet, Size: button.Mini, NoTabStop: true,
