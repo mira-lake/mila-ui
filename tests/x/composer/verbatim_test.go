@@ -632,3 +632,34 @@ func TestDockReferenceHistory(t *testing.T) {
 		t.Fatalf("after undo %q, refs %+v", f.state.Text, f.state.References())
 	}
 }
+
+func TestDockHistoryAfterVerbatimToggle(t *testing.T) {
+	f := newCompletionInputTest(t)
+	wrap := ui.NewSignal(false)
+	f.opts.VerbatimWrap = wrap.Get
+	f.opts.Dock.ShowReferences = prop.True
+	var atChange int
+	f.opts.OnTextChange = func(text string) {
+		if text == "[[keep]]" {
+			f.editor.SetTextSelection(0, 100)
+			_, atChange = f.editor.TextSelection()
+		}
+	}
+	f.state.ReplaceDraftWithReferences("@abc [[keep]]", []composer.Reference{{ID: "abc", Trigger: composer.TriggerMention, Token: "@abc", RuneEnd: 4}})
+	f.remount()
+	wrap.Set(true)
+	f.Frame()
+	click(t, f.Harness, "Remove abc")
+	f.editor.SetTextSelection(0, 100)
+	if _, end := f.editor.TextSelection(); end != atChange {
+		t.Errorf("display length in callback %d, after frame %d", atChange, end)
+	}
+	f.Key(ui.Cmd, ui.KeyZ)
+	if f.state.Text != "@abc [[keep]]" || len(f.state.References()) != 1 {
+		t.Fatalf("undo %q", f.state.Text)
+	}
+	f.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if f.state.Text != "[[keep]]" || len(f.state.References()) != 0 {
+		t.Fatalf("redo %q", f.state.Text)
+	}
+}

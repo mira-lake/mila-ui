@@ -249,7 +249,7 @@ func handleAtomicRefDeleteKey(
 	return true
 }
 
-func (b *composerBinding) removeTrackedReferenceAt(idx int, o resolvedOptions) {
+func (b *composerBinding) removeTrackedReferenceAt(idx int) {
 	state := b.state
 	if b.editor == nil || !b.editor.Valid() || !b.enabled() || idx < 0 || idx >= len(state.ed.refs) {
 		return
@@ -265,6 +265,7 @@ func (b *composerBinding) removeTrackedReferenceAt(idx int, o resolvedOptions) {
 	}
 	start, end := referenceDeleteRange(state.Text, target)
 	// The dock notifies the host after the linked card and editor agree.
+	o := b.peekOptions()
 	o.OnTextChange = nil
 	deleteCanonicalRange(b.editor, state, state.draftFiles(), o, start, end, utf8.RuneCountInString(state.Text[:start]))
 }

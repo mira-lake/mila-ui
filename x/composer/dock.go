@@ -594,7 +594,7 @@ func (b *composerBinding) renderDockDraftAttachment(files *dropzone.State, viewe
 			}
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
-					b.removeTrackedReferenceAt(idx, o)
+					b.removeTrackedReferenceAt(idx)
 					state.ed.editorHandle.Focus()
 				}
 			}
@@ -661,7 +661,7 @@ func (b *composerBinding) renderDockReference(ref composercore.TrackedRef, idx i
 				return
 			}
 			prevText := state.Text
-			b.removeTrackedReferenceAt(idx, o)
+			b.removeTrackedReferenceAt(idx)
 			state.ed.editorHandle.Focus()
 			notifyTextChange(prevText, state, o.OnTextChange)
 		}
