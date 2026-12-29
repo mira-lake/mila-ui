@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -154,6 +155,7 @@ func PieChart04(model *PieModel) {
 			}
 		},
 	})
+	button.Button("All categories", button.Options{}).OnClick(func() { model.Selected.Set("") })
 	// Match the legend's first-seen order in this initial snapshot.
 	for slot, item := range snapshot.Items {
 		ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {

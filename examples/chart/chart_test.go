@@ -178,6 +178,12 @@ func TestPieChartExamplesSmoke(t *testing.T) {
 				if model.Selected.Peek() != "model-0" {
 					t.Fatalf("%s: selected = %q, want model-0", tc.name, model.Selected.Peek())
 				}
+				if err := tt.Click("All categories"); err != nil {
+					t.Fatal(err)
+				}
+				if model.Selected.Peek() != "" || !tt.HasText("28 kToken") {
+					t.Fatal("details still filtered")
+				}
 			}
 		})
 	}
