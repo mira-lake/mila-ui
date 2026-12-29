@@ -450,7 +450,8 @@ func TestSharedDraftPendingOwner(t *testing.T) {
 	}
 }
 
-func TestSharedDraftVisibleAnchor(t *testing.T) {
+func scrollDocument(t *testing.T) *annotation.Document {
+	t.Helper()
 	paras := make([]annotation.Paragraph, 20)
 	for i := range paras {
 		paras[i] = annotation.Paragraph{ID: fmt.Sprint(i), Spans: []ui.Span{{Text: "Select this passage."}}}
@@ -459,6 +460,11 @@ func TestSharedDraftVisibleAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return d
+}
+
+func TestSharedDraftVisibleAnchor(t *testing.T) {
+	d := scrollDocument(t)
 	var st annotation.State
 	right := ui.NewScrollState()
 	tt := testkit.New(t, func() {
@@ -479,5 +485,188 @@ func TestSharedDraftVisibleAnchor(t *testing.T) {
 	tt.Type("abc")
 	if n, ok := tt.AccessNamed("Annotation comment"); !ok || n.Bounds.Center().X < 420 || st.Draft() != "abc" {
 		t.Errorf("editor visible=%t x=%v draft=%q", ok, n.Bounds.X, st.Draft())
+	}
+}
+
+func TestOffscreenDraftDoesNotTakeFocusOnScroll(t *testing.T) {
+	for _, count := range []int{1, 2} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			d := scrollDocument(t)
+			var st annotation.State
+			scroll := ui.NewScrollState()
+			search := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.TextInput(search).Label("Search")
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					for i := range count {
+						pos := scroll
+						if i > 0 {
+							pos = ui.NewScrollState()
+						}
+						ui.ScrollView().Style(s.Size(420, 300)).TrackScroll(pos).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{}) })
+					}
+				})
+			}, testkit.WithSize(900, 560), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			if err := st.Select(d, selected("18", 0, 6)); err != nil {
+				t.Fatal(err)
+			}
+			h.SettleFrames(2)
+			if _, ok := h.AccessNamed("Annotation comment"); ok {
+				t.Fatal("offscreen editor opened")
+			}
+			h.MustFocus("Search")
+			h.Type("a")
+			scroll.ScrollTo(0, scroll.MaxY())
+			h.SettleFrames(3)
+			if _, ok := h.AccessNamed("Annotation comment"); !ok {
+				t.Fatal("draft did not appear")
+			}
+			h.Type("b")
+			if search.Peek() != "ab" || st.Draft() != "" {
+				t.Errorf("search=%q draft=%q", search.Peek(), st.Draft())
+			}
+		})
+	}
+}
+
+func TestInitialDraftPermissionFocus(t *testing.T) {
+	for _, order := range []string{"single", "pending first", "locked first"} {
+		for _, mode := range []string{"free", "button", "locked then editable", "ready sibling", "sibling unlock"} {
+			if order == "single" && (mode == "ready sibling" || mode == "sibling unlock") {
+				continue
+			}
+			t.Run(order+"/"+mode, func(t *testing.T) {
+				d := document(t, "v1")
+				var st annotation.State
+				if err := st.Select(d, selected("first", 0, 4)); err != nil {
+					t.Fatal(err)
+				}
+				locked := ui.NewSignal(mode != "ready sibling")
+				var src *ui.AsyncSource[bool]
+				h := testkit.New(t, func() {
+					a, source := ui.NewAsyncSource[bool]()
+					src = source
+					ui.Button("Outside")
+					ui.Row().Style(s.Size(s.Fill)).Children(func() {
+						mount := func(readOnly func() bool) {
+							ui.Column().Style(s.Width(400)).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReadOnly: readOnly}) })
+						}
+
+						if order == "locked first" {
+							mount(locked.Get)
+						}
+						mount(a.Get)
+						if order == "pending first" {
+							mount(locked.Get)
+						}
+					})
+				}, testkit.WithSize(860, 550))
+				h.SetLocale("en")
+				h.Frame()
+				if mode == "ready sibling" {
+					h.Type("a")
+					if st.Draft() != "a" {
+						t.Fatal("ready sibling missed first frame focus")
+					}
+					return
+				}
+				if mode == "sibling unlock" {
+					h.MustFocus("Outside")
+					locked.Set(false)
+					h.Frame()
+					if !h.Focused("Outside") {
+						t.Fatal("unlock stole pending permission focus")
+					}
+					return
+				}
+				if mode == "button" {
+					h.MustFocus("Outside")
+				}
+				if mode == "locked then editable" {
+					src.Resolve(true)
+					h.Frame()
+				}
+				src.Resolve(false)
+				h.Frame()
+				if _, ok := h.AccessNamed("Annotation comment"); !ok {
+					t.Fatal("missing editable draft")
+				}
+				if mode == "button" && !h.Focused("Outside") {
+					t.Error("permission stole button focus")
+				}
+				h.Type("x")
+				if (st.Draft() == "x") != (mode == "free") {
+					t.Errorf("draft=%q", st.Draft())
+				}
+			})
+		}
+	}
+}
+
+func TestReadOnlyDuringDocumentRefresh(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	var src *ui.AsyncSource[*annotation.Document]
+	locked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		a, source := ui.NewAsyncSource[*annotation.Document]()
+		src = source
+		source.Resolve(d)
+		annotation.Reader(&st, a.Get, annotation.ReaderOptions{Embedded: true, ReadOnly: locked.Get})
+	}, testkit.WithSize(460, 550))
+	h.SetLocale("en")
+	h.Frame()
+	if err := st.Select(d, selected("first", 0, 4)); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	h.Type("draft")
+	src.SetPending()
+	h.Frame()
+	locked.Set(true)
+	h.Frame()
+	if _, ok := h.AccessNamed("Annotation comment"); ok || st.Draft() != "draft" {
+		t.Fatalf("locked editor visible=%t draft=%q", ok, st.Draft())
+	}
+}
+
+func TestRefreshingDraftKeepsVisibleOwner(t *testing.T) {
+	d := scrollDocument(t)
+	var st annotation.State
+	var src *ui.AsyncSource[bool]
+	left := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		a, source := ui.NewAsyncSource[bool]()
+		src = source
+		source.Resolve(false)
+		ui.Row().Style(s.Size(s.Fill)).Children(func() {
+			ui.ScrollView().Style(s.Size(420, 300)).TrackScroll(left).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{ReadOnly: a.Get}) })
+			ui.ScrollView().Style(s.Size(420, 300)).Children(func() { annotation.Reader(&st, d, annotation.ReaderOptions{}) })
+		})
+	}, testkit.WithSize(900, 560), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	left.ScrollTo(0, left.MaxY())
+	h.SettleFrames(2)
+	if err := st.Select(d, selected("18", 0, 6)); err != nil {
+		t.Fatal(err)
+	}
+	h.SettleFrames(3)
+	h.Type("abc")
+	if st.Draft() != "abc" {
+		t.Fatal("missing initial draft")
+	}
+	src.SetPending()
+	h.SettleFrames(2)
+	if n, ok := h.AccessNamed("Annotation comment"); !ok || !n.ReadOnly || n.Bounds.Center().X >= 420 {
+		t.Error("refresh hid the visible draft")
+	}
+	src.Resolve(false)
+	h.SettleFrames(2)
+	h.Type("d")
+	if st.Draft() != "abcd" {
+		t.Errorf("resumed draft=%q", st.Draft())
 	}
 }

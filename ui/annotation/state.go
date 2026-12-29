@@ -802,50 +802,102 @@ func (s *State) mountReader(r *readerMount) uint64 {
 	return s.readerMount
 }
 
-// Keep one input for the draft. A pending owner can display it read-only
-// until another reader is ready, but must not reclaim it on recovery.
+// A preselected draft can wait for its first permission result only
+// when a visible reader already has the matching document.
+func (s *State) deferPermissionFocus() {
+	waiting := false
+	for r := s.readers; r != nil; r = r.nextReader {
+		gate := r.gate.Peek()
+		if !r.alive || !gate.CanAnimate() || !r.pending.Peek() || !r.anchorVisible(gate.BeforeLayout) {
+			continue
+		}
+		if sourcesReady(func() bool {
+			doc := r.docMemo.Get()
+			return doc.valid() && s.core.SameDocument(doc.coreDoc())
+		}) {
+			r.waitFocusGen = s.draftGen
+			waiting = true
+		}
+	}
+	if !waiting {
+		s.core.ClearFocusInput()
+	}
+}
+
+func (r *readerMount) anchorVisible(beforeLayout bool) bool {
+	if beforeLayout {
+		return true
+	}
+	entry := r.pickDraftAnchorEntry()
+	return entry.inView == nil || entry.inView.Peek()
+}
+
+// Only a visible editor may displace a refreshing owner. Keep an
+// offscreen anchor as a last resort without queuing focus for later.
 func (s *State) chooseDraftOwner(preferred uint64) {
 	if s.draftOwner == nil {
 		return
 	}
-	var owner, offscreen, pending uint64
-	if s.core.HasOpenSelection() {
-		for r := s.readers; r != nil; r = r.nextReader {
-			gate := r.gate.Peek()
-			// An initially suspended document has no content to lay out yet.
-			if !r.scope.Valid() {
-				gate.BeforeLayout = true
-			}
-			if !r.alive || !gate.CanAnimate() {
-				continue
-			}
-			ready, waiting := r.draftAccess()
-			if ready {
-				if entry := r.pickDraftAnchorEntry(); entry.inView != nil && !entry.inView.Peek() {
-					if offscreen != preferred || preferred == 0 {
-						offscreen = r.mountID
-					}
-					continue
-				}
-				owner = r.mountID
-				if owner == preferred {
-					break
-				}
-			} else if r.mountID == s.draftOwner.Peek() && waiting {
-				pending = r.mountID
-			}
+	if !s.core.HasOpenSelection() {
+		s.draftOwner.Set(0)
+		return
+	}
+	var owner *readerMount
+	var offscreen, pending uint64
+	var deferred, ownerWaited bool
+	for r := s.readers; r != nil; r = r.nextReader {
+		gate := r.gate.Peek()
+		// An initially suspended document has no content to lay out yet.
+		if !r.scope.Valid() {
+			gate.BeforeLayout = true
 		}
-		if owner == 0 {
-			owner = offscreen
-		}
-		if owner == 0 {
-			if s.draftOwner.Peek() != 0 {
+		waitingFocus := r.waitFocusGen == s.draftGen
+		deferred = deferred || waitingFocus
+		if !r.alive || !gate.CanAnimate() {
+			if waitingFocus {
+				r.waitFocusGen = 0
 				s.core.ClearFocusInput()
 			}
-			owner = pending
+			continue
+		}
+		ready, waiting := r.draftAccess()
+		visible := r.anchorVisible(gate.BeforeLayout)
+		if waitingFocus && (!visible || !waiting) {
+			r.waitFocusGen = 0
+			if !visible || !ready {
+				s.core.ClearFocusInput()
+			}
+		}
+		switch {
+		case ready && visible:
+			if owner == nil || owner.mountID != preferred {
+				owner, ownerWaited = r, waitingFocus
+			}
+		case waiting && r.mountID == s.draftOwner.Peek():
+			pending = r.mountID
+		case ready:
+			if offscreen == 0 || offscreen != preferred {
+				offscreen = r.mountID
+			}
 		}
 	}
-	s.draftOwner.Set(owner)
+	if owner != nil {
+		// Only the first permission result can consume a delayed request.
+		// A different reader unlocking in the meantime cannot inherit it.
+		if deferred && (!ownerWaited || owner.c.FocusInOverlay() || ui.Untrack(owner.c.Root().FocusWithin)) {
+			s.core.ClearFocusInput()
+		}
+		s.draftOwner.Set(owner.mountID)
+		return
+	}
+	if s.draftOwner.Peek() != 0 || offscreen != 0 {
+		s.core.ClearFocusInput()
+	}
+	if pending != 0 {
+		s.draftOwner.Set(pending)
+	} else {
+		s.draftOwner.Set(offscreen)
+	}
 }
 
 func (s *State) clearReaderDocument(mountID uint64) {
@@ -869,6 +921,9 @@ func (s *State) unmountReader(r *readerMount) {
 			r.nextReader = nil
 			break
 		}
+	}
+	if r.waitFocusGen == s.draftGen {
+		s.core.ClearFocusInput()
 	}
 	s.clearClick(r.mountID)
 	s.chooseDraftOwner(s.draftOwner.Peek())

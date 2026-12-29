@@ -175,6 +175,7 @@ type readerMount struct {
 	conflictMemo      *ui.Memo[bool]
 	isDiffViewMemo    *ui.Memo[bool]
 	pending           *ui.Signal[bool]
+	waitFocusGen      uint64
 	hasOpenSelMemo    *ui.Memo[bool]
 	releasePending    bool
 	releasePostGen    uint64
@@ -241,7 +242,7 @@ func (r *readerMount) draftAccess() (ready, pending bool) {
 		})
 	})
 	pending = pending || !complete
-	return current && !locked && !pending, current && pending
+	return current && !locked && !pending, current && !locked && pending
 }
 
 func (r *readerMount) sourceReady() bool {
@@ -530,8 +531,8 @@ func (r *readerMount) mount() {
 		// Let siblings mounted in this pass claim the initial focus request.
 		gen := st.draftGen
 		r.c.Post(func() {
-			if st.draftGen == gen && st.draftOwner.Peek() == 0 && (!seededDoc.valid() || !r.pending.Peek()) {
-				st.core.ClearFocusInput()
+			if st.draftGen == gen && st.draftOwner.Peek() == 0 {
+				st.deferPermissionFocus()
 			}
 		})
 	}
@@ -606,9 +607,6 @@ func (r *readerMount) mount() {
 	})
 
 	refresh := func(pending bool) {
-		if st.draftOwner.Peek() == 0 && r.c.FocusTakesText() {
-			st.core.ClearFocusInput()
-		}
 		r.pending.Set(pending)
 		if pending || !r.availableNow() {
 			r.clearPending()
