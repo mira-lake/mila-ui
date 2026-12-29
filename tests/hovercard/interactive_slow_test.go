@@ -465,3 +465,49 @@ func TestInteractiveCardAttachedTipRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestDismissSearchSnapshot(t *testing.T) {
+	var scope hovercard.Scope
+	var next ui.Element
+	query, value := ui.NewSignal(""), ui.NewSignal("")
+	var saved []string
+	var returns int
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyF4, scope.Dismiss)
+		ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
+			anchor := ui.Button("Show").OnFocus(func(on bool) {
+				if on {
+					returns++
+				}
+			})
+			hovercard.HoverCard(anchor, hovercard.Options{
+				Scope: &scope, Interactive: true, OpenDelay: -1,
+				OnOpenChange: func(on bool) {
+					if !on {
+						saved = append(saved, query.Peek())
+						next.Focus()
+					}
+				},
+			}, func() {
+				picker.Select(value, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.SelectOptions{
+					Label: prop.Str("Model"), PopupSearch: true, Query: query, SearchPlaceholder: prop.Str("Find"),
+				})
+			})
+			next = ui.Button("Next")
+		})
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+	moveToHoverTrigger(t, h, "Show")
+	h.Advance(time.Second)
+	h.ClickAt(h.MustAccessByRole(ui.RolePopUpButton, "Model").Bounds.Center())
+	h.SettleFrames(2)
+	h.Type("Al")
+	if query.Peek() != "Al" {
+		t.Fatal("query not updated")
+	}
+	before := returns
+	h.Key(0, ui.KeyF4)
+	h.SettleFrames(2)
+	if scope.Open() || !next.Focused() || len(saved) != 1 || saved[0] != "Al" || returns != before {
+		t.Fatalf("open=%v next=%v saved=%q extraFocus=%d", scope.Open(), next.Focused(), saved, returns-before)
+	}
+}

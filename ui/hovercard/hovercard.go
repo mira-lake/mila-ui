@@ -291,6 +291,7 @@ type cardController struct {
 
 	scroll *ui.ScrollState
 
+	closing       bool
 	opening       bool
 	openSig       *ui.Signal[bool]
 	exitingSig    *ui.Signal[bool]
@@ -526,7 +527,7 @@ func (st *cardController) dismiss(instantExit bool) {
 
 func (st *cardController) tryOpen(byFocus bool) {
 	c := st.cWeak.Value()
-	if c == nil || !st.alive || st.opening || st.openSig.Peek() || st.dismissed {
+	if c == nil || !st.alive || st.opening || st.closing || st.openSig.Peek() || st.dismissed {
 		return
 	}
 	if !st.avail.Peek().CanAct() || st.effectiveDisabled() {
@@ -826,11 +827,14 @@ func (st *cardController) mount() {
 			}
 			st.pendingGen++
 			st.hoverDwell.Reset()
-			// Restore focus while the card still owns it so dismissal suppresses reentry.
-			if st.scopeCB.panelFocused() && st.anchor.Valid() {
+			// Let the host read child input before focus leave clears it.
+			st.closing = true
+			st.dismiss(true)
+			st.closing = false
+			if st.panelFocused() && st.anchor.Valid() {
+				st.focusSuppressed = true
 				st.anchor.Focus()
 			}
-			st.dismiss(true)
 		},
 		onCancelPending: func() {
 			if !st.alive {
