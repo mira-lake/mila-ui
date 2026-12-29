@@ -159,10 +159,12 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 				return
 			}
 			model.Name = name
-			if model.errorAtDraft {
+			if model.invalidName || model.errorAtDraft {
 				model.invalidName = false
-				model.errorAtDraft = false
-				model.errorText = ""
+				if model.errorAtDraft {
+					model.errorAtDraft = false
+					model.errorText = ""
+				}
 				st.bumpRev()
 			}
 		})

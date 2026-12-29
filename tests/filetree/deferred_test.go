@@ -441,3 +441,51 @@ func TestSearchResultKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestDraftValidationLeavesRequestError(t *testing.T) {
+	dir := &filetree.FileNode{
+		ID: "d", Name: "dir", Path: "/dir",
+		Directory: true, Loaded: true,
+	}
+	st := filetree.State{Nodes: []*filetree.FileNode{dir}}
+
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
+			OnAction: func(filetree.FileTreeActionRequest) {},
+		})
+	}, testkit.WithSize(500, 400))
+
+	h.SetLocale("en")
+	if !st.Edit(st.Item(dir), filetree.FileTreeNewFile) {
+		t.Fatal("edit")
+	}
+	h.SettleFrames(3)
+
+	h.Type("bad/name")
+	h.Key(0, ui.KeyEnter)
+
+	const invalid = "Enter a name without path separators."
+	if !h.HasText(invalid) {
+		t.Fatal("expected validation error")
+	}
+
+	q, ok := st.Request(
+		filetree.FileTreeNewFile, st.Item(dir), nil, "sibling",
+	)
+	if !ok || !st.ResolveAction(q, "disk full") {
+		t.Fatal("request")
+	}
+
+	h.Frame()
+	h.MustClick("Name")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("good")
+	h.Frame()
+
+	field := h.MustAccessByRole(ui.RoleTextField, "Name")
+	if field.Value != "good" ||
+		h.HasText(invalid) || !h.HasText("disk full") {
+		t.Fatalf("name=%q invalid=%t external=%t",
+			field.Value, h.HasText(invalid), h.HasText("disk full"))
+	}
+}
