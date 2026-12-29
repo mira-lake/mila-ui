@@ -53,27 +53,13 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		return entryMemo.Get().invalid || env.o.OnScopeChange == nil
 	})
 
-	// Cancel stale pending conflicts if the host removed or changed the conflicting item.
-	var staleRev uint64
-	readers.WatchUint64(func() uint64 {
-		e := entryMemo.Get()
-		bi := env.meta.Get().bindingIndex
-		pending, ok := rec.state.Conflict()
-		cand := rec.state.Candidate()
-		ro := env.effDisabled.Get() || chordReadOnlyMemo.Get()
-		if !ok {
-			return staleRev
-		}
-		cur := bi.FirstConflict(cand, e.item.ID, scope.Get())
-		if ro || cur == nil || cur.ID != pending.ID || cur.Scope != pending.Scope {
-			staleRev++
-		}
-		return staleRev
-	}, func(next, _ uint64) {
-		if next > 0 {
-			rec.state.Cancel()
-		}
-	})
+	policy := shortcutcore.PanelFor(&rec.state)
+	policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
+	lookup := func(ch shortcut.Chord, id, when string) *shortcut.Conflict {
+		conflicts := env.meta.Get().bindingIndex.Conflicts(ch, id, when)
+		policy.Multiple = len(conflicts) > 1
+		return conflictBanner(conflicts)
+	}
 
 	handleChordChange := func(detail shortcut.ChangeDetail) {
 		if env.disabledNow() || chordReadOnlyMemo.Peek() {
@@ -81,14 +67,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return
 		}
 		curItem := currentItem()
-		if detail.Reason == shortcut.ChangeReset && !env.o.ReplaceOnConflict {
-			if conflicts := FindConflicts(env.data.Peek().Items, curItem.ID, curItem.Scope, detail.Current, env.o.ScopesOverlap); len(conflicts) > 0 {
-				rec.chordSig.Set(detail.Previous)
-				if env.o.OnConflict != nil {
-					env.o.OnConflict(curItem.ID, conflicts[0])
-				}
-				return
-			}
+		if detail.Reason == shortcut.ChangeUseAnyway {
+			// The aggregate identifies the prompt, but the host expects a binding ID.
+			detail.Conflict = env.meta.Peek().bindingIndex.FirstConflict(detail.Current, curItem.ID, detail.Scope)
 		}
 		rec.chordSig.Set(detail.Current)
 		env.o.OnChordChange(curItem.ID, detail)
@@ -137,9 +118,12 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		Clearable:          true,
 		HasReset:           func() bool { return !entryMemo.Get().item.Custom },
 		ResetValue:         func() shortcut.Chord { return entryMemo.Get().item.Default },
-		BindingIndex:       func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-		ScopesOverlap:      env.o.ScopesOverlap,
-		OnChange:           handleChordChange,
+		ConflictFunc:       lookup,
+		ActiveConflicts: func() []shortcut.Conflict {
+			return env.meta.Get().bindingIndex.Conflicts(rec.chordSig.Get(), entryMemo.Get().item.ID, scope.Get())
+		},
+		ScopesOverlap: env.o.ScopesOverlap,
+		OnChange:      handleChordChange,
 	}
 
 	whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
@@ -261,7 +245,8 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	showReset := ui.NewMemo(func() bool {
 		it := entryMemo.Get().item
-		return !it.Custom && !rec.chordSig.Get().Equal(it.Default)
+		scopeChanged := scope.Get() != it.DefaultScope
+		return !it.Custom && (!scopeChanged || !scopeDisabledMemo.Get()) && (scopeChanged || !rec.chordSig.Get().Equal(it.Default))
 	})
 	showClear := ui.NewMemo(func() bool {
 		return !rec.chordSig.Get().IsZero()
@@ -289,21 +274,42 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			prev := currentItem()
 			return func() bool {
 				next := currentItem()
-				return prev.ID == next.ID && prev.Scope == next.Scope && prev.Chord.Equal(next.Chord) && (reason != shortcut.ChangeReset || prev.Default.Equal(next.Default))
+				if reason == shortcut.ChangeReset {
+					return sameReset(prev, next)
+				}
+				return prev.ID == next.ID && prev.Scope == next.Scope && prev.Chord.Equal(next.Chord)
 			}
 		}, func() {
 			it := currentItem()
 			rec.state.Cancel()
-			detail := shortcut.ChangeDetail{
-				ID:       it.ID,
-				Scope:    it.Scope,
-				Previous: it.Chord,
-				Reason:   reason,
-			}
 			if reason == shortcut.ChangeReset {
-				detail.Current = it.Default
+				if !showReset.Peek() || policy.RequestReset == nil {
+					return
+				}
+				policy.RequestReset(it.DefaultScope, func(confirmed shortcutcore.Conflict) {
+					if !sameReset(it, currentItem()) || !showReset.Peek() || env.disabledNow() {
+						return
+					}
+					applyRowReset(env, it, confirmed, entryMemo.Peek, handleChordChange)
+				})
+				return
 			}
-			handleChordChange(detail)
+			handleChordChange(shortcut.ChangeDetail{ID: it.ID, Scope: it.Scope, Previous: it.Chord, Reason: reason})
+		})
+	}
+
+	resetLabel := func() string {
+		if scope.Get() != entryMemo.Get().item.DefaultScope {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutResetBinding", nil)
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil)
+	}
+	renderSlots := func(size float32, reset, clear prop.Text, showActions func() bool) {
+		ui.Row().Style(s.NoShrink(true), s.Size(s.Px(size), s.Px(size))).Children(func() {
+			ui.Show(func() bool { return editable.Get() && showReset.Get() }, func() { renderAction(reset, icons.RotateCcw(), size, shortcut.ChangeReset) })
+		})
+		ui.Row().Style(s.NoShrink(true), s.Size(s.Px(size), s.Px(size))).Children(func() {
+			ui.Show(func() bool { return editable.Get() && showClear.Get() && showActions() }, func() { renderAction(clear, icons.X(), size, shortcut.ChangeCleared) })
 		})
 	}
 
@@ -333,21 +339,10 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				return s.Basis(s.Auto)
 			})).Children(renderWhenSelect)
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.End), s.ColumnStart(2), s.RowStart(1), s.Gap(4)).Children(func() {
-				ui.Show(func() bool {
-					return !env.isNarrow.Get() && editable.Get() && showReset.Get()
-				}, func() {
-					renderAction(i18n.Live(c, "shortcutReset"), icons.RotateCcw(), 26, shortcut.ChangeReset)
-				})
-				ui.Show(func() bool {
-					return !env.isNarrow.Get() && editable.Get() && showClear.Get()
-				}, func() {
-					ui.Row().Style(s.NoShrink(true), s.Size(26, 26)).Children(func() {
-						ui.Show(func() bool { return rowHovered.Get() || row.FocusWithin() }, func() {
-							renderAction(i18n.Live(c, "shortcutClear"), icons.X(), 26, shortcut.ChangeCleared)
-						})
-					})
-				})
 				shortcut.Recorder(rec.chordSig, &rec.state, recOpts).Disabled(chordReadOnlyMemo.Get).Style(s.NoShrink(true))
+				ui.Show(func() bool { return !env.isNarrow.Get() }, func() {
+					renderSlots(26, resetLabel, i18n.Live(c, "shortcutClear"), func() bool { return rowHovered.Get() || row.FocusWithin() })
+				})
 			})
 			ui.Show(env.isNarrow, func() {
 				ui.Row().Style(s.ColumnStart(2), s.RowStart(2), s.Justify(s.End), s.Align(s.Center)).Children(func() {
@@ -355,18 +350,11 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 						return editable.Get() && (showReset.Get() || showClear.Get())
 					}, func() {
 						ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
-							ui.Show(showReset, func() {
-								// Keep the existing touch label in panels without a
-								// global reset. Otherwise distinguish the two actions.
-								label := kbText(c, "ResetModified")
-								if env.o.OnResetAll != nil {
-									label = i18n.Live(c, "shortcutReset")
-								}
-								renderAction(label, icons.RotateCcw(), 28, shortcut.ChangeReset)
-							})
-							ui.Show(showClear, func() {
-								renderAction(kbText(c, "ClearBinding"), icons.X(), 28, shortcut.ChangeCleared)
-							})
+							label := kbText(c, "ResetModified")
+							if env.o.OnResetAll != nil {
+								label = resetLabel
+							}
+							renderSlots(28, label, kbText(c, "ClearBinding"), func() bool { return true })
 						})
 					})
 				})
@@ -376,4 +364,33 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			shortcut.ConflictBanner(rec.chordSig, &rec.state, recOpts).Disabled(chordReadOnlyMemo.Get)
 		})
 	})
+}
+
+func sameReset(a, b Item) bool {
+	return a.ID == b.ID && a.Scope == b.Scope && a.Chord.Equal(b.Chord) && a.DefaultScope == b.DefaultScope && a.Default.Equal(b.Default) && !b.Custom
+}
+
+func applyRowReset(env *panelEnv, it Item, confirmed shortcutcore.Conflict, read func() *rowEntry, change func(shortcut.ChangeDetail)) {
+	// Publish the scope first so a host resolving the chord sees its final scope.
+	// Continue only if the host accepted exactly the requested edit.
+	if it.Scope != it.DefaultScope {
+		env.o.OnScopeChange(it.ID, it.DefaultScope)
+		it.Scope = it.DefaultScope
+		live := read()
+		if env.disabledNow() || live.invalid || !sameReset(it, *live.item) {
+			return
+		}
+	}
+	current := conflictBanner(env.meta.Peek().bindingIndex.Conflicts(it.Default, it.ID, it.DefaultScope))
+	detail := shortcut.ChangeDetail{ID: it.ID, Scope: it.DefaultScope, Previous: it.Chord, Current: it.Default, Reason: shortcut.ChangeReset}
+	if current != nil {
+		if current.ID != confirmed.ID || current.Scope != confirmed.Scope || current.Label != confirmed.Label {
+			return
+		}
+		detail.Reason = shortcut.ChangeUseAnyway
+		detail.Conflict = current
+	} else if it.Chord.Equal(it.Default) {
+		return
+	}
+	change(detail)
 }

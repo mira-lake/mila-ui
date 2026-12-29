@@ -151,6 +151,7 @@ type bannerRegistration struct {
 // pendingConflictUI attaches UI-only owner context and host lookup callbacks to
 // the active conflict generation held in RecorderState.core.
 type pendingConflictUI struct {
+	confirmReset          func(shortcutcore.Conflict)
 	gen                   uint64
 	confirmingGen         uint64
 	value                 *ui.Signal[Chord]
@@ -284,20 +285,46 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		if !ui.Untrack(st.outer.FocusWithin) {
 			return
 		}
-		gen := state.core.EnterPendingConflict(lookup.bindingID, lookup.scope, toCoreChord(previous), toCoreChord(candidate), conflict)
-		state.pendingUI = &pendingConflictUI{
-			gen:         gen,
-			value:       valSig,
-			lookup:      lookup,
-			platform:    st.o.Platform,
-			suppressRes: st.o.SuppressReservedWarning,
-			onChange:    st.o.OnChange,
-			ownerCtx:    st.c,
-			ownerCtrl:   st,
-		}
-		state.bump()
-		st.c.Announce(conflictText(st.c, conflict))
+		st.showConflict(lookup, previous, candidate, conflict, nil)
 	})
+}
+
+func (state *RecorderState) requestReset(scope string, confirm func(shortcutcore.Conflict)) {
+	if state.mount == nil {
+		return
+	}
+	st := state.mount.owner
+	if st == nil || !st.alive || !st.isInteractive() || !st.identityMatchesLive() {
+		return
+	}
+	candidate := readResetChord(st.o.ResetValue)
+	lookup := st.snapshotLookup()
+	lookup.scope = scope
+	conflict, found := lookup.resolve(candidate, false)
+	if !found {
+		confirm(shortcutcore.Conflict{})
+		return
+	}
+	st.trigger.Focus()
+	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, confirm)
+}
+
+func (st *recorderController) showConflict(lookup conflictLookup, previous, candidate Chord, conflict shortcutcore.Conflict, confirm func(shortcutcore.Conflict)) {
+	state := st.mountedState
+	gen := state.core.EnterPendingConflict(st.boundID, st.boundScope, toCoreChord(previous), toCoreChord(candidate), conflict)
+	state.pendingUI = &pendingConflictUI{
+		confirmReset: confirm,
+		gen:          gen,
+		value:        st.mountedValue,
+		lookup:       lookup,
+		platform:     st.o.Platform,
+		suppressRes:  st.o.SuppressReservedWarning,
+		onChange:     st.o.OnChange,
+		ownerCtx:     st.c,
+		ownerCtrl:    st,
+	}
+	state.bump()
+	st.c.Announce(state.pendingText(st.c, conflict))
 }
 
 func (s *RecorderState) hasPendingGen(gen uint64) bool {
@@ -336,7 +363,7 @@ func (s *RecorderState) applyPendingState(c *ui.Context, gen uint64, res shortcu
 		}
 		s.bump()
 		if c != nil {
-			c.Announce(conflictText(c, next.Conflict))
+			c.Announce(s.pendingText(c, next.Conflict))
 		}
 	}
 }
@@ -406,6 +433,11 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 		case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
 			s.applyPendingState(c, gen, res, next)
 		case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
+			if pui.confirmReset != nil {
+				s.cancelRestoreFocus()
+				pui.confirmReset(current)
+				return
+			}
 			plat := fallbackOpts.Platform
 			if plat == PlatformAuto {
 				plat = pui.platform
@@ -733,7 +765,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				if !snap.ok {
 					return ""
 				}
-				return conflictText(c, snap.pending.Conflict)
+				return state.pendingText(c, snap.pending.Conflict)
 			}).Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
@@ -753,7 +785,14 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			var keepBtn ui.Element
 			actions.Children(func() {
 				useBtn := button.Button(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutUseAnyway", nil)
+					key := "shortcutUseAnyway"
+					if policy := shortcutcore.PanelFor(state); policy.Enabled {
+						key = "shortcutShare"
+						if policy.Transfer {
+							key = "shortcutTransfer"
+						}
+					}
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 				}, button.Options{
 					Style: button.Style{
 						Variant: button.Neutral,
@@ -914,4 +953,24 @@ func conflictText(c *ui.Context, conf shortcutcore.Conflict) string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutConflictScope", map[string]any{"action": action, "scope": scope})
 	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutConflict", map[string]any{"action": action})
+}
+
+func (state *RecorderState) pendingText(c *ui.Context, conf shortcutcore.Conflict) string {
+	policy := shortcutcore.PanelFor(state)
+	if !policy.Enabled {
+		return conflictText(c, conf)
+	}
+	key := "shortcutShare"
+	if policy.Transfer {
+		key = "shortcutTransfer"
+	}
+	switch {
+	case policy.Multiple:
+		key += "Many"
+	case conf.Label == "":
+		key += "Unnamed"
+	default:
+		key += "Named"
+	}
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{"action": conf.Label})
 }

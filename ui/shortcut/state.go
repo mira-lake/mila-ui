@@ -5,6 +5,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
+type panelLink = shortcutcore.PanelLink
+
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
 	// ID is the stable caller identifier for this binding (never a filtered row index).
@@ -107,6 +109,7 @@ func fromCoreNotice(n shortcutcore.Notice) RecorderNotice {
 // reactively when read inside MyGo reactive scopes (memos, watches, ui.Show)
 // and may also be queried directly in handlers and tests.
 type RecorderState struct {
+	panelLink
 	core       shortcutcore.Recorder
 	pendingUI  *pendingConflictUI
 	mount      *recorderMount

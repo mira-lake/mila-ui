@@ -174,7 +174,7 @@ func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
 				t.Fatal("expected a visible save action and pending conflict")
 			}
 			tt.ClickAt(ui.Point{X: save.X + save.W/2, Y: save.Y + save.H/2})
-			const pendingError = "Resolve the active shortcut conflict (Use anyway or Keep current) before saving."
+			const pendingError = "Resolve the active shortcut conflict before saving."
 			if !d.Panel.AddOpen() || !d.Panel.AddRecorder.HasConflict() || !tt.HasText(pendingError) || d.modifiedCount() != 0 {
 				t.Fatalf("submitting pending conflict: open=%v, conflict=%v, modified=%d, error=%q", d.Panel.AddOpen(), d.Panel.AddRecorder.HasConflict(), d.modifiedCount(), d.Panel.AddError())
 			}
@@ -188,7 +188,11 @@ func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
 				t.Fatal("leaving the recorder should discard the candidate without accepting or saving it")
 			}
 			record()
-			clickKeybindingsControl(t, tt, ui.RoleButton, "Use anyway")
+			action := "Share"
+			if replace {
+				action = "Transfer"
+			}
+			clickKeybindingsControl(t, tt, ui.RoleButton, action)
 			if d.modifiedCount() != 0 || d.Panel.AddError() != "" {
 				t.Fatal("draft confirmation should clear the error and leave host bindings untouched until save")
 			}
@@ -260,7 +264,7 @@ func TestKeybindingsScopeEditRejectsNewOverlapAndCancelsStaleCandidate(t *testin
 	d.Panel.SetQuery("Editor: Find")
 	tt.Frame()
 	record()
-	clickKeybindingsControl(t, tt, ui.RoleButton, "Use anyway")
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Share")
 	chord := shortcut.NewChord(ui.Cmd, ui.KeyK)
 	if !editor.Chord.Equal(chord) || !keybindingByID(t, d, "chat.palette").Chord.Equal(chord) {
 		t.Fatal("confirmation with replacement disabled should retain both bindings")
@@ -429,8 +433,8 @@ func TestKeybindingsConflictReplacementAndJSONOverrides(t *testing.T) {
 	if !d.Panel.Recorder((*d.Items.Get())[edIdx].ID).HasConflict() {
 		t.Fatal("expected conflict against Command Palette: Toggle (Always)")
 	}
-	if err := tt.Click("Use anyway"); err != nil {
-		t.Fatalf("click Use anyway failed: %v", err)
+	if err := tt.Click("Transfer"); err != nil {
+		t.Fatalf("click Transfer failed: %v", err)
 	}
 	if !(*d.Items.Get())[edIdx].Chord.Equal(shortcut.NewChord(ui.Cmd, ui.KeyK)) {
 		t.Fatalf("expected editor.find to adopt Cmd+K, got %v", (*d.Items.Get())[edIdx].Chord)
@@ -458,6 +462,7 @@ func TestKeybindingsConflictReplacementAndJSONOverrides(t *testing.T) {
 	d.Panel.SetQuery("Command Palette: Toggle")
 	tt.Frame()
 	clickKeybindingsControl(t, tt, ui.RoleButton, "Reset shortcut")
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Transfer")
 	palette, editor := (*d.Items.Get())[paletteIdx], (*d.Items.Get())[edIdx]
 	if !palette.Chord.Equal(palette.Default) || !editor.Chord.IsZero() {
 		t.Fatalf("row reset left palette=%v, editor=%v", palette.Chord, editor.Chord)
@@ -495,8 +500,8 @@ func TestKeybindingsMultiConflictReplacementJSONEdgeCasesAndSnippet(t *testing.T
 	}
 	tt.ClickAt(ui.Point{X: trig.Bounds.X + 8, Y: trig.Bounds.Y + 8})
 	tt.Key(ui.Cmd, ui.KeyF)
-	if err := tt.Click("Use anyway"); err != nil {
-		t.Fatalf("click Use anyway failed: %v", err)
+	if err := tt.Click("Transfer"); err != nil {
+		t.Fatalf("click Transfer failed: %v", err)
 	}
 	chord := shortcut.NewChord(ui.Cmd, ui.KeyF).Format(d.platform())
 	if got, want := d.LastChange.Get(), "Transferred "+chord+" from Chat: Find, Editor: Find, Terminal: Find in Output to Command Palette: Toggle."; got != want {
@@ -692,7 +697,7 @@ func TestKeybindingsDesktopSingleRowInlineWhenSelector(t *testing.T) {
 	recLabel := customItem.CustomTitle + ": " + customItem.Chord.Spoken(shortcut.PlatformAuto)
 	clickKeybindingsControl(t, tt, ui.RoleButton, recLabel)
 	tt.Key(ui.Cmd, ui.KeyK)
-	if !d.Panel.Recorder(customItem.ID).HasConflict() || !tt.HasText("Use anyway") {
+	if !d.Panel.Recorder(customItem.ID).HasConflict() || !tt.HasText("Transfer") {
 		t.Fatal("long custom row failed to display conflict banner")
 	}
 

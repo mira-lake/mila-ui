@@ -189,6 +189,8 @@ func renderAddDialog(env *panelEnv, st *State) {
 				})
 
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
+					policy := shortcutcore.PanelFor(&st.AddRecorder)
+					policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
 					shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
 						Scope:             effectiveScopeMemo.Get,
 						Label:             kbText(c, "FieldShortcut"),
@@ -197,7 +199,8 @@ func renderAddDialog(env *panelEnv, st *State) {
 						HideActionButtons: true,
 						ConflictFunc: func(ch shortcut.Chord, _, scope string) *shortcut.Conflict {
 							displayed = env.meta.Get().bindingIndex.Conflicts(ch, "", scope)
-							banner = addConflictBanner(displayed)
+							policy.Multiple = len(displayed) > 1
+							banner = conflictBanner(displayed)
 							return banner
 						},
 						ActiveConflicts: func() []shortcut.Conflict {
@@ -377,7 +380,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 
 // Include every affected binding in the displayed conflict. The recorder
 // compares the identity again on release, including changes to hidden IDs.
-func addConflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
+func conflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
 	if len(items) == 0 {
 		return nil
 	}
@@ -390,7 +393,7 @@ func addConflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
 		}
 		label := it.Label
 		if strings.TrimSpace(label) == "" {
-			label = it.ID
+			label = ""
 		}
 		return &shortcut.Conflict{ID: id, Label: label, Scope: it.Scope}
 	}

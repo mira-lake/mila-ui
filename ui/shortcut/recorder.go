@@ -3,6 +3,7 @@ package shortcut
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -310,9 +311,13 @@ func (st *recorderController) isInteractive() bool {
 }
 
 func (st *recorderController) snapshotLookup() conflictLookup {
+	scope := st.boundScope
+	if p := st.mountedState.pendingUI; p != nil && p.confirmReset != nil {
+		scope = p.lookup.scope
+	}
 	return conflictLookup{
 		bindingID:     st.boundID,
-		scope:         st.boundScope,
+		scope:         scope,
 		conflictFunc:  st.o.ConflictFunc,
 		bindingIndex:  st.o.BindingIndex,
 		bindings:      st.o.Bindings,
@@ -465,6 +470,9 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 	targetState := state
 	if targetState == nil {
 		targetState = &st.defaultState
+	}
+	if panel := shortcutcore.PanelFor(targetState); panel.Enabled {
+		panel.RequestReset = func(scope string, confirm func(shortcutcore.Conflict)) { targetState.requestReset(scope, confirm) }
 	}
 	st.boundID, st.boundScope = st.liveIdentity()
 	if targetState.mount == nil {

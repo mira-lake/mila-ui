@@ -186,7 +186,7 @@ type AddRequest struct {
 	Scope string
 	// Chord is the recorded shortcut chord, or the zero Chord when left unassigned.
 	Chord shortcut.Chord
-	// ConfirmedConflict is true when the user explicitly confirmed "Use anyway"
+	// ConfirmedConflict is true when the user explicitly accepted the conflict
 	// for the submitted (Scope, Chord) pair and every current conflict was covered.
 	ConfirmedConflict bool
 }
@@ -219,8 +219,9 @@ type Options struct {
 	// two-row layout threshold when positive. When zero, Panel uses its own
 	// measured width or the window width.
 	NarrowWidth float32
-	// ReplaceOnConflict allows reset actions to proceed when a conflicting binding
-	// exists, leaving the host callback to clear overlapping entries.
+	// ReplaceOnConflict labels confirmed conflicts as transfers. The host
+	// must clear overlapping entries on confirmation. Otherwise the panel
+	// describes the shortcut as shared.
 	ReplaceOnConflict bool
 	// HideAddButton hides the "+ Add keybinding" toolbar button even when OnAdd is set.
 	HideAddButton bool
@@ -240,7 +241,7 @@ type Options struct {
 	// OnScopeChange runs when a row "When" scope changes without creating a new overlap.
 	// When nil, row scope selectors are disabled.
 	OnScopeChange func(id, scope string)
-	// OnConflict runs when a scope edit or non-replacing reset is rejected due to overlap.
+	// OnConflict runs when a scope edit is rejected due to overlap.
 	OnConflict func(itemID string, conflict Item)
 	// OnAdd runs when the user submits a valid custom binding from the Add dialog.
 	// Returning a non-nil error displays err.Error() inline and keeps the dialog open.

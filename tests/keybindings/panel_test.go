@@ -287,7 +287,7 @@ func TestSearchFilterUnmountCancelAndEmptyFocus(t *testing.T) {
 }
 
 func TestConflictPolicyAndScopeRejection(t *testing.T) {
-	// 1. Non-replacing reset rejects overlapping default and calls OnConflict.
+	// 1. Sharing a default requires confirmation.
 	h2 := newTestHost()
 	defer h2.state.Reset()
 	h2.replaceSig.Set(false)
@@ -309,16 +309,15 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 
 	clickControl(t, tt2, ui.RoleButton, "Reset modified")
 	if !h2.items[0].Chord.IsZero() {
-		t.Fatal("non-replacing reset should reject restoring conflicting default")
+		t.Fatal("reset changed a binding before confirmation")
 	}
-	if h2.lastConflictItem != "nav.palette" || h2.lastConflictHit.ID != "editor.find" {
-		t.Fatalf("unexpected OnConflict payload: item=%q conflict=%+v", h2.lastConflictItem, h2.lastConflictHit)
-	}
+	clickControl(t, tt2, ui.RoleButton, "Keep current")
 
 	// 2. Replacing reset adopts default and unbinds overlapping item.
 	h2.replaceSig.Set(true)
 	tt2.Frame()
 	clickControl(t, tt2, ui.RoleButton, "Reset modified")
+	clickControl(t, tt2, ui.RoleButton, "Transfer")
 	if !h2.items[0].Chord.Equal(h2.items[0].Default) || !h2.items[2].Chord.IsZero() {
 		t.Fatal("replacing reset should restore default and unbind overlapping row")
 	}
@@ -421,9 +420,9 @@ func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 	if !host.state.AddOpen() || host.addCalls != 0 || !tt.HasText("Resolve the active shortcut conflict") {
 		t.Fatalf("pending conflict must block saving: open=%v addCalls=%d hasConflict=%v err=%q", host.state.AddOpen(), host.addCalls, host.state.AddRecorder.HasConflict(), host.state.AddError())
 	}
-	clickControl(t, tt, ui.RoleButton, "Use anyway")
+	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if host.state.AddRecorder.HasConflict() {
-		t.Fatal("Use anyway did not clear pending conflict")
+		t.Fatal("Transfer did not clear pending conflict")
 	}
 
 	// OnAdd error displays inline error and keeps dialog open.
@@ -435,7 +434,7 @@ func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 		t.Fatalf("OnAdd error should keep dialog open with message, open=%v err=%q", host.state.AddOpen(), host.state.AddError())
 	}
 	if !host.lastAddReq.ConfirmedConflict {
-		t.Fatal("expected ConfirmedConflict=true after Use anyway")
+		t.Fatal("expected ConfirmedConflict=true after Transfer")
 	}
 
 	// Clear error and save cleanly.
@@ -749,7 +748,7 @@ func TestAddDialogSentinelBindingIDNotExcluded(t *testing.T) {
 	if !host.state.AddRecorder.HasConflict() {
 		t.Fatal("Add dialog must detect conflict against an existing item literally named __new_custom_binding__")
 	}
-	clickControl(t, tt, ui.RoleButton, "Use anyway")
+	clickControl(t, tt, ui.RoleButton, "Transfer")
 	clickControl(t, tt, ui.RoleTextField, "Command")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -840,14 +839,14 @@ func TestAddConflictConfirmationRevalidatesHostDataSwap(t *testing.T) {
 	host.state.SetAddTitle("Workflow: Run Palette")
 	tt.Frame()
 
-	// Confirm conflict A (nav.palette, Cmd+K) via Use anyway.
+	// Confirm conflict A (nav.palette, Cmd+K) via Transfer.
 	clickControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Frame()
 	if !host.state.AddRecorder.HasConflict() {
 		t.Fatal("expected initial Cmd+K conflict with Command Palette")
 	}
-	clickControl(t, tt, ui.RoleButton, "Use anyway")
+	clickControl(t, tt, ui.RoleButton, "Transfer")
 
 	// Before saving, host introduces a NEW conflicting binding B on the same chord & scope.
 	host.items = append(host.items, keybindings.Item{

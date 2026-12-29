@@ -49,7 +49,7 @@ func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
 	clickControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Frame()
-	p := tt.MustAccessByRole(ui.RoleButton, "Use anyway").Bounds.Center()
+	p := tt.MustAccessByRole(ui.RoleButton, "Transfer").Bounds.Center()
 	tt.Press(p, 0)
 	h.items[1].Chord = h.items[0].Chord
 	h.sync()
@@ -66,7 +66,7 @@ func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
 	if !strings.Contains(c.Label, h.items[0].Title) || !strings.Contains(c.Label, h.items[1].Title) {
 		t.Fatal(c)
 	}
-	clickControl(t, tt, ui.RoleButton, "Use anyway")
+	clickControl(t, tt, ui.RoleButton, "Transfer")
 	if !h.state.SubmitAdd(h.data(), h.options()) || !h.lastAddReq.ConfirmedConflict {
 		t.Fatal("displayed conflicts not confirmed")
 	}
@@ -391,5 +391,134 @@ func TestDelayedPublicationChecksDisplayedBinding(t *testing.T) {
 		if edits != 1 {
 			t.Errorf("scope first %t: accepted %d edits despite conflict", scopeFirst, edits)
 		}
+	}
+}
+
+func TestRowResetRequiresConflictDecision(t *testing.T) {
+	for _, transfer := range []bool{true, false} {
+		h := newTestHost()
+		h.replaceSig.Set(transfer)
+		h.items[0].Chord = shortcut.Chord{}
+		h.items[1].Chord = h.items[0].Default
+		h.sync()
+		tt := panelHarness(t, h)
+		clickControl(t, tt, ui.RoleButton, "Reset shortcut")
+		if !h.items[0].Chord.IsZero() || h.items[1].Chord.IsZero() || !h.state.Recorder("nav.palette").HasConflict() {
+			t.Fatalf("reset bypassed confirmation: %v", h.items)
+		}
+		clickControl(t, tt, ui.RoleButton, "Keep current")
+		if !h.items[0].Chord.IsZero() || h.items[1].Chord.IsZero() {
+			t.Fatal("cancel changed bindings")
+		}
+		clickControl(t, tt, ui.RoleButton, "Reset shortcut")
+		action := "Share"
+		if transfer {
+			action = "Transfer"
+		}
+		clickControl(t, tt, ui.RoleButton, action)
+		if h.items[0].Chord != h.items[0].Default || h.items[1].Chord.IsZero() != transfer {
+			t.Fatal("wrong conflict result")
+		}
+	}
+}
+
+func TestRowConflictExplainsPolicy(t *testing.T) {
+	for _, transfer := range []bool{true, false} {
+		h := newTestHost()
+		h.replaceSig.Set(transfer)
+		tt := panelHarness(t, h)
+		clickControl(t, tt, ui.RoleButton, "Command Palette: "+h.items[0].Chord.Spoken(shortcut.PlatformAuto))
+		tt.Key(ui.Cmd, ui.KeyD)
+		tt.SettleFrames(3)
+		want := "This action and “Toggle Diff” will share this shortcut."
+		if transfer {
+			want = "“Toggle Diff” will lose this shortcut."
+		}
+		if !tt.HasText(want) {
+			t.Errorf("missing %q in %v", want, tt.Texts())
+		}
+	}
+}
+
+func TestResetPositionNeverClears(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Chord = shortcut.Chord{}
+	h.sync()
+	tt := panelHarness(t, h)
+	tt.SetLocale("zh-Hans")
+	tt.SettleFrames(2)
+	p := tt.MustAccessByRole(ui.RoleButton, "恢复默认快捷键").Bounds.Center()
+	tt.MoveTo(p)
+	tt.Frame()
+	tt.ClickAt(p)
+	tt.SettleFrames(3)
+	clear := tt.MustAccessByRole(ui.RoleButton, "清除快捷键").Bounds
+	if clear.X < p.X+clear.W/2 {
+		t.Fatalf("reset center %v overlaps subsequent clear %v", p, clear)
+	}
+	tt.ClickAt(p)
+	if h.items[0].Chord != h.items[0].Default {
+		t.Fatal("repeat reset cleared the restored binding")
+	}
+}
+
+func TestRowResetScopeOnly(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Scope = "editorFocus"
+	h.sync()
+	tt := panelHarness(t, h)
+	clickControl(t, tt, ui.RoleButton, "Reset binding")
+	if h.items[0].Scope != h.items[0].DefaultScope {
+		t.Fatal("scope not restored")
+	}
+}
+
+func TestRowResetChecksDefaultPairAndHostResponse(t *testing.T) {
+	for _, reject := range []bool{false, true} {
+		h := newTestHost()
+		h.items[0].Scope = "terminalFocus"
+		h.items[0].Chord = shortcut.Chord{}
+		h.items[1].Chord = h.items[0].Default
+		h.sync()
+		opts := h.options()
+		if reject {
+			opts.OnScopeChange = func(string, string) { h.sync() }
+		}
+		tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, opts) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		clickControl(t, tt, ui.RoleButton, "Reset binding")
+		if h.items[0].Scope != "terminalFocus" || !h.items[0].Chord.IsZero() {
+			t.Fatal("partial reset before confirmation")
+		}
+		clickControl(t, tt, ui.RoleButton, "Transfer")
+		tt.SettleFrames(3)
+		if reject {
+			if h.items[0].Scope != "terminalFocus" || !h.items[0].Chord.IsZero() || h.items[1].Chord.IsZero() {
+				t.Fatal("continued after host rejected scope")
+			}
+		} else if h.items[0].IsModified() || !h.items[1].Chord.IsZero() {
+			t.Fatalf("incomplete reset: %v", h.items)
+		}
+	}
+}
+
+func TestRowConfirmationReportsRealBinding(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Chord = shortcut.Chord{}
+	h.items[1].Chord = h.items[0].Default
+	h.items[2].Chord = h.items[0].Default
+	h.sync()
+	opts := h.options()
+	var got *shortcut.Conflict
+	opts.OnChordChange = func(_ string, d shortcut.ChangeDetail) { got = d.Conflict }
+	tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, opts) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	clickControl(t, tt, ui.RoleButton, "Reset shortcut")
+	if !tt.HasText("The other actions will lose this shortcut.") {
+		t.Errorf("missing multiple owners in %v", tt.Texts())
+	}
+	clickControl(t, tt, ui.RoleButton, "Transfer")
+	if got == nil || got.ID != h.items[1].ID {
+		t.Fatalf("unexpected conflict: %v", got)
 	}
 }
