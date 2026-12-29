@@ -206,7 +206,8 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 	if !q.reload && q.keepHistory && q.hasHistory() {
 		return
 	}
-	if !q.reload && (q.key.revision != q.base || q.seenDraft != nil && q.baseline != 0) && q.hasDocument() {
+	// Even an unversioned write can leave the host snapshot behind.
+	if !q.reload && slices.Contains(q.owned, q.base) && q.hasDocument() {
 		const limit = 16
 		if len(p.recent) == limit {
 			p.recent = slices.Delete(p.recent, 0, 1)

@@ -133,3 +133,23 @@ func TestDraftWithoutListenerAfterReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestUnversionedConfirmationAfterPreedit(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := openSession(t, path, true)
+			w.replies[0]("", nil)
+			w.Frame()
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Compose("pin", 3)
+			w.Frame()
+			w.visible.Set(false)
+			w.Frame()
+			w.visible.Set(true)
+			w.Frame()
+			w.Advance(time.Second)
+			w.expectDraft(t, path, "B", false)
+			w.expectWrites(t, 1, "1", "B")
+		})
+	}
+}
