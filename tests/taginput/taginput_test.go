@@ -1505,3 +1505,36 @@ func TestTagInputFreeEntryNativeUndoClearsDuplicateFeedback(t *testing.T) {
 		t.Fatalf("native undo left stale duplicate warning; draft=%q texts=%v", state.Draft.Peek(), h.Texts())
 	}
 }
+
+func TestHeldBackspaceStopsBeforeTags(t *testing.T) {
+	var state taginput.State
+	values := ui.NewSignalFunc([]string{"alpha", "beta", "gamma"}, slices.Equal)
+	calls := 0
+	h := testkit.New(t, func() {
+		taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags"), OnChange: func([]string) { calls++ }})
+	})
+	h.SetLocale("en")
+	if err := h.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	hold := func() {
+		h.KeyPress(0, ui.KeyBackspace)
+		for range 7 {
+			h.KeyRepeat(0, ui.KeyBackspace)
+		}
+		h.KeyRelease(0, ui.KeyBackspace)
+	}
+	h.Type("ab")
+	hold()
+	if state.Draft.Peek() != "" || !h.Focused("Tags") || calls != 0 {
+		t.Fatalf("draft=%q tags=%v calls=%d", state.Draft.Peek(), values.Peek(), calls)
+	}
+	hold()
+	if !h.Focused("Remove gamma") || calls != 0 {
+		t.Fatal("expected only selection")
+	}
+	hold()
+	if !slices.Equal(values.Peek(), []string{"alpha", "beta"}) || calls != 1 {
+		t.Fatalf("tags=%v calls=%d", values.Peek(), calls)
+	}
+}

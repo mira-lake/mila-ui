@@ -94,6 +94,9 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 		return false
 	}
 	if (k.Key == kb.previousKey() || k.Key == ui.KeyBackspace) && edits.draft.Peek() == "" {
+		if k.Key == ui.KeyBackspace && k.Repeat {
+			return true
+		}
 		cur := edits.values.Peek()
 		return kb.focusChip(cur, len(cur)-1)
 	}
@@ -182,7 +185,7 @@ func (kb *tagKeyboard) chipKey(k ui.KeyEvent, edits *tagEdits, key tagKey, id ui
 	}
 	switch k.Key {
 	case ui.KeyBackspace, ui.KeyDelete:
-		if !composing {
+		if !composing && !k.Repeat {
 			remove()
 		}
 	case ui.KeyEnter:
