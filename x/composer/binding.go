@@ -146,6 +146,7 @@ type composerFrame struct {
 	viewer                   *imageviewer.State
 	narrow, reduced, focused bool
 	completionFocused        bool
+	paused                   bool
 	expanded, plan, empty    bool
 	preparing, checkout      bool
 	protectStop              bool
@@ -415,7 +416,8 @@ func (b *composerBinding) observe() {
 		c.Locale()
 		return &composerFrame{
 			state: st, o: o, armed: -1, armedSpan: -1,
-			files: files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
+			paused: b.gate.Paused != nil && b.gate.Paused.Get(),
+			files:  files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
 			reduced: o.reduced,
 		}
@@ -430,7 +432,7 @@ func (b *composerBinding) observe() {
 			}
 			return
 		}
-		focused := b.prepareFrame(f)
+		focused := b.prepareFrame(f) && !f.paused
 		if !b.current() {
 			return
 		}
@@ -463,7 +465,7 @@ func (b *composerBinding) observe() {
 
 func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 	st, o, c := b.state, f.o, b.ctx
-	if o.disabled {
+	if o.disabled || f.paused {
 		st.retireTransientUI()
 		if ctx := o.Toolbar.Context.State; ctx != nil {
 			ctx.Dismiss()

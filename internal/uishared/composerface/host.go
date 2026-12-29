@@ -16,7 +16,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Popup layers live outside the launch surface and do not inherit its
+// IgnoreInput. Carry the same reader through the native subtree scope
+// so dynamically mounted controls can retire input without dimming.
+var inputPause = ui.NewThemeKey[ui.Reader[bool]]()
+
+func WithInputPause(paused ui.Reader[bool], build func()) ui.Element {
+	base := theme.TokensOf()
+	scoped := ui.NewMemo(func() *theme.Tokens {
+		next := *base.Get()
+		next.Native = inputPause.With(next.Native, paused)
+		return &next
+	})
+	return theme.WithTokens(scoped, build).Style(s.Background(s.Transparent))
+}
+
 type HostGate struct {
+	Paused          ui.Reader[bool]
 	Host            ui.Element
 	probe           ui.Element
 	syncProbe       ui.Element
@@ -36,6 +52,7 @@ type HostGate struct {
 // layout; once visible, collapsing it retires transient controls.
 func ObserveHostGate(host ui.Element) *HostGate {
 	g := ObserveElementGate(host, true)
+	g.Paused, _ = inputPause.Lookup(theme.TokensOf().Peek().Native)
 	g.Reduced = motion.Reduced()
 	return g
 }
@@ -100,7 +117,7 @@ func (g *HostGate) DisabledSync() bool {
 }
 
 func (g *HostGate) Blocked() bool {
-	if !g.alive || !g.Host.Valid() || g.Hidden.Peek() || g.DisabledSync() {
+	if !g.alive || !g.Host.Valid() || g.Hidden.Peek() || g.Paused != nil && g.Paused.Peek() || g.DisabledSync() {
 		return true
 	}
 	return !g.Visible.Peek() && (g.seen || g.Host.LayoutBounds().H > 0)
@@ -146,6 +163,13 @@ func BindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
 
 func PopupFlag(field *bool) *ui.Signal[bool] {
 	open := ui.NewSignal(*field)
+	if paused, ok := inputPause.Lookup(theme.TokensOf().Peek().Native); ok {
+		ui.Watch(paused.Get, func(off, _ bool) {
+			if off {
+				open.Set(false)
+			}
+		})
+	}
 	ui.Watch(open.Get, func(v, _ bool) { *field = v })
 	return open
 }

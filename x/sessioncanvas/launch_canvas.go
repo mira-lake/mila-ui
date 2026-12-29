@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -355,7 +356,7 @@ func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32
 			bottomGap = theme.SpaceGroup
 		}
 
-		ui.Column().Key("launch-stack").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+		composerface.WithInputPause(active, func() {
 			ui.Column().Key("launch-top-region").
 				Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Center), style.Padding(0, 0, bottomGap, 0)).
 				Children(func() {
@@ -390,7 +391,7 @@ func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32
 				ui.Column().Key("launch-composer-row").
 					Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0), style.Align(style.Center), style.Padding(0, pad[1], 0, pad[3])).
 					Children(func() {
-						composerSlot := ui.Column().Key("launch-composer").Disabled(active.Get).DimDisabled(false).
+						composerSlot := ui.Column().Key("launch-composer").
 							Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0))
 						composerSlot.Children(func() {
 							o.Composer()
@@ -429,7 +430,7 @@ func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32
 							}
 						})
 				})
-		})
+		}).Key("launch-stack").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	})
 }
 
