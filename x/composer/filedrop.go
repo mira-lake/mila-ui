@@ -35,7 +35,11 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 			editorFocused = true
 		}
 		// Give the drop target focus before any host callback can redirect it.
+		revision := state.ed.draftRevision
 		state.ed.editorHandle.Focus()
+		if !canEdit() || revision != state.ed.draftRevision {
+			return
+		}
 		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
@@ -247,6 +251,13 @@ func (b *composerBinding) dropCaret(point ui.Point) (int, bool) {
 	text, _, _ := strings.Cut(proj.Display[pos:], "\n")
 	f := b.frame.Peek()
 	font := ui.Font{Family: f.tok.Typography.UIFont, Size: f.tok.Typography.Body, Lang: b.ctx.Locale()}
+	// TrackLines includes host font overrides and the editor's actual wrap count.
+	if b.o.OnEditor != nil && para < lines.Count() {
+		rows := lines.Rows(para)
+		if height := lines.Top(para+1) - lines.Top(para); height > 0 {
+			font.Size = height / float32(len(rows)) / inlinePillLineHeight
+		}
+	}
 	width := area.W - f.clearance - 1
 	if width <= 0 {
 		return 0, false
