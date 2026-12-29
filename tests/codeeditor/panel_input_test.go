@@ -365,65 +365,6 @@ func TestEditorToolDisabledAfterActivation(t *testing.T) {
 	}
 }
 
-func TestPanelCompositionAcrossBufferSwap(t *testing.T) {
-	for _, line := range []bool{true, false} {
-		st := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
-		rev := ui.NewSignal(uint64(0))
-		var input ui.Element
-		h := testkit.New(t, func() {
-			input = codeeditor.CodeEditor(&st, codeeditor.Options{Revision: rev.Get})
-		}, testkit.WithSize(720, 480))
-		h.SetLocale("en")
-		h.Frame()
-		input.Focus()
-		if line {
-			h.Key(ui.Cmd, ui.KeyG)
-			if _, ok := h.AccessByRole(ui.RoleDialog, "Go to line"); !ok {
-				t.Fatal("no line panel")
-			}
-		} else {
-			h.Key(ui.Cmd, ui.KeyH)
-			h.Type("query")
-			h.Key(0, ui.KeyTab)
-			if !h.Focused("Replacement text") {
-				t.Fatal("no replacement focus")
-			}
-		}
-
-		h.Compose("2", 1)
-		c := h.TextInputState().Client
-		if c == nil || st.Focused() {
-			t.Fatal("no panel input")
-		}
-		if _, ok := c.MarkedRange(); !ok {
-			t.Fatal("no preedit")
-		}
-
-		st.Buffer = editor.NewBuffer("next")
-		rev.Set(1)
-		st.Select(0, 4)
-		st.Refresh()
-		h.Frame()
-		if line && (st.Selection().Start() != 0 ||
-			st.Selection().End() != 4) {
-			t.Fatal("selection not restored")
-		}
-
-		// Late IME commit from the previous panel input arrives after swap.
-		h.Type("2")
-		if got := st.Buffer.String(); got != "next" {
-			t.Errorf("line=%t document=%q", line, got)
-		}
-
-		if !line {
-			got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value
-			if got != "query" {
-				t.Errorf("query=%q", got)
-			}
-		}
-	}
-}
-
 func TestSaveAfterLeavingSharedBuffer(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("abc")}
 	peer := editor.State{Buffer: st.Buffer}
@@ -501,5 +442,92 @@ func TestSaveRespectsPostedBlur(t *testing.T) {
 	if blur != 1 || saves != 1 || focus != 0 || st.Focused() {
 		t.Fatalf("blur=%d saves=%d focus=%d focused=%t",
 			blur, saves, focus, st.Focused())
+	}
+}
+
+func TestPanelCompositionAcrossBufferSwap(t *testing.T) {
+	for _, line := range []bool{true, false} {
+		st := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
+		rev := ui.NewSignal(uint64(0))
+		var input ui.Element
+		h := testkit.New(t, func() {
+			input = codeeditor.CodeEditor(&st, codeeditor.Options{Revision: rev.Get})
+		}, testkit.WithSize(720, 480))
+		h.SetLocale("en")
+		h.Frame()
+		input.Focus()
+		if line {
+			h.Key(ui.Cmd, ui.KeyG)
+			if _, ok := h.AccessByRole(ui.RoleDialog, "Go to line"); !ok {
+				t.Fatal("no line panel")
+			}
+		} else {
+			h.Key(ui.Cmd, ui.KeyH)
+			h.Type("query")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Replacement text") {
+				t.Fatal("no replacement focus")
+			}
+		}
+
+		h.Compose("2", 1)
+		c := h.TextInputState().Client
+		if c == nil || st.Focused() {
+			t.Fatal("no panel input")
+		}
+		if _, ok := c.MarkedRange(); !ok {
+			t.Fatal("no preedit")
+		}
+
+		st.Buffer = editor.NewBuffer("next")
+		rev.Set(1)
+		st.Select(0, 4)
+		st.Refresh()
+		h.Frame()
+		if line && (st.Selection().Start() != 0 ||
+			st.Selection().End() != 4) {
+			t.Fatal("selection not restored")
+		}
+
+		// Late IME commit from the previous panel input arrives after swap.
+		h.Type("2")
+		if got := st.Buffer.String(); got != "next" {
+			t.Errorf("line=%t document=%q", line, got)
+		}
+
+		if !line {
+			got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value
+			if got != "query" {
+				t.Errorf("query=%q", got)
+			}
+		}
+	}
+}
+
+func TestReplaceToggleAfterWriteAccessReturns(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	var el ui.Element
+	h := testkit.New(t, func() {
+		el = codeeditor.CodeEditor(&st, codeeditor.Options{})
+	}, testkit.WithSize(720, 480))
+	h.SetLocale("en")
+	h.Frame()
+	el.Focus()
+	h.Key(ui.Cmd, ui.KeyH)
+	h.MustAccessByRole(ui.RoleTextField, "Replacement text")
+	h.MustAccessByRole(ui.RoleButton, "Find and replace")
+	st.ReadOnly = true
+	st.Refresh()
+	h.SettleFrames(3)
+	if _, ok := h.AccessByRole(ui.RoleTextField, "Replacement text"); ok {
+		t.Fatal("replacement still open")
+	}
+
+	st.ReadOnly = false
+	st.Refresh()
+	h.SettleFrames(4)
+	h.MustAccessByRole(ui.RoleTextField, "Find text")
+	if _, ok := h.AccessByRole(ui.RoleButton, "Find and replace"); !ok {
+		t.Fatal("replace toggle missing after write permission returns")
 	}
 }

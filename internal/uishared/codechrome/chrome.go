@@ -569,11 +569,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
-				// A native read-only change can collapse Replace without rebuilding the panel.
-				ui.Show(func() bool {
-					f.Replacing().Get()
-					return f.CanReplace()
-				}, func() {
+				// State.Refresh can change permissions without publishing text,
+				// selection or replacement mode.
+				canReplace := ui.NewSignal(f.CanReplace())
+				ui.AfterFrame(func() { canReplace.Set(f.CanReplace()) })
+				ui.Show(canReplace, func() {
 					replaceMode := QuietTool(i18n.Live(c, "codeEditorReplace"), icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
 					StyleActiveToolWhen(replaceMode, f.Replacing(), .12)
