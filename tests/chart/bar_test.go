@@ -855,3 +855,42 @@ func BenchmarkBarChartSparseInitialBuild(b *testing.B) {
 		})
 	}
 }
+
+func TestDenseBarsRemainVisible(t *testing.T) {
+	const n = 2000
+	data := chart.BarChartSnapshot{
+		Categories: make([]chart.BarChartCategory, n),
+		Series:     []chart.BarChartSeries{{ID: "s", Label: "Usage", Values: make([]float64, n)}},
+	}
+	for i := range n {
+		id := fmt.Sprint(i)
+		data.Categories[i] = chart.BarChartCategory{ID: id, Label: id}
+		data.Series[0].Values[i] = -10
+	}
+	var state chart.BarChartState
+	if err := state.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, horizontal := range []bool{false, true} {
+		tt := newReducedPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{
+				Height: 260, Horizontal: horizontal, HideValueAxis: true, HideLegend: true,
+				NegativeColor: style.RGB(255, 0, 255),
+			})
+		}, 508, 400)
+		img := tt.Image()
+		ink := 0
+		for y := range img.Bounds().Dy() {
+			for x := range img.Bounds().Dx() {
+				c := img.RGBAAt(x, y)
+				if c.R > 240 && c.B > 240 && c.G < 20 {
+					ink++
+				}
+			}
+		}
+		if ink < 10000 {
+			t.Errorf("horizontal=%v: only %d bar pixels", horizontal, ink)
+		}
+		tt.Close()
+	}
+}

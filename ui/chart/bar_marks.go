@@ -340,10 +340,21 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 	if hasNegColor {
 		negInk = paintutil.Color(p.Theme(), o.NegativeColor)
 	}
+	scale := p.Scale()
 	for i := range m.items {
 		v := m.items[i]
 		x, y := v.at(q)
 		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
+		// Rasterization rounds both edges independently. Keep a subpixel
+		// category in the pixel containing its center, even on a dense grid.
+		start, span := &box.X, &box.W
+		if v.horizontal {
+			start, span = &box.Y, &box.H
+		}
+		if *span > 0 && *span*scale < 1 {
+			*start = float32(math.Floor(float64((*start+*span/2)*scale))) / scale
+			*span = 1 / scale
+		}
 		if v.target || v.hairline && ((v.horizontal && box.W < 1) || (!v.horizontal && box.H < 1)) {
 			size := float32(1)
 			if v.target {
