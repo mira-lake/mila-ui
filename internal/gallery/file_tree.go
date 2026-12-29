@@ -185,7 +185,11 @@ func (d *fileTreeDemo) find(item filetree.Item) *filetree.FileNode {
 func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 	if d.FailAction.Peek() {
 		d.FailAction.Set(false)
-		d.Tree.ResolveAction(q, fileTreeCopy(locale, "ErrorSimulatedAction"))
+		key := "ErrorSimulatedAction"
+		if q.Action == filetree.FileTreeMove {
+			key = "ErrorSimulatedMove"
+		}
+		d.Tree.ResolveAction(q, fileTreeCopy(locale, key))
 		return
 	}
 	target := d.find(q.Target)
@@ -223,6 +227,7 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 			updatePaths(child, path.Join(location, child.Name))
 		}
 	}
+	var lastMoved *filetree.FileNode
 	switch q.Action {
 	case filetree.FileTreeRename, filetree.FileTreeNewFile, filetree.FileTreeNewDirectory:
 		parent := path.Dir(target.Path)
@@ -271,6 +276,7 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 			names[node.Name] = true
 		}
 		for _, node := range remove(q.Items) {
+			lastMoved = node
 			updatePaths(node, path.Join(target.Path, node.Name))
 			target.Children = append(target.Children, node)
 		}
@@ -290,6 +296,9 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 	d.Active.Set(new(active))
 	d.Tree.Invalidate()
 	d.Tree.ResolveAction(q, "")
+	if lastMoved != nil {
+		d.Tree.Locate(d.Tree.Item(lastMoved), false)
+	}
 	d.lastActivated = filetree.Item{}
 	d.Last.Set(string(q.Action) + " · " + q.Target.Ref.Path)
 }

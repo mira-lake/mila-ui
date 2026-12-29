@@ -6822,6 +6822,7 @@
   "fileTreeErrorDuplicateName": "已存在同名文件。",
   "fileTreeErrorNotInSnapshot": "对象已不在当前快照中。",
   "fileTreeErrorSimulatedAction": "模拟操作失败；名称草稿已保留。",
+  "fileTreeErrorSimulatedMove": "移动失败，文件已留在原位。",
   "fileTreeErrorSimulatedRead": "模拟连接失败；可重试。",
   "fileTreeFailNext": "下一次操作模拟失败",
   "fileTreeFollowActive": "跟随当前文件",

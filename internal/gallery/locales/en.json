@@ -4249,6 +4249,7 @@
   "fileTreeErrorDuplicateName": "A file with that name already exists.",
   "fileTreeErrorNotInSnapshot": "Item is no longer in the current snapshot.",
   "fileTreeErrorSimulatedAction": "Simulated action failed; name draft kept.",
+  "fileTreeErrorSimulatedMove": "Move failed. The item stays where it was.",
   "fileTreeErrorSimulatedRead": "Simulated connection failed; try again.",
   "fileTreeFailNext": "Simulate failure on next action",
   "fileTreeFollowActive": "Follow active file",

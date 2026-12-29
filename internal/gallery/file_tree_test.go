@@ -739,3 +739,35 @@ func TestFileTreeSimulatedCreateFailureRetainsDraftAndRetries(t *testing.T) {
 		t.Fatalf("retry did not create demo.go: last=%q", d.Last.Peek())
 	}
 }
+
+func TestFileTreeMoveFeedback(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		d := newFileTreeDemo(8)
+		tt := newGalleryTester(t, func() { renderFileTree(8, d) }, 640, 600)
+		tt.SetLocale("en")
+		tt.Frame()
+		source, target := d.Tree.Nodes[1], d.Tree.Nodes[2]
+		moving := source.Children[0]
+		last := source.Children[len(source.Children)-1]
+		original := moving.Path
+		d.FailAction.Set(fail)
+		q, ok := d.Tree.Request(filetree.FileTreeMove, d.Tree.Item(target), []filetree.Item{d.Tree.Item(moving), d.Tree.Item(last)}, "")
+		if !ok {
+			t.Fatal("failed to request move")
+		}
+		d.apply("en", q)
+		tt.Frame()
+		if fail {
+			if moving.Path != original || source.Children[0] != moving || !tt.HasText("Move failed. The item stays where it was.") {
+				t.Error("failed move must retain the original and explain it")
+			}
+		} else {
+			for _, node := range []*filetree.FileNode{moving, last} {
+				if row, ok := tt.AccessByRole(ui.RoleTreeItem, node.Name); !ok || row.Offscreen {
+					t.Errorf("moved item %s was not revealed: %v", node.Name, row.Bounds)
+				}
+			}
+		}
+		tt.Close()
+	}
+}
