@@ -787,14 +787,16 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *stepBinding, isCurrent
 	bindCurrent(b, isCurrentMemo.Get)
 	b.Description(stateNameMemo)
 
-	mount.BindFocusedClick(b, func() bool {
+	probe := paintutil.DisabledProbe(b)
+	mount.BindFocusedClick(b, nil, func() {
 		ui.Flush()
-		if entryMemo.peek().item.Disabled {
-			return false
+		if mount.DisabledSync(b, probe) {
+			return
 		}
-		return env.onSelect != nil
-	}, func() {
-		env.onSelect(entryMemo.peek().item.ID)
+		item := entryMemo.peek().item
+		if !item.Disabled && env.onSelect != nil {
+			env.onSelect(item.ID)
+		}
 	})
 }
 
