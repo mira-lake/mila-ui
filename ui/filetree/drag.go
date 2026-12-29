@@ -107,7 +107,6 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 		}
 		entries[i] = filedrag.Entry{ID: item.ID, Name: name, Directory: dir, Ref: filedrag.SourceRef(item.Ref)}
 	}
-	rt.suppressPath.Set(false)
 	d.active = true
 	d.issued = true
 	rt.dragActiveSig.Set(true)
@@ -327,8 +326,6 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 }
 
 func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
-	// A move can put another row under the stationary pointer.
-	rt.suppressPath.Set(true)
 	s, m := rt.st, rt.boundModel
 	rt.clearDropHover()
 	if !rt.canMoveFor(s, m) {

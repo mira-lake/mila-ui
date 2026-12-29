@@ -329,18 +329,31 @@ func TestHoverObservesPolicyChangeDuringValidation(t *testing.T) {
 
 func TestDropDismissesTargetPath(t *testing.T) {
 	st := outlineTestTree()
+	escapes := 0
 	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
 		filetree.FileTree(&st, filetree.Options{Height: 240, OnAction: func(q filetree.FileTreeActionRequest) { st.ResolveAction(q, "") }})
 	}, testkit.WithSize(500, 320))
 	to := dragFileOver(h, "docs")
 	h.Advance(time.Second)
-	if !h.HasText("/docs") {
-		t.Fatal("missing destination path during drag")
+	if h.HasText("/docs") {
+		t.Error("unexpected tooltip during drag")
 	}
 	h.Release(to)
 	h.Advance(time.Second)
 	if h.HasText("/docs") {
 		t.Fatal("destination tooltip survived release")
+	}
+	h.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Error("drop consumed the next Escape")
+	}
+	to = dragFileOver(h, "docs")
+	h.Advance(time.Second)
+	h.Release(to)
+	h.MoveTo(ui.Point{X: to.X + 1, Y: to.Y})
+	if h.HasText("/docs") {
+		t.Error("slight pointer movement immediately restored the previous tooltip")
 	}
 	h.MoveTo(h.MustFind("two.go").Center())
 	h.Advance(time.Second)
