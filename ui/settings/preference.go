@@ -49,6 +49,9 @@ type PreferenceChange struct {
 
 // PreferenceField retains one field's draft and receipts. Initialize once from
 // the responsible host, outside rendering. Unknown is not a default value.
+// Replace shared reference values such as slices and maps instead of mutating
+// them in place. Automatic equality checks cannot compare non-nil functions
+// or values containing them reliably.
 type PreferenceField[T comparable] struct {
 	// Ref identifies the owning preference target, window, scope, and source.
 	Ref PreferenceRef
