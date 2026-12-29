@@ -142,11 +142,16 @@ type rowSnapshot struct {
 	isLast bool
 }
 
-func makeContentSlotKey(item DescriptionItem) string {
+func makeContentSlotKey(item DescriptionItem) any {
 	if item.Content == nil {
-		return ""
+		return nil
 	}
-	return strconv.FormatUint(uint64(reflect.ValueOf(item.Content).Pointer()), 16) + "\x00" + item.ContentKey
+	fn := reflect.ValueOf(item.Content)
+	if item.ContentKey == "" {
+		// Method values can share an entry point while binding different receivers.
+		return fn
+	}
+	return strconv.FormatUint(uint64(fn.Pointer()), 16) + "\x00" + item.ContentKey
 }
 
 func anyLiveIcon(items []DescriptionItem) bool {
@@ -696,10 +701,10 @@ func buildValueColumn(
 	value := valueColumn(o, tokens, readSingleLine, readDetail)
 	value.Children(func() {
 		if rowMemo != nil {
-			mount.KeyedString(func() string {
+			mount.KeyedAny(func() any {
 				return makeContentSlotKey(rowMemo.Get().item)
-			}, func(k string) {
-				if k != "" {
+			}, func(k any) {
+				if k != nil {
 					if fn := rowMemo.Peek().item.Content; fn != nil {
 						fn()
 					}
