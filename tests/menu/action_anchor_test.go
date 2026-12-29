@@ -627,3 +627,42 @@ func TestActionMenuKeyboardContextAnchorsToTargetAndFocusesFirstItem(t *testing.
 		})
 	}
 }
+
+func TestActionMenuResetInCallback(t *testing.T) {
+	for _, mode := range []string{"replace", "dismiss", "invoke"} {
+		t.Run(mode, func(t *testing.T) {
+			var st menu.ActionMenuState
+			show := ui.NewSignal(true)
+			reset := func() {
+				if mode != "invoke" {
+					show.Set(false)
+				}
+				st = menu.ActionMenuState{}
+				if mode == "replace" {
+					st = *menu.NewActionMenuState()
+					st.Open.Set(true)
+				}
+			}
+			h := testkit.New(t, func() {
+				ui.Show(show, func() {
+					menu.ActionMenu(&st, menu.ActionMenuOptions{
+						TriggerLabel: prop.Str("Actions"), OnDismiss: reset,
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{ID: "done", Label: "Done", OnInvoke: func(string) { reset() }}}
+						},
+					}, ui.Element{})
+				})
+			})
+			menuClick(t, h.Tester, "Actions")
+			if mode == "invoke" {
+				menuClick(t, h.Tester, "Done")
+			} else {
+				h.Key(0, ui.KeyEscape)
+			}
+			h.Frame()
+			if show.Peek() != (mode == "invoke") || st.IsOpen() != (mode == "replace") {
+				t.Fatalf("shown %t, replacement open %t", show.Peek(), st.IsOpen())
+			}
+		})
+	}
+}

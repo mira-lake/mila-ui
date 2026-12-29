@@ -273,12 +273,16 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 		},
 		disabled: o.Disabled,
 		hidden:   ui.Current().WindowHidden(),
-		alive:    true,
+		owner:    st.rev,
 	}
 	// Both entry points share one list per notification, including in-place
 	// edits. Click and hold handlers still sample the live source at dispatch.
 	var items []ActionItem
 	itemsRev := readers.VersionMemo(func() bool {
+		if !s.current() {
+			items = nil
+			return false
+		}
 		open, contextOpen := st.Open.Get(), st.ContextOpen.Get()
 		if open || contextOpen {
 			items = s.actions()
@@ -294,15 +298,18 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 	popup := newActionPopup(s, o)
 
 	ui.OnCleanup(func() {
-		s.alive = false
-		st.Dismiss()
+		owned := s.current()
+		s.owner = nil
+		if owned {
+			st.Dismiss()
+		}
 		s.closePopups()
 	})
 
 	var prevObject string
 	var hadObject bool
 	reconcile := func() {
-		if !s.alive {
+		if !s.current() {
 			return
 		}
 		id := ui.Untrack(s.objectID)
@@ -351,11 +358,16 @@ type actionSession struct {
 	disabled    prop.Bool
 	hidden      ui.Reader[bool]
 
-	alive                         bool
+	owner                         *ui.Signal[uint64]
 	button                        *actionAnchor
 	buttonFocus                   func()
 	context                       *actionAnchor
 	buttonWasOpen, contextWasOpen bool
+}
+
+// A host callback can reset an enclosing form in place, reusing st's address.
+func (s *actionSession) current() bool {
+	return s.owner != nil && s.owner == s.st.rev
 }
 
 func (s *actionSession) unavailable() bool {
@@ -390,6 +402,10 @@ func (s *actionSession) publishOpen(op, cop bool) {
 }
 
 func (s *actionSession) syncIntent() {
+	if !s.current() {
+		s.closePopups()
+		return
+	}
 	st := s.st
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
 	hasArmed := st.core.ArmedID() != "" && hasArmedAction(&st.core, readers.UntrackValue(s.openActions))

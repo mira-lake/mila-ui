@@ -56,7 +56,7 @@ func (a *actionAnchor) showPopup(st *ActionMenuState, intent *ui.Signal[bool], m
 func (a *actionAnchor) watchNative(
 	sess *actionSession,
 	current func() bool,
-	signal func(*ActionMenuState) *ui.Signal[bool],
+	intent *ui.Signal[bool],
 	onDismiss func(),
 ) {
 	ui.Watch(a.open.Get, func(open, prev bool) {
@@ -72,14 +72,14 @@ func (a *actionAnchor) watchNative(
 		a.set(open)
 		// An action already published its close before invoking the host.
 		if wasAction {
-			if wasKey && signal(sess.st).Peek() && a.available() {
+			if wasKey && intent.Peek() && a.available() {
 				a.byKey.Set(true)
 			}
 			sess.syncIntent()
 			return
 		}
-		if op := signal(sess.st); op.Peek() != open {
-			op.Set(open)
+		if intent.Peek() != open {
+			intent.Set(open)
 		}
 		sess.syncIntent()
 		if open {
@@ -89,7 +89,7 @@ func (a *actionAnchor) watchNative(
 			onDismiss()
 		}
 		// The callback can reopen synchronously.
-		if signal(sess.st).Peek() && a.available() {
+		if current() && intent.Peek() && a.available() {
 			if wasKey && a.byKey != nil {
 				a.byKey.Set(true)
 			}
@@ -122,10 +122,10 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 		return sess.unavailable() || host.disabled()
 	})
 	a.available = func() bool {
-		return sess.alive && trigger.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync()
+		return sess.current() && trigger.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync()
 	}
 	a.retire = func() {
-		if !sess.alive {
+		if !sess.current() {
 			return
 		}
 		if sess.st.Open.Peek() {
@@ -164,9 +164,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	}
 
 	// Publish Open before the popup reads the list for keyboard focus.
-	a.watchNative(sess, func() bool { return sess.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
-		return st.Open
-	}, onDismiss)
+	a.watchNative(sess, func() bool { return sess.current() }, sess.st.Open, onDismiss)
 	a.showPopup(sess.st, sess.st.Open, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
@@ -182,11 +180,11 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 		byKey: ui.NewSignal(false).OwnedWrite(),
 	}
 	alive := true
-	current := func() bool { return sess.alive && alive }
+	current := func() bool { return sess.current() && alive }
 	host := observeMenuTarget(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
-		return !sess.alive || !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
+		return !sess.current() || !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
 			(sess.button != nil && sess.button.unavailable.Get())
 	})
 	gen.available = func() bool {
@@ -213,7 +211,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	}
 
 	// Publish ContextOpen before the popup reads lazily supplied actions.
-	gen.watchNative(sess, current, func(st *ActionMenuState) *ui.Signal[bool] { return st.ContextOpen }, onDismiss)
+	gen.watchNative(sess, current, sess.st.ContextOpen, onDismiss)
 	catcher, ok := tryMountDisposableCatcher(target, gen.unavailable)
 	if !ok {
 		return
