@@ -146,6 +146,17 @@ func (g *gallerySource) renderCalls(row bindings, packages publicPackages, f *fo
 	var calls []controlCall
 	seen := map[ast.Node]bool{}
 	var walk func(ast.Node, evalScope)
+	followCallback := func(expr ast.Expr, env evalScope) bool {
+		id, ok := ast.Unparen(expr).(*ast.Ident)
+		if !ok || env[id.Name] == nil {
+			return false
+		}
+		if closure, ok := (*env[id.Name]).(renderClosure); ok {
+			f.sources = g.addSource(f.sources, "composition", "", closure.lit)
+			walk(closure.lit, closure.scope)
+		}
+		return true
+	}
 	walk = func(root ast.Node, env evalScope) {
 		if seen[root] {
 			return
@@ -157,19 +168,17 @@ func (g *gallerySource) renderCalls(row bindings, packages publicPackages, f *fo
 				calls = append(calls, ctl)
 				return
 			}
-			if id, ok := x.Fun.(*ast.Ident); ok && env[id.Name] != nil {
-				if closure, ok := (*env[id.Name]).(renderClosure); ok {
-					f.sources = g.addSource(f.sources, "composition", "", closure.lit)
-					walk(closure.lit, closure.scope)
-				}
-			} else if fn := g.renderFunction(x.Fun); fn != nil {
+			if followCallback(x.Fun, env) {
+				return
+			}
+			if fn := g.renderFunction(x.Fun); fn != nil {
 				f.sources = g.addSource(f.sources, "composition", fn.Name.Name, fn)
 				walk(fn.Body, nil)
 			}
 		})
 	}
 	for _, field := range []string{"customRender", "render"} {
-		if render := fieldExpr(row, field); render != nil {
+		if render := fieldExpr(row, field); render != nil && !followCallback(render, scope) {
 			if fn := g.namedFunction(render); fn != nil {
 				walk(fn.Body, nil)
 			} else {

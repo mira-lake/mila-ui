@@ -395,3 +395,24 @@ func wrapper(index int, body func()) CatalogEntry {
 		})
 	}
 }
+
+func TestForwardedRenderCallback(t *testing.T) {
+	source := sampleCatalog()
+	file := source["internal/gallery/catalog.go"]
+	data := string(file.Data)
+	start, end := strings.Index(data, "{Code:"), strings.Index(data, "\n})")
+	file.Data = []byte(data[:start] + `catalogIdentity("Sample-01","Sample",factory(func(){renderCard()})),` + data[end:] + `
+func factory(body func()) CatalogEntry {
+ return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:body}
+}`)
+	source["ui/sample/doc.go"].Data = []byte("// Package sample renders views.\npackage sample\nimport \"github.com/egoist/mygo/ui\"\nfunc Card() ui.Element")
+	source["internal/gallery/views.go"] = &fstest.MapFile{Data: []byte(`package gallery
+import "github.com/mira-lake/mila-ui/ui/sample"
+func renderCard(){sample.Card()}`)}
+	source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
+	var ex componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &ex)
+	if !slices.Equal(ex.Controls, []string{"ui/sample.Card"}) {
+		t.Errorf("controls %v", ex.Controls)
+	}
+}
