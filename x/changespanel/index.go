@@ -327,12 +327,10 @@ func renderIndexTree(
 	tokens := theme.TokensOf()
 	tree.sync(groupID, files, ui.Untrack(ui.Current().Locale))
 	var activeItem filetree.Item
-	tree.state.Selected = ""
 	for _, file := range files {
 		if state.selected(file, data.AllowStaging) {
 			id := indexID(file)
 			activeItem = filetree.Item{Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path}, ID: id}
-			tree.state.Selected = id
 		}
 	}
 	var openInTab func(filetree.Item)
@@ -344,6 +342,9 @@ func renderIndexTree(
 		}
 	}
 
+	if ui.Untrack(func() filetree.Item { return tree.state.Active() }) != activeItem {
+		tree.state.SetSelected(activeItem.ID)
+	}
 	tree.state.SetCompact(true)
 	tree.state.SetActive(activeItem)
 	filetree.FileTree(&tree.state, filetree.Options{

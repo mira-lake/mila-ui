@@ -818,3 +818,30 @@ func TestReviewQuickJumpFirstAsyncMatch(t *testing.T) {
 		t.Fatalf("selected %q, want foo.go", st.SelectedPath)
 	}
 }
+
+func TestReviewIndexFollowsFileChanges(t *testing.T) {
+	a, b := changespanel.File{Path: "a.go", Added: 1}, changespanel.File{Path: "b.go", Added: 2}
+	st := changespanel.State{SelectedPath: a.Path}
+	tt, src := reviewPanel(t, &st, &changespanel.Data{Files: []changespanel.File{a, b}}, &changespanel.Prefs{}, changespanel.Options{})
+	check := func(name string) {
+		t.Helper()
+		tt.Frame()
+		for _, row := range tt.AccessAll() {
+			if row.Role == ui.RoleTreeItem && strings.HasPrefix(row.Name, name+" · ") {
+				if !row.Selected {
+					t.Fatalf("row %q was not selected", row.Name)
+				}
+				return
+			}
+		}
+		t.Fatalf("missing row %s", name)
+	}
+	check(a.Path)
+	st.SelectedPath = b.Path
+	st.Refresh()
+	check(b.Path)
+	src.Set(&changespanel.Data{Files: []changespanel.File{a}})
+	tt.Frame()
+	src.Set(&changespanel.Data{Files: []changespanel.File{a, b}})
+	check(b.Path)
+}
