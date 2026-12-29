@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
@@ -576,4 +577,31 @@ func TestCanceledWorkerIsNotPending(t *testing.T) {
 	if s.PendingAsync() {
 		t.Fatal("cleared selection waiting for worker cleanup")
 	}
+}
+
+func TestReadyBatchesHoldAdmission(t *testing.T) {
+	data := solidPNG(t, 2, color.RGBA{A: 255})
+	synctest.Test(t, func(t *testing.T) {
+		st := dropzone.NewState()
+		defer st.Close()
+		st.Configure(dropzone.Rules{MaxFiles: 10})
+		receipts := 0
+		add := func() bool {
+			return st.EnqueuePNGBytes(nil, "paste.png", data, dropzone.BatchOptions{OnApplied: func([]dropzone.ItemSummary) { receipts++ }})
+		}
+		for range 8 {
+			if !add() {
+				t.Fatal(st.Error())
+			}
+			synctest.Wait()
+		}
+		if add() || receipts != 0 {
+			t.Fatal("undelivered batches lost their reservations")
+		}
+		st.FlushAsync()
+		if receipts != 8 || st.Len() != 8 || !add() {
+			t.Fatalf("receipts=%d files=%d error=%s", receipts, st.Len(), st.Error())
+		}
+		st.FlushAsync()
+	})
 }

@@ -160,3 +160,47 @@ func TestFileConfigurationTakeover(t *testing.T) {
 		t.Fatalf("takeover lost: files %v calls %d", files.Summaries(), calls)
 	}
 }
+
+func TestRetiredPreparationAllowsSubmit(t *testing.T) {
+	for _, op := range []string{"configure", "redo"} {
+		t.Run(op, func(t *testing.T) {
+			p := blockLocalComposerCancelPreparation(t)
+			files := dropzone.NewState()
+			t.Cleanup(func() { p.releaseWorker(); files.Close(); files.FlushAsync() })
+			st := composer.NewState()
+			st.ReplaceDraft("hello")
+			sent := 0
+			h := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{Files: files}, OnSubmit: func(composer.SubmitEvent) { sent++ }})
+			data := []byte("mila-cmp-cancel")
+			if op == "configure" {
+				path := filepath.Join(t.TempDir(), "old.png")
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if !h.DropFiles(h.MustFind("Message composer").Center(), path) || !files.PendingAsync() {
+					t.Fatal("missing drop")
+				}
+				files.Configure(dropzone.Rules{Accept: ".png"})
+				p.releaseWorker()
+				files.FlushAsync()
+			} else {
+				files.Replace([]dropzone.Item{{ID: "pic", Name: "p.png", Data: data}})
+				st.InsertAttachmentAnchor("pic", "image", "p.png", "[Pic]", "", -1, -1)
+				h.Frame()
+				h.MustClick("Remove p.png")
+				h.MustFocus("Message composer")
+				h.Key(ui.Cmd, ui.KeyZ)
+				if files.Len() != 1 || !files.PendingAsync() {
+					t.Fatal("missing preview")
+				}
+				h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+			}
+			h.Frame()
+			h.MustFocus("Message composer")
+			h.Key(ui.Cmd, ui.KeyEnter)
+			if sent != 1 || files.PendingAsync() || files.Len() != 0 || st.Text != "hello" {
+				t.Fatalf("sent=%d pending=%v files=%v text=%q", sent, files.PendingAsync(), files.Summaries(), st.Text)
+			}
+		})
+	}
+}

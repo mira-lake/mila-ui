@@ -344,3 +344,90 @@ func TestCheckoutVisibleReplacementWhileReadOnly(t *testing.T) {
 		t.Fatalf("lost edit %v", files.Summaries())
 	}
 }
+
+func TestHiddenSlotStashesInitialFiles(t *testing.T) {
+	f, files, shown := initialSelection(t)
+	changes := 0
+	var sent composer.SubmitEvent
+	f.opts.Attachments.OnAttachmentsChange = func() { changes++ }
+	f.onSubmit = func(e composer.SubmitEvent) { sent = e }
+	f.remount()
+	shown.Set(false)
+	f.Frame()
+	if !f.state.SelectDraftSlot(1) {
+		t.Fatal("switch")
+	}
+	shown.Set(true)
+	f.Frame()
+	f.MustFocus("Message composer")
+	f.Type("B")
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if changes != 1 || sent.Text != "B" || len(sent.Attachments) != 0 {
+		t.Fatalf("changes=%d sent=%+v", changes, sent)
+	}
+	if !f.state.SelectDraftSlot(0) || !files.HasItem("a") {
+		t.Fatal("missing original attachment")
+	}
+}
+
+func TestCheckoutLosesLateFileSource(t *testing.T) {
+	for _, op := range []string{"clear", "replace"} {
+		t.Run(op, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			shown := ui.NewSignal(false)
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: shown.Get}
+			f.remount()
+			if !f.state.CheckoutBlock(f.state.EnqueueBlock("original", nil, nil).ID) {
+				t.Fatal("checkout")
+			}
+			f.Frame()
+			shown.Set(true)
+			f.Frame()
+			f.state.ReplaceDraft("edited")
+			f.Frame()
+			shown.Set(false)
+			f.Frame()
+			if op == "clear" {
+				files.Clear()
+			} else {
+				files.Replace([]dropzone.Item{{ID: "x", Name: "x.txt"}})
+			}
+			f.Frame()
+			if f.state.CommitCheckout() {
+				t.Fatal("committed after host takeover")
+			}
+		})
+	}
+}
+
+func TestEmptyStashKeepsCheckoutOwner(t *testing.T) {
+	f, files, shown := initialSelection(t)
+	f.remount()
+	if !f.state.CheckoutBlock(f.state.EnqueueBlock("edit", nil, nil).ID) {
+		t.Fatal("checkout")
+	}
+	f.Frame()
+	shown.Set(false)
+	f.Frame()
+	if id := files.StashSelection(); id != 0 {
+		t.Fatalf("stash=%d", id)
+	}
+	shown.Set(true)
+	f.Frame()
+	if !f.state.CancelCheckout() || f.state.Text != "A" || !files.HasItem("a") {
+		t.Fatalf("draft=%q files=%v", f.state.Text, files.Summaries())
+	}
+}
+
+func initialSelection(t *testing.T) (*completionInputTest, *dropzone.State, *ui.Signal[bool]) {
+	t.Helper()
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "a.txt", Data: []byte("private")}})
+	t.Cleanup(files.Close)
+	f := newCompletionInputTest(t)
+	f.state.ReplaceDraft("A")
+	shown := ui.NewSignal(true)
+	f.opts.Attachments = composer.AttachmentOptions{Files: files, Enabled: shown.Get}
+	return f, files, shown
+}

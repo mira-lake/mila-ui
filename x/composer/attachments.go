@@ -169,10 +169,10 @@ func (s *State) pendingFiles(files *dropzone.State) bool {
 	return files != nil && dropzonecore.DraftPending(files, s.att.draftDone)
 }
 
-func (s *State) bindPreparation(files *dropzone.State) {
+func (s *State) bindPreparation(files *dropzone.State, rules *dropzone.Rules) {
 	// Text replacement retires preparation without transferring selected files.
 	owner := weak.Make(s)
-	dropzonecore.BindDraft(files, s.att.draftDone, func() (any, bool) {
+	dropzonecore.BindDraft(files, rules, s.att.draftDone, func() (any, bool) {
 		if s.mountedOptions == nil || !readers.PeekBool(s.mountedOptions.Attachments.Enabled) {
 			return nil, false
 		}
@@ -190,7 +190,7 @@ func (s *State) retirePreparation() {
 		if files := s.tray.draftBox.fileSource.Value(); files != nil {
 			dropzonecore.DiscardDraft(files, done)
 			if dropzonecore.ActiveDraft(files) == done {
-				s.bindPreparation(files)
+				s.bindPreparation(files, nil)
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func (s *State) releaseFileSource() {
 	if bound {
 		// Keep the caller's files and live attempts. A late receipt can still
 		// finish on its own state, without notifying the retired composer.
-		old.Configure(s.att.detachedRules)
+		dropzonecore.BindDraft(old, &s.att.detachedRules, nil, nil)
 	}
 	s.orch.activeFiles = nil
 	s.att.onAttachmentsChange = nil
@@ -279,9 +279,6 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 	if frame := b.frame.Peek(); frame != nil && frame.files == files && dropzonecore.ActiveDraft(files) != state.att.draftDone {
 		return
 	}
-	if state.HasActiveCheckout() && state.orch.checkoutFileStash.files == nil && state.ownsSelection(files) {
-		state.orch.checkoutFileStash.files = files
-	}
 	prevText := state.Text
 	state.bindFileSelection(files)
 	prunedBeforeDrain := state.Text != prevText
@@ -316,11 +313,13 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			}
 		}
 	}
-	files.Configure(rules)
 	if state.att.draftDone == nil {
 		state.att.draftDone = make(chan struct{})
 	}
-	state.bindPreparation(files)
+	state.bindPreparation(files, &rules)
+	if state.HasActiveCheckout() && state.orch.checkoutFileStash.files == nil && state.ownsSelection(files) {
+		state.orch.checkoutFileStash.files = files
+	}
 	if prunedBeforeDrain && b.current() && !state.closed {
 		state.notifyCurrentTextChange(prevText)
 	}

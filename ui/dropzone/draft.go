@@ -4,7 +4,7 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func init() {
 	dropzonecore.StashDraftFiles = func(source, owner any) uint64 {
-		return source.(*State).stashSelection(owner)
+		return source.(*State).stashSelection(owner, true)
 	}
 	dropzonecore.RestoreDraftStash = func(source, owner any, id uint64) bool {
 		return source.(*State).restoreSelection(id, owner)
@@ -17,9 +17,16 @@ func init() {
 		s.observe()
 		return s.owner == owner
 	}
-	dropzonecore.BindDraft = func(source any, done <-chan struct{}, actor func() (any, bool)) {
+	dropzonecore.BindDraft = func(source, rules any, done <-chan struct{}, actor func() (any, bool)) {
 		s := source.(*State)
-		s.draft, s.actor = done, actor
+		if r, _ := rules.(*Rules); r != nil {
+			s.configure(*r)
+		}
+		// Only the initial selection has no admitting action of its own.
+		if actor != nil && s.owner == nil && s.inputRevision == 0 {
+			s.owner, _ = actor()
+		}
+		s.bindDraft(done, actor)
 	}
 	dropzonecore.ActiveDraft = func(source any) <-chan struct{} { return source.(*State).draft }
 	dropzonecore.ActionRevision = func(source any) uint64 { return source.(*State).actionRevision }
@@ -29,6 +36,20 @@ func init() {
 	dropzonecore.DiscardDraft = func(source any, done <-chan struct{}) {
 		source.(*State).discardBatches(func(batch *asyncPreparedBatch) bool { return batch.draft == done })
 	}
+}
+
+func (s *State) bindDraft(done <-chan struct{}, actor func() (any, bool)) {
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	if s.draft != nil && s.draft != done {
+		// Parked results belong to the detached draft, outside the live queue.
+		for _, batch := range s.asyncBatches {
+			if batch.ready && batch.draft == s.draft {
+				batch.lease.Release()
+			}
+		}
+	}
+	s.draft, s.actor = done, actor
 }
 
 func (s *State) activeOwner() any {
@@ -70,6 +91,7 @@ func (s *State) discardBatches(discard func(*asyncPreparedBatch) bool) {
 		close(batch.cancel)
 		if batch.ready {
 			releasePreparedCandidates(batch.candidates)
+			batch.lease.Release()
 		}
 	}
 	clear(s.asyncBatches[len(kept):])
