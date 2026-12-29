@@ -386,7 +386,17 @@ func renderGoalActions(state *State, o Options, status Status, guard func() bool
 				action("composerGoalResume", icons.Play, button.Primary, o.OnResume)
 			}
 			if cancel {
-				action("composerGoalCancel", icons.Square, button.Danger, func() { state.Dismiss(); o.OnCancel() })
+				action("composerGoalCancel", icons.Square, button.Danger, func() {
+					open := state.open
+					state.Dismiss()
+					o.OnCancel()
+					// The host can replace the trigger by changing status.
+					c.Post(func() {
+						if state.open == open && !state.Open && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+							state.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+					})
+				})
 			}
 			if clearGoal {
 				action("composerGoalClear", nil, button.Quiet, func() { state.Dismiss(); o.OnClear() })

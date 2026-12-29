@@ -193,3 +193,18 @@ func BenchmarkGoalAction(b *testing.B) {
 	}
 	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }
+
+func TestGoalKeyboardCancelRestoresFocus(t *testing.T) {
+	var state goal.State
+	status := ui.NewSignal(goal.Active)
+	tt := testkit.NewDeferred(t, func() {
+		goal.Popover(&state, goal.Options{Status: status.Get, OnCancel: func() { status.Set(goal.Stopped) }})
+	}, 640, 480)
+	tt.MustClick("Goal")
+	tt.MustFocus("Cancel goal")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if state.Open || status.Peek() != goal.Stopped || !tt.Focused("Goal") {
+		t.Fatal("cancel did not return focus to the stopped goal")
+	}
+}
