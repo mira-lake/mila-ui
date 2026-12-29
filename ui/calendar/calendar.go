@@ -242,7 +242,8 @@ func calendarView(
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 
-	readTodayDay, sampleLiveToday := setupCalendarTodaySource(ctx, o.Today, effDis, winHidden, nil)
+	binding := ui.NewMemo(func() time.Time { return valueMemo.Get().Start })
+	readTodayDay, sampleLiveToday := setupCalendarTodaySource(ctx, o.Today, effDis, winHidden, binding)
 
 	var readOnlyEpoch uint64
 	var styleCache calendarCellStyleCache

@@ -1560,3 +1560,19 @@ func captureRectPixels(t *testing.T, tt *testkit.Harness, r ui.Rect) []byte {
 }
 
 var _ = bytes.Equal
+
+func TestCalendarTodayUsesBoundLocation(t *testing.T) {
+	loc := time.FixedZone("UTC-10", -10*3600)
+	start := time.Date(2026, 11, 10, 0, 0, 0, 0, loc)
+	val := newCalValue(calendar.CalendarValue{Start: start})
+	var st calendar.State
+	h := testkit.New(t, func() {
+		calendar.Calendar(&st, val, calendar.Options{ShowToday: true})
+	}, testkit.WithSize(420, 440), testkit.WithNow(calDay(2026, 11, 13).Add(8*time.Hour)))
+	h.SetLocale("en")
+	h.Frame()
+	calClick(t, h.Tester, "Today")
+	if got, want := val.Peek().Start, start.AddDate(0, 0, 2); got != want {
+		t.Fatalf("Today selected %v, want %v", got, want)
+	}
+}
