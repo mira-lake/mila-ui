@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 type menuTarget struct {
@@ -12,7 +13,7 @@ type menuTarget struct {
 	recoverFocus func()
 	row          ui.Element
 	disabled     ui.Reader[bool]
-	subOpen      bool
+	panels       overlay.AttachedPanels
 }
 
 // MenuParts registers traversal order as rows mount. Rebuild only for
@@ -59,7 +60,7 @@ func mountMenuLevel(c *ui.Context, panel ui.Element, order func() []string, buil
 			}
 			if focus == nil && c != nil && c.FocusInOverlay() {
 				for i, r := range rows {
-					if r.subOpen {
+					if r.panels.FocusWithin() {
 						focus, index, fromSubmenu = r, i, true
 						break
 					}
