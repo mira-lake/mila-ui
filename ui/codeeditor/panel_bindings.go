@@ -74,12 +74,9 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			find(bar, f)
 			return
 		}
-		// Keep the native fields and their editing history for the same
-		// document. Read-only changes alter the available panel fields.
+		// Permission changes leave the query and its edit history intact.
 		var (
 			lastBuf    *editor.Buffer
-			lastRO     bool
-			hasKey     bool
 			keyGen     uint64
 			query      *ui.TextInputElement
 			restore    bool
@@ -88,15 +85,12 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 		ui.OnCleanup(func() { lastBuf = nil })
 		mount.KeyedUint64(func() uint64 {
 			buf := v.source().buffer
-			ro := v.readOnly()
-			if !hasKey || buf != lastBuf || ro != lastRO {
-				restore = (buf == lastBuf || v.panelMark == nil) && query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
+			if buf != lastBuf {
+				restore = v.panelMark == nil && query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
 				if restore {
 					start, end = query.TextSelection()
 				}
-				hasKey = true
 				lastBuf = buf
-				lastRO = ro
 				keyGen++
 			}
 			return keyGen

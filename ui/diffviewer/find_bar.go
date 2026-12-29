@@ -17,31 +17,14 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		// The native editor applies read-only changes during placement, after
-		// config observers run. Rebuild only once its permission has changed.
-		canReplace := f.CanReplace()
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus)
+		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, func() {
+			// The native placer owns the strip's bounds.
+			bar.Relayout()
+			v.d.Refresh()
+		})
 		refocus = false
 		p := &v.panels
 		p.stripID = strip.ID()
-		permissionChanged := func() bool {
-			return strip.Valid() && p.stripID == strip.ID() && v.installed && canReplace != f.CanReplace()
-		}
-		ui.AfterFrame(func() {
-			if !permissionChanged() {
-				return
-			}
-			// Let the native replacement row return focus to the query first.
-			v.c.Post(func() {
-				if !permissionChanged() {
-					return
-				}
-				refocus = bar.FocusWithin()
-				p.epoch.Set(p.epoch.Peek() + 1)
-				bar.Relayout()
-				v.d.Refresh()
-			})
-		})
 		v.keepFindLine(strip, f)
 		stage, size := v.stage.Size(), strip.Size()
 		// The native bar outlives its contents. Release the attachment

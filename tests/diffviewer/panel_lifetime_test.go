@@ -49,11 +49,15 @@ func TestOpenFindFollowsEditingPermission(t *testing.T) {
 	focusNativeCode(t, tt, "New text")
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("new")
+	client := tt.TextInputState().Client
 	for _, want := range []bool{false, true, false} {
 		edit.Set(want)
 		tt.Frame()
 		tt.Frame()
 		tt.Frame()
+		if tt.TextInputState().Client != client {
+			t.Error("permission change replaced the query input")
+		}
 		if _, ok := tt.AccessNamed("Find and replace"); ok != want || !d.BarOpen() || !tt.Focused("Find text") {
 			t.Errorf("editable=%t: replace=%t, focused=%t, texts=%v", want, ok, tt.Focused("Find text"), tt.Texts())
 		}

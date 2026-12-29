@@ -530,6 +530,10 @@ func TestReplaceToggleAfterWriteAccessReturns(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleButton, "Find and replace"); !ok {
 		t.Fatal("replace toggle missing after write permission returns")
 	}
+	if err := h.Click("Find and replace"); err != nil {
+		t.Fatal(err)
+	}
+	h.MustAccessByRole(ui.RoleTextField, "Replacement text")
 }
 
 func TestAsyncSaveDisableRespectsBlur(t *testing.T) {
@@ -549,5 +553,52 @@ func TestAsyncSaveDisableRespectsBlur(t *testing.T) {
 	h.SettleFrames(3)
 	if st.Focused() {
 		t.Fatal("editor stole focus after posted blur")
+	}
+}
+
+func TestFindReadOnlyFocus(t *testing.T) {
+	for _, mode := range []string{"toggle", "option", "native"} {
+		t.Run(mode, func(t *testing.T) {
+			st := editor.State{Buffer: editor.NewBuffer("abc")}
+			var el ui.Element
+			ro := ui.NewSignal(false)
+			var opts codeeditor.Options
+			if mode == "option" {
+				opts.ReadOnly = ro.Get
+			}
+			h := testkit.New(t, func() { el = codeeditor.CodeEditor(&st, opts) }, testkit.WithSize(720, 480))
+			h.SetLocale("en")
+			h.Frame()
+			el.Focus()
+			if mode == "toggle" {
+				h.Key(ui.Cmd, ui.KeyF)
+				h.MustFocus("Find and replace")
+			} else {
+				h.Key(ui.Cmd, ui.KeyH)
+				h.Type("query")
+				h.Key(0, ui.KeyTab)
+				h.Compose("ni", 2)
+				if !h.Focused("Replacement text") {
+					t.Fatal("missing replacement focus")
+				}
+			}
+			if mode == "option" {
+				ro.Set(true)
+			} else {
+				st.ReadOnly = true
+				st.Refresh()
+			}
+			h.SettleFrames(3)
+			if mode == "toggle" {
+				if !h.Focused("Find text") {
+					t.Fatal("lost focus when replace toggle disappeared")
+				}
+				return
+			}
+			h.Type("你")
+			if got := h.MustAccessByRole(ui.RoleTextField, "Find text").Value; got != "query" {
+				t.Fatalf("late commit changed query to %q", got)
+			}
+		})
 	}
 }
