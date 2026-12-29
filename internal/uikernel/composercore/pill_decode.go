@@ -245,7 +245,7 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 	var wrappers wrapperIndex
 	// Bound speculative flank searches across the entire edit. Exact wrapper
 	// lookup remains available even after ambiguous edits exhaust the budget.
-	budget := 8 * n
+	budget, exactBudget := 8*n, 8*n
 	if n <= maxDecodeEditDPCells/m {
 		matches := matchEditRunes(oldMid, newMid, oldPads, start)
 		match = func(i int) int {
@@ -257,8 +257,6 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			}
 			return matches[i-start] - 1
 		}
-	} else {
-		wrappers = indexWrappers(newMid, start)
 	}
 	mask := make([]bool, n)
 	mark := func(i int) {
@@ -304,19 +302,22 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 					}
 				}
 			}
-		} else {
-			// Above the alignment budget, use exact wrappers or paired flanks.
-			if left >= start && right < oldEnd {
-				pill := oldRunes[left : right+1]
-				if idx := wrappers.find(newRunes[:newEnd], pill, searchFrom, &budget); idx >= 0 {
-					newLeft = idx
-					newRight = newLeft + len(pill) - 1
-				}
+		}
+		// A duplicate in plain prose can win the payload alignment even
+		// when the original wrapper survived intact.
+		if newLeft < 0 && newRight < 0 && left >= start && right < oldEnd {
+			if wrappers == nil {
+				wrappers = indexWrappers(newMid, start)
 			}
-			if newLeft < 0 && budget >= newEnd-searchFrom {
-				budget -= newEnd - searchFrom
-				newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
+			pill := oldRunes[left : right+1]
+			if idx := wrappers.find(newRunes[:newEnd], pill, searchFrom, &exactBudget); idx >= 0 {
+				newLeft = idx
+				newRight = newLeft + len(pill) - 1
 			}
+		}
+		if match == nil && newLeft < 0 && budget >= newEnd-searchFrom {
+			budget -= newEnd - searchFrom
+			newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
 		}
 		if newLeft >= 0 {
 			mark(newLeft)

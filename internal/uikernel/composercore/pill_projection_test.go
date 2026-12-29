@@ -459,3 +459,17 @@ func TestDecodeReplaceProseAndWholePill(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeIntactWrapperAfterMultipleEdits(t *testing.T) {
+	p := ProjectInlinePills("A@xx", []HighlightSpan{{RuneStart: 1, RuneEnd: 3, ByteStart: 1, ByteEnd: 3, RefIndex: 0}})
+	if got, at, _ := p.DecodeDisplayEdit("@x \u00a0@x\u00a0 D", 9, 9); got != "@x@xD" || at != 5 {
+		t.Errorf("duplicate payload: %q at %d", got, at)
+	}
+	token := "[[a\u00a0b]]"
+	old := strings.Repeat("[[x]] ", 8) + token
+	p = ProjectInlinePills(old, ComputeHighlightsWithOptions(old, nil, nil, true))
+	prefix := strings.Repeat("Y", 1000)
+	if got, at, _ := p.DecodeDisplayEdit(prefix+"\u00a0"+token+"\u00a0!", -1, -1); got != prefix+token+"!" || at != 1008 {
+		t.Errorf("embedded space: %q at %d", strings.TrimPrefix(got, prefix), at)
+	}
+}
