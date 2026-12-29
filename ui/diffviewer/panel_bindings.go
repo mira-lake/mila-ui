@@ -121,7 +121,7 @@ func (v *viewer) install() {
 	v.panels.host = hostRenderers(d)
 	mounted[d] = v
 	hostTheme := d.Theme
-	var installedTheme *editor.Theme
+	installedTheme := hostTheme
 	hunk := d.RenderHunkActions
 	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 		register(v.panels.find, f)
@@ -200,7 +200,9 @@ func (v *viewer) install() {
 			return
 		}
 		v.syncFont(a.font)
-		installedTheme, d.Theme = a.syntax, a.syntax
+		if d.Theme == installedTheme {
+			installedTheme, d.Theme = a.syntax, a.syntax
+		}
 		if prev != nil {
 			d.Refresh()
 		}

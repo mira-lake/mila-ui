@@ -110,10 +110,11 @@ func TestEmptyComparisonShowsNativeBars(t *testing.T) {
 func TestViewerThemeOwnership(t *testing.T) {
 	original := new(editor.Theme)
 	d := editor.DiffState{Old: editor.NewBuffer("()"), New: editor.NewBuffer("()"), Theme: original}
+	edit := ui.NewSignal(false)
 	show := ui.NewSignal(true)
 	tt := tester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}))
-		ui.Show(show.Get, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 140}) })
+		ui.Show(show.Get, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 140, Editable: edit.Get}) })
 	}, 600, 240)
 
 	if c := d.Theme.MatchingBracket; c.A != 0 || !c.IsSet() {
@@ -128,6 +129,12 @@ func TestViewerThemeOwnership(t *testing.T) {
 	tt.Frame()
 	host := new(editor.Theme)
 	d.Theme = host
+	edit.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if d.Theme != host {
+		t.Error("appearance refresh overwrote host theme")
+	}
 	show.Set(false)
 	tt.Frame()
 	if d.Theme != host {
