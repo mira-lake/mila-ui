@@ -312,3 +312,24 @@ func TestInspectionRehitsStationaryPointer(t *testing.T) {
 		t.Fatalf("after plot shifted: %s", tip.Name)
 	}
 }
+
+func TestInspectionSharedLegendPin(t *testing.T) {
+	var insp statusbar.Inspection
+	red := ui.NewSignalFunc([]statusbar.Status{{ID: "red", Label: "Red"}}, nil)
+	blue := ui.NewSignalFunc([]statusbar.Status{{ID: "blue", Label: "Blue"}}, nil)
+	h := testkit.New(t, func() {
+		statusbar.Legend(red, statusbar.LegendOptions{Inspection: &insp})
+		statusbar.Legend(blue, statusbar.LegendOptions{Inspection: &insp})
+	})
+	insp.SetPinned("blue")
+	red.Set([]statusbar.Status{{ID: "red", Label: "New Red"}})
+	h.Frame()
+	if got := insp.Pinned(); got != "blue" {
+		t.Fatalf("unrelated legend changed pin to %q", got)
+	}
+	blue.Set([]statusbar.Status{{ID: "green", Label: "Green"}})
+	h.Frame()
+	if got := insp.Pinned(); got != "" {
+		t.Fatalf("retained removed pin %q", got)
+	}
+}

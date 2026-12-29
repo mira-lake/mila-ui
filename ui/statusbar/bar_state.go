@@ -252,14 +252,29 @@ func (insp *Inspection) highlight() (StatusID, bool) {
 	return StatusID(id), active
 }
 
-func (insp *Inspection) reconcile(owner uint64, valid map[StatusID]int) {
+func (insp *Inspection) reconcile(owner uint64, valid map[StatusID]int, group barLegendGroup) {
 	if insp == nil || (insp.pinOwner != 0 && insp.pinOwner != owner) {
 		return
 	}
 	prev := insp.inspection.Pinned()
 	insp.inspection.Reconcile(func(id string) bool {
-		_, ok := valid[StatusID(id)]
-		return ok
+		if _, ok := valid[StatusID(id)]; ok {
+			return true
+		}
+		// A programmatic pin can belong to any legend in the group.
+		if insp.pinOwner == 0 {
+			for _, reader := range group {
+				table := reader.Peek()
+				if table == nil {
+					// A suspended legend has not supplied its dictionary yet.
+					return true
+				}
+				if _, ok := table.index[StatusID(id)]; ok {
+					return true
+				}
+			}
+		}
+		return false
 	})
 	if insp.inspection.Pinned() != prev {
 		insp.bump()
@@ -309,23 +324,25 @@ func (insp *Inspection) releaseOwner(owner uint64) {
 	}
 }
 
+type barLegendGroup map[ui.Element]ui.Reader[*barStatusTable]
+
 type barWindowTooltipState struct {
 	preferOwner *ui.Signal[uint64]
-	legends     map[*Inspection]map[ui.Element]struct{}
+	legends     map[*Inspection]barLegendGroup
 	legendRev   *ui.Signal[uint64]
 }
 
 // Keep mounted elements with the window, so a retained inspection never owns a view.
-func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element) {
+func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element, table ui.Reader[*barStatusTable]) barLegendGroup {
 	if w.legends == nil {
-		w.legends = make(map[*Inspection]map[ui.Element]struct{})
+		w.legends = make(map[*Inspection]barLegendGroup)
 	}
 	group := w.legends[insp]
 	if group == nil {
-		group = make(map[ui.Element]struct{})
+		group = make(barLegendGroup)
 		w.legends[insp] = group
 	}
-	group[root] = struct{}{}
+	group[root] = table
 	w.legendRev.Set(w.legendRev.Peek() + 1)
 	ui.OnCleanup(func() {
 		delete(group, root)
@@ -334,6 +351,7 @@ func (w *barWindowTooltipState) registerLegend(insp *Inspection, root ui.Element
 		}
 		w.legendRev.Set(w.legendRev.Peek() + 1)
 	})
+	return group
 }
 
 func (w *barWindowTooltipState) legendRects(insp *Inspection) []statuscore.Rect {

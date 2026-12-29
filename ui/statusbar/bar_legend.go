@@ -97,18 +97,19 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 	tokens, effDisabled, availability, reducedMemo := observeBar(c, root, motion.Reduced())
 
 	ownerID := root.ID()
+	tableMemo := tableFor(tokens)
+	var group barLegendGroup
 	if o.Inspection != nil {
-		barWindowTooltipFor(c).registerLegend(insp, root)
+		group = barWindowTooltipFor(c).registerLegend(insp, root, tableMemo)
 	}
 
-	tableMemo := tableFor(tokens)
 	var (
 		hoveredID StatusID
 		focusedID StatusID
 	)
 
 	ui.Effect(func() {
-		insp.reconcile(ownerID, tableMemo.Get().index)
+		insp.reconcile(ownerID, tableMemo.Get().index, group)
 	})
 
 	ui.Watch(func() bool { return barAvailable(availability.Get()) }, func(avail, _ bool) {
