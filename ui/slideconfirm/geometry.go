@@ -19,6 +19,7 @@ const (
 	slideMinThreshold     float32 = 0.55
 	slideMaxThreshold     float32 = 0.98
 	slideKeyboardStep     float32 = 0.25
+	slideDragSlop         float32 = 4
 )
 
 func slideGripRadius(w, h float32) float32 {
@@ -66,7 +67,7 @@ func slideThumbMetrics(trackW, trackH float32) (pad, thumbW, span float32) {
 // Only a keyboard step or a released partial drag moves the grab zone.
 // A host reset must never turn a tap on the far cap into confirmation.
 func (st *slideState) grabPosition() float32 {
-	if st.keyModeSig.Get() || st.allowReturnGrab.Get() {
+	if st.keyModeSig.Get() || st.returnProgress.Get() > 0 {
 		return min(max(st.visualAnim.Get(), 0), 1)
 	}
 	return 0
@@ -76,7 +77,7 @@ func slideGripHit(w, h, x, y, position float32) bool {
 	pad, thumbW, span := slideThumbMetrics(w, h)
 	const apron = float32(10)
 	start := span * position
-	return span > 0 && y >= 0 && y < h && x >= start && x < w && x <= start+pad+thumbW+apron
+	return span*slideMinThreshold >= slideDragSlop && y >= 0 && y < h && x >= start && x < w && x <= start+pad+thumbW+apron
 }
 
 func resolveSlideRestIcon(override *ui.SVG, rtl bool) *ui.SVG {

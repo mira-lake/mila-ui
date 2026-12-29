@@ -12,10 +12,11 @@ import (
 )
 
 type slideState struct {
-	draggingSig          *ui.Signal[bool]
-	dragProgressSig      *ui.Signal[float32]
-	grabOffset, grabSpan float32
-	allowReturnGrab      *ui.Signal[bool]
+	draggingSig            *ui.Signal[bool]
+	dragProgressSig        *ui.Signal[float32]
+	grabStart              ui.Point
+	grabProgress, grabSpan float32
+	returnProgress         *ui.Signal[float32]
 
 	keyModeSig     *ui.Signal[bool]
 	keyProgressSig *ui.Signal[float32]
@@ -31,7 +32,7 @@ func newSlideState(initPos float32) *slideState {
 	return &slideState{
 		draggingSig:     ui.NewSignal(false).OwnedWrite(),
 		dragProgressSig: ui.NewSignal(float32(0)).OwnedWrite(),
-		allowReturnGrab: ui.NewSignal(false).OwnedWrite(),
+		returnProgress:  ui.NewSignal(float32(0)).OwnedWrite(),
 		keyModeSig:      ui.NewSignal(false).OwnedWrite(),
 		keyProgressSig:  ui.NewSignal(float32(0)).OwnedWrite(),
 		armedSig:        ui.NewSignal(false).OwnedWrite(),
@@ -45,11 +46,10 @@ func newSlideState(initPos float32) *slideState {
 func (st *slideState) cancelGesture() {
 	st.draggingSig.Set(false)
 	st.dragProgressSig.Set(0)
-	st.grabOffset, st.grabSpan = 0, 0
 	st.keyModeSig.Set(false)
 	st.keyProgressSig.Set(0)
 	st.armedSig.Set(false)
-	st.allowReturnGrab.Set(false)
+	st.returnProgress.Set(0)
 }
 
 func packSlidePoint(x, y float32) uint64 {
@@ -116,7 +116,11 @@ func (ctrl *slideController) rawProgress() float32 {
 // Native disable and hide remove focus synchronously, including when an
 // ancestor changes between release and delivery.
 func (ctrl *slideController) canConfirm() bool {
-	return ctrl.confirmed != nil && ctrl.track.Valid() && ui.Untrack(ctrl.track.Focused) &&
+	return ctrl.available() && ui.Untrack(ctrl.track.Focused)
+}
+
+func (ctrl *slideController) available() bool {
+	return ctrl.confirmed != nil && ctrl.track.Valid() &&
 		!ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.inView.Peek() &&
 		!ui.Untrack(ctrl.readUnavailable)
 }
@@ -145,7 +149,7 @@ func (ctrl *slideController) scheduleConfirm(progress float32) {
 
 func (ctrl *slideController) attachInput() {
 	st := ctrl.st
-	ctrl.attachGripHover()
+	ctrl.attachGripInput()
 	ctrl.track.OnFocusLeave(func() {
 		ctrl.sched.CancelAll()
 		st.cancelGesture()
@@ -155,13 +159,28 @@ func (ctrl *slideController) attachInput() {
 			st.cancelGesture()
 		}
 	})
+	activate := func() {
+		ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+		if progress := st.keyProgressSig.Peek(); progress >= ctrl.threshold {
+			st.cancelGesture()
+			ctrl.scheduleConfirm(progress)
+		} else {
+			ctrl.nudge()
+		}
+	}
 	ctrl.track.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Key == ui.KeyEscape {
 			ctrl.sched.CancelAll()
 			st.cancelGesture()
 			return false // Allow the host's Escape shortcut.
 		}
-		if ev.Mods != 0 || !ctrl.canConfirm() || st.draggingSig.Peek() {
+		if ev.Mods != 0 {
+			return false
+		}
+		if st.draggingSig.Peek() {
+			return ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace
+		}
+		if !ctrl.canConfirm() {
 			return false
 		}
 		forward, back := ui.KeyRight, ui.KeyLeft
@@ -180,13 +199,7 @@ func (ctrl *slideController) attachInput() {
 			progress = 0
 		case ui.KeyEnter, ui.KeySpace:
 			if !ev.Repeat {
-				ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
-				if st.keyModeSig.Peek() && progress >= ctrl.threshold {
-					st.cancelGesture()
-					ctrl.scheduleConfirm(progress)
-				} else {
-					ctrl.nudge()
-				}
+				activate()
 			}
 			return true
 		default:
@@ -194,13 +207,17 @@ func (ctrl *slideController) attachInput() {
 		}
 		if !ev.Repeat {
 			ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
-			st.allowReturnGrab.Set(false)
+			st.returnProgress.Set(0)
 			st.keyModeSig.Set(progress > 0)
 			st.keyProgressSig.Set(progress)
 		}
 		return true
 	})
-	ctrl.track.OnPointer(func(ev ui.PointerEvent) { ctrl.pointer(ev) })
+	ctrl.track.OnClick(func() {
+		if !st.draggingSig.Peek() && ctrl.available() {
+			activate()
+		}
+	})
 }
 
 func (ctrl *slideController) pointer(ev ui.PointerEvent) {
@@ -245,8 +262,10 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 			ctrl.nudge()
 			return
 		}
-		st.grabOffset, st.grabSpan = x-span*cur, span
-		st.allowReturnGrab.Set(false)
+		// The visible grip can lead the logical position during recoil.
+		cur = min(cur, max(st.keyProgressSig.Peek(), st.returnProgress.Peek()))
+		st.grabStart, st.grabProgress, st.grabSpan = ev.Window, cur, span
+		st.returnProgress.Set(0)
 		st.keyModeSig.Set(false)
 		st.keyProgressSig.Set(0)
 		st.dragProgressSig.Set(cur)
@@ -254,22 +273,27 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		st.nudgeAnim.Jump(0)
 		return
 	}
-	if span != st.grabSpan {
+	// Map both endpoints through the same transform so layout motion never
+	// counts as a drag, including flicks with no intermediate move.
+	start, _, ok := ctrl.track.WindowToLocal(st.grabStart.X, st.grabStart.Y)
+	if !ok || span != st.grabSpan {
 		st.cancelGesture()
 		return
 	}
-	// Always project the actual release position, even on a fast flick
-	// without intermediate moves.
-	progress := min(max((x-st.grabOffset)/span, 0), 1)
+	if rtl {
+		start = r.W - start
+	}
+	travel := x - start
+	progress := min(max(st.grabProgress+travel/span, 0), 1)
 	if ev.Kind == ui.PointerMove {
 		st.dragProgressSig.Set(progress)
 		return
 	}
 	st.cancelGesture()
-	if progress >= ctrl.threshold {
+	if progress >= ctrl.threshold && travel >= slideDragSlop {
 		ctrl.scheduleConfirm(progress)
-	} else {
-		st.allowReturnGrab.Set(progress > .02)
+	} else if progress > .02 && progress < ctrl.threshold {
+		st.returnProgress.Set(progress)
 	}
 }
 
@@ -289,15 +313,18 @@ func attachSlideShield(track ui.Element, locked, inView ui.Reader[bool]) {
 	})
 }
 
-func (ctrl *slideController) attachGripHover() {
+func (ctrl *slideController) attachGripInput() {
 	st := ctrl.st
 	pos := ui.NewSignal(packSlidePoint(-1, 0)).OwnedWrite()
 	ctrl.pointerPos = pos
-	paintutil.HoverLayer(ctrl.track, 0, func(in bool) {
+	// The grip layer owns pointer capture. Only semantic presses click
+	// the focusable slider, so releasing a drag cannot activate it twice.
+	grip := paintutil.HoverLayer(ctrl.track, 0, func(in bool) {
 		if !in {
 			pos.Set(packSlidePoint(-1, 0))
 		}
 	}, func(x, y float32) { pos.Set(packSlidePoint(x, y)) })
+	grip.OnPointer(func(ev ui.PointerEvent) { ctrl.pointer(ev) })
 	size := ctrl.track.Size()
 	ctrl.hoveredSig = ui.NewMemo(func() bool {
 		px, py := unpackSlidePoint(pos.Get())

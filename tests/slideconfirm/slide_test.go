@@ -806,3 +806,153 @@ func TestSlideConfirmHostFocusNoRing(t *testing.T) {
 		})
 	}
 }
+
+func TestSlideConfirmStationaryPointerAfterLayoutShift(t *testing.T) {
+	left := ui.NewSignal(float32(300))
+	done := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Row().Children(func() {
+			ui.Box().Style(s.Width(left))
+			slideconfirm.Confirm(done, "Commit", slideconfirm.Options{})
+		})
+	}, testkit.WithSize(700, 100))
+	p := slideHandleCenter(tt.MustAccessByRole(ui.RoleSlider, "Commit").Bounds, false)
+	tt.Press(p, 0)
+	left.Set(50)
+	tt.Frame()
+	if got := tt.MustAccessByRole(ui.RoleSlider, "Commit").Bounds.X; got != 50 {
+		t.Fatalf("track moved to x=%v", got)
+	}
+	tt.Release(p)
+	if done.Peek() {
+		t.Fatal("moving the track confirmed without pointer movement")
+	}
+}
+
+func TestSlideConfirmKeyboardRetreatTap(t *testing.T) {
+	done := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		slideconfirm.Confirm(done, "Commit", slideconfirm.Options{})
+	}, testkit.WithSize(400, 100))
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyLeft)
+	info := tt.MustAccessByRole(ui.RoleSlider, "Commit")
+	if info.Now != 75 {
+		t.Fatalf("progress after retreat = %v", info.Now)
+	}
+	p := slideHandleCenter(info.Bounds, true)
+	tt.Press(p, 0)
+	if got := tt.MustAccessByRole(ui.RoleSlider, "Commit").Now; got != 75 {
+		t.Errorf("grab after retreat = %v, want 75", got)
+	}
+	tt.Release(p)
+	if done.Peek() {
+		t.Fatal("tap confirmed using residual animation progress")
+	}
+}
+
+func TestSlideConfirmNarrowTrack(t *testing.T) {
+	for _, tc := range []struct {
+		size   theme.ControlSize
+		height float32
+	}{{theme.ControlSmall, 48}, {theme.ControlMedium, 56}, {theme.ControlLarge, 64}} {
+		done := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			slideconfirm.Confirm(done, "Commit", slideconfirm.Options{Size: tc.size}).Style(s.Width(tc.height + 1))
+		}, testkit.WithSize(160, 100))
+		p := tt.MustAccessByRole(ui.RoleSlider, "Commit").Bounds.Center()
+		tt.Press(p, 0)
+		p.X++
+		tt.Release(p)
+		if done.Peek() {
+			t.Errorf("one DIP confirmed at height %v", tc.height)
+			continue
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Key(0, ui.KeyEnter)
+		if !done.Peek() {
+			t.Errorf("keyboard confirmation failed at height %v", tc.height)
+		}
+	}
+}
+
+func TestSlideConfirmInDraggableAncestor(t *testing.T) {
+	done := ui.NewSignal(false)
+	parentPress := false
+	h := testkit.New(t, func() {
+		ui.Box().DragAxis(s.Horizontal).OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress {
+				parentPress = true
+			}
+		}).Children(func() {
+			slideconfirm.Confirm(done, "Commit", slideconfirm.Options{})
+		})
+	}, testkit.WithSize(400, 100))
+	r := h.MustAccessByRole(ui.RoleSlider, "Commit").Bounds
+	end := slideHandleCenter(r, true)
+	h.Press(slideHandleCenter(r, false), 0)
+	h.MoveTo(end)
+	h.Release(end)
+	if !done.Peek() || parentPress {
+		t.Fatalf("confirmed=%t, parent pressed=%t", done.Peek(), parentPress)
+	}
+}
+
+func TestSlideConfirmTouchInVerticalScroll(t *testing.T) {
+	for _, vertical := range []bool{true, false} {
+		done := ui.NewSignal(false)
+		var scroll *ui.ScrollState
+		h := testkit.New(t, func() {
+			scroll = ui.NewScrollState()
+			ui.ScrollView().TrackScroll(scroll).Style(s.Size(380, 200)).Children(func() {
+				ui.Column().Style(s.Height(640), s.PaddingTop(90)).Children(func() {
+					slideconfirm.Confirm(done, "Commit", slideconfirm.Options{})
+				})
+			})
+		}, testkit.WithSize(400, 240))
+		r := h.MustAccessByRole(ui.RoleSlider, "Commit").Bounds
+		start := slideHandleCenter(r, false)
+		h.FingerDown(start)
+		if vertical {
+			h.FingerMove(ui.Point{X: start.X + 4, Y: start.Y - 25})
+			end := ui.Point{X: start.X + 6, Y: start.Y - 80}
+			h.FingerMove(end)
+			h.FingerUp(end)
+			if scroll.Y() <= 0 || done.Peek() {
+				t.Fatalf("vertical touch: scroll=%v confirmed=%t", scroll.Y(), done.Peek())
+			}
+		} else {
+			h.FingerMove(ui.Point{X: start.X + 24, Y: start.Y - 16})
+			end := slideHandleCenter(r, true)
+			h.FingerMove(end)
+			h.FingerUp(end)
+			if scroll.Y() != 0 || !done.Peek() {
+				t.Fatalf("diagonal slide: scroll=%v confirmed=%t", scroll.Y(), done.Peek())
+			}
+		}
+	}
+}
+
+func TestSlideConfirmActivationKeysDuringDrag(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		done := ui.NewSignal(false)
+		var track ui.Element
+		h := testkit.New(t, func() {
+			track = slideconfirm.Confirm(done, "Commit", slideconfirm.Options{})
+		}, testkit.WithSize(400, 100))
+		p := slideHandleCenter(track.Bounds(), false)
+		h.Press(p, 0)
+		h.KeyPress(0, key)
+		if track.FocusVisible() {
+			t.Errorf("%v showed the keyboard ring during drag", key)
+		}
+		h.Release(p)
+		h.Key(0, ui.KeyEnd)
+		h.KeyRelease(0, key)
+		if done.Peek() {
+			t.Errorf("releasing %v armed during drag confirmed", key)
+		}
+	}
+}
