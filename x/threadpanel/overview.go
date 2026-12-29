@@ -393,7 +393,7 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, overviewScrollPadX, 12)).Children(func() {
 				// Metadata section.
 				ui.DynamicOn(metaSnap.Get, func(ms *overviewMetaSnap) {
-					renderOverviewMetadata(state, peekData(), o, ms.locale, sizeRev)
+					renderOverviewMetadata(state, peekData(), o, ms.locale, sizeRev, prepGen)
 				})
 
 				// Automations section.
@@ -544,10 +544,17 @@ func overviewSearchAction(state *OverviewState, section string, open *bool, quer
 	})
 }
 
-func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewOptions, locale string, sizeRev *ui.Signal[uint64]) {
+func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewOptions, locale string, sizeRev, prepGen *ui.Signal[uint64]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
+	// A host can clear a choice to request its default without changing the
+	// prepared metadata. Reconcile retained pickers after EnsureInitialized.
+	bindChoice := func(field *string) *ui.Signal[string] {
+		choice := ui.NewSignal(*field)
+		readers.WatchUint64(prepGen.Get, func(_, _ uint64) { choice.Set(*field) })
+		return choice
+	}
 	monoFont := func() string { return tokens.Get().Typography.MonoFont }
 	var items []descriptions.DescriptionItem
 
@@ -559,7 +566,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 			Label:      parentLabel,
 			SingleLine: true,
 			Content: func() {
-				choice := ui.NewSignal(state.Parent)
+				choice := bindChoice(&state.Parent)
 				field := picker.Select(choice, parentChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
@@ -570,7 +577,6 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 						defer state.Refresh()
 						if o.OnParentChange != nil {
 							o.OnParentChange(state.Parent)
-							choice.Set(state.Parent)
 						}
 					},
 				})
@@ -593,7 +599,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 				Label:      notifyLabel,
 				SingleLine: true,
 				Content: func() {
-					choice := ui.NewSignal(state.Notify)
+					choice := bindChoice(&state.Notify)
 					picker.Select(choice, notifyChoices, picker.SelectOptions{
 						Variant:      picker.SelectMinimal,
 						FlushLeading: true,
@@ -603,7 +609,6 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 							defer state.Refresh()
 							if o.OnNotifyChange != nil {
 								o.OnNotifyChange(state.Notify)
-								choice.Set(state.Notify)
 							}
 						},
 					})
@@ -651,7 +656,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 			Label:      baseLabel,
 			SingleLine: true,
 			Content: func() {
-				choice := ui.NewSignal(state.Base)
+				choice := bindChoice(&state.Base)
 				picker.Select(choice, baseChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
@@ -662,7 +667,6 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 						defer state.Refresh()
 						if o.OnBaseChange != nil {
 							o.OnBaseChange(state.Base)
-							choice.Set(state.Base)
 						}
 					},
 				}).Style(s.Font(monoFont))

@@ -446,9 +446,17 @@ func TestOverviewRejectedChoicesCanBeRetried(t *testing.T) {
 			choices := []threadpanel.OverviewSelectOption{{ID: "a", Label: "Accepted"}, {ID: "b", Label: "Rejected"}}
 			data := &threadpanel.OverviewData{ParentOptions: choices, NotifyOptions: choices, BaseOptions: choices}
 			calls := 0
-			reject := func(string) { calls++; state.Parent, state.Notify, state.Base = "a", "a", "a"; state.Refresh() }
+			reject := func(string) {
+				calls++
+				reset := "a"
+				if calls == 2 {
+					reset = ""
+				}
+				state.Parent, state.Notify, state.Base = reset, reset, reset
+				state.Refresh()
+			}
 			tt := mountedOverview(t, &state, ui.NewSignal(data), threadpanel.OverviewOptions{OnParentChange: reject, OnNotifyChange: reject, OnBaseChange: reject})
-			for range 2 {
+			for attempt := range 2 {
 				role := ui.RoleComboBox
 				if name == "Notify parent" {
 					role = ui.RolePopUpButton
@@ -463,6 +471,9 @@ func TestOverviewRejectedChoicesCanBeRetried(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Frame()
+				if strings.Count(strings.Join(tt.Texts(), "|"), "Accepted") != 3 {
+					t.Fatalf("attempt %d lost default: %v", attempt, tt.Texts())
+				}
 			}
 			if calls != 2 {
 				t.Fatalf("callbacks=%d", calls)
