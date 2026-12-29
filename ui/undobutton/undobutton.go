@@ -325,6 +325,28 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		}
 	})
 
+	// Scrolling can move a focused button out of view. Register the final
+	// layout check under the watch so unmounting also removes the callback.
+	confirm := ui.NewSignal(uint64(0)).OwnedWrite()
+	ui.Watch(confirm.Get, func(ticket, _ uint64) {
+		if ticket == 0 {
+			return
+		}
+		repaintCanvas()
+		overlay.AfterLayout(c, func() {
+			if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
+				return
+			}
+			if !gate.Peek().CanAct() || sched.Disabled() {
+				cancelPending(true)
+				return
+			}
+			state.phase = Committing
+			state.publish()
+			o.OnCommit(ticket)
+		})
+	})
+
 	scheduleDeadline := func() {
 		if state.phasePeek() != Pending || m.deadlineScheduled == state.ticket {
 			return
@@ -342,29 +364,10 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 				cancelPending(true)
 				return
 			}
-			commit := func() {
-				if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
-					return
-				}
-				if !gate.Peek().CanAct() || sched.Disabled() {
-					cancelPending(true)
-					return
-				}
-				state.phase = Committing
-				state.publish()
-				o.OnCommit(ticket)
-			}
 			dispatched := false
 			sched.Schedule(func() {
 				dispatched = true
-				// Hiding any ancestor clears focus synchronously. Without focus
-				// we need a fresh layout to distinguish blur from a hidden button.
-				if ui.Untrack(b.Focused) {
-					commit()
-					return
-				}
-				repaintCanvas()
-				overlay.AfterLayout(c, commit)
+				confirm.Set(ticket)
 			})
 			c.Post(func() {
 				if !dispatched && *alive && m.state == state && state.phasePeek() == Pending && state.ticket == ticket {

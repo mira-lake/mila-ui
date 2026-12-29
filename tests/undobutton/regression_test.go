@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
@@ -263,5 +264,53 @@ func TestUndoHiddenBeforeDispatch(t *testing.T) {
 				t.Fatalf("hidden commit calls %d, phase %v", calls, state.Phase())
 			}
 		})
+	}
+}
+
+func TestUndoScrolledBeforeDispatch(t *testing.T) {
+	var state undobutton.State
+	scroll := ui.NewScrollState()
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(320, 80)).TrackScroll(scroll).Children(func() {
+			undobutton.Button(&state, "Archive", undobutton.Options{Duration: 32 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
+			ui.Box().Style(s.Size(100, 500), s.NoShrink(true))
+		})
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if state.Phase() != undobutton.Pending {
+		t.Fatal("expected pending commit")
+	}
+	scroll.ScrollTo(0, 300)
+	h.SettleFrames(3)
+	if calls != 0 || state.Phase() != undobutton.Idle {
+		t.Fatalf("offscreen commit calls %d, phase %v", calls, state.Phase())
+	}
+}
+
+func TestUndoDeadlineIndependentOfFocus(t *testing.T) {
+	var elapsed [2]time.Duration
+	var frame time.Duration
+	const delay = 64 * time.Millisecond
+	for i := range elapsed {
+		var state undobutton.State
+		var started time.Time
+		h := testkit.New(t, func() {
+			undobutton.Button(&state, "Archive", undobutton.Options{Duration: delay, OnCommit: func(uint64) { elapsed[i] = ui.Current().Now().Sub(started) }})
+			ui.Button("Other")
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		started = h.Now()
+		h.Key(0, ui.KeyEnter)
+		frame = h.Now().Sub(started)
+		if i == 1 {
+			h.Key(0, ui.KeyTab)
+		}
+		h.SettleFrames(6)
+	}
+	if elapsed[0] != elapsed[1] || elapsed[0] < delay || elapsed[0] > delay+frame {
+		t.Fatalf("commit after %v, want %v within one frame", elapsed, delay)
 	}
 }

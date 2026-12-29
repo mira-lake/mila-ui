@@ -87,9 +87,11 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				if called != "" || undo.Phase() != undobutton.Pending {
 					t.Fatalf("early commit or cancellation at %v", h.Now().Sub(deadline))
 				}
+				before := h.Now()
 				h.SettleFrames(3)
-				if called != "original" || !at.Equal(deadline) {
-					t.Fatalf("committed %q at %v, want original at %v", called, at, deadline)
+				frame := h.Now().Sub(before) / 3
+				if called != "original" || at.Before(deadline) || at.After(deadline.Add(frame)) {
+					t.Fatalf("committed %q at %v, want original within one frame of %v", called, at, deadline)
 				}
 				return
 			case "target":
