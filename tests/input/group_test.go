@@ -427,3 +427,56 @@ func TestJoinedInputCancelsDeferredFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupBlurCancelsReplacementFocus(t *testing.T) {
+	for _, mode := range []string{"remove", "rebuild"} {
+		t.Run(mode, func(t *testing.T) {
+			var c *ui.Context
+			rows := ui.NewSignalFunc([]input.InputSegment{
+				{ID: "a", Options: input.Options{Label: prop.Str("First")}},
+				{ID: "b", Options: input.Options{Label: prop.Str("Last")}},
+			}, nil)
+			h := testkit.New(t, func() { c = ui.Current(); input.Group("Group", rows) })
+			h.MustFocus("First")
+			if mode == "remove" {
+				rows.Set(rows.Peek()[1:])
+			} else {
+				next := slices.Clone(rows.Peek())
+				next[0].Options.Password = true
+				rows.Set(next)
+			}
+			c.Blur()
+			h.SettleFrames(3)
+			if c.Root().FocusWithin() {
+				t.Fatalf("first=%v last=%v", h.Focused("First"), h.Focused("Last"))
+			}
+		})
+	}
+}
+
+func TestGroupFocusHandoff(t *testing.T) {
+	for _, blur := range []bool{false, true} {
+		disabled := ui.NewSignal(false)
+		var candidate ui.Element
+		leaves := 0
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			input.Group("Group", []input.InputSegment{
+				{ID: "a", Disabled: disabled.Get, Options: input.Options{Label: prop.Str("First")}},
+				{ID: "b", Ref: &candidate},
+				{ID: "c", Options: input.Options{Label: prop.Str("Last")}},
+			}).OnFocusLeave(func() { leaves++ })
+			candidate.OnFocus(func(on bool) {
+				if on && blur {
+					c.Blur()
+				}
+			})
+		})
+		h.MustFocus("First")
+		disabled.Set(true)
+		h.SettleFrames(2)
+		if blur && h.Focused("Last") || !blur && (leaves != 0 || !candidate.Focused()) {
+			t.Errorf("blur=%v leaves=%d last=%v", blur, leaves, h.Focused("Last"))
+		}
+	}
+}
