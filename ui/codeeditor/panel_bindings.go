@@ -31,6 +31,9 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	if old := mounted[st]; old != nil {
 		old.release()
 	}
+	// A detached native client can leave a mark mapped through a reload.
+	// Let the previous owner finish its own cleanup before reusing the state.
+	codechrome.ReleaseDetachedMark(st)
 	mounted[st] = v
 	size := frame.Size()
 	width := ui.NewMemo(func() float32 { return size.Get().Width })
@@ -330,6 +333,9 @@ func (v *view) bindInput(root ui.Element) {
 		if active {
 			peerMarks.Notify()
 		} else {
+			if v.beforeBuffer != nil && v.beforeBuffer != v.st.Buffer {
+				v.endComposition(false)
+			}
 			v.clearMarkSnapshot()
 		}
 	})

@@ -412,6 +412,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	if v := mounted[&d.Editor]; v != nil {
 		v.closeCompletion()
 	} else if d.Editor.Buffer != nil {
+		codechrome.ReleaseDetachedMark(&d.Editor)
 		d.Editor.ShowCompletions(0, nil)
 	}
 	d.detailMessage.set(&d.Detail, "", "")
