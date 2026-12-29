@@ -29,10 +29,22 @@ type ProjectNavModel struct {
 	Archived     map[string]bool
 	ShowAll      map[string]bool
 	Labels       map[string]string
+	scroll       *ui.ScrollState
+	pending      map[string]uint64
+	changed      *ui.Signal[bool]
+}
+
+// Invalidate refreshes the mounted rows after host edits such as a read receipt.
+// Call it on the owning UI thread after updating Observations.
+func (m *ProjectNavModel) Invalidate() {
+	if m.changed != nil {
+		m.changed.Notify()
+	}
 }
 
 // Close releases retained undo and context menu states held by the model.
 func (m *ProjectNavModel) Close() {
+	clear(m.pending)
 	for _, st := range m.Archives {
 		st.Reset()
 	}
@@ -83,10 +95,6 @@ func ProjectNavigation01(
 			"conversation-docs":        {Tone: session.Waiting, Unread: true},
 			"conversation-performance": {Tone: session.Running, Unread: false},
 		}
-		model.RowMenus = map[string]*menu.ActionMenuState{}
-		model.Archives = map[string]*undobutton.State{}
-		model.Archived = map[string]bool{}
-		model.ShowAll = map[string]bool{}
 		model.Labels = map[string]string{
 			"conversation-docs":        "Organize component documentation",
 			"conversation-guide":       "Usage guide",
@@ -101,8 +109,25 @@ func ProjectNavigation01(
 		}
 	}
 
-	// Signal direct edits to the model, including external read receipts.
-	changed := ui.NewSignal(false).OwnedWrite()
+	if model.RowMenus == nil {
+		model.RowMenus = make(map[string]*menu.ActionMenuState)
+	}
+	if model.Archives == nil {
+		model.Archives = make(map[string]*undobutton.State)
+	}
+	if model.Archived == nil {
+		model.Archived = make(map[string]bool)
+	}
+	if model.ShowAll == nil {
+		model.ShowAll = make(map[string]bool)
+	}
+	if model.changed == nil {
+		model.changed = ui.NewSignal(false)
+		model.pending = make(map[string]uint64)
+		model.scroll = ui.NewScrollState()
+	}
+	// Call model.Invalidate() after applying an asynchronous read receipt.
+	changed := model.changed
 	// Requests belong to this model, even while individual rows are folded.
 	// Each ID belongs to its project and original list. Deleting a sibling
 	// shifts rows within one backing array. Replacing the list changes that array.
@@ -119,8 +144,7 @@ func ProjectNavigation01(
 		}
 		return sessionSource{}
 	}
-	pending := make(map[string]uint64)
-	ui.OnCleanup(func() { clear(pending) })
+	pending := model.pending
 	// Deliver the receipt on the UI thread. Only the latest request may apply.
 	submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		source := sourceFor(id)
@@ -152,7 +176,6 @@ func ProjectNavigation01(
 			changed.Notify()
 		})
 	}
-	scroll := ui.NewScrollState()
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	type projection struct {
@@ -260,7 +283,7 @@ func ProjectNavigation01(
 		ContentPadding:   [4]float32{18, 16, 18, 16},
 		GuideRowHeight:   34,
 		GuideGroupGap:    6,
-		Scroll:           scroll,
+		Scroll:           model.scroll,
 
 		OnSelect: navigateOriginalDestination,
 		OnToggle: func(string, bool) { changed.Notify() },

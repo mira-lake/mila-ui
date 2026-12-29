@@ -1,6 +1,7 @@
 package sidebarexamples_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +96,22 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 			t.Fatalf("after B->A: selected=%q navCalls=%d lastRead=%q", selected.Peek(), navCalls, lastRead)
 		}
 
+		var label string
+		for _, row := range tt.AccessAll() {
+			if strings.HasPrefix(row.Name, "Sidebar spacing and hierarchy · ") && strings.HasSuffix(row.Name, " · Unread replies") {
+				label = strings.TrimSuffix(row.Name, " · Unread replies")
+			}
+		}
+		if label == "" {
+			t.Fatal("missing unread label")
+		}
+		model.Observations[lastRead] = sidebar.SessionStatus{Tone: session.Running}
+		model.Invalidate()
+		tt.Frame()
+		if _, ok := tt.AccessNamed(label); !ok {
+			t.Fatal("read receipt did not update label")
+		}
+
 		// Late archive receipt for A after user navigated to B must not hijack B or call requestHome.
 		deferArchive = true
 		rowA, ok := tt.Find("Sidebar spacing and hierarchy")
@@ -187,6 +204,7 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		ui.TakeTurn(t)
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		model := &sidebarexamples.WorkspaceModel{SelectedID: "sess-1"}
+		model.Prefs.DisableHoverCard = true
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
@@ -203,6 +221,9 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
+		if !model.Prefs.DisableHoverCard {
+			t.Fatal("hover preference overwritten")
+		}
 		if !tt.HasText("Review sidebar layout") {
 			t.Fatalf("missing session in WorkspaceTree: %v", tt.Texts())
 		}
@@ -223,6 +244,12 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
+		model.Prefs.HideWorktrees = true
+		model.Filter.Invalidate()
+		tt.Frame()
+		if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Show Git worktrees"); !ok || sw.Checked {
+			t.Fatalf("stale switch: found=%v checked=%v", ok, sw.Checked)
+		}
 		if err := tt.Click("Minimal"); err != nil {
 			t.Fatalf("select Minimal semantics: %v", err)
 		}
@@ -230,4 +257,84 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 			t.Fatalf("dotSemantics = %q, want minimal", dotSemantics.Peek())
 		}
 	})
+}
+
+func TestProjectNavigationHostRows(t *testing.T) {
+	ui.TakeTurn(t)
+	app := theme.NewAppearance(theme.AppearanceOptions{})
+	model := sidebarexamples.ProjectNavModel{
+		Nodes:        []sidebar.SidebarNode{{ID: "project", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{{ID: "session", Label: "Notes"}}}},
+		Labels:       map[string]string{"project": "Project", "session": "Notes"},
+		Observations: map[string]sidebar.SessionStatus{"session": {Tone: session.Idle, Unread: true}},
+	}
+	defer model.Close()
+	selected := ui.NewSignal("session")
+	tt := ui.NewTester(func() {
+		theme.AdoptAppearance(app)
+		sidebarexamples.ProjectNavigation01(&model, selected, func(string) {}, func(string) {}, func(string, string) {}, func(string, uint64, func(error)) {}, func() {})
+	}, 480, 480)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("Notes") {
+		t.Fatal("missing host session")
+	}
+}
+
+func TestProjectNavigationArchiveReceipt(t *testing.T) {
+	for _, retire := range []bool{false, true} {
+		name := "hidden"
+		if retire {
+			name = "closed"
+		}
+		t.Run(name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			app := theme.NewAppearance(theme.AppearanceOptions{})
+			var model sidebarexamples.ProjectNavModel
+			selected := ui.NewSignal("conversation-spacing")
+			shown := ui.NewSignal(true)
+			var complete func(error)
+			homes := 0
+			tt := ui.NewTester(func() {
+				theme.AdoptAppearance(app)
+				ui.Show(shown.Get, func() {
+					sidebarexamples.ProjectNavigation01(&model, selected, func(string) {}, func(string) {}, func(string, string) {}, func(_ string, _ uint64, done func(error)) { complete = done }, func() { homes++ })
+				})
+			}, 640, 640)
+			defer tt.Close()
+			tt.SetLocale("en")
+			tt.Frame()
+			r, ok := tt.Find("Sidebar spacing and hierarchy")
+			if !ok {
+				t.Fatal("missing session")
+			}
+			tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+			if err := tt.Click("Archive · Sidebar spacing and hierarchy"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(2500 * time.Millisecond)
+			if complete == nil {
+				t.Fatal("archive not requested")
+			}
+			if retire {
+				model.Close()
+			} else {
+				defer model.Close()
+				shown.Set(false)
+				tt.Frame()
+			}
+			complete(nil)
+			tt.Frame()
+			if retire {
+				if homes != 0 || selected.Peek() == "" || model.Archived["conversation-spacing"] {
+					t.Fatal("closed model processed archive")
+				}
+			} else {
+				shown.Set(true)
+				tt.Frame()
+				if homes != 1 || selected.Peek() != "" || !model.Archived["conversation-spacing"] {
+					t.Fatal("hidden model dropped archive")
+				}
+			}
+		})
+	}
 }
