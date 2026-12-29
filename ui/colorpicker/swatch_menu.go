@@ -106,7 +106,7 @@ func swatchMenuItem(
 	labelFn := func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 	}
-	item.Label(labelFn).Disabled(disabledFn).DimDisabled(false)
+	item.KeepOpen().Label(labelFn).Disabled(disabledFn).DimDisabled(false)
 	item.Style(
 		s.Direction(s.Horizontal),
 		s.Width(s.Fill),

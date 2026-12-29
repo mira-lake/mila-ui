@@ -58,7 +58,7 @@ func bindGuardedClick(el ui.Element, mode clickMode, allow func() bool, onClick 
 	}
 	guard := newPressGuard(el, mode, nil, nil)
 	el.OnClick(func() {
-		if !guard.consumeBlocked() && (allow == nil || allow()) {
+		if !guard.consumeBlocked() && (allow == nil || allow() && guard.alive) {
 			onClick()
 		}
 	})
@@ -96,7 +96,7 @@ func bindAvailableClick(el ui.Element, mode clickMode, read, unavailable func() 
 		}
 	})
 	el.OnClick(func() {
-		if !guard.consumeBlocked() && !ui.Untrack(unavailable) {
+		if !guard.consumeBlocked() && !ui.Untrack(unavailable) && guard.alive {
 			onClick()
 		}
 	})

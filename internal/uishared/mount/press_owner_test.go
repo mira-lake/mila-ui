@@ -200,3 +200,58 @@ func TestReleaseWithoutClickSkipsPredicate(t *testing.T) {
 		})
 	}
 }
+
+func TestGuardRejectsUnmountDuringValidation(t *testing.T) {
+	for _, via := range []string{"allow", "available", "space", "reject-focus"} {
+		t.Run(via, func(t *testing.T) {
+			shown := ui.NewSignal(true)
+			var btn ui.Element
+			var hits, checks int
+			var armed bool
+			hit := func() { hits++ }
+			tt := newTester(t, func() {
+				other := ui.Button("Other")
+				ui.Show(shown, func() {
+					btn = ui.Button("Act")
+					check := func() bool {
+						checks++
+						if via == "reject-focus" {
+							other.Focus()
+							ui.Flush()
+							return false
+						}
+						shown.Set(false)
+						ui.Flush()
+						return true
+					}
+					switch via {
+					case "allow":
+						BindGuardedClick(btn, check, hit)
+					case "available":
+						BindAvailableClick(btn, func() bool { return shown.Get() && armed && !check() }, hit)
+					default:
+						blocked := GuardTargetRelease(btn, func() func() bool { return check })
+						btn.OnClick(func() {
+							if !blocked() {
+								hit()
+							}
+						})
+					}
+				})
+			})
+			btn.Focus()
+			tt.Frame()
+			if via == "space" {
+				tt.Key(0, ui.KeySpace)
+			} else {
+				at := btn.Bounds().Center()
+				tt.Press(at, 0)
+				armed = true
+				tt.Release(at)
+			}
+			if hits != 0 || checks != 1 {
+				t.Fatalf("hits=%d checks=%d", hits, checks)
+			}
+		})
+	}
+}
