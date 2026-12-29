@@ -85,9 +85,8 @@ func (s *State) commitRich() ui.Element {
 		return ui.Element{}
 	}
 	input, doc := v.input, s.doc
-	before := doc.Version()
 	v.finishRich(true)
-	if s.view == v && s.doc == doc && doc.Version() != before {
+	if s.view == v && s.doc == doc && v.richBefore != nil {
 		v.changed()
 	}
 	if s.view != v || s.doc != doc || v.input != input || s.Mode() != ModeRich {
@@ -458,9 +457,6 @@ func (s *State) applyHistory(cmd editor.Command) {
 		before := doc.Version()
 		if v != nil && v.finishRich != nil && s.Composing() {
 			v.finishRich(true)
-			if v.input.Valid() && v.State.view == v {
-				v.input.Focus()
-			}
 		}
 		if cmd == editor.Undo {
 			doc.Undo()

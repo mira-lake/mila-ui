@@ -175,7 +175,7 @@ func (v *view) mountRich(cfg richConfig) {
 	// Native Markdown shortcuts can edit twice in one handler. Keep
 	// the final user snapshot even if the host edits again in this batch.
 	edits := ui.NewSignal(uint64(0))
-	var coalesce bool
+	var coalesce, mergeText bool
 	readers.WatchSeeded(uint64(0), edits.Get, func(_, _ uint64) { v.flushChange() })
 	var pressEpoch uint64
 	el = richtext.EditorBase(doc, richtext.EditorOptions{
@@ -300,11 +300,12 @@ func (v *view) mountRich(cfg richConfig) {
 		if !pending || v.doc != doc {
 			return
 		}
-		if commit {
-			// The surrounding action will report the combined edit.
+		if commit && doc.Version() == markedVer {
 			committing = true
-			el.IgnoreInput(true)
-			el.IgnoreInput(false)
+			// Stay within the editor so host blur handlers see only the
+			// final result of the command, never the intermediate mark.
+			v.body.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+			el.Focus(ui.FocusOptions{PreventScroll: true})
 			committing = false
 			clearMark()
 			return
@@ -321,13 +322,17 @@ func (v *view) mountRich(cfg richConfig) {
 		el = ui.Element{}
 		doc = nil
 	})
-	el.OnFocusLeave(clearMark)
+	el.OnFocusLeave(func() {
+		v.flushChange()
+		clearMark()
+	})
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
 		// A native replacement can send an empty mark immediately before
 		// the committed text. Let that edit replace the pending deletion.
-		if ev.Kind != ui.InputText || v.richBefore == nil {
+		if ev.Kind != ui.InputText || !mergeText {
 			v.flushChange()
 		}
+		mergeText = ev.Kind == ui.InputCompose && ev.Text == "" && pending
 		coalesce = false
 		if ev.Kind != ui.InputCompose {
 			marking = false
