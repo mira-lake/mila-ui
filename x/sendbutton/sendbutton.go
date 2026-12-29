@@ -286,7 +286,9 @@ func Button(o Options) ui.Element {
 		}
 		// Earlier handlers may have queued a disable, focus change, or unmount.
 		if !ev.Repeat && mount.FocusedEnabled(b, effDis) {
-			if valid := capture(); valid() {
+			// Capturing the thread can queue a change without changing the
+			// action. Resolve it before checking the captured destination.
+			if valid := capture(); mount.FocusedEnabled(b, effDis) && valid() {
 				dispatchAction(peekAction())
 			}
 		}

@@ -945,3 +945,27 @@ func TestSendKeyboardPendingDisable(t *testing.T) {
 		}
 	}
 }
+
+func TestSendKeyboardQueuedDestination(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		switchThread := ui.NewSignal(false)
+		thread := "first"
+		h := testkit.New(t, func() {
+			ui.Watch(switchThread.Get, func(next, _ bool) {
+				if next {
+					thread = "second"
+				}
+			})
+			sendbutton.Button(sendbutton.Options{Labels: sendLabels(), CaptureTarget: func() func() bool {
+				original := thread
+				switchThread.Set(true)
+				return func() bool { return thread == original }
+			}, OnSend: func() { t.Errorf("%v sent to %s", key, thread) }})
+		})
+		h.MustFocus("Send message")
+		h.Key(0, key)
+		if thread != "second" {
+			t.Fatal("thread did not switch")
+		}
+	}
+}
