@@ -3,6 +3,7 @@ package composer
 import (
 	"hash/fnv"
 	"math"
+	"slices"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -141,6 +142,23 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if restored {
 		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo, materials.labelOnlyIDs...)
+			if card := materials.card; card != nil {
+				a := card.value
+				i := state.draftCardIndex(a.ID)
+				switch {
+				case !before.redo && i < 0:
+					state.att.draftAttachments = slices.Insert(state.att.draftAttachments, min(card.index, len(state.att.draftAttachments)), a)
+					if card.excluded {
+						state.toggleDraftCard(a.ID)
+					}
+				case before.redo && i >= 0 && state.att.draftAttachments[i].Kind == a.Kind && state.att.draftAttachments[i].Name == a.Name:
+					state.removeDraftAttachment(a.ID)
+				default:
+					card = nil
+				}
+				materials.card = card
+				state.ed.refArchive[len(state.ed.refArchive)-1].materials.card = card
+			}
 		}
 		dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs)
 		if !state.restoreMaterials(materials, files, o, dropped...) {

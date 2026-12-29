@@ -213,7 +213,6 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
 	state.retirePreparation()
-	// Release archived file payloads without resetting a draft the host may keep.
 	state.releaseFileHistory()
 	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{

@@ -26,7 +26,14 @@ type snippetUndo struct {
 	value PastedSnippet
 }
 
+type cardUndo struct {
+	value    QueuedAttachment
+	index    int
+	excluded bool
+}
+
 type materialHistory struct {
+	card     *cardUndo
 	source   weak.Pointer[dropzone.State]
 	hadFiles bool
 	epoch    uint64
@@ -139,7 +146,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	}
 	current := s.currentFileSelection(files) && (!s.HasActiveCheckout() || s.checkoutFilesAvailable())
 	same := current && h.sameSource(files)
-	changed := false
+	changed := h.card != nil
 	var remove []string
 	for _, ref := range dropped {
 		delete(s.att.attachmentAnchors, ref.ID)
@@ -353,7 +360,11 @@ func (s *State) clearAttachmentHistory() {
 
 func (s *State) releaseFileHistory() {
 	for i := range s.ed.refArchive {
-		s.ed.refArchive[i].materials.files = nil
+		if len(s.ed.refArchive[i].materials.files) > 0 {
+			// A native undo step cannot outlive the files its labels restore.
+			s.retireMaterialHistory()
+			return
+		}
 	}
 }
 

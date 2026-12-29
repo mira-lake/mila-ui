@@ -173,3 +173,103 @@ func TestClearRetiresNativeAttachmentHistory(t *testing.T) {
 		t.Fatalf("cleared material leaked into next draft: %q", f.state.Text)
 	}
 }
+
+func TestSubmitKeepsWholeHistorySteps(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "x", Name: "x.txt", Data: []byte("X")}})
+	t.Cleanup(files.Close)
+	st := composer.NewState()
+	st.ReplaceDraftWithReferences("old [X]", []composer.Reference{{ID: "x", Trigger: composer.TriggerAttachment, Category: "file", Token: "[X]", RuneStart: 4, RuneEnd: 7}})
+	var sent string
+	h := attachHarness(t, st, composer.Options{
+		Attachments: composer.AttachmentOptions{Files: files},
+		OnSubmit:    func(e composer.SubmitEvent) { sent = e.Text },
+		OnTextChange: func(v string) {
+			if v == "old " {
+				t.Error("published a partial undo")
+			}
+		},
+	})
+	h.MustFocus("Message composer")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("N")
+	h.Key(ui.Cmd, ui.KeyEnter)
+	h.Frame()
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Frame()
+	undo, n := st.Text, files.Len()
+	h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	h.Frame()
+	if sent != "N" || (undo != "N" && (undo != "old [X]" || n != 1)) || st.Text != "N" || files.Len() != 0 {
+		t.Fatalf("sent=%q undo=%q files=%d redo=%q", sent, undo, n, st.Text)
+	}
+}
+
+func TestLinkedCardHistory(t *testing.T) {
+	st := composer.NewState()
+	st.ReplaceDraftWithReferences("#model body", []composer.Reference{{ID: "m", Trigger: composer.TriggerEntity, Token: "#model", RuneEnd: 6}})
+	card := st.AddDraftAttachment(composer.QueuedAttachment{ID: "m", Kind: "ref", Name: "#model", Subtitle: "detail"})
+	var sent composer.SubmitEvent
+	h := attachHarness(t, st, composer.Options{OnSubmit: func(e composer.SubmitEvent) { sent = e }})
+	h.MustClick("Remove #model")
+	h.MustFocus("Message composer")
+	for range 2 {
+		if st.Text != "body" || len(st.DraftAttachments()) != 0 {
+			t.Fatal("incomplete removal")
+		}
+		h.Key(ui.Cmd, ui.KeyZ)
+		if cards := st.DraftAttachments(); len(cards) != 1 || cards[0] != card {
+			t.Fatalf("undo %q with cards %v", st.Text, cards)
+		}
+		h.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	}
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Key(ui.Cmd, ui.KeyEnter)
+	if sent.Text != "#model body" || len(sent.References) != 1 || len(sent.DraftAttachments) != 1 || sent.DraftAttachments[0] != card {
+		t.Fatalf("submission %+v", sent)
+	}
+}
+
+func TestUndoUploadAcrossChange(t *testing.T) {
+	for _, op := range []string{"late", "stash"} {
+		t.Run(op, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			st := composer.NewState()
+			var attempts []dropzone.UploadAttempt
+			var stash uint64
+			var armed bool
+			o := dropzone.Options{
+				OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempts = append(attempts, a); return nil },
+				OnChange: func(rows []dropzone.ItemSummary) {
+					if !armed || len(rows) == 0 {
+						return
+					}
+					armed = false
+					if op == "stash" {
+						stash = files.StashSelection()
+					} else if attempts[0].Complete() {
+						t.Error("removed attempt revived")
+					}
+				},
+			}
+			h := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{Files: files, Dropzone: o}})
+			row := files.AddCandidates([]dropzone.Candidate{{Name: "a.txt", Data: []byte("a")}})[0]
+			st.InsertAttachmentAnchor(row.ID, "file", row.Name, "[A]", "", -1, -1)
+			h.Frame()
+			h.MustClick("Remove a.txt")
+			h.MustFocus("Message composer")
+			if len(attempts) != 1 || attempts[0].Active() || files.Len() != 0 {
+				t.Fatal("remove")
+			}
+			armed = true
+			h.Key(ui.Cmd, ui.KeyZ)
+			h.Frame()
+			if op == "stash" && !files.RestoreSelection(stash) {
+				t.Fatal("restore")
+			}
+			if armed || len(attempts) != 2 || attempts[0].Active() || !attempts[1].Active() {
+				t.Fatalf("uploads=%d stash=%d", len(attempts), stash)
+			}
+		})
+	}
+}
