@@ -20,12 +20,6 @@ func (p *EscapePress) Bind(target ui.Element) {
 		}
 		return p.taken && RepeatEscape(k)
 	})
-	target.OnKeyUp(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape {
-			p.taken = false
-		}
-		return false
-	})
 }
 
 // Panel lets native menus handle the first Escape in their usual layer order.

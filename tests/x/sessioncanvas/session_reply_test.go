@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
@@ -445,5 +446,96 @@ func checkReadingIdle(t *testing.T, tt *ui.Tester) {
 	}
 	if requested != 0 {
 		t.Errorf("idle track requested %d of 8 frames", requested)
+	}
+}
+
+func startReplySelection(t *testing.T) (*testkit.Harness, *sessioncanvas.State, *ui.Signal[string], ui.Point) {
+	t.Helper()
+	var state sessioncanvas.State
+	state.FollowLatest()
+
+	source := ui.NewSignal("FIRST LINE\n\nEARLY PARAGRAPH\n\n" +
+		strings.Repeat("paragraph\n\n", 24) +
+		"select this phrase\n\nlast line")
+
+	h := testkit.New(t, func() {
+		sessioncanvas.Canvas(&state, sessioncanvas.Options{
+			Body: func() {
+				sessioncanvas.Reply(nil, source, sessioncanvas.ReplyOptions{
+					Streaming: func() bool { return true },
+				})
+			},
+		})
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+
+	h.SettleFrames(6)
+	b := h.MustFind("select this phrase")
+	start := state.Scroll.Y()
+	if start < 50 || !state.AtEnd() {
+		t.Fatalf("setup Y=%v", start)
+	}
+
+	p := ui.Point{X: b.X + 1, Y: b.Center().Y}
+	h.Press(p, 0)
+	p.X += 40
+	h.MoveTo(p)
+	h.SettleFrames(2)
+	if !h.FrameRequested() {
+		t.Fatal("drag did not hold the reading position")
+	}
+
+	return h, &state, source, p
+}
+
+func TestSelectionScrollsAtTopEdge(t *testing.T) {
+	h, state, _, p := startReplySelection(t)
+	start := state.Scroll.Y()
+	p.Y = state.ScrollBounds().Y + 1
+	h.MoveTo(p)
+	h.SettleFrames(100)
+	h.Release(p)
+	h.Key(ui.Cmd, ui.KeyC)
+
+	t.Logf("Y %.3f -> %.3f, bytes=%d",
+		start, state.Scroll.Y(), len(h.Clipboard()))
+
+	if state.Scroll.Y() >= start ||
+		!strings.Contains(h.Clipboard(), "EARLY PARAGRAPH") {
+		t.Fatal("top-edge drag did not reach the early paragraph")
+	}
+}
+
+func TestSelectionHoldsClampedOffsetAfterShrink(t *testing.T) {
+	h, state, source, p := startReplySelection(t)
+	initial := state.Scroll.Y()
+	full := source.Peek()
+	source.Set(strings.TrimSuffix(full, "\n\nlast line"))
+	h.SettleFrames(4)
+	clamped := state.Scroll.Y()
+	if clamped >= initial || !state.AtEnd() {
+		t.Fatalf("shrink did not clamp the viewport: %v -> %v", initial, clamped)
+	}
+	source.Set(full + "\n\nmore")
+	h.SettleFrames(4)
+	h.Release(p)
+	if got := state.Scroll.Y(); !almostEqual(got, clamped, 0.1) || state.AtEnd() {
+		t.Fatalf("growth moved the selection from %v to %v", clamped, got)
+	}
+}
+
+func TestSelectionSlowEdgeScrollDuringGrowth(t *testing.T) {
+	h, state, source, p := startReplySelection(t)
+	start := state.Scroll.Y()
+	// A quarter-DIP step is still inside the native follow threshold.
+	p.Y = state.ScrollBounds().Y + 31.5
+	source.Set(source.Peek() + "\n\nmore")
+	h.MoveTo(p)
+	if got := state.Scroll.Y(); got >= start {
+		t.Errorf("growth overrode the first edge step: %v -> %v", start, got)
+	}
+	h.SettleFrames(8)
+	h.Release(p)
+	if got := state.Scroll.Y(); got >= start || state.Scroll.MaxY() <= start {
+		t.Fatalf("expected upward scrolling during growth: %v -> %v (max %v)", start, got, state.Scroll.MaxY())
 	}
 }

@@ -288,7 +288,6 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 					scrollEl, scroll := state.mountTrack(lane, makeList)
 					away := func(tolerance float32) bool { return scroll.MaxY()-scroll.Y() > tolerance }
 					list := state.list
-					state.bindReadingInput(host, scrollEl, scroll)
 					if list != nil {
 						away = func(tolerance float32) bool { return scroll.MaxY() > tolerance && !list.atEnd() }
 					}
@@ -324,11 +323,13 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 						paintutil.Bind(func() uint64 { return paintutil.TokenStamp(fadeTokens.Get()) }, fade)
 						ui.Watch(showFade, func(bool, bool) { fade.Repaint() })
 					}
+					var body ui.Element
 					if makeList == nil {
 						scrollEl.Children(func() {
-							lane.content(o.Body, style.Padding(bodyPadTop, 0, bodyPadBottom, 0))
+							body = lane.content(o.Body, style.Padding(bodyPadTop, 0, bodyPadBottom, 0))
 						})
 					}
+					state.bindReadingInput(host, scrollEl, body, scroll)
 					if o.LatestLabel != nil {
 						ui.Show(func() bool { return away(1) && o.LatestLabel() != "" }, func() {
 							ui.Row().Style(
@@ -445,9 +446,9 @@ func (s *State) mountTrack(lane sessionColumn, makeList func(sessionColumn) *ses
 	return scrollEl, scroll
 }
 
-func (s *State) bindReadingInput(host, track ui.Element, scroll *ui.ScrollState) {
+func (s *State) bindReadingInput(host, track, body ui.Element, scroll *ui.ScrollState) {
 	c, list := ui.Current(), s.list
-	unlock := s.holdSelection(track, scroll)
+	unlock := s.holdSelection(track, body, scroll)
 	takeOver := func() {
 		unlock()
 		if list != nil {
@@ -485,7 +486,7 @@ func (s *State) bindReadingInput(host, track ui.Element, scroll *ui.ScrollState)
 // The native follow policy resumes on every layout that still shows the
 // end. Hold before layout until content grows past the reading position,
 // the drag ends, or the reader takes over.
-func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) func() {
+func (s *State) holdSelection(track, body ui.Element, scroll *ui.ScrollState) func() {
 	drag := mount.SelectionDrag()
 	list := s.list
 	var hold *ui.FrameLoop
@@ -512,6 +513,9 @@ func (s *State) holdSelection(track ui.Element, scroll *ui.ScrollState) func() {
 			if list != nil {
 				list.hold()
 			} else {
+				// Keep upward edge steps and clamped offsets when the
+				// next layout would otherwise follow growing content.
+				y = min(y, track.LayoutBounds().Y-body.LayoutBounds().Y)
 				scroll.ScrollTo(0, y)
 			}
 			return true

@@ -2,7 +2,9 @@ package settings_test
 
 import (
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -50,5 +52,97 @@ func TestTintResetReturnsToSlider(t *testing.T) {
 	h.SettleFrames(4)
 	if !h.Focused("Tint") {
 		t.Fatal("expected focus on Tint")
+	}
+}
+
+func TestResetRespectsDeferredFocus(t *testing.T) {
+	for _, row := range []string{"disclosure", "tint"} {
+		t.Run(row, func(t *testing.T) {
+			dirty := ui.NewSignal(true)
+			a := ui.Animation{Duration: 100 * time.Millisecond}
+
+			var undo ui.Element
+			var edit settings.SliderEdit
+
+			reset := func() {
+				dirty.Set(false)
+				ui.Flush()
+
+				if !undo.Valid() {
+					t.Fatal("Undo missing")
+				}
+
+				undo.Focus()
+			}
+
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					title := prop.Str("Size")
+					label := prop.Str("Reset")
+
+					if row == "disclosure" {
+						settings.DisclosureRow(
+							ui.NewSignal(false),
+							settings.DisclosureRowOptions{
+								Title:      title,
+								Modified:   dirty.Get,
+								ResetLabel: label,
+								OnReset:    reset,
+							},
+							func() { ui.Text("Details") },
+						)
+					} else {
+						settings.TintRow(
+							&edit,
+							ui.NewSignal(theme.TintPercent(60)),
+							settings.TintRowOptions{
+								Title:      title,
+								ResetLabel: label,
+								OnReset:    reset,
+							},
+						)
+					}
+
+					ui.Box().Style(
+						s.Width(200), s.Height(48),
+					).Children(func() {
+						ui.Show(dirty, func() {
+							ui.Button("Apply").Style(
+								ui.Animate(&ui.Transition{
+									Animation: a,
+								}),
+								s.Exit(s.Opacity(0)),
+							)
+						}, func() {
+							undo = ui.Button("Undo").Style(
+								ui.Animate(&ui.Transition{
+									Animation:  a,
+									AfterExits: true,
+								}),
+								s.Enter(s.Opacity(0)),
+							)
+						})
+					})
+				})
+			}, testkit.WithSize(640, 420),
+				testkit.WithReduceMotion(false))
+
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			h.MustFocus("Size · Reset")
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(2)
+			h.Advance(time.Second)
+			h.SettleFrames(2)
+
+			if dirty.Peek() || !h.Focused("Undo") {
+				t.Fatalf(
+					"dirty=%v undo=%v row=%v",
+					dirty.Peek(),
+					h.Focused("Undo"),
+					h.Focused("Size"),
+				)
+			}
+		})
 	}
 }

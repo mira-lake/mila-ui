@@ -306,8 +306,8 @@ type sessionColumn struct {
 	left, right        func() float32
 }
 
-func (lane sessionColumn) content(body func(), padding ...style.Attr) {
-	ui.Column().Key("session-canvas-body-wrap").
+func (lane sessionColumn) content(body func(), padding ...style.Attr) ui.Element {
+	return ui.Column().Key("session-canvas-body-wrap").
 		Style(padding...).
 		Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.PaddingStart(lane.left), style.PaddingEnd(lane.right)).
 		Children(func() {

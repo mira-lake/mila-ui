@@ -6,7 +6,8 @@ import "github.com/egoist/mygo/ui"
 // Bind the destination in its own scope and Watch each disappearing control
 // in the scope that removes it.
 type HandoffOnRemoval struct {
-	// Target is the current default destination.
+	// Target takes focus during cleanup and must stay mounted throughout
+	// the update that removes the source.
 	Target        ui.Element
 	PreventScroll bool
 	// Candidates resolves dynamic destinations after replacements mount.
@@ -70,15 +71,19 @@ func (h *HandoffOnRemoval) onRemoval(focused *bool) {
 		if !*focused || !active.Peek() || hidden.Peek() {
 			return
 		}
+		// A mounted destination can take focus now, before a host blur or
+		// a request to focus an entering element that is still held back.
+		if h.Candidates == nil {
+			if !occupied() {
+				h.Target.Focus(ui.FocusOptions{PreventScroll: h.PreventScroll})
+			}
+			return
+		}
 		c.Post(func() {
 			if occupied() {
 				return
 			}
-			targets := []ui.Element{h.Target}
-			if h.Candidates != nil {
-				targets = h.Candidates()
-			}
-			for _, target := range targets {
+			for _, target := range h.Candidates() {
 				// Resolving candidates and focusing one can both redirect focus.
 				if occupied() {
 					return

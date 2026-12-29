@@ -29,3 +29,37 @@ func TestAsyncMatchesReturnToSearch(t *testing.T) {
 		t.Fatal("expected focus on Search conversation")
 	}
 }
+
+func TestSearchRemovalRespectsBlur(t *testing.T) {
+	var nav messagenav.State
+	nav.SetQuery("new")
+	label := ui.NewSignal("old")
+	var c *ui.Context
+
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		messagenav.Directory(&nav, func() []messagenav.Entry {
+			return []messagenav.Entry{{ID: "a", Label: label.Get()}}
+		}, messagenav.DirectoryOptions{Search: true})
+	}, testkit.WithSize(640, 640))
+
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.MustFocus("Clear search")
+
+	label.Set("new")
+	ui.Flush()
+	c.Blur()
+
+	if ui.Untrack(c.Root().FocusWithin) {
+		t.Fatal("host Blur did not clear focus")
+	}
+
+	h.SettleFrames(3)
+	refocused := h.Focused("Search conversation")
+	h.Type("x")
+
+	if refocused || nav.Query() != "new" {
+		t.Fatalf("refocused=%v query=%q", refocused, nav.Query())
+	}
+}
