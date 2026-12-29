@@ -68,7 +68,10 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 			ui.Show(showArcRef, func() {
 				// Anchor to the viewport so text reflow above the reference
 				// cannot offset the Arc by a fraction of a pixel.
-				ui.Box().Key("arc-ref-bg").Style(s.Position(s.Absolute), s.Bottom(0), s.Background(tok.Surface.Base), s.Padding(4)).Children(func() {
+				ui.Box().Key("arc-ref-bg").Style(
+					s.Position(s.Absolute), s.Bottom(0), s.Padding(4),
+					tok.RunningFrameStyle(tok.Surface.Base),
+				).Children(func() {
 					spinner.Spinner(spinner.Options{
 						Size:  spinner.Small,
 						Color: func() s.Color { return tok.Status.Info.Mark },
