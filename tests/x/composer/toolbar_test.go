@@ -782,3 +782,11 @@ func TestToolbarActionLiveAvailability(t *testing.T) {
 		})
 	}
 }
+
+func TestShortcutGuideOutsideWindow(t *testing.T) {
+	for _, row := range composer.ShortcutGuide(composer.SubmitEnter, composer.SendModeQueue, true, composer.EscapeStopDouble) {
+		if row.Keys == "" || row.Action == "" {
+			t.Fatalf("empty shortcut: %+v", row)
+		}
+	}
+}

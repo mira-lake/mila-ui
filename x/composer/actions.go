@@ -414,7 +414,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 			if !pinDisabled {
 				actionID := a.ID
 				mount.BindGuardedClick(pinBtn, func() bool {
-					return state.canInteract != nil && state.canInteract() && available()
+					return state.acceptsInsertion() && available()
 				}, func() {
 					state.TogglePinAction(actionID)
 					if o.Toolbar.OnPinnedChange != nil {
@@ -598,54 +598,55 @@ func ShortcutGuide(
 	orchestration bool,
 	escapeStop EscapeStopMode,
 ) []ShortcutRow {
+	locale := i18n.ResolveLocaleIn(mount.CurrentOrNil())
 	modKey := primaryModifier()
 	mode := normalizeSendMode(defaultMode)
 	rows := make([]ShortcutRow, 0, 6)
 
-	sendAction := i18n.Text("composerShortcutSend", nil)
+	sendAction := i18n.TextFor(locale, "composerShortcutSend", nil)
 	if orchestration {
 		if mode == SendModeSteer || mode == SendModeInterrupt {
-			sendAction = i18n.Text("composerShortcutSendOrSteer", nil)
+			sendAction = i18n.TextFor(locale, "composerShortcutSendOrSteer", nil)
 		} else {
-			sendAction = i18n.Text("composerShortcutSendOrQueue", nil)
+			sendAction = i18n.TextFor(locale, "composerShortcutSendOrQueue", nil)
 		}
 	}
 
 	if shortcut == SubmitEnter {
 		rows = append(rows,
 			ShortcutRow{Keys: "Enter", Action: sendAction},
-			ShortcutRow{Keys: "Shift+Enter", Action: i18n.Text("composerShortcutNewline", nil)},
+			ShortcutRow{Keys: "Shift+Enter", Action: i18n.TextFor(locale, "composerShortcutNewline", nil)},
 		)
 		if orchestration {
-			overrideAction := i18n.Text("composerShortcutOverrideSteer", nil)
+			overrideAction := i18n.TextFor(locale, "composerShortcutOverrideSteer", nil)
 			if mode == SendModeSteer || mode == SendModeInterrupt {
-				overrideAction = i18n.Text("composerShortcutOverrideQueue", nil)
+				overrideAction = i18n.TextFor(locale, "composerShortcutOverrideQueue", nil)
 			}
 			rows = append(rows, ShortcutRow{Keys: modKey + "+Enter", Action: overrideAction})
 		}
 	} else {
 		rows = append(rows,
 			ShortcutRow{Keys: modKey + "+Enter", Action: sendAction},
-			ShortcutRow{Keys: "Enter", Action: i18n.Text("composerShortcutNewline", nil)},
+			ShortcutRow{Keys: "Enter", Action: i18n.TextFor(locale, "composerShortcutNewline", nil)},
 		)
 		if orchestration {
-			overrideAction := i18n.Text("composerShortcutOverrideSteer", nil)
+			overrideAction := i18n.TextFor(locale, "composerShortcutOverrideSteer", nil)
 			if mode == SendModeSteer || mode == SendModeInterrupt {
-				overrideAction = i18n.Text("composerShortcutOverrideQueue", nil)
+				overrideAction = i18n.TextFor(locale, "composerShortcutOverrideQueue", nil)
 			}
 			rows = append(rows, ShortcutRow{Keys: "Alt+Enter", Action: overrideAction})
 		}
 	}
 
 	rows = append(rows,
-		ShortcutRow{Keys: "Shift+Tab", Action: i18n.Text("composerShortcutPlanMode", nil)},
-		ShortcutRow{Keys: "Esc", Action: i18n.Text("composerShortcutCollapse", nil)},
+		ShortcutRow{Keys: "Shift+Tab", Action: i18n.TextFor(locale, "composerShortcutPlanMode", nil)},
+		ShortcutRow{Keys: "Esc", Action: i18n.TextFor(locale, "composerShortcutCollapse", nil)},
 	)
 	switch escapeStop {
 	case EscapeStopDouble:
-		rows = append(rows, ShortcutRow{Keys: "Esc × 2", Action: i18n.Text("composerShortcutStopDouble", nil)})
+		rows = append(rows, ShortcutRow{Keys: "Esc × 2", Action: i18n.TextFor(locale, "composerShortcutStopDouble", nil)})
 	case EscapeStopSingle:
-		rows = append(rows, ShortcutRow{Keys: "Esc", Action: i18n.Text("composerShortcutStopSingle", nil)})
+		rows = append(rows, ShortcutRow{Keys: "Esc", Action: i18n.TextFor(locale, "composerShortcutStopSingle", nil)})
 	}
 	return rows
 }
