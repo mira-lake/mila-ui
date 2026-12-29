@@ -87,3 +87,21 @@ func TestDiscardedCodePreeditPreservesPendingWrite(t *testing.T) {
 		t.Fatalf("expected one release, got %d changes", changes)
 	}
 }
+
+func TestPreeditMatchingBaselineKeepsAutoSave(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountSession(t, path, true, 760)
+			w.Key(ui.Cmd, ui.KeyA)
+			w.Compose("A", 1)
+			w.Frame()
+			w.panel.Refresh()
+			w.Frame()
+			if !w.panel.Code.Composing() && !w.panel.Markdown.Composing() || len(w.requests) != 0 {
+				t.Fatal("expected active preedit before first save")
+			}
+			w.leaveDocument()
+			w.expectWrites(t, 1, "1", "B")
+		})
+	}
+}

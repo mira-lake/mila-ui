@@ -775,16 +775,3 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	state.hasCodeSynced = true
 	state.resetCodeBuffer(buf)
 }
-
-func filesDocDirty(state *State, doc *Document, kind Kind, readOnly bool) bool {
-	if state == nil || doc == nil || readOnly || doc.Loading || doc.Error != "" || doc.TooLarge || doc.Binary {
-		return false
-	}
-	if kind == KindMarkdown {
-		return state.hasMDSynced && state.mdSyncedKey.path == doc.Path && ui.Untrack(func() bool { return state.Markdown.Dirty() })
-	}
-	if state.hasCodeSynced && state.codeSyncedKey.path == doc.Path && state.codeSyncedKey.kind == kind && state.Code.Buffer != nil {
-		return state.codeDirty()
-	}
-	return false
-}
