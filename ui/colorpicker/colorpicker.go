@@ -130,6 +130,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	// Bind initial state synchronously using the mounted theme so Frame 1
 	// reflects the resolved color, working HSV, draft, and open state.
 	st.mountColor(colSig, nativeTheme(tokens.Peek()))
+	generation := st.mountGeneration
 
 	// Configure focus ring reactively on theme changes.
 	tokens.Peek().ConfigureFocusRing(trigger, false)
@@ -583,6 +584,9 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	// exiting layer immediately with zero residual animation frames.
 	ui.OnCleanup(func() {
 		ctrl.alive = false
+		if st.mountGeneration == generation {
+			st.mountGeneration++
+		}
 		ctrl.retired = true
 		ctrl.closeOpenMenus()
 		ctrl.cancelActiveDrags()

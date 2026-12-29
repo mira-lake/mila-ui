@@ -266,3 +266,34 @@ func TestSwatchesReadExternalChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestColorChangeUnmountPreservesDraft(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#ff0000"))
+	shown := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{OnChange: func(s.Color) {
+				shown.Set(false)
+				ui.Flush()
+				col.Set(s.Hex("#888888"))
+				st.SetDraft("keep")
+			}})
+		})
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Color value")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("#00ff00")
+	if shown.Peek() || st.Draft() != "keep" {
+		t.Fatalf("shown=%t draft=%q", shown.Peek(), st.Draft())
+	}
+	// Returning to the original host color is still a change from the edit
+	// that closed the picker, even if no frame showed that edit.
+	col.Set(s.Hex("#ff0000"))
+	shown.Set(true)
+	h.Frame()
+	if st.Draft() != "#FF0000" {
+		t.Fatalf("remounted draft=%q", st.Draft())
+	}
+}

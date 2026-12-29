@@ -518,6 +518,7 @@ func (st *State) adoptColorResolved(colorSig *ui.Signal[s.Color], next s.Color, 
 		return
 	}
 	colorSig.Set(next)
+	st.lastRaw = next
 	st.bump()
 	if onChange != nil {
 		generation := st.mountGeneration
