@@ -31,7 +31,7 @@ func BindClick(b ui.Element, capture func() func() bool, action func()) {
 			valid = capture()
 		}
 		return func() bool {
-			return start == focusLosses && (valid == nil || valid())
+			return (valid == nil || valid()) && start == focusLosses
 		}
 	})
 	b.OnClick(func() {

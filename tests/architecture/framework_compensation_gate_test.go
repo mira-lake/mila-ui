@@ -72,6 +72,8 @@ func TestFrameworkCompensationGates(t *testing.T) {
 		checkCountRatchet(t, ruleManualWatchDiffBoilerplate, watchCounts, watchDetails)
 	})
 	t.Run(ruleEventHandlerFlush, func(t *testing.T) {
+		// Mount must settle nested release batches before checking the
+		// target and settle writes from a successful check before dispatch.
 		checkCountRatchet(t, ruleEventHandlerFlush, flushCounts, flushDetails)
 	})
 	t.Run(ruleAtomicIdentityCounter, func(t *testing.T) {

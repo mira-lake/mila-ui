@@ -249,3 +249,53 @@ func TestBindClickCapturedWithOverlayAndHitSlop(t *testing.T) {
 		})
 	}
 }
+
+func TestBindClickRechecksAfterPredicate(t *testing.T) {
+	for _, path := range []string{"pointer", "space"} {
+		for _, effect := range []string{"disable", "hide", "focus", "unmount"} {
+			t.Run(path+"/"+effect, func(t *testing.T) {
+				checked := ui.NewSignal(false)
+				show := ui.NewSignal(true)
+				var btn, other ui.Element
+				hits, checks := 0, 0
+				h := testkit.New(t, func() {
+					other = ui.Button("Other")
+					ui.Show(show, func() {
+						btn = button.Button("Act", button.Options{})
+						button.BindClick(btn, func() func() bool {
+							return func() bool {
+								checks++
+								checked.Set(true)
+								return true
+							}
+						}, func() { hits++ })
+					})
+					ui.Watch(checked.Get, func(on, _ bool) {
+						if !on {
+							return
+						}
+						switch effect {
+						case "disable":
+							btn.Disabled(true)
+						case "hide":
+							btn.Hidden(true)
+						case "focus":
+							other.Focus()
+						case "unmount":
+							show.Set(false)
+						}
+					})
+				})
+				if path == "pointer" {
+					h.MustClick("Act")
+				} else {
+					h.MustFocus("Act")
+					h.Key(0, ui.KeySpace)
+				}
+				if hits != 0 || checks != 1 {
+					t.Fatalf("checks=%d hits=%d", checks, hits)
+				}
+			})
+		}
+	}
+}

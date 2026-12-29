@@ -536,7 +536,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								lastOptIdx  = peekOptRow().row.SourceIndex
 							)
 
-							leaf := sub.Item().
+							leaf := sub.Item().KeepOpen().
 								Role(ui.RoleMenuItemRadio).
 								Checked(optSelected.Get).
 								Disabled(optDisabled.Get).
@@ -614,7 +614,13 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 							leafBlocked := mount.GuardTargetRelease(leaf, func() func() bool { return env.captureConditions() })
 							leaf.OnClick(func() {
-								if leafBlocked() || !env.menuConditionsMatch() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !env.canChange() {
+								blocked := leafBlocked()
+								// Closing the root restores its trigger only when it owns focus.
+								if ui.Untrack(child.FocusWithin) {
+									panel.Focus()
+								}
+								m.Close()
+								if blocked || !env.menuConditionsMatch() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !env.canChange() {
 									return
 								}
 								env.chooseValueByID(fieldID, optionID, env.menuOpenStamp)

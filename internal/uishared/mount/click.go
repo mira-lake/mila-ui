@@ -110,7 +110,8 @@ func GuardSelfRelease(el ui.Element) func() bool {
 }
 
 // GuardTargetRelease additionally snapshots the target at each pointer or
-// Space press. Its predicate checks that same target at release.
+// Space press. Its predicate checks that target when the click is consumed.
+// Native menu items need KeepOpen because choosing one moves focus before OnClick.
 func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 	if !el.Valid() {
 		return readers.False

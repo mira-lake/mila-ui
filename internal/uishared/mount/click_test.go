@@ -625,16 +625,16 @@ func TestGuardClearsDeferredReleaseOnNewInput(t *testing.T) {
 	// before dispatch to exercise the interval before its post runs.
 	stale := func() bool { t.Error("abandoned pointer validator ran"); return false }
 	for i, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		g.finish(c, true, stale)
+		g.finish(c, press{active: true, valid: stale})
 		tt.Key(0, key)
 		if clicks != i+1 {
 			t.Fatalf("key %v clicks=%d", key, clicks)
 		}
 	}
 	tt.Press(btn.Bounds().Center(), 0)
-	g.deferred = stale
+	g.pending.valid = stale
 	tt.CancelPress()
-	if g.deferred != nil {
+	if g.pending.valid != nil {
 		t.Fatal("pointer cancellation retained deferred release")
 	}
 }

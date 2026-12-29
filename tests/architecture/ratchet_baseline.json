@@ -110,7 +110,7 @@
         "internal/uishared/clipboard": 1,
         "internal/uishared/composerface": 1,
         "internal/uishared/metertrack": 1,
-        "internal/uishared/mount": 2,
+        "internal/uishared/mount": 3,
         "internal/uishared/panelchrome": 2,
         "ui/actioncluster": 1,
         "ui/annotation": 2,

@@ -136,17 +136,17 @@ func TestBlockedPostsAreIsolated(t *testing.T) {
 	var c *ui.Context
 	tt := newTester(t, func() { c = ui.Current(); ui.Box() })
 	g := &pressGuard{alive: true}
-	g.finish(c, false, nil)
+	g.finish(c, press{})
 	checked := false
 	c.Post(func() {
 		checked = true
-		if !g.blocked {
+		if !g.pending.started {
 			t.Error("old post cleared newer rejection")
 		}
 	})
-	g.finish(c, false, nil)
+	g.finish(c, press{})
 	tt.Frame()
-	if !checked || g.blocked {
+	if !checked || g.pending.started {
 		t.Fatal("newest post did not expire rejection")
 	}
 }

@@ -7,12 +7,11 @@ import (
 )
 
 type pressGuard struct {
-	alive, blocked bool
-	probe          ui.Element
-	spaceHeld      func() bool
-	gen            uint64
-	deferred       func() bool
-	pointer, space press
+	alive                   bool
+	btn, probe              ui.Element
+	unavailable, spaceHeld  func() bool
+	gen                     uint64
+	pointer, space, pending press
 }
 
 type press struct {
@@ -29,21 +28,20 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		return g
 	}
 	g.alive = true
+	g.btn, g.unavailable = btn, unavailable
 	g.probe = paintutil.DisabledProbe(btn)
 	var leaf ui.Element
 	ui.OnCleanup(func() {
 		g.alive = false
-		g.deferred = nil
-		g.pointer, g.space = press{}, press{}
+		g.pointer, g.space, g.pending = press{}, press{}, press{}
 		if g.probe.Valid() {
 			g.probe.Remove()
 		}
-		g.spaceHeld = nil
-		btn, g.probe, leaf = ui.Element{}, ui.Element{}, ui.Element{}
+		g.spaceHeld, g.unavailable = nil, nil
+		btn, g.btn, g.probe, leaf = ui.Element{}, ui.Element{}, ui.Element{}, ui.Element{}
 	})
-	enabled := func() bool { return !DisabledSync(btn, g.probe) && (unavailable == nil || !ui.Untrack(unavailable)) }
 	begin := func() press {
-		p := press{started: true, active: enabled()}
+		p := press{started: true, active: g.enabled()}
 		if p.active && capture != nil {
 			p.valid = ui.Untrack(capture)
 		}
@@ -91,13 +89,16 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		}, func(now, prev int) {
 			nowFocused, prevFocused := now&keyFocused != 0, prev&keyFocused != 0
 			nowSpace, prevSpace := now&keySpace != 0, prev&keySpace != 0
-			g.deferred = nil
-			g.blocked = false
+			// A release listener can move focus before the native click.
+			if nowFocused && prevFocused {
+				g.pending = press{}
+			}
 			if !nowFocused || !prevFocused {
 				// Acquiring focus while Space is already held is not a press.
 				g.space = press{}
 			} else if nowSpace && !prevSpace {
 				g.space = begin()
+				g.space.focused = true
 			} else if !nowSpace && prevSpace {
 				// Native activation follows key-up synchronously. If OnKey
 				// consumed Space there is no click to consume the snapshot.
@@ -109,7 +110,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 			} else if !nowSpace {
 				g.space = press{}
 			}
-		}, nil) // Any key change retires the previous pointer release.
+		}, nil)
 	}
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		if !g.alive {
@@ -117,8 +118,7 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			g.deferred = nil
-			g.blocked = false
+			g.pending = press{}
 			if ev.Button != 0 {
 				g.pointer = press{}
 				return
@@ -127,16 +127,15 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 				g.pointer = begin()
 			}
 			g.pointer.focused = (mode == focusClick || mode == childFocusClick) && ui.Untrack(btn.Focused)
-			g.pointer.active = g.pointer.active && enabled()
+			g.pointer.active = g.pointer.active && g.enabled()
 		case ui.PointerCancel:
-			g.deferred = nil
-			g.pointer = press{}
-			g.blocked = false
+			g.pending, g.pointer = press{}, press{}
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				g.pointer.active = false
 				return
 			}
+			// A nested release can still be inside the host's update batch.
 			ui.Flush()
 			if !g.alive {
 				return
@@ -153,50 +152,58 @@ func newPressGuard(btn ui.Element, mode clickMode, capture func() func() bool, u
 				x, y := r.X+ev.X, r.Y+ev.Y
 				expected = (p.observed || mode == rootClick) && x >= lr.X && y >= lr.Y && x < lr.X+lr.W && y < lr.Y+lr.H
 			}
-			// A release outside layout bounds may still click within hit slop.
-			// Only check its destination if a native click actually follows.
-			var deferred func() bool
-			if !inBox && !p.released {
-				deferred, p.valid = p.valid, nil
-			}
-			g.finish(c, !p.canceled && (!expected || p.released) && (!p.focused || ui.Untrack(btn.Focused)) && p.accepted(), deferred)
+			// Other release listeners can still change the target. Only the
+			// native click consumes its predicate, including within hit slop.
+			p.active = p.active && !p.canceled && (!expected || p.released)
+			g.finish(c, p)
 		}
 	})
 	return g
 }
 
-func (p press) accepted() bool { return p.active && (p.valid == nil || ui.Untrack(p.valid)) }
+func (g *pressGuard) enabled() bool {
+	return !DisabledSync(g.btn, g.probe) && (g.unavailable == nil || !ui.Untrack(g.unavailable))
+}
 
-func (g *pressGuard) finish(c *ui.Context, accepted bool, deferred func() bool) {
-	g.deferred = nil
+func (g *pressGuard) finish(c *ui.Context, p press) {
 	if g.space.started && !ui.Untrack(g.spaceHeld) {
 		g.space = press{}
 	}
 	g.gen++
-	g.blocked = !accepted
-	if accepted {
-		g.deferred = deferred
+	g.pending = press{}
+	if p.active && !p.focused && p.valid == nil {
+		return
 	}
-	if g.blocked || g.deferred != nil {
-		gen := g.gen
-		c.Post(func() {
-			if g.alive && g.gen == gen {
-				g.blocked = false
-				g.deferred = nil
-			}
-		})
-	}
+	// Even a release without a matching primary press must veto its click.
+	p.started = true
+	g.pending = p
+	gen := g.gen
+	c.Post(func() {
+		if g.alive && g.gen == gen {
+			g.pending = press{}
+		}
+	})
 }
 
 func (g *pressGuard) consumeBlocked() bool {
-	blocked := g.blocked
-	g.blocked = false
-	check := g.deferred
-	g.deferred = nil
+	p := g.pending
+	g.pending = press{}
 	if g.space.started && !ui.Untrack(g.spaceHeld) {
-		p := g.space
-		g.space = press{}
-		return !g.alive || !p.accepted()
+		p, g.space = g.space, press{}
 	}
-	return !g.alive || blocked || (check != nil && !ui.Untrack(check))
+	if !g.alive || (p.started && !p.active) {
+		return true
+	}
+	if p.valid != nil {
+		if !ui.Untrack(p.valid) {
+			return true
+		}
+		// A target check can enqueue writes that unmount or disable the
+		// control after the native click has already passed its own checks.
+		ui.Flush()
+		if !g.alive || !g.enabled() {
+			return true
+		}
+	}
+	return p.focused && !ui.Untrack(g.btn.Focused)
 }

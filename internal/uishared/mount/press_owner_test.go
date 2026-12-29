@@ -44,3 +44,159 @@ func TestReleaseRespectsPendingOwnerChange(t *testing.T) {
 		t.Fatalf("same owner hits=%d", hits)
 	}
 }
+
+func TestReleaseChecksOwnerAfterPointerListeners(t *testing.T) {
+	owner, checks, hits := 1, 0, 0
+	var button ui.Element
+	tt := newTester(t, func() {
+		button = ui.Button("Act").OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease {
+				owner = 2
+			}
+		})
+		blocked := GuardTargetRelease(button, func() func() bool {
+			pressed := owner
+			return func() bool {
+				checks++
+				return pressed == owner
+			}
+		})
+		button.OnClick(func() {
+			if !blocked() {
+				hits++
+			}
+		})
+	})
+	at := button.Bounds().Center()
+	tt.Press(at, 0)
+	tt.Release(at)
+	if owner != 2 || hits != 0 || checks != 1 {
+		t.Fatalf("owner=%d hits=%d checks=%d", owner, hits, checks)
+	}
+	tt.Press(at, 0)
+	tt.Release(at)
+	if hits != 1 || checks != 2 {
+		t.Fatalf("fresh press hits=%d checks=%d", hits, checks)
+	}
+	owner = 1
+	tt.FingerDown(at)
+	tt.FingerUp(at)
+	if hits != 1 || checks != 3 {
+		t.Fatalf("stale touch hits=%d checks=%d", hits, checks)
+	}
+	tt.FingerDown(at)
+	tt.FingerUp(at)
+	if hits != 2 || checks != 4 {
+		t.Fatalf("fresh touch hits=%d checks=%d", hits, checks)
+	}
+}
+
+func TestReleaseKeepsTargetCheckAcrossFocusLoss(t *testing.T) {
+	var button ui.Element
+	tt := newTester(t, func() {
+		other := ui.Button("Other")
+		button = ui.Button("Act").OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease {
+				other.Focus()
+			}
+		})
+		blocked := GuardTargetRelease(button, func() func() bool {
+			return func() bool { return false }
+		})
+		button.OnClick(func() {
+			if !blocked() {
+				t.Error("stale target activated after focus loss")
+			}
+		})
+	})
+	at := button.Bounds().Center()
+	tt.Press(at, 0)
+	tt.Release(at)
+}
+
+func TestReleaseListenerMovesFocusBeforeClick(t *testing.T) {
+	for _, mode := range []string{"target", "self", "focused"} {
+		t.Run(mode, func(t *testing.T) {
+			var btn, other ui.Element
+			hits := 0
+			tt := newTester(t, func() {
+				other = ui.Button("Other")
+				btn = ui.Button("Act").OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease {
+						other.Focus()
+					}
+				})
+				if mode == "focused" {
+					BindFocusedClick(btn, nil, func() { hits++ })
+					return
+				}
+				var blocked func() bool
+				if mode == "target" {
+					blocked = GuardTargetRelease(btn, func() func() bool { return func() bool { return true } })
+				} else {
+					blocked = GuardSelfRelease(btn)
+				}
+				btn.OnClick(func() {
+					if !blocked() {
+						hits++
+					}
+				})
+			})
+			tt.ClickAt(btn.Bounds().Center())
+			if !ui.Untrack(other.Focused) || hits != 0 {
+				t.Fatalf("focus moved=%v hits=%d", ui.Untrack(other.Focused), hits)
+			}
+		})
+	}
+}
+
+func TestReleaseWithoutClickSkipsPredicate(t *testing.T) {
+	for _, mode := range []string{"drag", "disable"} {
+		t.Run(mode, func(t *testing.T) {
+			var btn ui.Element
+			offset := ui.NewSignal(ui.Point{})
+			checks, hits := 0, 0
+			first := true
+			tt := newTester(t, func() {
+				btn = ui.Button("Act")
+				if mode == "drag" {
+					btn.Draggable(offset, ui.DraggableOptions{})
+				} else {
+					btn.OnPointer(func(ev ui.PointerEvent) {
+						if first && ev.Kind == ui.PointerRelease {
+							btn.Disabled(true)
+						}
+					})
+				}
+				blocked := GuardTargetRelease(btn, func() func() bool {
+					return func() bool { checks++; return true }
+				})
+				btn.OnClick(func() {
+					if !blocked() {
+						hits++
+					}
+				})
+			})
+			pt := btn.Bounds().Center()
+			tt.Press(pt, 0)
+			if mode == "drag" {
+				pt.X += 15
+				tt.MoveTo(pt)
+			}
+			tt.Release(pt)
+			if mode == "drag" && offset.Peek().X == 0 {
+				t.Fatal("drag did not take the press")
+			}
+			if checks != 0 || hits != 0 {
+				t.Fatalf("canceled checks=%d hits=%d", checks, hits)
+			}
+			first = false
+			btn.Disabled(false)
+			tt.Frame()
+			tt.ClickAt(btn.Bounds().Center())
+			if checks != 1 || hits != 1 {
+				t.Fatalf("fresh checks=%d hits=%d", checks, hits)
+			}
+		})
+	}
+}
