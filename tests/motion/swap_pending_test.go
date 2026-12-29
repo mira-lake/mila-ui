@@ -2,6 +2,7 @@ package motion_test
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -89,5 +90,82 @@ func TestSwapPendingFallback(t *testing.T) {
 	h.Frame()
 	if builds != 1 || got != want || !h.HasText("Label") {
 		t.Fatalf("builds=%d ink=%v", builds, got)
+	}
+}
+
+func TestReloadPrefsAfterStatus(t *testing.T) {
+	label := ui.NewSignal("Saving")
+	var reload func()
+	var ready *ui.AsyncSource[bool]
+
+	h := testkit.New(t, func() {
+		first, src := ui.NewAsyncSource[bool]()
+		src.Resolve(false)
+
+		current := ui.NewSignal(first)
+		next, src2 := ui.NewAsyncSource[bool]()
+		reload = func() { current.Set(next) }
+		ready = src2
+
+		box := ui.Box()
+		ctrl := motion.NewTextSwap(box, label, motion.TextSwapStepOptions{
+			Suppress: func() bool {
+				return current.Get().Get()
+			},
+			Color: func() s.Color {
+				if label.Get() == "Saving" {
+					return s.RGB(220, 0, 0)
+				}
+				return s.RGB(0, 180, 0)
+			},
+		})
+
+		box.Children(func() {
+			ctrl.Render(motion.TextSwapOptions{})
+		})
+	}, testkit.WithSize(180, 60), testkit.WithReduceMotion(false))
+
+	ink := func() (red, green int) {
+		p := h.Image().Pix
+		for i := 0; i < len(p); i += 4 {
+			d := int(p[i]) - int(p[i+1])
+			if d > 80 {
+				red++
+			}
+			if d < -80 {
+				green++
+			}
+		}
+		return
+	}
+
+	h.Advance(time.Second)
+	if r, _ := ink(); r == 0 {
+		t.Fatal("Saving missing")
+	}
+
+	reload()
+	h.Frame()
+
+	label.Set("Saved")
+	h.Frame()
+	h.Advance(time.Second)
+
+	r0, g0 := ink()
+
+	ready.Resolve(false)
+	h.Frame()
+
+	r1, g1 := ink()
+	t.Logf("red/green %d/%d -> %d/%d", r0, g0, r1, g1)
+
+	if r0 != 0 || g0 == 0 || r1 != 0 || g1 == 0 || h.Animating() {
+		t.Fatal("Saved must stay visible without replay when preferences resolve")
+	}
+
+	h.Advance(time.Second)
+
+	if r, g := ink(); r != 0 || g == 0 {
+		t.Fatal("did not settle on Saved")
 	}
 }

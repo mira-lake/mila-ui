@@ -314,18 +314,10 @@ func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions
 		visible, suppress, allowEnter, unavailable bool
 		disTick                                    int
 	}
-	readers.WatchAny(func() any {
-		txt := ctrl.textMemo.Get()
-		return textSwapWatchSnap{
-			text: txt, color: ctrl.colorMemo.Get(), visible: readVisible(txt), suppress: readSuppress(), allowEnter: readAllowEnter(),
-			unavailable: readCancel() || reduced.Get() || !inView.Get() || winHidden.Get() || !winActive.Get(),
-			disTick:     ctrl.disableTick.Get(),
-		}
-	}, func(nextRaw, prev any) {
+	apply := func(next textSwapWatchSnap, initialized bool) {
 		if !ctrl.alive {
 			return
 		}
-		next := nextRaw.(textSwapWatchSnap)
 		curText, curColor := next.text, next.color
 		vis, sup, allowEnter := next.visible, next.suppress, next.allowEnter
 		unavailable := next.unavailable || !vis || ctrl.disabledProbes > 0
@@ -347,7 +339,7 @@ func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions
 		}
 
 		started := false
-		if prev != nil && !sup {
+		if initialized && !sup {
 			if ctrl.lastVisible && curText != ctrl.lastText && ctrl.lastText != "" && curText != "" {
 				nextEnter := textSwapPose{}
 				nextExit := textSwapPose{alpha: 1}
@@ -391,6 +383,31 @@ func newTextSwap(owner ui.Element, readText func() string, o TextSwapStepOptions
 
 		if textOrColorChanged {
 			ctrl.commitSnap(false)
+		}
+	}
+
+	// Content can change while a preference read is suspended. Give each
+	// label its own motion watch so its first sample can settle immediately.
+	readers.WatchAny(func() any {
+		return textSwapWatchSnap{text: ctrl.textMemo.Get(), color: ctrl.colorMemo.Get()}
+	}, func(raw, previous any) {
+		label := raw.(textSwapWatchSnap)
+		ready := false
+		initialized := previous != nil
+		readers.WatchAny(func() any {
+			next := label
+			next.visible, next.suppress, next.allowEnter = readVisible(label.text), readSuppress(), readAllowEnter()
+			next.unavailable = readCancel() || reduced.Get() || !inView.Get() || winHidden.Get() || !winActive.Get()
+			next.disTick = ctrl.disableTick.Get()
+			return next
+		}, func(next, prev any) {
+			apply(next.(textSwapWatchSnap), prev != nil || initialized)
+			ready = true
+		})
+		if !ready {
+			label.unavailable = true
+			apply(label, false)
+			initialized = false
 		}
 	})
 
