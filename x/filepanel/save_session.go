@@ -263,7 +263,8 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 	if q == nil || q.key.kind != key.kind {
 		p.discard(key.path, allEffects)
 		old := q
-		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
+		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}, autoEnabled: p.reconnect == key}
+		p.reconnect = docSyncKey{}
 		if old != nil {
 			q.hostDraft = old.hostDraft
 			p.settle(q, doc, nil)
@@ -292,10 +293,13 @@ func (q *saveSession) hasDocument() bool {
 	return q.buffer != nil || q.markdown != nil || q.editor.available(q.key.kind)
 }
 
+// A moved write occupies the slot but cannot change this document.
+func (q *saveSession) liveWrite() bool { return q.flight != nil && !q.flight.moved }
+
 // Undo can return to the saved baseline while a different snapshot
 // is still on its way to storage.
 func (q *saveSession) pendingOverwrite() bool {
-	return q != nil && q.flight != nil && q.hasDocument() && !readers.UntrackValue(func() bool { return q.submittedSession() })
+	return q != nil && q.liveWrite() && q.hasDocument() && !readers.UntrackValue(func() bool { return q.submittedSession() })
 }
 
 func (q *saveSession) submittedSession() bool {

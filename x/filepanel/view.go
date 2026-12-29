@@ -472,6 +472,7 @@ func (s *ViewState) Reset() {
 	if s != nil {
 		s.save.begin()
 		defer s.save.end()
+		s.save.resetting()
 		s.releaseView()
 		s.reveal.reset(&s.Markdown)
 		s.discardDocument()

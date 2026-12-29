@@ -205,7 +205,7 @@ func (p *savePipeline) settleDraft(q *saveSession, replacement *Document, confir
 			return
 		}
 		// A publication deferred until this receipt is not a matching edit.
-		if !pending && q.flight == nil && !q.waitingExplicit && q.conflicted() && q.conflict == prior {
+		if !pending && !q.liveWrite() && !q.waitingExplicit && q.conflicted() && q.conflict == prior {
 			matched := p.resolveMatchingEdit(q)
 			if !p.owns(q) || q.reload {
 				return

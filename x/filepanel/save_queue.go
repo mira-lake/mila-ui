@@ -243,7 +243,7 @@ func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
 		return
 	}
 	q.key.revision = doc.Revision
-	if q.flight != nil {
+	if q.liveWrite() {
 		q.flight.latest = doc
 		return
 	}
@@ -275,7 +275,7 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool, 
 		return true
 	}
 	p.observe(q, doc, dirty)
-	if !q.reload && q.flight == nil && q.conflict != nil && !dirty && (p.view || !q.unsettled()) {
+	if !q.reload && !q.liveWrite() && q.conflict != nil && !dirty && (p.view || !q.unsettled()) {
 		// Undo resolved a conflict. Even a previously seen revision can
 		// now be the document the host wants to display.
 		p.adopt(q, doc)
@@ -322,7 +322,9 @@ func (p *savePipeline) retireViewSave() {
 		return dirty || composing
 	})
 	p.publish(q, f.latest, dirty)
-	if dirty && !q.paused() && q.autoEnabled {
+	if f.detached {
+		q.retainDraft(nil)
+	} else if dirty && !q.paused() && q.autoEnabled {
 		p.target = q.key
 	}
 }
@@ -437,14 +439,14 @@ func (p *savePipeline) dispatch(q *saveSession, f *saveFlight, send func(SaveReq
 			p.invalidate(q, doc)
 			return
 		}
-		p.observe(q, doc, false)
+		p.observe(q, doc, f.moved && q.unsettled())
 		var followUp saveHandler
 		if f.queued != noSave && p.followUp != nil {
 			followUp = p.followUp(doc, f.queued)
 		}
 		if f.moved {
 			p.retireViewSave()
-			if f.queued == explicitSave && !q.paused() && q.dirty() {
+			if f.queued == explicitSave && q.dirty() {
 				if doc == nil || doc.Loading {
 					q.waitingExplicit = true
 				} else if followUp != nil {
@@ -505,6 +507,7 @@ func (p *savePipeline) finish(q *saveSession, revision string, err error, send s
 		a := readers.UntrackValue(func() saveAttempt { return q.capture() })
 		same := current && a.same(q.key.kind, &f.saveAttempt)
 		if same && err != nil {
+			q.waitingExplicit = false
 			q.failed = true
 			if active {
 				p.cancelAutoSave()

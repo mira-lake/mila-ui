@@ -488,6 +488,7 @@ func (s *State) Reset() {
 	}
 	s.save.begin()
 	defer s.save.end()
+	s.save.resetting()
 	s.detach()
 	dirty := s.HasUnsavedChanges(s.lastDocPath)
 	s.discardSessions()
