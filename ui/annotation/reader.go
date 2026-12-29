@@ -554,6 +554,7 @@ func (r *readerMount) mount() {
 		r.draftAnchors = make(map[int]draftAnchorEntry)
 	}
 	ui.OnCleanup(func() { r.cleanup() })
+	st.guardMarkerRepeat(r.c, r.disSentinel, r.docMemo)
 
 	// React to document changes after mount, seeded with the mount-time sample
 	// so a pending Async source still synchronizes on its first resolve.
@@ -646,6 +647,7 @@ func (r *readerMount) renderContent() {
 	if r.label != nil {
 		scope.Description(r.label)
 	}
+	r.st.watchMarkerScroll(scope)
 	r.scope = scope
 	r.readerSlot.Bind(scope)
 

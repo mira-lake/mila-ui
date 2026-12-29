@@ -53,7 +53,7 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				t.Fatal("missing card")
 			}
 			if method == "parent" {
-				tt.MoveTo(ui.Point{X: 100, Y: remove.Y})
+				tt.MoveTo(remove)
 				if moves == 0 {
 					t.Fatal("review intercepted parent movement")
 				}
@@ -87,20 +87,25 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				t.Fatalf("expected overlap at %v, remove %v", marker, bounds("Remove annotation"))
 			}
 			switch method {
-			case "repeat":
-				tt.ClickAt(marker)
-				tt.Frame()
-				if len(st.Notes()) != 4 {
-					t.Fatal("repeating the marker click removed a comment")
+			case "repeat", "manual", "focus", "move", "nearby":
+				switch method {
+				case "focus":
+					if err := tt.Focus("Locate source for annotation 2"); err != nil {
+						t.Fatal(err)
+					}
+				case "move":
+					tt.MoveTo(ui.Point{X: 100, Y: marker.Y})
+				case "nearby":
+					tt.MoveTo(ui.Point{X: marker.X - 6, Y: marker.Y})
 				}
 				tt.ClickAt(marker)
-			case "manual", "keyboard-marker":
+				tt.Frame()
+				checkNoteIDs(t, &st, 1, 2, 3, 4)
+				tt.ClickAt(marker)
+			case "keyboard-marker":
 				tt.ClickAt(marker)
 			case "key":
 				tt.Key(0, ui.KeyLeft)
-				tt.ClickAt(marker)
-			case "nearby":
-				tt.MoveTo(ui.Point{X: marker.X - 6, Y: marker.Y})
 				tt.ClickAt(marker)
 			case "reset":
 				st.Reset(d)
@@ -118,17 +123,9 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				tt.Release(outside)
 				tt.Frame()
 				tt.ClickAt(marker)
-			case "move":
-				tt.MoveTo(ui.Point{X: 100, Y: marker.Y})
-				tt.ClickAt(marker)
 			case "scroll":
 				tt.Wheel(marker, 0, 2, true, 0)
 				tt.Frame()
-				tt.ClickAt(marker)
-			case "focus":
-				if err := tt.Focus("Locate source for annotation 2"); err != nil {
-					t.Fatal(err)
-				}
 				tt.ClickAt(marker)
 			case "keyboard":
 				if err := tt.Focus("Remove annotation"); err != nil {
@@ -140,8 +137,10 @@ func TestReviewMarkerRepeat(t *testing.T) {
 				tt.ClickAt(marker)
 			}
 			tt.Frame()
-			if len(st.Notes()) != 3 {
-				t.Fatal("deliberate removal was blocked")
+			if method == "reset" {
+				checkNoteIDs(t, &st, 6, 7, 8)
+			} else {
+				checkNoteIDs(t, &st, 2, 3, 4)
 			}
 		})
 	}

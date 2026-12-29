@@ -119,7 +119,8 @@ func (rv *reviewMount) mount() {
 	c := rv.c
 	st := rv.st
 	rv.alive = true
-	rv.guardMarkerRepeat()
+	st.guardMarkerRepeat(rv.c, rv.disSentinel, rv.docMemo)
+	st.watchMarkerScroll(rv.root)
 
 	rv.versionSig = st.versionSignal()
 	rv.locSeqSig = st.locSeqSignal()
@@ -432,11 +433,10 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			}),
 		)
 
+	// A host may replace the public root's scroll handler.
+	st.watchMarkerScroll(card)
 	var readOnlyBody ui.Element
 	revealCard := func() {
-		if m := &st.markerClick; m.noteID == noteID {
-			m.bounds, m.revealing = rv.root.Bounds(), true
-		}
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		// In a short viewport the quote may occupy the entire visible card.
 		body := readingSlot.Element()
@@ -564,12 +564,6 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 								rv.onLocate(fromCoreNote(live))
 							}
 						}
-					}
-				})
-				mount.ObserveInput(quoteBtn, func(ui.InputEvent) { st.markerClick = markerClick{} })
-				quoteBtn.OnFocus(func(on bool) {
-					if !on && st.markerClick.noteID == noteID {
-						st.markerClick = markerClick{}
 					}
 				})
 				attachLocationReveal(c, st, quoteBtn, revealCard, noteID, false, rv.locSeqSig, rv.gate, func() bool { return rv.disabledNow() }, rv.validMemo)

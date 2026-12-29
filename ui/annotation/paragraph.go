@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"unicode/utf8"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -692,24 +693,24 @@ func mountParagraphMarker(r *readerMount, noteID uint64) {
 			r.focusedMarker = ui.Element{}
 		}
 	})
+	var down ui.Point
 	var mouse markerClick
 	marker.OnPointer(func(ev ui.PointerEvent) {
 		mouse = markerClick{}
-		if ev.Kind == ui.PointerRelease && ev.Pointer == ui.PointerMouse && ev.Button == 0 {
-			mouse = markerClick{point: ev.Window, noteID: noteID}
+		if ev.Kind == ui.PointerPress {
+			down = ev.Window
+		} else if ev.Kind == ui.PointerRelease && ev.Pointer == ui.PointerMouse && ev.Button == 0 {
+			mouse = markerClick{window: weak.Make(c), point: down}
 			c.Post(func() { mouse = markerClick{} })
-		}
-	})
-	ui.OnCleanup(func() {
-		if st.markerClick.noteID == noteID {
-			st.markerClick = markerClick{}
 		}
 	})
 	attachGuardedClick(marker, func() bool {
 		return r.gate.Peek().CanAct() && !r.disabledNow() && r.currentMemo.Peek()
 	}, func() {
-		st.markerClick = mouse
-		mouse = markerClick{}
+		if mouse.window.Value() == c {
+			st.markerClick = mouse
+			mouse = markerClick{}
+		}
 		if st.LocateNote(noteID) {
 			if r.onLocate != nil {
 				if live, ok := st.core.NoteByID(noteID); ok {
