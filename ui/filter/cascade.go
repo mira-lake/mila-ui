@@ -365,7 +365,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						}
 						return rowContent
 					}, func(_ uint64) {
-						facetRowChildren(env.tokens, env.rtl, curLabel, curHint, curIcon, true, false, curDis)
+						facetRowChildren(env, curLabel, curHint, curIcon, true, false, curDis)
 					})
 				})
 
@@ -636,7 +636,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 									}
 									return leafState
 								}, func(_ uint64) {
-									facetRowChildren(env.tokens, env.rtl, curLabel, curHint, curIcon, false, curSel, curDis)
+									facetRowChildren(env, curLabel, curHint, curIcon, false, curSel, curDis)
 								})
 							})
 

@@ -115,7 +115,7 @@ func swatchMenuItem(
 		s.Gap(8),
 		s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
-			return swatchMenuItemAttr(tokens.Get(), danger)
+			return swatchMenuItemAttr(tokens.Get(), danger, item.Focused())
 		}),
 	)
 	item.Children(func() {
@@ -130,21 +130,30 @@ func swatchMenuItem(
 	}, action)
 }
 
-func swatchMenuItemAttr(tok *theme.Tokens, danger bool) s.Attr {
+func swatchMenuItemAttr(tok *theme.Tokens, danger, focused bool) s.Attr {
 	fg := tok.Text.Primary
 	hoverBg := tok.Action.GhostHover
 	hoverFg := fg
+	pressedBg := hoverBg
+	if hover := tok.MenuRowSurface(false, true, false); hover != tok.Surface.Hover {
+		hoverBg, pressedBg = hover, tok.MenuRowSurface(false, true, true)
+	}
 	if danger {
 		fg = tok.Action.DangerText
 		hoverBg = tok.Action.DangerFill
 		hoverFg = tok.Action.OnDangerFill
+		pressedBg = hoverBg
+	}
+	bg := s.Transparent
+	if focused {
+		bg, fg = hoverBg, hoverFg
 	}
 	return s.Of(
 		s.Radius(tok.Radius.Control),
-		s.Background(s.Transparent),
+		s.Background(bg),
 		s.TextColor(fg),
 		s.Hover(s.Background(hoverBg), s.TextColor(hoverFg)),
-		s.Focused(s.Background(hoverBg), s.TextColor(hoverFg)),
+		s.Pressed(s.Background(pressedBg), s.TextColor(hoverFg)),
 		s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Text)),
 	)
 }

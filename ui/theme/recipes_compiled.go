@@ -292,6 +292,9 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 	}
 	treeRow := buildButtonRecipe(rest, s.Transparent, tok.Text.Primary,
 		tok.Surface.Hover, rowHoverEdge, tok.Surface.Pressed, rowPressEdge, tok.Radius.Control, rowStates)
+	menuHover := tok.MenuRowSurface(false, true, false)
+	menuRow := buildButtonRecipe(rest, s.Transparent, tok.Text.Primary,
+		menuHover, rowHoverEdge, tok.MenuRowSurface(false, true, true), rowPressEdge, tok.Radius.Control, rowStates)
 	r := Recipes{
 		Panel:         tok.PanelStyle(),
 		Inset:         tok.InsetStyle(),
@@ -302,7 +305,7 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 		SurfaceBase:   s.Background(tok.Surface.Base),
 		SurfaceSubtle: s.Background(tok.Surface.Subtle),
 		Disabled:      tok.DisabledStyle(),
-		MenuItem:      s.Of(treeRow, s.FocusWithin(s.Background(tok.Surface.Hover))),
+		MenuItem:      s.Of(menuRow, s.FocusWithin(s.Background(menuHover))),
 		InputSurface: s.Of(
 			s.Background(tok.Surface.Inset),
 			s.BorderWidth(BorderWidthBase),

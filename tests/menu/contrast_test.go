@@ -361,3 +361,35 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuCheckboxRowContrast(t *testing.T) {
+	for _, tc := range testkit.DarkMenuAppearances() {
+		t.Run(tc.Name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				items := []menu.Entry{{ID: "alpha", Label: "Alpha", Description: "MMMWWW", Shortcut: &menu.MenuShortcut{Hint: "Ctrl+M"}, Control: menu.ControlCheckbox, Checked: ui.NewSignal(false)}}
+				menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: items}}, menu.Options{Label: prop.Str("Actions"), Width: 280, OnAction: func(string) {}})
+			}, testkit.WithAppearanceOptions(tc.Opts), testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+			row := menuAccess(t, h.Tester, ui.RoleMenuItemCheckBox, "Alpha").Bounds
+			h.MoveTo(row.Center())
+			for _, pressed := range []bool{false, true} {
+				if pressed {
+					h.Press(row.Center(), 0)
+				}
+				img := h.Image()
+				x, y := int(row.X+10), int(row.Center().Y)
+				bg := img.RGBAAt(x-5, y)
+				if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+					t.Errorf("pressed=%t: got %v, want %v", pressed, bg, want)
+				}
+				edge := img.RGBAAt(x, y)
+				if ratio := theme.ContrastRatio(s.RGB(edge.R, edge.G, edge.B), s.RGB(bg.R, bg.G, bg.B)); ratio < theme.ContrastNonText {
+					t.Errorf("press=%t outline %v on %v contrast %.3f", pressed, edge, bg, ratio)
+				}
+				for _, label := range []string{"Alpha", "MMMWWW", "Ctrl+M"} {
+					h.AssertTextContrast(label, bg, theme.ContrastNormalText)
+				}
+			}
+			h.CancelPress()
+		})
+	}
+}

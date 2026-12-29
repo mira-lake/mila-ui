@@ -456,3 +456,61 @@ func TestSubmenuEnterTargetAndFocusReturn(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatingMenuRowContrast(t *testing.T) {
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
+			{ID: "more", Label: "More", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "leaf", Label: "Leaf"}}}}},
+			{ID: "current", Label: "Current", Selected: ui.NewSignal(true)},
+			{ID: "locked", Label: "Locked", Disabled: true},
+			{ID: "plain", Label: "Plain", Description: "MMMWWW", Shortcut: &menu.MenuShortcut{Hint: "Ctrl+M"}},
+		}}}, menu.Options{Label: prop.Str("Actions"), Width: 280, OnAction: func(string) {}})
+	}, testkit.WithSize(900, 400), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	menuClick(t, tt, "Actions")
+	tok := h.Tokens().Peek()
+	panel := tok.Surface.OverlayOpaque
+	sample := func(r ui.Rect) s.Color {
+		p := tt.Image().RGBAAt(int(r.X+r.W-36), int(r.Y+6))
+		return s.RGB(p.R, p.G, p.B)
+	}
+	row := func(label string) ui.Rect { return menuAccess(t, tt, ui.RoleMenuItem, label).Bounds }
+	tt.Key(0, ui.KeyHome)
+	parent := row("More")
+	keyboard := sample(parent)
+	assertMenuRing(t, tt.Image(), parent, *tok)
+	tt.Key(0, ui.KeyRight)
+	if got := sample(parent); got != tok.Surface.Subtle || sample(row("Leaf")) != keyboard {
+		t.Errorf("submenu path = %v, want %v with highlight on leaf", got, tok.Surface.Subtle)
+	}
+	tt.Key(0, ui.KeyLeft)
+	locked := row("Locked")
+	tt.MoveTo(locked.Center())
+	if got := sample(locked); got != panel {
+		t.Errorf("disabled = %v, want %v", got, panel)
+	}
+	plain := row("Plain")
+	pt := plain.Center()
+	tt.MoveTo(pt)
+	hover := sample(plain)
+	selected := sample(menuAccess(t, tt, ui.RoleMenuItemRadio, "Current").Bounds)
+	ratio := theme.ContrastRatio(hover, panel)
+	if hover != s.RGB(59, 59, 55) || hover != keyboard || ratio < 1.26 || ratio > 1.30 || ratio >= theme.ContrastRatio(selected, panel) {
+		t.Errorf("hover = %v (%.3f), keyboard = %v, selected = %v on %v", hover, ratio, keyboard, selected, panel)
+	}
+	checkInk := func(bg s.Color) {
+		t.Helper()
+		for _, label := range []string{"Plain", "MMMWWW", "Ctrl+M"} {
+			h.AssertTextContrast(label, color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}, theme.ContrastNormalText)
+		}
+	}
+	checkInk(hover)
+	tt.Press(pt, 0)
+	press := sample(plain)
+	if r := theme.ContrastRatio(press, panel); press != s.RGB(65, 64, 60) || theme.ContrastRatio(press, hover) < 1.08 || r > 1.43 {
+		t.Errorf("press = %v (%.3f) on %v", press, r, panel)
+	}
+	checkInk(press)
+	tt.CancelPress()
+}

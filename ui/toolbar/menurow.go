@@ -160,8 +160,8 @@ func (m *overflowMenu) row(
 				TextMuted:      toRGBA8(tok, tok.Text.Muted),
 				SurfaceOverlay: toRGBA8(tok, tok.FloatingFillFor(tok.Surface.Overlay)),
 				SurfaceCanvas:  toRGBA8(tok, tok.Surface.Canvas),
-				SurfaceHover:   toRGBA8(tok, tok.Surface.Hover),
-				SurfacePressed: toRGBA8(tok, tok.Surface.Pressed),
+				SurfaceHover:   toRGBA8(tok, tok.MenuRowSurface(false, true, false)),
+				SurfacePressed: toRGBA8(tok, tok.MenuRowSurface(false, true, true)),
 				SurfaceInset:   toRGBA8(tok, tok.Surface.Inset),
 				DangerText:     toRGBA8(tok, tok.Action.DangerText),
 				DangerFill:     toRGBA8(tok, tok.Action.DangerFill),
@@ -205,7 +205,7 @@ func (m *overflowMenu) row(
 				}, isDis.Get)
 			})
 			ui.Show(hasFilterVal, func() {
-				filterCounter(func() string { return readEntry().filterValue() }, isDis.Get, panelTokens)
+				filterCounter(func() string { return readEntry().filterValue() }, isDis.Get, panelTokens, secondaryMemo)
 			})
 			ui.Show(func() bool { return !hasFilterVal.Get() && readSpec().ShowTrailingBadge }, func() {
 				mountToolbarBadge(func() badge.Item {

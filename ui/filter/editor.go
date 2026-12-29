@@ -93,6 +93,7 @@ type filterEnv struct {
 	rootSentinel      ui.Element
 	addSlot           *overlay.AnchorSlot
 	tokens            ui.Reader[*theme.Tokens]
+	hintStyle         *ui.Memo[s.Attr]
 	effectiveDisabled ui.Reader[bool]
 	rtl               ui.Reader[bool]
 	reduced           ui.Reader[bool]
@@ -511,6 +512,7 @@ func mountEditor(
 		)
 	env.root = root
 	env.tokens = paintutil.ObserveTheme(root)
+	env.hintStyle = filterHintStyle(env.tokens)
 	env.effectiveDisabled = paintutil.EffectiveDisabled(root)
 	env.rootSentinel = paintutil.DisabledProbe(root)
 	env.rtl = mount.WatchRTL(c, root)

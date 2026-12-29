@@ -23,14 +23,14 @@ func styleFilterRow(
 	readDisabled func() bool,
 	useNativeFocusHighlight bool,
 ) {
-	row.Style(s.Dynamic(func() s.Attr {
+	row.Group().Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		selected := readSelected()
 		disabled := readDisabled()
 		highlighted := readHighlighted != nil && readHighlighted() && !disabled
-		rest := tok.InteractiveSurface(selected, highlighted, false)
-		hover := tok.InteractiveSurface(selected, true, false)
-		pressed := tok.InteractiveSurface(selected, true, true)
+		rest := tok.MenuRowSurface(selected, highlighted, false)
+		hover := tok.MenuRowSurface(selected, true, false)
+		pressed := tok.MenuRowSurface(selected, true, true)
 		ink := tok.Text.Primary
 		if disabled {
 			ink = tok.Disabled.Text
@@ -42,16 +42,16 @@ func styleFilterRow(
 		}
 		if !disabled {
 			if useNativeFocusHighlight {
-				attrs = append(attrs,
-					s.Hover(s.Background(hover)),
-					s.Focused(s.Background(hover)),
-					s.Pressed(s.Background(pressed)),
-				)
-			} else {
-				attrs = append(attrs,
-					s.Pressed(s.Background(pressed)),
-				)
+				attrs = append(attrs, s.Hover(s.Background(hover)))
+				// Native focus overrides pressed styles. Use the base fill for
+				// focus when the floating row has distinct pointer feedback.
+				if hover == tok.InteractiveSurface(selected, true, false) {
+					attrs = append(attrs, s.Focused(s.Background(hover)))
+				} else if row.Focused() {
+					attrs = append(attrs, s.Background(hover))
+				}
 			}
+			attrs = append(attrs, s.Pressed(s.Background(pressed)))
 		}
 		return s.Of(attrs...)
 	}))

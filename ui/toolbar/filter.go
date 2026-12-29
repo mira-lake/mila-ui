@@ -31,7 +31,7 @@ func measureTrailingBadge(c *ui.Context, mt *textmeasure.Table, tok *theme.Token
 	return measureSmallBadgeWidth(c, mt, tok, b)
 }
 
-func filterCounter(readValue func() string, readDisabled func() bool, tokens ui.Reader[*theme.Tokens]) {
+func filterCounter(readValue func() string, readDisabled func() bool, tokens ui.Reader[*theme.Tokens], secondary ui.Reader[s.Color]) {
 	ui.Text(readValue).Style(
 		s.FontWeight(s.Regular),
 		s.FontFeatures("tnum"),
@@ -40,7 +40,9 @@ func filterCounter(readValue func() string, readDisabled func() bool, tokens ui.
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			ink := tok.Text.Muted
-			if readDisabled() {
+			if secondary != nil {
+				ink = secondary.Get()
+			} else if readDisabled() {
 				ink = tok.Disabled.Text
 			}
 			return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(ink))

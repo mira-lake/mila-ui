@@ -16,14 +16,28 @@ func rowDescription(label, hint string) string {
 	return hint
 }
 
+// Share one pressed caption across both menus so mounted rows follow the
+// editor's scoped theme without fitting the same ink once per option.
+func filterHintStyle(tokens ui.Reader[*theme.Tokens]) *ui.Memo[s.Attr] {
+	return ui.NewMemo(func() s.Attr {
+		tok := tokens.Get()
+		press := tok.MenuRowSurface(false, true, true)
+		if press == tok.Surface.Pressed {
+			return s.Of()
+		}
+		ink := paintutil.FitInk(tok.Text.Tertiary, press, theme.ContrastNormalText, tok.Text.Primary)
+		return s.GroupPressed(s.TextColor(ink))
+	})
+}
+
 // facetRowChildren shares presentation while each native host owns its input.
 func facetRowChildren(
-	tokens ui.Reader[*theme.Tokens],
-	rtlReader ui.Reader[bool],
+	env *filterEnv,
 	label, hint string,
 	icon *ui.SVG,
 	branch, checked, disabled bool,
 ) {
+	tokens, rtlReader := env.tokens, env.rtl
 	activeBranch := branch && !disabled && hint != ""
 	if icon != nil {
 		ui.Icon(icon).Style(
@@ -88,12 +102,15 @@ func facetRowChildren(
 				})
 			})
 		} else {
-			ui.Text(hint).Style(
+			caption := ui.Text(hint).Style(
 				s.MaxWidth(104),
 				s.MinWidth(0),
 				s.SingleLine(true),
 				paintutil.Caption(tokens),
 			)
+			if !checked && !disabled {
+				caption.Style(s.Dynamic(env.hintStyle))
+			}
 		}
 	}
 	switch {

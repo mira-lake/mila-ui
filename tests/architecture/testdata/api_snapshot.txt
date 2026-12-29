@@ -7343,6 +7343,7 @@ pkg ui/theme
     method (Tokens) InsetStyle() style.Attr
     method (Tokens) InteractiveStyle(selected bool, hovered bool, pressed bool) style.Attr
     method (Tokens) InteractiveSurface(selected bool, highlighted bool, pressed bool) style.Color
+    method (Tokens) MenuRowSurface(selected bool, highlighted bool, pressed bool) style.Color
     method (Tokens) OLEDFrameBorder(state OLEDFrameState) style.Color
     method (Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) style.Attr
     method (Tokens) OpaqueFloating() bool

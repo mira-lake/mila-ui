@@ -681,8 +681,8 @@ func styleSelectOptionRow(
 			rowSel := !multi && readSelected()
 			hl := readHighlighted() && !ch.Disabled
 			pr := pressedSig.Get() && !ch.Disabled
-			fill := tok.InteractiveSurface(rowSel, hl, pr)
-			pressFill := tok.InteractiveSurface(rowSel, hl, true)
+			fill := tok.MenuRowSurface(rowSel, hl, pr)
+			pressFill := tok.MenuRowSurface(rowSel, hl, true)
 			return s.Of(
 				s.Radius(tok.Radius.Control),
 				s.Background(fill),
@@ -718,7 +718,7 @@ func styleSelectOptionRow(
 			prefix()
 		}
 		if multi {
-			mountSelectionMark(visuals, readSelected, readHighlighted, func() bool { return readChoice().Disabled })
+			mountSelectionMark(visuals, readSelected, readHighlighted, pressedSig.Get, func() bool { return readChoice().Disabled })
 		}
 
 		ui.DynamicOn(func() int {
@@ -749,7 +749,7 @@ func styleSelectOptionRow(
 				return s.Transparent
 			}
 			rowSel := !multi && readSelected()
-			return tok.InteractiveSurface(rowSel, readHighlighted(), pressedSig.Get())
+			return tok.MenuRowSurface(rowSel, readHighlighted(), pressedSig.Get())
 		}
 		supportingColor := func(tok *theme.Tokens) s.Color {
 			if readChoice().Disabled {

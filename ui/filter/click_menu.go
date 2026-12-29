@@ -601,7 +601,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						styleFilterRow(rowEl, env.tokens, func() bool { return it.data.Selected }, isHighlighted, func() bool { return it.data.Disabled }, false)
 
 						rowEl.Children(func() {
-							facetRowChildren(env.tokens, env.rtl, it.data.Label, it.hint, it.icon, !it.isValues, it.data.Selected, it.data.Disabled)
+							facetRowChildren(env, it.data.Label, it.hint, it.icon, !it.isValues, it.data.Selected, it.data.Disabled)
 						})
 
 						// Keep list ActiveDescendant synced with highlighted row.

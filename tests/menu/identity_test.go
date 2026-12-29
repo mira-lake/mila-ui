@@ -158,3 +158,28 @@ func TestIdentityMenuPointerAndKeyboardAlongsideSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityMenuPointerDescriptionContrast(t *testing.T) {
+	for _, tc := range testkit.DarkMenuAppearances() {
+		t.Run(tc.Name, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				items := []menu.Entry{
+					{ID: "current", Label: "Current", Avatar: &badge.AvatarItem{Name: "Current"}, Selected: ui.NewSignal(true)},
+					{ID: "other", Label: "Other", Description: "MMMWWW", Avatar: &badge.AvatarItem{Name: "Other"}, Selected: ui.NewSignal(false)},
+				}
+				menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: items}}, menu.Options{Label: prop.Str("Accounts"), OnAction: func(string) {}})
+			}, testkit.WithAppearanceOptions(tc.Opts), testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+			row := menuAccess(t, h.Tester, ui.RoleMenuItemRadio, "Other").Bounds
+			h.MoveTo(row.Center())
+			h.Key(0, ui.KeyHome)
+			if !menuAccess(t, h.Tester, ui.RoleMenuItemRadio, "Current").Focused {
+				t.Fatal("keyboard focus did not move to the first row")
+			}
+			bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+			if want := h.Tokens().Peek().MenuRowSurface(false, true, false); !testkit.ColorNear(bg, want) {
+				t.Errorf("hover = %v, want %v", bg, want)
+			}
+			h.AssertTextContrast("MMMWWW", bg, theme.ContrastNormalText)
+		})
+	}
+}

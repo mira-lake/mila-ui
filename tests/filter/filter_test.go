@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func fields() []filter.Field {
@@ -1202,5 +1203,53 @@ func TestMenuDescribesDuplicateOptions(t *testing.T) {
 				t.Fatalf("Atlas descriptions = %q", got)
 			}
 		})
+	}
+}
+
+func TestFilterMenuHintContrast(t *testing.T) {
+	for _, variant := range menuVariants {
+		for _, tc := range testkit.DarkMenuAppearances() {
+			t.Run(variant.name+"/"+tc.Name, func(t *testing.T) {
+				var state filter.State
+				opts := fields()
+				opts[0].Options[0].Label = "North"
+				opts[0].Options[0].Hint = "MMMWWW"
+				target := theme.NewAppearance(tc.Opts)
+				light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+				scoped := ui.NewSignal(light.Theme)
+				h := testkit.New(t, func() {
+					ui.Themed(scoped).Style(s.Size(s.Fill, s.Fill)).Children(func() {
+						filter.Editor(&state, []filter.Condition(nil), opts, filter.Options{MenuStyle: variant.style, OnChange: func([]filter.Condition) {}})
+					})
+				}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				click(t, h.Tester, variant.trigger, "Add filter")
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyRight)
+				h.Advance(time.Second)
+				scoped.Set(target.Theme)
+				h.Frame()
+				row := access(t, h.Tester, ui.RoleMenuItemRadio, "North").Bounds
+				h.MoveTo(row.Center())
+				for _, pressed := range []bool{false, true} {
+					if pressed {
+						h.Press(row.Center(), 0)
+					}
+					bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+					tok := target.Tokens()
+					if want := tok.MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+						t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
+					}
+					h.AssertTextContrast("MMMWWW", bg, theme.ContrastNormalText)
+				}
+				h.CancelPress()
+				scoped.Set(light.Theme)
+				h.Frame()
+				h.Press(row.Center(), 0)
+				bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+				h.AssertTextContrast("MMMWWW", bg, theme.ContrastNormalText)
+				h.CancelPress()
+			})
+		}
 	}
 }
