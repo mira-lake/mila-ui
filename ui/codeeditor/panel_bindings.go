@@ -474,11 +474,13 @@ func (v *view) bindPanelKeys() {
 // After replacing the document, keep the old input session unfocused
 // so a late commit cannot be inserted as fresh typing.
 func (v *view) endComposition(restoreFocus bool) {
-	if !ui.Untrack(v.st.Composing) || !v.root.Valid() || !ui.Untrack(v.input.Focused) {
+	// Reading the new buffer can clear the native mark before the
+	// composition watcher releases the old input session.
+	swapped := v.beforeBuffer != nil && v.beforeBuffer != v.st.Buffer
+	if (!swapped && !ui.Untrack(v.st.Composing)) || !ui.Untrack(v.input.Focused) {
 		return
 	}
-	v.root.IgnoreInput(true)
-	v.root.IgnoreInput(false)
+	mount.Blur(v.root)
 	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
 		v.input.Focus(ui.FocusOptions{PreventScroll: true})
 	}

@@ -390,13 +390,14 @@ func (d *FileDocument) setDisk(s FileSnapshot) {
 // close this document, replace its buffers or begin a newer read.
 func (d *FileDocument) endInput() bool {
 	buf, code := d.Editor.Buffer, d.Code.Buffer
-	rev, read := d.revision.Peek(), d.read
+	disk, conflict, read, saving := d.Disk, d.Conflict, d.read, d.saving
 	for st, v := range mounted {
-		if st.Buffer != buf || !ui.Untrack(st.Composing) {
+		if st.Buffer != buf {
 			continue
 		}
 		v.endComposition(false)
-		if d.closed || d.revision.Peek() != rev || d.read != read || d.Editor.Buffer != buf || d.Code.Buffer != code {
+		if d.closed || d.Disk != disk || d.Conflict != conflict ||
+			d.read != read || d.saving != saving || d.Editor.Buffer != buf || d.Code.Buffer != code {
 			return false
 		}
 	}
@@ -448,7 +449,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		return true
 	}
 	protected := ui.Untrack(func() bool { return d.Protected() })
-	if !protected {
+	if !protected && s != d.Disk {
 		if !d.endInput() {
 			return false
 		}
