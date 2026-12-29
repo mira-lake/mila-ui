@@ -149,3 +149,52 @@ func TestActionInputButtonRejectsSecondaryCaptureSteal(t *testing.T) {
 		t.Fatalf("ActionInput submit button fired %d times after secondary-button capture transfer", sent)
 	}
 }
+
+func TestGroupFocusAcrossSegmentChanges(t *testing.T) {
+	for _, change := range []string{"remove", "disable", "rebuild"} {
+		t.Run(change, func(t *testing.T) {
+			disabled := ui.NewSignal(false)
+			rows := ui.NewSignalFunc([]input.InputSegment{
+				{ID: "area", Disabled: disabled.Get, Options: input.Options{Label: prop.Str("Area")}},
+				{ID: "phone", Options: input.Options{Label: prop.Str("Phone")}},
+			}, nil)
+			h := testkit.New(t, func() { input.Group("Contact", rows) }, testkit.WithSize(340, 100))
+			h.MustClick("Area")
+			want := "Phone"
+			switch change {
+			case "remove":
+				rows.Set(rows.Peek()[1:])
+			case "disable":
+				disabled.Set(true)
+			case "rebuild":
+				next := slices.Clone(rows.Peek())
+				next[0].Options.Password = true
+				rows.Set(next)
+				want = "Area"
+			}
+			h.SettleFrames(3)
+			if !h.Focused(want) {
+				t.Errorf("expected focus on %s", want)
+			}
+		})
+	}
+}
+
+func TestSelectInputReadOnlyFocus(t *testing.T) {
+	ro := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		input.SelectInput(ui.NewSignal("one"), ui.NewSignal(""), input.SelectInputOptions{
+			SelectLabel: prop.Str("Kind"), Choices: func() []string { return []string{"one", "two"} },
+			Input: input.Options{Label: prop.Str("Value"), ReadOnly: ro.Get},
+		})
+	}, testkit.WithSize(360, 220))
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Kind") {
+		t.Fatal("trigger did not take focus")
+	}
+	ro.Set(true)
+	h.SettleFrames(3)
+	if !h.Focused("Value") {
+		t.Error("read-only transition lost focus")
+	}
+}

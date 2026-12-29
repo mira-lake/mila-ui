@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -248,7 +249,44 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 		keysVer.Get()
 		return cachedKeys
 	}
-	winHidden := ui.Current().WindowHidden()
+	c := ui.Current()
+	winHidden := c.WindowHidden()
+	var editors handlepool.Slots[string]
+	// Wait until keyed rows have settled. A host focus change takes priority.
+	restore := func(k string, index int) {
+		c.Post(func() {
+			if !root.Valid() || winHidden.Peek() || c.Root().FocusWithin() || c.FocusInOverlay() {
+				return
+			}
+			list := entries.Peek()
+			if i, ok := list.keyIndex[k]; ok {
+				index = i
+			} else {
+				index = min(index, len(list.keys))
+			}
+			for distance := 0; distance < len(list.keys); distance++ {
+				for _, i := range []int{index + distance, index - 1 - distance} {
+					if i >= 0 && i < len(list.keys) && editors.Focus(list.keys[i]) {
+						return
+					}
+				}
+			}
+		})
+	}
+	// Observe removals before For disposes the focused editor.
+	var prior []string
+	readers.WatchUint64(keysVer.Get, func(_, _ uint64) {
+		next := entries.Peek()
+		if ui.Untrack(root.FocusWithin) {
+			for i, k := range prior {
+				if next.lookup(k) == nil && editors.Focused(k) {
+					restore(k, i)
+					break
+				}
+			}
+		}
+		prior = next.keys
+	})
 
 	root.Children(func() {
 		ui.For[string, string](keysFn, func(k string) string { return k }, func(k string) {
@@ -332,6 +370,9 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					return
 				}
 				if curEd != nil && curEd.Valid() {
+					if ui.Untrack(curEd.Focused) {
+						restore(k, entryMemo.Peek().index)
+					}
 					curEd.InputMethod(false)
 				}
 				mount.Blur(curRowBox)
@@ -408,7 +449,13 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 								curEd = nil
 							}
 						})
-						ed.Element.Disabled(disabledMemo.Get)
+						editors.Bind(k, ed.Element)
+						readers.WatchBool(disabledMemo.Get, func(dis, _ bool) {
+							if dis && ui.Untrack(ed.Focused) {
+								restore(k, entryMemo.Peek().index)
+							}
+							ed.Element.Disabled(dis)
+						})
 						syncRef(seg.Ref, ed.Element)
 					})
 				})
@@ -667,7 +714,13 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			choiceDis = ui.NewMemo(func() bool {
 				return nilSelected || ctx.Disabled.Get() || ctx.ReadOnly.Get()
 			})
-			choice.Disabled(choiceDis).Style(
+			readers.WatchBool(choiceDis.Get, func(dis, _ bool) {
+				if dis && ui.Untrack(choice.Focused) && !ctx.Disabled.Peek() && ctx.ReadOnly.Peek() {
+					ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+				choice.Disabled(dis)
+			})
+			choice.Style(
 				s.FontSize(fontSize),
 				s.TextColor(func() s.Color {
 					tok := ctx.Tokens.Get()
