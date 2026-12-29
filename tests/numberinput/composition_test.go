@@ -299,3 +299,19 @@ func TestNumberSubmitValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoValueRefocusBeforeBlurCommit(t *testing.T) {
+	v := ui.NewSignal("1")
+	f := newCompositionTest(t, "Edit", func() {
+		numberinput.AutoValue(v, numberinput.AutoValueOptions{Label: prop.Str("Edit")})
+		ui.Button("Done")
+	})
+	f.Key(0, ui.KeyEnd)
+	f.Type("2")
+	f.MustFocus("Done")
+	f.MustFocus("Edit")
+	f.Type("3")
+	if v.Peek() != "123" {
+		t.Fatalf("after refocus: %q", v.Peek())
+	}
+}

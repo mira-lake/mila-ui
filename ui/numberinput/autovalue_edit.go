@@ -66,7 +66,7 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 					return
 				}
 				escaped = true
-				a.pendingBlur.active = false
+				a.pendingBlur = nil
 				origin, changed, ok := a.core.CancelEdit(a.value.Peek(), gen)
 				if ok {
 					a.applyEffective(origin, changed)
@@ -95,7 +95,7 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 				if !a.liveActive() || !mount.FocusedEnabled(ed.Element, a.disabled) {
 					return
 				}
-				a.pendingBlur.active = false
+				a.pendingBlur = nil
 				startAvail := a.availSession
 				a.core.Draft = a.draft.Peek()
 				final, changed, ok := a.core.FinishEdit(a.value.Peek(), gen, true)
@@ -131,11 +131,10 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 					return
 				}
 				if now {
-					a.pendingBlur.active = false
+					a.pendingBlur = nil
 				}
 				if wasFocused && !now && !escaped && a.core.Editing() && a.core.EditorGen() == gen && a.liveActive() {
-					pb := autoPendingBlur{
-						active:       true,
+					pb := &autoPendingBlur{
 						edGen:        gen,
 						availSession: a.availSession,
 						draft:        a.draft.Peek(),
@@ -157,9 +156,9 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 			}
 		})
 		wrap.Style(s.Grow(1), s.MinWidth(0)).OnPressOutside(func() {
-			if a.pendingBlur.active {
+			if a.pendingBlur != nil {
 				pb := a.pendingBlur
-				a.pendingBlur.active = false
+				a.pendingBlur = nil
 				a.commitPendingBlur(pb)
 			}
 		})

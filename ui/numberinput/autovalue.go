@@ -63,7 +63,7 @@ var autoRootBase = s.Of(
 )
 
 type autoPendingBlur struct {
-	active       bool
+	posted       bool
 	edGen        uint64
 	availSession uint64
 	draft        string
@@ -96,7 +96,7 @@ type autoCtrl struct {
 
 	everInView   bool
 	availSession uint64
-	pendingBlur  autoPendingBlur
+	pendingBlur  *autoPendingBlur
 	tabBlurArmed bool
 }
 
@@ -138,8 +138,8 @@ func (a *autoCtrl) applyEffective(next string, changed bool) {
 	}
 }
 
-func (a *autoCtrl) commitPendingBlur(pb autoPendingBlur) {
-	if !pb.active || !a.alive || !a.liveActive() {
+func (a *autoCtrl) commitPendingBlur(pb *autoPendingBlur) {
+	if !a.liveActive() {
 		return
 	}
 	if a.availSession != pb.availSession {
@@ -203,14 +203,24 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	})
 
 	a.blurProbe = inputframe.AttachBlurProbe(root, &a.alive, func(dis bool) {
-		if !a.pendingBlur.active {
+		pb := a.pendingBlur
+		if pb == nil {
 			return
 		}
-		pb := a.pendingBlur
-		a.pendingBlur.active = false
-		if !dis {
-			c.Post(func() { a.commitPendingBlur(pb) })
+		if dis {
+			a.pendingBlur = nil
+			return
 		}
+		if pb.posted {
+			return
+		}
+		pb.posted = true
+		c.Post(func() {
+			if a.pendingBlur == pb {
+				a.pendingBlur = nil
+				a.commitPendingBlur(pb)
+			}
+		})
 	})
 
 	// Reconcile external host writes and availability transitions. Use nil
@@ -236,7 +246,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		if curUnavail != wasUnavail {
 			wasUnavail = curUnavail
 			if curUnavail {
-				a.pendingBlur.active = false
+				a.pendingBlur = nil
 			}
 			a.availSession++
 		}
@@ -244,7 +254,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		prevGen := a.core.EditorGen()
 		a.core.SyncHost(curVal, curUnavail)
 		if prevEditing != a.core.Editing() || prevGen != a.core.EditorGen() {
-			a.pendingBlur.active = false
+			a.pendingBlur = nil
 			a.bumpState()
 		}
 	}, nil)
