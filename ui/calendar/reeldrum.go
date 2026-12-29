@@ -348,7 +348,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 
 	bindReelDrumInput(drum, colKey, ctrl, colMotion)
 	if ctrl.popupAction == nil {
-		ctrl.resetFocus.Bind(drum)
+		mount.IgnoreInheritedRepeat(drum)
 	}
 	attachReelDrumDraw(drum, colKey, ctrl, colMotion)
 	ctrl.watchDrumRepaint(drum, metaMemo, colMotion)

@@ -315,7 +315,7 @@ func (m *monitor) trackActionFocus(buttons []ui.Element, i int, b ui.Element, av
 		}
 		return append(buttons, fallback)
 	}}
-	handoff.Bind(b)
+	mount.IgnoreInheritedRepeat(b)
 	handoff.Watch(b)
 }
 

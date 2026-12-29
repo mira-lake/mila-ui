@@ -388,15 +388,16 @@ func mountCollectionView(
 								clearSelection(true)
 							},
 						}
-						ui.Box().Style(
+						wrapper := ui.Box().Style(
 							s.Position(s.Absolute),
 							s.Left(0),
 							s.Right(0),
 							s.Bottom(12),
 							s.Align(s.Center),
-						).PassThrough(true).Children(func() {
+						).PassThrough(true)
+						bulkFocus.WatchWithin(wrapper)
+						wrapper.Children(func() {
 							bar := selectionbar.Bar(countSig, actionsFn, barOpts).Disabled(closedSig.Get)
-							bulkFocus.WatchWithin(bar)
 							press.observe(bar, st)
 						})
 					}

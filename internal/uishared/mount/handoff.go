@@ -7,14 +7,14 @@ import "github.com/egoist/mygo/ui"
 // in the scope that removes it.
 type HandoffOnRemoval struct {
 	// Target is the current default destination.
-	Target ui.Element
+	Target        ui.Element
+	PreventScroll bool
 	// Candidates resolves dynamic destinations after replacements mount.
 	// Return nil when the owner is no longer available.
 	Candidates func() []ui.Element
 }
 
-// Bind sets the default destination. Bind each activatable candidate once,
-// so a press inherited from another control cannot activate it on repeat.
+// Bind sets the default destination for its mounted lifetime.
 func (h *HandoffOnRemoval) Bind(target ui.Element) {
 	h.Target = target
 	ui.OnCleanup(func() {
@@ -22,10 +22,14 @@ func (h *HandoffOnRemoval) Bind(target ui.Element) {
 			h.Target = ui.Element{}
 		}
 	})
+	IgnoreInheritedRepeat(target)
+}
+
+// IgnoreInheritedRepeat blocks activation repeats until this target has
+// received a fresh press of the same key.
+func IgnoreInheritedRepeat(target ui.Element) {
 	var enter, space bool
-	target.OnFocus(func(on bool) {
-		enter, space = on, on
-	})
+	target.OnFocus(func(on bool) { enter, space = on, on })
 	target.OnKey(func(k ui.KeyEvent) bool {
 		switch k.Key {
 		case ui.KeyEnter:
@@ -47,10 +51,12 @@ func (h *HandoffOnRemoval) Watch(source ui.Element) {
 	h.onRemoval(&focused)
 }
 
-// WatchWithin tracks a branch whose focusable children are private.
+// WatchWithin requires a private wrapper with an unused OnFocusLeave slot.
 func (h *HandoffOnRemoval) WatchWithin(branch ui.Element) {
 	var focused bool
-	ui.Watch(branch.FocusWithin, func(on, _ bool) { focused = on })
+	ui.Effect(func() { focused = branch.FocusWithin() })
+	// A parent can remove the branch before its effect sees a host blur.
+	branch.OnFocusLeave(func() { focused = false })
 	h.onRemoval(&focused)
 }
 
@@ -68,16 +74,16 @@ func (h *HandoffOnRemoval) onRemoval(focused *bool) {
 			if occupied() {
 				return
 			}
-			if h.Candidates == nil {
-				h.Target.Focus()
-				return
+			targets := []ui.Element{h.Target}
+			if h.Candidates != nil {
+				targets = h.Candidates()
 			}
-			for _, target := range h.Candidates() {
+			for _, target := range targets {
 				// Resolving candidates and focusing one can both redirect focus.
 				if occupied() {
 					return
 				}
-				target.Focus()
+				target.Focus(ui.FocusOptions{PreventScroll: h.PreventScroll})
 			}
 		})
 	})

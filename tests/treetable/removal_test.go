@@ -50,3 +50,39 @@ func TestRemovedBulkBarReturnsToRows(t *testing.T) {
 		t.Fatalf("Down after clear moved to %q, want b", got)
 	}
 }
+
+func TestBulkActionBlurBeforeRemoval(t *testing.T) {
+	tree, err := treetable.NewState([]treetable.Row{{ID: "a", Label: "Alpha", Children: []treetable.Row{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tree.Close)
+	tree.SetChecked("a", true)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		treetable.CollectionView(tree, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+			BatchMode: ui.NewSignal(true),
+			BulkActions: func() []selectionbar.Action {
+				if tree.CheckedLeafCount() == 0 {
+					return nil
+				}
+				return []selectionbar.Action{{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() {
+					c.Blur()
+					tree.SetChecked("a", false)
+				}}}
+			},
+			Tree: treetable.Options{Label: prop.Str("Archived")},
+		}).Style(s.Height(480))
+	}, testkit.WithSize(640, 640), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	h.MustFocus("Restore")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(4)
+	if tree.CheckedLeafCount() != 0 {
+		t.Fatal("bulk action did not run")
+	}
+	if ui.Untrack(c.Root().FocusWithin) {
+		t.Fatal("removing the bar overrode host blur")
+	}
+}

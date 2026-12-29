@@ -88,3 +88,108 @@ func TestHandoffOnRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestHandoffWithinRemoval(t *testing.T) {
+	for _, mode := range []string{"remove", "blur", "move", "whole", "hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			var c *ui.Context
+			var child, host, target ui.Element
+			visible := ui.NewSignal(true)
+			whole := ui.NewSignal(true)
+			tt := newTester(t, func() {
+				c = ui.Current()
+				host = ui.Button("Host")
+				ui.Show(whole, func() {
+					var h HandoffOnRemoval
+					target = ui.Button("Target")
+					h.Bind(target)
+					ui.Show(visible, func() {
+						wrapper := ui.Column()
+						h.WatchWithin(wrapper)
+						wrapper.Children(func() {
+							child = ui.Button("Child").OnClick(func() {
+								switch mode {
+								case "blur":
+									c.Blur()
+								case "move":
+									host.Focus()
+								case "whole":
+									whole.Set(false)
+								}
+								visible.Set(false)
+							})
+						})
+					})
+				})
+			})
+			child.Focus()
+			tt.Frame()
+			if mode == "hidden" {
+				tt.SetWindowHidden(true)
+				visible.Set(false)
+			} else {
+				tt.Key(0, ui.KeyEnter)
+			}
+			tt.Frame()
+			tt.Frame()
+			if target.Focused() != (mode == "remove") || host.Focused() != (mode == "move") {
+				t.Fatalf("target=%v host=%v", target.Focused(), host.Focused())
+			}
+			if mode == "whole" && target.Valid() {
+				t.Fatal("target not removed")
+			}
+		})
+	}
+}
+
+func TestHandoffBindRejectsInheritedRepeat(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		var source, target, other ui.Element
+		visible := ui.NewSignal(true)
+		clicks := 0
+		tt := newTester(t, func() {
+			var h HandoffOnRemoval
+			other = ui.Button("Other")
+			target = ui.Button("Target").OnClick(func() { clicks++ })
+			h.Bind(target)
+			ui.Show(visible, func() { source = ui.Button("Source"); h.Watch(source) })
+		})
+		source.Focus()
+		tt.KeyPress(0, key)
+		visible.Set(false)
+		tt.Frame()
+		tt.Frame()
+		if source.Valid() || !target.Focused() {
+			t.Fatal("expected removal and focus handoff")
+		}
+		tt.KeyRepeat(0, key)
+		tt.KeyRelease(0, key)
+		if clicks != 0 {
+			t.Fatal("inherited press activated target")
+		}
+		tt.Key(0, key)
+		if clicks != 1 {
+			t.Fatal("fresh press was lost")
+		}
+		other.Focus()
+		target.Focus()
+		tt.KeyRepeat(0, key)
+		tt.KeyRelease(0, key)
+		if clicks != 1 {
+			t.Fatal("repeat activated a refocused target")
+		}
+		tt.SetWindowActive(false)
+		tt.SetWindowActive(true)
+		next := ui.KeyEnter
+		if key == ui.KeyEnter {
+			next = ui.KeySpace
+		}
+		tt.Key(0, next)
+		if clicks != 2 {
+			t.Fatal("new key was lost after window reactivation")
+		}
+		if err := tt.Click("Target"); err != nil || clicks != 3 {
+			t.Fatalf("click after handoff: clicks=%d err=%v", clicks, err)
+		}
+	}
+}
