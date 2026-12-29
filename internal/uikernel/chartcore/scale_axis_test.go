@@ -478,13 +478,11 @@ func TestFitTrendXSlidingWindowMeasuresBoundedCandidates(t *testing.T) {
 	}
 }
 
-func TestHitTestBarMarkNegativeSpan(t *testing.T) {
-	// Negative bar preserves baseline-to-value direction (Lo > Hi).
-	if !HitTestBarMark(0.5, 0.35, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.5, Hi: 0.2}, false) {
-		t.Fatal("HitTestBarMark rejected point inside negative bar span (Lo > Hi)")
-	}
-	if HitTestBarMark(0.5, 0.7, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.5, Hi: 0.2}, false) {
-		t.Fatal("HitTestBarMark accepted point outside negative bar span")
+func TestBarMarkBoxNegativeSpan(t *testing.T) {
+	// Negative bars preserve baseline-to-value direction.
+	box := BarMarkBox(Rect{W: 100, H: 100}, Span{Lo: .25, Hi: .75}, Span{Lo: .5, Hi: .25}, false, 1)
+	if box != (Rect{X: 25, Y: 50, W: 50, H: 25}) {
+		t.Fatalf("negative bar bounds = %+v", box)
 	}
 }
 

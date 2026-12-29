@@ -113,22 +113,27 @@ func (m *barMarks) add(key string, v barMark) {
 
 // hitSeries resolves the emphasized series ID for category index catIdx at
 // local pointer coordinates (x, y), scanning only marks belonging to catIdx
-// in reverse draw order so overlapping marks keep exact top-most precedence.
-func (m *barMarks) hitSeries(catIdx int, x, y, w, h float32, horizontal bool, series []chartcore.TrendSeries) string {
-	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || w <= 0 || h <= 0 {
+// in reverse order. Highlighted bars paint above their faded neighbors.
+func (m *barMarks) hitSeries(catIdx int, x, y float32, positions *barPositions, series []chartcore.TrendSeries, highlight string) string {
+	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || positions.plot.Empty() {
 		return ""
 	}
-	cat, val := chartcore.BarPointerCoords(x, y, w, h, horizontal)
+	point := positions.point(x, y)
+	var hit string
 	for j := m.byCat[catIdx]; j != 0; {
 		hm := &m.items[j-1]
 		j = hm.previousHit
-		if chartcore.HitTestBarMark(cat, val, hm.category, hm.numeric, hm.hairline) {
-			if hm.series >= 0 && hm.series < len(series) {
-				return series[hm.series].ID
+		if hm.box(positions.plot, 1, positions.scale).Contains(point) {
+			id := series[hm.series].ID
+			if highlight == "" || id == highlight {
+				return id
+			}
+			if hit == "" {
+				hit = id
 			}
 		}
 	}
-	return ""
+	return hit
 }
 
 func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout, prevCount int) *barMarks {
@@ -328,7 +333,12 @@ func (m *barMarks) transitionBands(old *barMarks, q float32) {
 	}
 }
 
-func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartState, o BarChartOptions, highlight string, selected int, t *theme.Tokens) {
+func (v *barMark) box(r ui.Rect, q, scale float32) ui.Rect {
+	x, y := v.at(q)
+	return uiRect(chartcore.BarMarkBox(coreRect(r), x, y, v.horizontal, scale))
+}
+
+func (m *barMarks) draw(positions *barPositions, p *ui.Painter, r ui.Rect, q float32, state *BarChartState, o BarChartOptions, highlight string, selected int, t *theme.Tokens) {
 	s := &state.core.Trend
 	seriesList := s.Series()
 	m.seriesInk = chartcore.ResizeSlice(m.seriesInk, len(seriesList))
@@ -342,17 +352,9 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 	}
 	scale := p.Scale()
 	draw := func(v *barMark) {
-		x, y := v.at(q)
-		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
-		// Rasterization rounds both edges independently. Keep a subpixel
-		// category in the pixel containing its center, even on a dense grid.
-		start, span := &box.X, &box.W
-		if v.horizontal {
-			start, span = &box.Y, &box.H
-		}
-		if *span > 0 && *span*scale < 1 {
-			*start = float32(math.Floor(float64((*start+*span/2)*scale))) / scale
-			*span = 1 / scale
+		box := v.box(r, q, scale)
+		if len(positions.moving) > 0 && !v.target && !v.zero && !v.hairline {
+			positions.hits = append(positions.hits, paintedBar{box, v.index})
 		}
 		if v.target || v.hairline && ((v.horizontal && box.W < 1) || (!v.horizontal && box.H < 1)) {
 			size := float32(1)
@@ -450,15 +452,47 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 type barPositions struct {
 	layout uint64
 	moving []float32
+	plot   ui.Rect
+	scale  float32
+	hits   []paintedBar
 }
 
-func (b *barPositions) sample(m *barMarks, q float32, layout uint64) {
+type paintedBar struct {
+	box   ui.Rect
+	index int
+}
+
+func (b *barPositions) point(x, y float32) ui.Point {
+	return ui.Point{X: b.plot.X + x, Y: b.plot.Y + y}
+}
+
+// Reordering can place several categories under one pointer. Keep the
+// painted order, including the extra layer for emphasized dense bars.
+func (b *barPositions) markHit(x, y float32) int {
+	p := b.point(x, y)
+	for i := len(b.hits) - 1; i >= 0; i-- {
+		if b.hits[i].box.Contains(p) {
+			return b.hits[i].index + 1
+		}
+	}
+	return 0
+}
+
+func (b *barPositions) sample(m *barMarks, q float32, layout uint64, plot ui.Rect, scale float32) {
+	b.plot, b.scale = plot, scale
+	b.hits = b.hits[:0]
+	if cap(b.hits) > 512 && len(m.items) < cap(b.hits)/4 {
+		b.hits = nil
+	}
 	b.layout = layout
 	b.moving = b.moving[:0]
 	if cap(b.moving) > 512 && len(m.byCat) < cap(b.moving)/4 {
 		b.moving = nil
 	}
 	if q < 1 && len(m.fromBands) != 0 {
+		if cap(b.hits) < len(m.items) {
+			b.hits = make([]paintedBar, 0, len(m.items))
+		}
 		b.moving = chartcore.ResizeSlice(b.moving, len(m.fromBands))
 		for i := range b.moving {
 			b.moving[i] = m.bandAt(i, q).Mid()

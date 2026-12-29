@@ -190,13 +190,13 @@ func TestBarAndSegmentedBarBoundaries(t *testing.T) {
 	if c := BarMarkCorners(BarStacked, false, true, 5, 0, BarStackEnds{}); !c.TopLeft || !c.BottomRight {
 		t.Fatalf("segmented corners = %+v", c)
 	}
-	// ProjectBarMarkSpans horizontal & vertical, BarPointerCoords invalid bounds.
+	// ProjectBarMarkSpans horizontal & vertical, BarMarkBox empty bounds.
 	hx, hy := ProjectBarMarkSpans(Span{Lo: 0.2, Hi: 0.4}, Span{Lo: 0.1, Hi: 0.8}, true)
 	if hx.Lo != 0.1 || math.Abs(float64(hy.Lo-0.6)) > 1e-5 {
 		t.Fatalf("ProjectBarMarkSpans horizontal = (%+v, %+v)", hx, hy)
 	}
-	if px, py := BarPointerCoords(10, 10, 0, 100, false); px != -1 || py != -1 {
-		t.Fatalf("BarPointerCoords zero width = (%v, %v)", px, py)
+	if box := BarMarkBox(Rect{H: 100}, hx, hy, true, 1); box.W != 0 {
+		t.Fatalf("unexpected width: %v", box)
 	}
 
 	// BarReadoutOrderCache: empty Clear, sortByValue with NaNs and zeros, cache hit, and Clear.

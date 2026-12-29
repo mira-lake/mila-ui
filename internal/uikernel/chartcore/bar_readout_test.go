@@ -265,19 +265,22 @@ func TestBarStateGeometryCornersAndMotion(t *testing.T) {
 		t.Fatalf("zero value corners should be empty: %+v", c)
 	}
 
-	catP, valP := BarPointerCoords(50, 25, 100, 100, false)
-	if catP != 0.5 || valP != 0.75 {
-		t.Fatalf("BarPointerCoords vert = (%g, %g)", catP, valP)
+	plot := Rect{X: 10, Y: 20, W: 100, H: 100}
+	thin := Span{Lo: .25, Hi: .251}
+	full := Span{Lo: 0, Hi: 1}
+	for _, horizontal := range []bool{false, true} {
+		x, y := ProjectBarMarkSpans(thin, full, horizontal)
+		box := BarMarkBox(plot, x, y, horizontal, 2)
+		want := Rect{X: 35, Y: 20, W: .5, H: 100}
+		if horizontal {
+			want = Rect{X: 10, Y: 45, W: 100, H: .5}
+		}
+		if box != want {
+			t.Fatalf("horizontal=%v: got %+v, want %+v", horizontal, box, want)
+		}
 	}
-	catH, valH := BarPointerCoords(50, 25, 100, 100, true)
-	if catH != 0.25 || valH != 0.5 {
-		t.Fatalf("BarPointerCoords horiz = (%g, %g)", catH, valH)
-	}
-	if !HitTestBarMark(0.5, 0.5, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.2, Hi: 0.8}, false) {
-		t.Fatal("HitTestBarMark should hit")
-	}
-	if HitTestBarMark(0.5, 0.5, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.2, Hi: 0.8}, true) {
-		t.Fatal("HitTestBarMark should ignore zero hairline")
+	if box := BarMarkBox(plot, full, Span{Lo: .5, Hi: .5}, false, 1); box.H != 0 {
+		t.Fatalf("zero mark has a hit area: %+v", box)
 	}
 	hbV := BarHighlightBand(Rect{X: 0, Y: 0, W: 100, H: 100}, band, false)
 	hbH := BarHighlightBand(Rect{X: 0, Y: 0, W: 100, H: 100}, band, true)
