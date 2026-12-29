@@ -50,7 +50,8 @@ const (
 
 // FocusedPerimeterTrack returns the subdued used-segment stroke paired with a
 // focused perimeter active color by mixing active toward backdrop (falling back
-// to Canvas when unset).
+// to Canvas when unset). Under high contrast it enforces WCAG non-text 3:1
+// against Canvas and backdrop.
 func FocusedPerimeterTrack(tok *theme.Tokens, active, backdrop s.Color) s.Color {
 	if tok == nil || active.A == 0 {
 		return s.Color{}
@@ -58,12 +59,20 @@ func FocusedPerimeterTrack(tok *theme.Tokens, active, backdrop s.Color) s.Color 
 	if !backdrop.IsSet() {
 		backdrop = tok.Surface.Canvas
 	}
+	hc := tok.HighContrast
 	ratio := focusedPerimeterTrackMix
 	switch {
-	case tok.HighContrast:
+	case hc:
 		ratio = focusedPerimeterTrackHighContrast
 	case tok.Traits.StrokeElevation:
 		ratio = focusedPerimeterTrackStrokedMix
 	}
-	return backdrop.Mix(active, ratio)
+	dim := backdrop.Mix(active, ratio)
+	if hc {
+		dim = FitInk(dim, tok.Surface.Canvas, theme.ContrastNonText, active)
+		if backdrop != tok.Surface.Canvas {
+			dim = FitInk(dim, backdrop, theme.ContrastNonText, active)
+		}
+	}
+	return dim
 }

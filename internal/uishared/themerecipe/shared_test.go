@@ -210,6 +210,38 @@ func TestFocusedPerimeterTrackContrastAndSeparation(t *testing.T) {
 			}
 		}
 	}
+
+	// Custom high-contrast accents must still clear WCAG non-text 3:1 against
+	// both Canvas and card surfaces (including Light Plan's tinted card wash).
+	for _, accentHex := range []string{"#686868", "#D00000"} {
+		t.Run("LightHC/Accent_"+accentHex, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{
+				Mode:         theme.AppearanceLight,
+				HighContrast: true,
+				Accent:       s.Hex(accentHex),
+			})
+			tok := app.Tokens()
+			planSurf := theme.Composite(tok.Accent.Green.Surface, tok.Surface.Canvas)
+			for _, surf := range []struct {
+				name string
+				col  s.Color
+			}{
+				{"raised", tok.Surface.Raised},
+				{"plan", planSurf},
+			} {
+				dim := themerecipe.FocusedPerimeterTrack(&tok, tok.Focus.Ring, surf.col)
+				if cr := theme.ContrastRatio(dim, tok.Surface.Canvas); cr < theme.ContrastNonText {
+					t.Errorf("%s %s: dim %v vs canvas %v contrast = %.3f, want >= %.1f", accentHex, surf.name, dim, tok.Surface.Canvas, cr, theme.ContrastNonText)
+				}
+				if cr := theme.ContrastRatio(dim, surf.col); cr < theme.ContrastNonText {
+					t.Errorf("%s %s: dim %v vs %s %v contrast = %.3f, want >= %.1f", accentHex, surf.name, dim, surf.name, surf.col, cr, theme.ContrastNonText)
+				}
+				if cr := theme.ContrastRatio(tok.Focus.Ring, dim); cr <= 1.2 {
+					t.Errorf("%s %s: Focus.Ring %v vs dim %v collapsed (contrast = %.3f)", accentHex, surf.name, tok.Focus.Ring, dim, cr)
+				}
+			}
+		})
+	}
 }
 
 // Both washes use the same operands. Check the two weights separately,
