@@ -29,6 +29,7 @@ type pendingFileAnchor struct {
 
 type pendingTextAnchor struct {
 	token, badge string
+	labelOnly    bool
 	fileEpoch    uint64
 	fileSource   weak.Pointer[dropzone.State]
 	id           string
@@ -89,7 +90,16 @@ func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string,
 	}
 	text, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 	dropped := s.insertAnchors([]pendingTextAnchor{{id: id, category: category, label: label, token: token, badge: badge}}, selStart, selEnd)
-	s.recordMaterialEdit(text, display, refs)
+	var labels []string
+	if _, known := s.att.presentedFileIDs[id]; known && category != "paste" {
+		labels = append(labels, id)
+	}
+	for _, ref := range dropped {
+		if anchorFromRef(ref).Category != "paste" {
+			labels = append(labels, ref.ID)
+		}
+	}
+	s.recordMaterialEdit(text, display, refs, labels...)
 	// Rebinding an inline label leaves independently selected files available.
 	// A collapsed paste, however, must not be sent after its last token is replaced.
 	changed := false
@@ -244,7 +254,10 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 	if state == nil || id == "" {
 		return
 	}
+	// A deferred insertion may run after a frame has observed new deliveries.
+	_, known := state.att.presentedFileIDs[id]
 	state.att.pendingTextAnchors = append(state.att.pendingTextAnchors, pendingTextAnchor{
+		labelOnly:         known && category != "paste",
 		id:                id,
 		category:          category,
 		label:             label,
@@ -286,6 +299,7 @@ func syncInlineAttachmentAnchors(
 	if !state.att.knownFilesSynced {
 		state.att.knownFilesSynced = true
 		state.att.knownFileIDs = fileIDs(files)
+		state.att.presentedFileIDs = state.att.knownFileIDs
 		return
 	}
 	if files.Len() == 0 && len(state.att.knownFileIDs) == 0 {
@@ -417,7 +431,13 @@ func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, fil
 		start, end := first.placement(s)
 		before, display, refs := s.Text, s.ed.pillProj.Display, s.ed.refs
 		dropped := s.insertAnchors(batch, start, end)
-		s.recordMaterialEdit(before, display, refs)
+		var labels []string
+		for _, req := range batch {
+			if req.labelOnly {
+				labels = append(labels, req.id)
+			}
+		}
+		s.recordMaterialEdit(before, display, refs, labels...)
 		// Apply the same shift to delivered batches and to selections
 		// still waiting for their files.
 		if len(queued) > 0 || len(s.att.pendingFileAnchors) > 0 {

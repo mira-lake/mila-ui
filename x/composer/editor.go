@@ -139,7 +139,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	if restored {
 		if prevText != state.Text || prevDisplay != rawDisplay {
-			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo)
+			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo, materials.labelOnlyIDs...)
 		}
 		dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs)
 		if !state.restoreMaterials(materials, files, o, dropped...) {

@@ -353,6 +353,13 @@ func Composer(state *State, o Options) ui.Element {
 		st.preserveSelection()
 		st.changes = changes
 		st.mountedOptions = &b.o
+		// Signals can reconcile a new file before the host inserts its label.
+		// Keep the last presented selection until this frame has finished.
+		ui.AfterFrame(func() {
+			if b.current() {
+				st.att.presentedFileIDs = st.att.knownFileIDs
+			}
+		})
 		st.queueChanges = ui.NewSignal(uint64(0))
 		st.deferAnchors = func() {
 			if !b.current() || b.holdAnchors {

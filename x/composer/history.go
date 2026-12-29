@@ -31,12 +31,14 @@ type materialHistory struct {
 	hadFiles bool
 	epoch    uint64
 	files    []dropzonecore.HistoryItem
-	snippets []snippetUndo
+	// Editing a label alone leaves its file in place in both directions.
+	labelOnlyIDs []string
+	snippets     []snippetUndo
 }
 
 // A host-driven display write joins the previous native edit. Mark user
 // replacements for ReplaceText and capture only the rows they displaced.
-func (s *State) recordMaterialEdit(text, display string, refs []composercore.TrackedRef) {
+func (s *State) recordMaterialEdit(text, display string, refs []composercore.TrackedRef, labelOnlyIDs ...string) {
 	if text == s.Text || !s.ed.editorHandle.Valid() {
 		return
 	}
@@ -45,11 +47,12 @@ func (s *State) recordMaterialEdit(text, display string, refs []composercore.Tra
 	// further removals against the original references, in their old order.
 	if s.ed.pendingHistory && len(s.ed.refArchive) > 0 {
 		entry := &s.ed.refArchive[len(s.ed.refArchive)-1]
+		entry.materials.labelOnlyIDs = append(entry.materials.labelOnlyIDs, labelOnlyIDs...)
 		entry.materials.capture(s, entry.refs)
 		s.trimHistoryData()
 		return
 	}
-	s.archiveRefsSnapshot(text, display, refs, false)
+	s.archiveRefsSnapshot(text, display, refs, false, labelOnlyIDs...)
 	s.ed.pendingHistory = true
 }
 
@@ -85,7 +88,7 @@ func (h *materialHistory) capture(s *State, refs []composercore.TrackedRef) {
 					break
 				}
 			}
-		} else if h.sameSource(files) {
+		} else if h.sameSource(files) && !slices.Contains(h.labelOnlyIDs, ref.ID) {
 			if item, ok := dropzonecore.CaptureHistoryItem(files, ref.ID); ok {
 				for _, old := range oldFiles {
 					if old.Index <= item.Index {
@@ -142,7 +145,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 		delete(s.att.attachmentAnchors, ref.ID)
 		if anchorFromRef(ref).Category == "paste" {
 			changed = s.RemovePastedSnippet(ref.ID) || changed
-		} else if same {
+		} else if same && !slices.Contains(h.labelOnlyIDs, ref.ID) {
 			if s.att.viewerFiles == files && s.att.viewerRequest.Origin.Item == ref.ID {
 				s.invalidateAttachmentViewer()
 			}
@@ -201,7 +204,7 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 	return live()
 }
 
-func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool) {
+func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool, labelOnlyIDs ...string) {
 	if s == nil {
 		return
 	}
@@ -214,6 +217,7 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 		display: display,
 		refs:    composercore.CloneTrackedRefs(refs),
 	}
+	entry.materials.labelOnlyIDs = labelOnlyIDs
 	entry.materials.capture(s, refs)
 	if len(s.ed.refArchive) >= maxRefArchiveEntries {
 		copy(s.ed.refArchive, s.ed.refArchive[1:])
