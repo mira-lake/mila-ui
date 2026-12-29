@@ -678,6 +678,11 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						return
 					}
 					if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 {
+						if key != lastActiveKey {
+							// Native type-ahead moved the selection independently of syncActive.
+							pointerActive = false
+							replacement = ""
+						}
 						*activePtr = idx
 						lastActiveKey = key
 						return
@@ -697,6 +702,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					dis bool
 					loc string
 				}
+				// Several data updates may arrive before Visible reflects ScrollTo.
+				pendingReveal := false
+				ui.AfterFrame(func() { pendingReveal = false })
 				initData := false
 				readers.WatchAny(func() any {
 					return menuRefreshKey{
@@ -715,7 +723,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					nextRows, nextItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
 					first, end := list.Visible()
-					reveal := !pointerActive && env.openSig.Peek() && ui.Untrack(list.FocusWithin) && *activePtr >= first && *activePtr < end
+					reveal := !pointerActive && env.openSig.Peek() && ui.Untrack(list.FocusWithin) && (pendingReveal || *activePtr >= first && *activePtr < end)
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of
@@ -733,6 +741,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					itemsSig.Set(nextItems)
 					previous := lastActiveKey
+					pendingReveal = reveal
 					syncActive(*activePtr, reveal)
 					if lastActiveKey != previous {
 						replacement = lastActiveKey

@@ -1032,7 +1032,10 @@ func TestLabelsInvalidOverridesDiagnosticPrefix(t *testing.T) {
 
 func TestFilterRefreshViewport(t *testing.T) {
 	for _, style := range []filter.MenuStyle{filter.ClickMenu, filter.CascadingMenu} {
-		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field", "escape", "right", "enter"} {
+		for _, mode := range []string{"move", "browse", "disable", "delete", "branch", "hover", "replace", "field", "escape", "right", "enter", "twice", "type", "remove"} {
+			if style != filter.ClickMenu && (mode == "twice" || mode == "type" || mode == "remove") {
+				continue
+			}
 			scrollField := mode == "field" || mode == "right" || mode == "enter"
 			if (mode == "branch" || scrollField || mode == "escape") && style != filter.CascadingMenu {
 				continue
@@ -1042,6 +1045,9 @@ func TestFilterRefreshViewport(t *testing.T) {
 				opts := make([]filter.Option, 100)
 				for i := range opts {
 					opts[i] = filter.Option{ID: strconv.Itoa(i), Label: "Choice " + strconv.Itoa(i)}
+				}
+				if mode == "type" {
+					opts[3].Label = "Zebra"
 				}
 				fs[0].Options = opts
 				if mode == "branch" || scrollField {
@@ -1119,7 +1125,7 @@ func TestFilterRefreshViewport(t *testing.T) {
 					}
 					return
 				}
-				if mode == "browse" || mode == "replace" {
+				if mode == "remove" || mode == "browse" || mode == "replace" {
 					pt := row.Bounds.Center()
 					if style == filter.CascadingMenu {
 						pt.X = access(t, h.Tester, ui.RoleMenu, fs[0].Label).Bounds.X + 2
@@ -1136,6 +1142,17 @@ func TestFilterRefreshViewport(t *testing.T) {
 				case "hover":
 					h.MoveTo(access(t, h.Tester, ui.RoleMenuItemRadio, "Choice 2").Bounds.Center())
 					opts[2], opts[99] = opts[99], opts[2]
+				case "remove":
+					fs[0].Options = append(opts[:1], opts[2:]...)
+				case "twice":
+					opts[1], opts[40] = opts[40], opts[1]
+					data.Set(fs)
+					ui.Flush()
+					opts[40], opts[80] = opts[80], opts[40]
+				case "type":
+					h.MoveTo(access(t, h.Tester, ui.RoleMenuItemRadio, "Choice 2").Bounds.Center())
+					h.Key(0, ui.KeyZ)
+					opts[3], opts[99] = opts[99], opts[3]
 				case "replace":
 					opts[1].Disabled = true
 				case "move", "browse":
@@ -1166,7 +1183,15 @@ func TestFilterRefreshViewport(t *testing.T) {
 					if len(got) > 0 {
 						t.Fatal("orphaned branch submitted")
 					}
-				case "move":
+				case "type":
+					if !visible("Zebra") {
+						t.Error("lost type-ahead selection")
+					}
+					h.Key(0, ui.KeyEnter)
+					if len(got) != 1 || len(got[0].Values) != 1 || got[0].Values[0] != "3" {
+						t.Fatalf("type-ahead did not select Zebra: %v", got)
+					}
+				case "move", "twice":
 					if !visible("Choice 1") {
 						t.Fatal("lost highlighted row")
 					}
@@ -1174,7 +1199,7 @@ func TestFilterRefreshViewport(t *testing.T) {
 					if visible("Choice 2") {
 						t.Fatal("followed pointer target")
 					}
-				case "replace":
+				case "replace", "remove":
 					if visible("Choice 0") || visible("Choice 2") {
 						t.Fatal("replacement interrupted browsing")
 					}

@@ -253,7 +253,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			replacement = false
 			active.Set(cur.next("", 1))
 		} else if !cur.selectable(id) {
-			replacement = id != ""
+			replacement = len(prev.rows) != 0
 			active.Set(cur.next("", 1))
 		}
 	}

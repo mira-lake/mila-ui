@@ -148,6 +148,9 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}))
 	editor.Controls(list.Element)
 
+	// Visible still describes the previous layout until ScrollTo runs.
+	pendingReveal := false
+	ui.AfterFrame(func() { pendingReveal = false })
 	type location struct {
 		projection *projection
 		id         string
@@ -158,18 +161,27 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		cur := next.(location)
 		prev, _ := previous.(location)
 		p, old := cur.projection, prev.projection
+		var align s.Alignment
 		if old != nil && (p.scope != old.scope || p.query != old.query) {
 			list.ScrollTo(0, s.Start)
 		} else if old != nil && old != p && prev.id != "" {
 			// A refresh may change heights even when the row index is stable.
 			// Preserve the viewport if the user has scrolled past the highlight.
 			first, end := list.Visible()
-			if at := old.byID[prev.id]; !ui.Untrack(editor.Focused) || at < first || at >= end {
+			if at := old.byID[prev.id]; !ui.Untrack(editor.Focused) || !pendingReveal && (at < first || at >= end) {
 				return
+			}
+			// A retained row can still report its old position until layout.
+			// Use the nearest edge when its new index is outside the viewport.
+			if at := p.byID[cur.id]; at < first {
+				align = s.Start
+			} else if at >= end {
+				align = s.End
 			}
 		}
 		if at := p.byID[cur.id]; cur.id != "" && (prev.id != "" || at > 1) {
-			list.ScrollTo(at, 0)
+			pendingReveal = true
+			list.ScrollTo(at, align)
 		}
 	})
 }

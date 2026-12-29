@@ -440,7 +440,7 @@ func TestQueryRevealsActiveResult(t *testing.T) {
 }
 
 func TestResultRefreshViewport(t *testing.T) {
-	for _, mode := range []string{"browse", "height", "replace", "repeat"} {
+	for _, mode := range []string{"browse", "height", "replace", "repeat", "restore", "click", "twice", "move", "enable"} {
 		t.Run(mode, func(t *testing.T) {
 			s := commandpalette.NewState()
 			s.Open.Set(true)
@@ -462,8 +462,47 @@ func TestResultRefreshViewport(t *testing.T) {
 				if row, ok := tt.AccessByRole(ui.RoleListItem, "Command 0"); ok && !row.Offscreen {
 					t.Fatal("interrupted browsing")
 				}
-			case "replace":
+			case "twice", "move":
+				tt.Key(0, ui.KeyDown)
+				optionPoint(t, tt, "Command 1")
+				if mode == "twice" {
+					items[1], items[40] = items[40], items[1]
+					data.Set(items)
+					ui.Flush()
+					items[40], items[75] = items[75], items[40]
+				} else {
+					items[1], items[75] = items[75], items[1]
+				}
+				data.Set(items)
+				tt.Frame()
+				optionPoint(t, tt, "Command 1")
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "1" {
+					t.Fatalf("changed selection %q", chosen)
+				}
+			case "enable":
 				tt.Scroll(optionPoint(t, tt, "Command 1"), 0, 1200)
+				tt.Frame()
+				for i := range items {
+					items[i].Disabled = true
+				}
+				data.Set(items)
+				tt.Frame()
+				for i := range items {
+					items[i].Disabled = false
+				}
+				data.Set(items)
+				tt.Frame()
+				if row, ok := tt.AccessByRole(ui.RoleListItem, "Command 0"); ok && !row.Offscreen {
+					t.Fatal("re-enable interrupted browsing")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "" {
+					t.Fatalf("submitted hidden item %q on re-enable", chosen)
+				}
+			case "replace", "restore", "click":
+				pt := optionPoint(t, tt, "Command 1")
+				tt.Scroll(pt, 0, 1200)
 				tt.Frame()
 				data.Set(items[1:])
 				tt.Frame()
@@ -473,6 +512,20 @@ func TestResultRefreshViewport(t *testing.T) {
 				tt.Key(0, ui.KeyEnter)
 				if chosen != "" {
 					t.Fatalf("submitted hidden replacement %q", chosen)
+				}
+				if mode != "replace" {
+					tt.Scroll(pt, 0, -1500)
+					tt.Frame()
+					first := optionPoint(t, tt, "Command 1")
+					if mode == "click" {
+						tt.ClickAt(first)
+					} else {
+						tt.Key(0, ui.KeyEnter)
+					}
+					if chosen != "1" {
+						t.Fatalf("visible replacement blocked: %q", chosen)
+					}
+					return
 				}
 				tt.Key(0, ui.KeyDown)
 				tt.Key(0, ui.KeyEnter)
