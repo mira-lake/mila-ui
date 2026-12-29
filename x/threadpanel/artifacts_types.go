@@ -410,3 +410,17 @@ func joinMiddleDot(parts ...string) string {
 func pathBaseOrTitle(path, title string) string {
 	return threadcore.PathBaseOrTitle(path, title)
 }
+
+func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
+	timeSlot := max(float32(48), measuredTimeWidth)
+	switch {
+	case hasMultiVersion && hasTimestamps:
+		return max(float32(88), 36+timeSlot)
+	case hasTimestamps:
+		return max(float32(58), timeSlot+10)
+	case hasMultiVersion:
+		return 36
+	default:
+		return 0
+	}
+}
