@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -70,7 +71,16 @@ def verify_sdk(version, sdk, sums):
         raise ValueError('SDK source checksum mismatch')
 
 
+def check_gallery_version(ref):
+    if ref.startswith('refs/tags/v'):
+        tag = ref.removeprefix('refs/tags/')
+        version = json.loads((ROOT/'mygo.json').read_text())['version']
+        if tag != 'v' + version:
+            raise ValueError(f'mygo.json version {version} does not match release tag {tag}')
+
+
 def main():
+    check_gallery_version(os.environ.get('GITHUB_REF', ''))
     version = required_version(go_json('mod', 'edit', '-json', 'go.mod'))
     sums = [line.split() for line in (ROOT/'go.sum').read_text().splitlines()]
     sdk = go_json('list', '-mod=readonly', '-m', '-json', MODULE)

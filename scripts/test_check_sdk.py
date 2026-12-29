@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name('check-sdk.py').resolve()
@@ -26,8 +27,16 @@ class SDKCheckTest(unittest.TestCase):
 
     def run_check(self, workspace='off'):
         return subprocess.run([sys.executable, 'scripts/check-sdk.py'], cwd=self.root,
-                              env=dict(os.environ, GOWORK=workspace, GOPROXY='off'),
+                              env=dict(os.environ, GOWORK=workspace, GOPROXY='off', GITHUB_REF=''),
                               capture_output=True, text=True, timeout=30)
+
+    def test_gallery_version_follows_release_tags(self):
+        with patch.object(check, 'ROOT', self.root):
+            check.check_gallery_version('refs/heads/main')
+            (self.root/'mygo.json').write_text('{"version":"0.2.0"}')
+            check.check_gallery_version('refs/tags/v0.2.0')
+            with self.assertRaisesRegex(ValueError, 'mygo.json'):
+                check.check_gallery_version('refs/tags/v0.3.0')
 
     def test_resolved_sdk_matches_repository_pin_and_checksums(self):
         result = self.run_check()
