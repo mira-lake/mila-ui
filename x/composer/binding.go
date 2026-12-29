@@ -473,6 +473,14 @@ func (b *composerBinding) observe() {
 func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 	st, o, c := b.state, f.o, b.ctx
 	if o.disabled || f.paused {
+		// Native read-only mode cancels marked text. Blur first so the
+		// editor can deliver its pending composition to the owning draft.
+		if editor := b.editor; editor != nil && editor.Valid() && editor.Composing() {
+			mount.Blur(editor.Element)
+			if !b.current() {
+				return false
+			}
+		}
 		st.retireTransientUI()
 		if ctx := o.Toolbar.Context.State; ctx != nil {
 			ctx.Dismiss()

@@ -600,7 +600,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	}))
 	lines := editor.TrackLines()
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
-	live := func() bool { return editor.Valid() && b.enabled() && slot == state.editorSlotKey() }
+	// Losing input can commit an in-flight composition. The final edit
+	// still belongs to this draft even after the host stops new actions.
+	ownsDraft := func() bool {
+		return b.current() && b.editor == editor && editor.Valid() && slot == state.editorSlotKey()
+	}
+	live := func() bool { return ownsDraft() && !b.gate.Blocked() }
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
@@ -709,7 +714,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	})
 	editor.OnChange(func() {
-		if !live() || readers.PeekBool(b.o.ReadOnly) {
+		if !ownsDraft() || readers.PeekBool(b.o.ReadOnly) {
 			if b.current() && b.editor == editor {
 				display.Set(b.nativeText)
 			}
