@@ -98,7 +98,6 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			HasExpanded:       expanded != nil,
 			Expanded:          isExp,
 			HasContent:        hasContent,
-			HasDescription:    prop.ReadText(o.Description) != "",
 			LeadingDisclosure: o.LeadingDisclosure,
 			Width:             o.Width,
 			ExpandedWidth:     o.ExpandedWidth,
@@ -274,11 +273,9 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 
 				trigger.Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					plan := planMemo.Get()
 					red := reduced.Get()
 
 					attrs := []s.Attr{
-						s.MinHeight(plan.HeaderMinHeight),
 						s.Cursor(s.CursorPointer),
 						s.Background(s.Transparent),
 						s.Hover(s.Background(tok.Surface.Hover)),
@@ -300,13 +297,22 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					s.ColumnStart(1),
 					s.RowStart(1),
 					s.Width(s.Fill),
-					s.MinHeight(func() float32 { return planMemo.Get().HeaderMinHeight }),
 					s.Cursor(s.CursorDefault),
 					s.Background(s.Transparent),
 				)
 				if o.Flat {
 					trigger.Style(paintutil.ControlRadius(tokens))
 				}
+			}
+
+			// A pending description must not suspend disclosure or its motion.
+			trigger.Style(s.MinHeight(initial.HeaderMinHeight))
+			if o.Description != nil {
+				trigger.Style(s.MinHeight(func() float32 {
+					return cardcore.PlanExpandable(cardcore.ExpandableInput{
+						Flat: o.Flat, HasDescription: o.Description() != "",
+					}).HeaderMinHeight
+				}))
 			}
 
 			facePad := s.Padding(8, theme.SpaceControl)
@@ -373,7 +379,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 							s.MinWidth(0),
 							s.SingleLine(true),
 							paintutil.Caption(tokens),
-						).Hidden(func() bool { return desc() == "" })
+						).Hidden(true).Hidden(func() bool { return desc() == "" })
 					}
 				})
 

@@ -431,3 +431,55 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 		})
 	}
 }
+
+func TestExpandableCardPendingDescription(t *testing.T) {
+	open := ui.NewSignal(true)
+	var src *ui.AsyncSource[string]
+	h := testkit.New(t, func() {
+		desc, supply := ui.NewAsyncSource[string]()
+		src = supply
+		card.ExpandableCard(open, card.ExpandableCardOptions{
+			Title: prop.Str("Details"), Description: desc.Get,
+		}, func() { ui.Text("Body") })
+	}, testkit.WithReduceMotion(true))
+	if !h.HasText("Body") {
+		t.Fatal("pending description hid expanded body")
+	}
+	open.Set(false)
+	h.Frame()
+	if h.HasText("Body") {
+		t.Fatal("pending description blocked collapse")
+	}
+	src.Resolve("Summary")
+	h.Frame()
+	if !h.HasText("Summary") || h.HasText("Body") {
+		t.Fatal("description did not update independently")
+	}
+}
+
+func TestFlatCardPendingDescriptionHeight(t *testing.T) {
+	var src *ui.AsyncSource[string]
+	h := testkit.New(t, func() {
+		desc, supply := ui.NewAsyncSource[string]()
+		src = supply
+		ui.Column().Children(func() {
+			for _, title := range []string{"Plain", "Pending"} {
+				opts := card.ExpandableCardOptions{Flat: true, Title: prop.Str(title)}
+				if title == "Pending" {
+					opts.Description = desc.Get
+				}
+				card.ExpandableCard(ui.NewSignal(false), opts, func() { ui.Text("Body") })
+			}
+		})
+	})
+	height := func(title string) float32 { return h.MustAccessByRole(ui.RoleDisclosure, title).Bounds.H }
+	plain := height("Plain")
+	if got := height("Pending"); got != plain {
+		t.Errorf("pending header height = %v, want %v", got, plain)
+	}
+	src.Resolve("Summary")
+	h.Frame()
+	if !h.HasText("Summary") || height("Pending") <= plain {
+		t.Fatal("resolved description did not take its own line")
+	}
+}
