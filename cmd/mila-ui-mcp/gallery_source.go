@@ -252,15 +252,13 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 		for i, arg := range node.Args {
 			args[i] = eval(arg)
 		}
-		if name == "append" && node.Ellipsis.IsValid() {
-			if len(args) != 2 {
-				return nil
-			}
-			extra, ok := dataSlice(args[1])
+		if node.Ellipsis.IsValid() {
+			last := len(args) - 1
+			extra, ok := dataSlice(args[last])
 			if !ok {
 				return nil
 			}
-			args = append(args[:1], extra...)
+			args = append(args[:last], extra...)
 		}
 		return g.call(name, args, depth+1)
 	case *ast.CompositeLit:
@@ -363,11 +361,15 @@ func (g *gallerySource) entry(literal *ast.CompositeLit, scope evalScope, depth 
 }
 
 func (g *gallerySource) call(name string, args []any, depth int) any {
-	str := func(i int) string {
-		if i < len(args) {
-			return asString(args[i])
+	// Unknown arguments must not turn runtime choices into constant branches.
+	known := func(leadingStrings int) bool {
+		for i, arg := range args {
+			_, isString := arg.(string)
+			if arg == nil || i < leadingStrings && !isString {
+				return false
+			}
 		}
-		return ""
+		return len(args) >= leadingStrings
 	}
 	switch name {
 	case "append":
@@ -383,23 +385,34 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 			}
 		}
 	case "galleryText":
-		if str(0) == "zh-Hans" {
-			return g.zh[str(1)]
+		if len(args) == 2 && known(2) && args[0] == "zh-Hans" {
+			return g.zh[args[1].(string)]
 		}
 	case "fmt.Sprint":
-		return fmt.Sprint(args...)
+		if known(0) {
+			return fmt.Sprint(args...)
+		}
 	case "fmt.Sprintf":
-		if len(args) > 0 {
-			return fmt.Sprintf(str(0), args[1:]...)
+		if known(1) {
+			return fmt.Sprintf(args[0].(string), args[1:]...)
 		}
 	case "strings.ReplaceAll":
-		return strings.ReplaceAll(str(0), str(1), str(2))
+		if len(args) == 3 && known(3) {
+			return strings.ReplaceAll(args[0].(string), args[1].(string), args[2].(string))
+		}
 	case "strings.Fields":
-		return strings.Fields(str(0))
-	case "strings.HasPrefix":
-		return strings.HasPrefix(str(0), str(1))
-	case "strings.HasSuffix":
-		return strings.HasSuffix(str(0), str(1))
+		if len(args) == 1 && known(1) {
+			return strings.Fields(args[0].(string))
+		}
+	case "strings.HasPrefix", "strings.HasSuffix":
+		if len(args) != 2 || !known(2) {
+			return nil
+		}
+		text, part := args[0].(string), args[1].(string)
+		if name == "strings.HasPrefix" {
+			return strings.HasPrefix(text, part)
+		}
+		return strings.HasSuffix(text, part)
 	case "strconv.Itoa":
 		if len(args) == 1 {
 			if value, ok := args[0].(int); ok {
@@ -415,7 +428,9 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 		i := 0
 		for _, field := range fn.Type.Params.List {
 			for _, param := range field.Names {
-				if i < len(args) {
+				if _, variadic := field.Type.(*ast.Ellipsis); variadic && i <= len(args) {
+					scope[param.Name] = new(any(args[i:]))
+				} else if i < len(args) {
 					scope[param.Name] = new(copyValue(args[i]))
 				}
 				i++

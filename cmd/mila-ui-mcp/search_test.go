@@ -245,3 +245,39 @@ func TestSearchPrimaryCapability(t *testing.T) {
 		}
 	}
 }
+
+func TestQualifiedSearchRanking(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, tc := range []struct{ query, first string }{
+		{"ui/button Options", "Button-01"},
+		{"ui/markdown Streaming", "MarkdownReader-15"},
+		{"ui/annotation Embedded", "Annotation-02"},
+		{"ui/filetree Multiple", "FileTree-03"},
+		{"ui/chart Area", "AreaChart-01"},
+		{"ui/chart Donut", "PieChart-02"},
+		{"ui/card Summary", "ExpandableCard-03"},
+		{"ui/chart Gradient", "AreaChart-02"},
+		{"ui/chart Horizontal", "BarChart-02"},
+		{"ui/input Placeholder", "Input-05"},
+		{"ui/input Label", "Input-06"},
+		{"ui/badge Count", "Badge-01"},
+		{"ui/badge Presence", "Badge-05"},
+		{"ui/meter Bar", "CapacityBar-01"},
+		{"ui/theme Color", "DesignFoundation-02"},
+		{"ui/picker Clearable", "Select-05"},
+		{"ui/timer Controls", "Timer-07"},
+	} {
+		hits := c.search(searchArguments{Query: tc.query, Limit: 1})
+		var first string
+		if len(hits) > 0 {
+			first = hits[0].Code
+		}
+		if first != tc.first {
+			t.Errorf("%q: got %s, want %s", tc.query, first, tc.first)
+		}
+	}
+	hits := c.search(searchArguments{Query: "ui/button Icon", Limit: 5})
+	if !slices.ContainsFunc(hits, func(f form) bool { return f.Code == "Button-03" }) {
+		t.Error("icon button missing from first five results")
+	}
+}

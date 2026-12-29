@@ -136,10 +136,21 @@ type searchFields struct {
 }
 
 func (c searchFields) termScore(term string) int {
-	// For a package-qualified capability, a composition is as relevant as a primary form.
-	if slices.Contains(c.qualifiers, term) && slices.Contains(c.usedPackages, term) {
-		return 100 - 6*8 // Same weight as the package column.
+	if len(c.qualifiers) == 0 {
+		return c.fieldScore(term)
 	}
+	if slices.Contains(c.qualifiers, term) && slices.Contains(c.usedPackages, term) {
+		// A form dedicated to another package is a secondary example.
+		if c.primary == term || c.primary == "" {
+			return 64
+		}
+		return 52
+	}
+	// Symbol use complements the form's name, which distinguishes focused examples.
+	return c.fieldScore(term) + c.exampleScore(term)
+}
+
+func (c searchFields) fieldScore(term string) int {
 	for i, field := range c.fields {
 		if strings.Contains(field, term) {
 			return max(1, 100-i*8)
@@ -151,27 +162,28 @@ func (c searchFields) termScore(term string) int {
 	return 0
 }
 
-func (c searchFields) capabilityScore(term string) int {
+func (c searchFields) exampleScore(term string) int {
 	// Prefer forms that actually use a public symbol over its package siblings.
 	used := 0
 	for _, ex := range c.examples {
 		for pkg, symbols := range ex.symbols {
-			if !slices.Contains(symbols, term) {
+			if len(c.qualifiers) > 0 && !slices.Contains(c.qualifiers, pkg) || !slices.Contains(symbols, term) {
 				continue
 			}
-			if len(c.qualifiers) > 0 {
-				if slices.Contains(c.qualifiers, pkg) {
-					return 16
-				}
-			} else if pkg == c.primary {
+			if pkg == c.primary {
 				return 16
-			} else {
-				used = 12
 			}
+			used = 12
 		}
 	}
-	if used != 0 {
-		return used
+	return used
+}
+
+func (c searchFields) capabilityScore(term string) int {
+	if len(c.qualifiers) == 0 {
+		if used := c.exampleScore(term); used != 0 {
+			return used
+		}
 	}
 	if c.symbols[term] != "" {
 		return 4

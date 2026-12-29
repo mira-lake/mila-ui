@@ -355,6 +355,14 @@ func TestRenderFactoryBranches(t *testing.T) {
 	for _, tc := range []struct{ name, expr, body string }{
 		{"else if", "factory(1)", `if index==0 {renderOther()} else if index==1 {renderSelected()} else {renderOther()}`},
 		{"runtime choice", "factory(1)", `if active() {renderSelected()} else if index==0 {renderOther()} else {renderSelected()}`},
+		{"runtime prefix", "factory(1)", `if strings.HasPrefix(s.locale, "zh") {renderSelected()}`},
+		{"runtime suffix", "factory(1)", `if strings.HasSuffix("en", s.locale) {return}; renderSelected()`},
+		{"runtime replacement", "factory(1)", `if strings.HasPrefix(strings.ReplaceAll(s.locale, "_", "-"), "zh") {renderSelected()}`},
+		{"runtime fields", "factory(1)", `if len(strings.Fields(s.query)) == 0 {return}; renderSelected()`},
+		{"runtime sprint", "factory(1)", `if fmt.Sprint(s.mode) == "compact" {renderSelected()}`},
+		{"runtime sprintf", "factory(1)", `if fmt.Sprintf("%s", s.locale) == "zh" {renderSelected()}`},
+		{"runtime translation", "factory(1)", `if galleryText("zh-Hans", s.key) != "" {renderSelected()}`},
+		{"known prefix", "factory(1)", `if strings.HasPrefix("en", "zh") {renderOther()} else {renderSelected()}`},
 		{"else return", "factory(1)", `if index==0 {renderOther()} else {renderSelected(); return}; renderOther()`},
 		{"captured parameter", "outer(1)", `if index==1 {renderSelected()} else {renderOther()}`},
 	} {
@@ -364,7 +372,7 @@ func TestRenderFactoryBranches(t *testing.T) {
 			data := string(file.Data)
 			start, end := strings.Index(data, "{Code:"), strings.Index(data, "\n})")
 			file.Data = []byte(data[:start] + `catalogIdentity("Sample-01","Sample",` + tc.expr + `),` + data[end:] + `
-func renderSelected(){}
+func renderSelected(){renderCard()}
 func renderOther(){}
 func factory(index int) CatalogEntry {
  return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:func(){` + tc.body + `}}
@@ -375,20 +383,46 @@ func outer(index int) CatalogEntry {
 func wrapper(index int, body func()) CatalogEntry {
  return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:func(){body()}}
 }`)
-			source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
-			c, err := readCatalog(source)
-			if err != nil {
-				t.Fatal(err)
+			ex := sampleRenderExample(t, source)
+			if !slices.Equal(ex.Controls, []string{"ui/sample.Card"}) {
+				t.Errorf("controls %v", ex.Controls)
 			}
 			var renderers []string
-			for _, loc := range c.byCode["sample-01"].sources {
+			for _, loc := range ex.Sources {
 				if strings.HasPrefix(loc.Symbol, "render") {
 					renderers = append(renderers, loc.Symbol)
 				}
 			}
-			if !slices.Equal(renderers, []string{"renderSelected"}) {
+			if !slices.Equal(renderers, []string{"renderSelected", "renderCard"}) {
 				t.Errorf("traced %v", renderers)
 			}
 		})
 	}
+}
+
+func TestForwardedRenderCallback(t *testing.T) {
+	source := sampleCatalog()
+	file := source["internal/gallery/catalog.go"]
+	data := string(file.Data)
+	start, end := strings.Index(data, "{Code:"), strings.Index(data, "\n})")
+	file.Data = []byte(data[:start] + `catalogIdentity("Sample-01","Sample",factory(func(){renderCard()})),` + data[end:] + `
+func factory(body func()) CatalogEntry {
+ return CatalogEntry{Name:"Sample",Topic:"sample",Guide:"sample",key:"sample",sourceFile:"catalog.go",customRender:body}
+}`)
+	ex := sampleRenderExample(t, source)
+	if !slices.Equal(ex.Controls, []string{"ui/sample.Card"}) {
+		t.Errorf("controls %v", ex.Controls)
+	}
+}
+
+func sampleRenderExample(t *testing.T, source fstest.MapFS) componentExample {
+	t.Helper()
+	source["ui/sample/doc.go"].Data = []byte("// Package sample renders views.\npackage sample\nimport \"github.com/egoist/mygo/ui\"\nfunc Card() ui.Element")
+	source["internal/gallery/views.go"] = &fstest.MapFile{Data: []byte(`package gallery
+import "github.com/mira-lake/mila-ui/ui/sample"
+func renderCard(){sample.Card()}`)}
+	source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
+	var ex componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &ex)
+	return ex
 }
