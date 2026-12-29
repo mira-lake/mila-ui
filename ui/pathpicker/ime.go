@@ -59,7 +59,7 @@ func (h *binding) mountEditor(auto bool) {
 			h.editor = nil
 		}
 	})
-	// Undo and redo restore the editor signal without an OnChange notice.
+	// Keep signal-only changes in sync with the bound value.
 	ui.Watch(h.text.Get, func(text, _ string) {
 		if text != h.state.inputText && h.allowed() {
 			if readers.PeekBool(h.opts.ReadOnly) {
@@ -129,7 +129,11 @@ func (h *binding) mountEditor(auto bool) {
 func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool), revert func()) {
 	hub := overlay.NewInputHub()
 	mount.ObserveInput(ed.Element, func(ev ui.InputEvent) { hub.Dispatch(ev) })
-	src := overlay.TrackEditSourceOn(ed, hub, nil)
+	var undo bool
+	src := overlay.TrackEditSourceOn(ed, hub, func(ev ui.InputEvent, _, _ bool) {
+		undo = ev.Kind == ui.InputCommand && ev.Text == "undo" ||
+			ev.Kind == ui.InputKeyDown && ev.Mods == ui.Cmd && ev.Key == ui.KeyZ
+	})
 	visible := ed.InView(ui.InViewOptions{})
 	available := func() bool {
 		return h.allowed() && visible.Peek() && !readers.PeekBool(h.opts.ReadOnly)
@@ -182,6 +186,11 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	ed.OnChange(func() {
 		direct := src.ConsumeDirectChar()
 		if available() {
+			// Native undo restores text only. Restore its relative anchor
+			// before the session checks which directory owns the read.
+			if undo && ed == h.editor && h.state.inputText == h.undoJump && h.text.Peek() == h.undoText {
+				h.state.relativeBaseDir = h.undoBase
+			}
 			edit(direct)
 		} else if revert != nil {
 			revert()

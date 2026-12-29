@@ -38,6 +38,9 @@ func (h *binding) applyJump(dir string, baseStyle pathcore.Style, keyboard bool)
 	// Tab and Backspace are separate undo steps. A typed delimiter
 	// belongs to the edit that inserted it.
 	if keyboard && h.editor != nil && h.editable() {
+		if base != "" {
+			h.undoText, h.undoBase, h.undoJump = h.text.Peek(), base, state.inputText
+		}
 		h.editor.ReplaceText(0, utf8.RuneCountInString(h.text.Peek()), state.inputText)
 	}
 	if h.value != nil {
