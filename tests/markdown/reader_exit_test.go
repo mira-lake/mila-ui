@@ -2,6 +2,7 @@ package markdown_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,13 +14,17 @@ import (
 )
 
 func TestReaderExitRead(t *testing.T) {
-	for _, phase := range []string{"noExit", "after", "signals", "during", "same"} {
+	for _, phase := range []string{"noExit", "after", "signals", "during", "same", "reopen", "reopen streaming"} {
 		t.Run(phase, func(t *testing.T) {
 			var st markdown.State
 			docs := ui.NewSignalFunc([]string{"first document"}, slices.Equal[[]string])
 			show := ui.NewSignal(true)
 			exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
 			opt := markdown.ReaderOptions{Height: 170}
+			stream := ui.NewSignal(false)
+			if phase == "reopen streaming" {
+				opt.Streaming = stream.Get
+			}
 			var reads [4]int
 			if phase == "signals" {
 				opt.CopySource = true
@@ -61,9 +66,18 @@ func TestReaderExitRead(t *testing.T) {
 			if v == nil || !h.HasText("first document") {
 				t.Fatal("missing document")
 			}
+			if phase == "reopen streaming" {
+				stream.Set(true)
+				h.Frame()
+				docs.Set([]string{"first document" + strings.Repeat(" word", 400)})
+				h.Frame()
+				if st.Revealed() {
+					t.Fatal("expected active reveal")
+				}
+			}
 			h.MustClick("Close")
 			h.SettleFrames(2)
-			if st.View() != nil || v.Element.Valid() != (phase != "noExit") {
+			if st.View() != nil || v.Element.Valid() != (phase != "noExit" && phase != "reopen streaming") {
 				t.Fatal("unexpected detach or exit state")
 			}
 			if phase == "after" {
@@ -75,6 +89,16 @@ func TestReaderExitRead(t *testing.T) {
 			}
 			reads = [4]int{}
 			switch phase {
+			case "reopen", "reopen streaming":
+				stream.Set(false)
+				docs.Set([]string{"second document"})
+				show.Set(true)
+				h.Advance(time.Second)
+				h.SettleFrames(4)
+				if st.View() == nil || !h.HasText("second document") {
+					t.Fatalf("reopened reader: %v", h.Texts())
+				}
+				return
 			case "during", "after":
 				docs.Set([]string{})
 			case "signals":

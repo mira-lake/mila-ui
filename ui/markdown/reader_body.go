@@ -49,7 +49,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		if stopReveal {
 			m.revealStopEpoch.Set(m.revealStopEpoch.Peek() + 1)
 		}
-		if next != nil {
+		if next == nil && scoped.Valid() {
+			// Wait for an actual exit before accepting a same-key revival.
+			resume.Set(&readerHandoff{})
+		} else if next != nil {
 			next.visible = scoped.InView(ui.InViewOptions{})
 			resume.Set(next)
 		}
