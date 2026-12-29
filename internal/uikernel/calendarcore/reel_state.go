@@ -315,6 +315,17 @@ func sameReelZone(at time.Time, loc *time.Location) bool {
 	return name == nextName && offset == nextOffset && start.Equal(nextStart) && end.Equal(nextEnd)
 }
 
+// A drag may cross a rule boundary. Escape needs the original wall time
+// even if the preview itself is in an unchanged interval.
+func (s *ReelState) sameZone(loc *time.Location) bool {
+	for i := range s.Cols {
+		if s.Cols[i].Dragging && !sameReelZone(s.DragOriginDraft, loc) {
+			return false
+		}
+	}
+	return sameReelZone(s.Draft, loc)
+}
+
 // Update reconciles s with caller value, current domain p, and availability
 // flags. When a layout or bounds reconfiguration occurs, focusedCol (if
 // non-nil) is invoked once before rebinding to capture the focused drum index.
@@ -337,7 +348,7 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		loc = now.Location()
 	}
 	zoneChanged := s.Initialized && loc != s.Draft.Location()
-	if zoneChanged && sameReelZone(s.Draft, loc) {
+	if zoneChanged && s.sameZone(loc) {
 		zoneChanged = false
 		s.Draft = s.Draft.In(loc)
 		if !s.DragOriginDraft.IsZero() {
