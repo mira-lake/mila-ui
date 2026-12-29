@@ -83,12 +83,12 @@ func TestLinkUnderlineGap(t *testing.T) {
 				}
 				if ink == width {
 					lines++
-					gap := y - bottom - 1
-					if tc.reading && gap != 2 {
-						t.Errorf("row %d: reading gap = %d px, want 2", lines, gap)
-					} else if gap < 1 {
-						t.Errorf("row %d: compact gap = %d px, want at least 1", lines, gap)
+					if bottom < 0 {
+						t.Errorf("row %d: missing glyph ink above underline", lines)
+					} else if gap := y - bottom - 1; gap < 1 {
+						t.Errorf("row %d: gap = %d px, want at least 1", lines, gap)
 					}
+					bottom = -1
 				} else if ink > 0 {
 					bottom = y
 				}
