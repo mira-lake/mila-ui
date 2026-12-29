@@ -117,3 +117,31 @@ func TestSharedBufferPeerSyncScansMountedOncePerEdit(t *testing.T) {
 		t.Fatalf("post-swap edit scanned mounted %d times (%d visits), want 1 scan (%d visits)", scans, visited, totalCount)
 	}
 }
+
+func TestRejectedMarkSnapshot(t *testing.T) {
+	ui.TakeTurn(t)
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	var input ui.Element
+	rejected := false
+	tt := ui.NewTester(func() {
+		input = CodeEditor(&st, Options{})
+		input.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputCompose {
+				rejected = true
+				st.ReadOnly = true
+				st.Refresh()
+			}
+		})
+	}, 640, 480)
+	defer tt.Close()
+	tt.Frame()
+	input.Focus()
+	tt.Compose("pending", 7)
+	tt.Frame()
+	if !rejected || st.Composing() {
+		t.Fatal("mark was not rejected")
+	}
+	if mounted[&st].beforeBuffer != nil {
+		t.Fatal("retained a rejected snapshot")
+	}
+}

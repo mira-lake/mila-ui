@@ -15,6 +15,11 @@ import (
 // Like editor.State, this registry belongs to the UI thread.
 var mounted = make(map[*editor.State]*view)
 
+func (v *view) clearMarkSnapshot() {
+	v.beforeBuffer = nil
+	v.beforeMark = editor.Snapshot{}
+}
+
 type findDock struct{ inset, row *ui.Signal[float32] }
 
 func (v *view) installRenderers(frame ui.Element, dock findDock) {
@@ -127,6 +132,7 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			return
 		}
 		delete(mounted, st)
+		v.clearMarkSnapshot()
 		v.restorePanelKeys()
 		v.input = ui.Element{}
 		v.disabledNow = nil
@@ -293,8 +299,7 @@ func (v *view) bindInput(root ui.Element) {
 	root.OnFocusLeave(func() { v.generation++ })
 	ui.Watch(v.st.Composing, func(active, _ bool) {
 		if !active {
-			v.beforeBuffer = nil
-			v.beforeMark = editor.Snapshot{}
+			v.clearMarkSnapshot()
 		}
 	})
 	var pending bool
@@ -302,6 +307,12 @@ func (v *view) bindInput(root ui.Element) {
 		if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.st.ReadOnly && !v.st.Composing() {
 			v.beforeBuffer = v.st.Buffer
 			v.beforeMark = v.st.Buffer.Snapshot()
+			// Input rejected after observation has no composition end event.
+			v.c.Post(func() {
+				if !v.st.Composing() {
+					v.clearMarkSnapshot()
+				}
+			})
 		}
 		if v.completion != nil && !v.completionValid() {
 			v.closeCompletion()
