@@ -52,6 +52,7 @@ type DescriptionItem struct {
 	// Content replaces Value with custom child elements built synchronously in the current scope.
 	Content func()
 	// ContentKey forces the Content slot to remount when its value changes for an existing ID.
+	// Change it when binding the same method to a different receiver.
 	ContentKey string
 	// FullWidth places this item on its own full-width row in flowing multicolumn layouts.
 	FullWidth bool
