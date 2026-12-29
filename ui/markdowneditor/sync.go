@@ -261,28 +261,17 @@ func richLineEndings(raw, out string) string {
 		}
 		// One-based indices distinguish an unmatched row from a blank one.
 		matches = make([]int, len(next))
-		// Reserve stationary copies first so a newly duplicated line
-		// cannot also inherit their terminator.
-		if len(old) == len(next) {
-			for i, line := range next {
-				if strings.TrimSuffix(old[i], "\r") == line {
-					matches[i] = i + 1
-				}
-			}
-		}
 		i, j := 0, 0
 		for _, h := range ui.Untrack(diff.Hunks) {
 			// After deletions, two copies of a run can match equally well.
 			// Prefer the copy still at its original distance from the end.
 			at := i + len(next) - len(old)
 			n := h.NewStart - j
-			if len(old) > len(next) && at > j && at+n <= h.NewEnd && slices.Equal(next[j:h.NewStart], next[at:at+n]) {
+			if len(old) >= len(next) && at > j && at+n <= h.NewEnd && slices.Equal(next[j:h.NewStart], next[at:at+n]) {
 				j = at
 			}
 			for k := range n {
-				if matches[j+k] == 0 && (len(old) != len(next) || matches[i+k] != i+k+1) {
-					matches[j+k] = i + k + 1
-				}
+				matches[j+k] = i + k + 1
 			}
 			i, j = h.OldEnd, h.NewEnd
 		}

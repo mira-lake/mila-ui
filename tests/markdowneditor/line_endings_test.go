@@ -117,3 +117,14 @@ func TestMovedLineKeepsEndingAtEqualLineCount(t *testing.T) {
 	d.InsertText("x\n")
 	checkBaseline(t, &state, "x\n\na\n\nb\r\n\nd\n", true)
 }
+
+func TestShiftedBlankLineEnding(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("a\n\r\nb\n\nc\n\nd\n")
+	d := state.Document()
+	d.SetSelection(4, 6)
+	d.InsertText("")
+	d.SetSelection(0, 0)
+	d.InsertText("x\n")
+	checkBaseline(t, &state, "x\n\na\n\r\nb\n\nd\n", true)
+}
