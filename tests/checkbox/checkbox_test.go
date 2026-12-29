@@ -1010,3 +1010,17 @@ func TestGroupReleaseWithRepeatedIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestUnavailableCheckboxBlocksParentClick(t *testing.T) {
+	calls := 0
+	var box ui.Element
+	h := testkit.New(t, func() {
+		ui.ButtonBase().OnClick(func() { calls++ }).Children(func() {
+			box = checkbox.Checkbox(nil, checkbox.Options{Label: prop.Str("Locked")})
+		})
+	})
+	h.ClickAt(box.Bounds().Center())
+	if calls != 0 {
+		t.Fatal("unavailable checkbox activated its parent")
+	}
+}

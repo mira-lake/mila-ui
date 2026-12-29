@@ -176,7 +176,7 @@ func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o
 }
 
 func unavailableCheckboxRow(state ui.Reader[ui.CheckState]) ui.Element {
-	row := ui.Row().BaseStyle(unavailableRowBase).Role(ui.RoleCheckBox).AccessDisabled(true)
+	row := ui.Row().BaseStyle(unavailableRowBase).Role(ui.RoleCheckBox).Disabled(true).AccessDisabled(true)
 	if state == nil {
 		return row.Checked(false)
 	}
