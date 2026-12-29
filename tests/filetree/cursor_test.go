@@ -2,6 +2,7 @@ package filetree_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -360,6 +361,9 @@ func TestInitialSelectionAfterModelRead(t *testing.T) {
 }
 
 func TestCursorMovePreservesMultiSelection(t *testing.T) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		t.Skip("Ctrl+Down moves only the cursor on platforms without Mac key bindings")
+	}
 	st := outlineTestTree()
 	var seen, opened string
 	var notices, previews int
@@ -403,6 +407,7 @@ func TestToolbarPublishesSelection(t *testing.T) {
 			h := testkit.New(t, func() {
 				filetree.FileTree(&st, filetree.Options{OnSelection: func(items []filetree.Item) { calls++; cached = items }})
 			}, testkit.WithSize(500, 400))
+			h.SetLocale("zh-Hans")
 			h.MustClick("one.go")
 			h.MustClick(label)
 			h.MustClick(label)
