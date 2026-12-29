@@ -110,6 +110,10 @@ func (v *viewer) hunkBar() {
 			}
 			return s.Of(s.Right(g.RightInset), s.Top(y))
 		})).KeepFocus().OnPointer(func(ui.PointerEvent) {})
+		// Keep the host renderer mounted. Disabling also cancels capture
+		// if the panel opens and closes before the button is released.
+		floating := func() bool { return v.panels.floating() }
+		bar.Hidden(floating).Disabled(floating)
 		h.bar = bar
 		h.hover = false
 		bar.OnHover(func(in bool) {

@@ -65,6 +65,11 @@ func (p *panels) init() {
 	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
 }
 
+// Only a docked find strip reserves space above the editor content.
+func (p *panels) floating() bool {
+	return len(p.line.Get()) > 0 || len(p.find.Get()) > 0 && p.findInset.Get() == 0
+}
+
 func register[T comparable](list *ui.Signal[[]T], item T) {
 	list.Set(append(slices.Clone(list.Peek()), item))
 	ui.OnCleanup(func() {

@@ -406,7 +406,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 						})
 					})
 					ui.Show(func() bool {
-						return v.observed.Get().empty && len(v.panels.line.Get()) == 0 && (len(v.panels.find.Get()) == 0 || v.panels.findInset.Get() > 0)
+						return v.observed.Get().empty && !v.panels.floating()
 					}, func() { v.empty() })
 					v.hunkBar()
 				})

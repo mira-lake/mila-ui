@@ -282,3 +282,51 @@ func TestDiffViewerFindBarNarrowOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestFloatingDiffPanelOwnsClicks(t *testing.T) {
+	for _, tc := range []struct {
+		close string
+		cmd   editor.Command
+	}{{"Close find", editor.Find}, {"Close go to line", editor.GoToLine}} {
+		t.Run(tc.close, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("common\nold\ncommon"), New: editor.NewBuffer("common\nnew\ncommon"), HunkActions: true, FitContent: tc.cmd == editor.Find}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 210}) }, 580, 340)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, "New text")
+			d.Run(tc.cmd)
+			tt.Frame()
+			tt.Frame()
+			old, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			tt.MoveTo(ui.Point{X: old.Bounds.X + 90, Y: old.Bounds.Y + 30})
+			tt.Frame()
+			tt.Frame()
+			pt := buttonCenter(t, tt, tc.close)
+			tt.ClickAt(pt)
+			if d.BarOpen() || d.Old.String() != "common\nold\ncommon" || d.New.String() != "common\nnew\ncommon" {
+				t.Fatalf("panel open %v after click at %v, buffers %q / %q", d.BarOpen(), pt, d.Old.String(), d.New.String())
+			}
+		})
+	}
+}
+
+func TestFloatingDiffPanelCancelsHunkPress(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), HunkActions: true, RenderHunkActions: editor.DefaultHunkActions}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 210}) }, 720, 340)
+	focusNativeCode(t, tt, "New text")
+	pt := buttonCenter(t, tt, "Revert change")
+	tt.Press(pt, 0)
+	d.Run(editor.GoToLine)
+	tt.Frame()
+	if !d.BarOpen() {
+		t.Fatal("go to line did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if d.BarOpen() {
+		t.Fatal("go to line did not close")
+	}
+	tt.Release(pt)
+	if d.New.String() != "new" {
+		t.Fatalf("press survived the panel: %q", d.New.String())
+	}
+}
