@@ -729,11 +729,22 @@ func TestCapacityCompactWithUnknownWindow(t *testing.T) {
 	snap := contextPanelSnapshot()
 	snap.Window = contextmeter.ContextAmount{}
 	st := contextmeter.NewContextCapacityState(snap)
+	disabled := ui.NewSignal(true)
 	calls := 0
 	h := testkit.New(t, func() {
-		contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{OnCompact: func() { calls++ }})
+		contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{CompactDisabled: disabled.Get, OnCompact: func() { calls++ }})
 	}, testkit.WithSize(420, 640), testkit.WithReduceMotion(true))
+	h.SetLocale("zh")
 	st.SetOpen(true)
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleButton, "压缩上下文").Disabled {
+		t.Fatal("host disabled compaction but button was enabled")
+	}
+	h.MustClick("压缩上下文")
+	if calls != 0 || !st.Open() {
+		t.Fatal("disabled action compacted or closed the popover")
+	}
+	disabled.Set(false)
 	h.Frame()
 	h.MustClick("压缩上下文")
 	h.Frame()
