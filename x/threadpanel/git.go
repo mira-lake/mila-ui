@@ -566,7 +566,9 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 				})
 				selectCommit := func(id string, activate bool) {
 					sha := idToSHA[id]
-					if sha == "" {
+					// Timeline titles select before activating. Respect a host
+					// that redirected selection during OnSelectCommit.
+					if sha == "" || (activate && state.SelectedSHA != sha) {
 						return
 					}
 					defer state.Refresh()

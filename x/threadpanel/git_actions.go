@@ -249,7 +249,6 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 
 			hasActionRow := ui.NewMemo(func() bool { return gitActionRowVisible(readData()) })
 			ui.Show(hasActionRow, func() {
-				var primaryBtn ui.Element
 				hasPrimary := ui.NewMemo(func() bool { return readData().PrimaryAction.Label != "" })
 				hasSecondary := ui.NewMemo(func() bool {
 					d := readData()
@@ -292,7 +291,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 						}
 						// Mount with key toggling only when Progress changes (Progress is static bool in button.Options).
 						mount.KeyedBool(primaryRunning, func(running bool) {
-							primaryBtn = button.Button(primaryLabel, button.Options{
+							primaryBtn := button.Button(primaryLabel, button.Options{
 								Style: button.Style{
 									Variant: button.Primary,
 									Size:    button.Small,
@@ -302,17 +301,26 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 							}).Key("primary-action").Style(s.Grow(1), s.MinWidth(0)).Disabled(primaryDisabled).Description(primaryDesc)
 							if o.OnPrimaryAction != nil {
 								onPrimary := o.OnPrimaryAction
-								bindGuardedPanelAction(primaryBtn, primaryRunning, func() string {
+								identity := func() string {
 									d := readData()
 									return gitActionIdentity(d.PrimaryAction.ID, d.Branch, d.PrimaryAction.Running, d.PrimaryAction.Disabled, d.ShowCommitBox)
-								}, func() {
+								}
+								bindGuardedPanelAction(primaryBtn, primaryRunning, identity, func() {
 									d := ui.Untrack(readData)
 									if d.PrimaryAction.Disabled || d.PrimaryAction.Running {
 										return
 									}
 									text := state.CommitMessage
-									if d.ShowCommitBox && o.ValidateCommitMessage != nil && o.ValidateCommitMessage(text) != "" {
-										return
+									if d.ShowCommitBox && o.ValidateCommitMessage != nil {
+										target := ui.Untrack(identity)
+										if o.ValidateCommitMessage(text) != "" {
+											return
+										}
+										// Validation can replace the panel, action, or draft.
+										ui.Flush()
+										if !primaryBtn.Valid() || state.CommitMessage != text || ui.Untrack(identity) != target || ui.Untrack(primaryDisabled) {
+											return
+										}
 									}
 									defer state.Refresh()
 									onPrimary(d.PrimaryAction.ID, text)

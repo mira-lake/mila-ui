@@ -41,10 +41,15 @@ func panelFeedbackBar(readMsg func() string, dyn bool, initMsg string, o PanelFe
 		dismissLabel := propTextOrI18n(ui.Current(), o.DismissLabel, "threadPanelFilesCloseTab")
 		onDismiss := o.OnDismiss
 		actions = func() {
-			bindPanelClick(button.IconButton(dismissLabel, icons.X(), button.Style{
+			btn := button.IconButton(dismissLabel, icons.X(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Mini,
-			}).Key("dismiss"), onDismiss)
+			}).Key("dismiss")
+			if !dyn {
+				bindPanelClick(btn, onDismiss)
+				return
+			}
+			bindGuardedPanelAction(btn, func() bool { return readMsg() == "" }, readMsg, onDismiss)
 		}
 	}
 	el := surface.Banner(surface.BannerOptions{

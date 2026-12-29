@@ -180,16 +180,18 @@ func bindGuardedPanelAction(el ui.Element, busy func() bool, identity func() str
 	readers.WatchString(readID, func(_, _ string) {
 		opGen++
 	})
-	button.BindClick(el, func() func() bool {
+	available := func() bool {
 		ui.Flush()
-		if busy != nil && ui.Untrack(busy) {
+		return el.Valid() && (busy == nil || !ui.Untrack(busy))
+	}
+	button.BindClick(el, func() func() bool {
+		if !available() {
 			return readers.False
 		}
 		gen := opGen
 		snap := ui.Untrack(readID)
 		return func() bool {
-			ui.Flush()
-			return (busy == nil || !ui.Untrack(busy)) && opGen == gen && ui.Untrack(readID) == snap
+			return available() && opGen == gen && ui.Untrack(readID) == snap
 		}
 	}, func() {
 		if busy != nil && ui.Untrack(busy) {
