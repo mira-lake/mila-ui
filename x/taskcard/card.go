@@ -259,7 +259,8 @@ func plainCard(state *State, o Options) ui.Element {
 
 		bodyEl = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
 		if expSig != nil {
-			bodyEl.Hidden(func() bool { return !expSig.Get() })
+			collapsed := func() bool { return !expSig.Get() }
+			bodyEl.Hidden(collapsed).Disabled(collapsed)
 		}
 		bodyEl.Children(func() {
 			mountDispatchBody(tokens, state, o, labelsMemo.Get)

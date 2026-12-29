@@ -73,7 +73,7 @@ func renderViewportLayer(
 				return
 			}
 			wasFocused := ignore && ui.Untrack(box.FocusWithin)
-			box.IgnoreInput(ignore)
+			box.IgnoreInput(ignore).Disabled(ignore)
 			if wasFocused && cfg.onFocusTransfer != nil {
 				cfg.onFocusTransfer()
 			}

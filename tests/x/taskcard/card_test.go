@@ -850,3 +850,22 @@ func TestSentAttentionPreservesPhaseMark(t *testing.T) {
 		}
 	}
 }
+
+func TestContentReleaseAfterReopen(t *testing.T) {
+	state := taskcard.NewState()
+	state.SetExpanded(true)
+	calls := 0
+	h := testkit.New(t, func() {
+		taskcard.Card(state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Body"}, Content: func() { ui.Button("Run").OnClick(func() { calls++ }) }})
+	}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))
+	p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+	h.Press(p, 0)
+	state.SetExpanded(false)
+	h.Frame()
+	state.SetExpanded(true)
+	h.Frame()
+	h.Release(p)
+	if calls != 0 {
+		t.Fatal("reopened content received stale click")
+	}
+}

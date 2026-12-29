@@ -806,7 +806,7 @@ func Layout(o Options, slots Slots) ui.Element {
 						}).
 						Children(func() {
 							ui.Column().
-								Key("B").
+								Key("B").Disabled(func() bool { return readPlacement().HideB }).
 								Style(
 									s.MinWidth(0),
 									s.Overflow(s.Clip),
@@ -934,7 +934,7 @@ func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
 				}).
 				Children(func() {
 					b2 := ui.Column().
-						Key("B2").
+						Key("B2").Disabled(func() bool { return readCards().closed }).
 						Style(
 							s.Position(s.Absolute),
 							s.InsetStart(0),

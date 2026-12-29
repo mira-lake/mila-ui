@@ -238,3 +238,49 @@ func TestShellCardsShadow(t *testing.T) {
 		}
 	}
 }
+
+func TestPaneReleaseAfterReopen(t *testing.T) {
+	for _, slot := range []string{"navigation", "tool", "conversation", "cards"} {
+		t.Run(slot, func(t *testing.T) {
+			closed := ui.NewSignal(false)
+			calls := 0
+			run := func() { ui.Button("Run").OnClick(func() { calls++ }) }
+			var slots shell.Slots
+			opts := shell.Options{Width: 960}
+			switch slot {
+			case "navigation":
+				slots.Navigation = run
+				opts.NavigationClosed = closed.Get
+			case "tool":
+				slots.Tool = run
+				opts.ToolClosed = closed.Get
+			case "conversation":
+				slots.Conversation = run
+				opts.Pane = func() shell.Pane {
+					if closed.Get() {
+						return shell.PaneNavigation
+					}
+					return shell.PaneConversation
+				}
+			case "cards":
+				slots.Cards = run
+				opts.CardsClosed = closed.Get
+			}
+			h := testkit.New(t, func() { shell.Layout(opts, slots).Style(s.Height(400)) }, testkit.WithSize(960, 400), testkit.WithReduceMotion(true))
+			p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+			h.Press(p, 0)
+			closed.Set(true)
+			h.Frame()
+			closed.Set(false)
+			h.Frame()
+			h.Release(p)
+			if calls != 0 {
+				t.Fatal("reopened pane received stale click")
+			}
+			h.ClickAt(p)
+			if calls != 1 {
+				t.Fatal("fresh click did not reach reopened pane")
+			}
+		})
+	}
+}

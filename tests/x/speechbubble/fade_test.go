@@ -97,3 +97,23 @@ func TestFadeOverlayFollowsScopedTokensAndThemeSwitch(t *testing.T) {
 		t.Fatalf("fade overlay ignored scoped Surface.Raised tokens: got %+v, want near %+v", pixel, want)
 	}
 }
+
+func TestContentReleaseAfterCollapse(t *testing.T) {
+	expanded := ui.NewSignal(true)
+	calls := 0
+	h := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{PreviewLines: 2, Expanded: expanded, Content: func() {
+			ui.Button("Run").OnClick(func() { calls++ })
+			ui.Box().Style(s.Size(100, 150))
+		}})
+	}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+	h.Press(p, 0)
+	expanded.Set(false)
+	h.SettleFrames(4)
+	h.Release(p)
+	if calls != 0 {
+		t.Fatal("collapsed content received stale click")
+	}
+}

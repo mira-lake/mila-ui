@@ -96,7 +96,7 @@ func (m *message) composite(custom func()) {
 				toggle.Focus()
 			}
 		})
-		content.IgnoreInput(cropped.Get).AccessHidden(cropped.Get)
+		content.IgnoreInput(cropped.Get).AccessHidden(cropped.Get).DimDisabled(false).Disabled(cropped.Get)
 		if custom == nil {
 			root.Label(func() string {
 				if cropped.Get() {

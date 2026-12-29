@@ -872,3 +872,42 @@ func TestViewportReentryFirstFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseAfterPaneChange(t *testing.T) {
+	for _, mode := range []string{"wipe", "handle only"} {
+		t.Run(mode, func(t *testing.T) {
+			active := ui.NewSignal(compare.Before)
+			pos := ui.NewSignal(1.0)
+			calls := 0
+			before := func() {
+				ui.Button("Run").Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Size(100, 36)).OnClick(func() { calls++ })
+			}
+			h := testkit.New(t, func() {
+				if mode == "wipe" {
+					compare.Wipe(active.Get, compare.WipeOptions{}, before, func() {}).Style(s.Size(400, 160))
+				} else {
+					compare.Compare(pos, compare.Options{Interaction: compare.HandleOnly}, before, func() {}).Style(s.Size(400, 160))
+				}
+			}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
+			p := h.MustAccessByRole(ui.RoleButton, "Run").Bounds.Center()
+			h.Press(p, 0)
+			active.Set(compare.After)
+			pos.Set(0)
+			h.Frame()
+			if mode == "handle only" {
+				pos.Set(1)
+				h.Frame()
+			}
+			h.Release(p)
+			if calls != 0 {
+				t.Fatal("pane switch did not cancel press")
+			}
+			active.Set(compare.Before)
+			h.Frame()
+			h.ClickAt(p)
+			if calls != 1 {
+				t.Fatal("fresh click did not reach visible pane")
+			}
+		})
+	}
+}

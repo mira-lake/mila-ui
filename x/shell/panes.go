@@ -211,7 +211,7 @@ func renderWorkbenchSidePane(
 					return s.Of(s.Width(s.Fill), s.Height(s.Fill))
 				}),
 			)
-		ctrl.ApplyContent(layer)
+		ctrl.ApplyContent(layer).DimDisabled(false).Disabled(func() bool { return !ctrl.Frame().Get().Open })
 
 		layer.Children(func() {
 			content := ui.Column().
