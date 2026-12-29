@@ -215,3 +215,21 @@ func TestSwatchSaveUnmount(t *testing.T) {
 		t.Fatal("save did not unmount picker")
 	}
 }
+
+func TestColorChangeRebindPreservesNewDraft(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	a, b := ui.NewSignal(s.Hex("#ff0000")), ui.NewSignal(s.Hex("#888888"))
+	active := ui.NewSignal(a)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(active.Get, func(col *ui.Signal[s.Color]) {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{OnChange: func(s.Color) { active.Set(b); ui.Flush(); st.SetDraft("new draft") }})
+		})
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Color value")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("#00ff00")
+	if active.Peek() != b || st.Draft() != "new draft" {
+		t.Fatalf("rebound=%t draft=%q", active.Peek() == b, st.Draft())
+	}
+}

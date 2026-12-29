@@ -161,6 +161,8 @@ type State struct {
 	lastBumpedHSV     colorcore.HSVA
 	lastBumpedFmt     Format
 	lastColor         weak.Pointer[ui.Signal[s.Color]]
+	lastRaw           s.Color
+	mountGeneration   uint64
 	seeded            bool
 	hsv               colorcore.HSVA
 	lastRGBA          colorcore.RGBA8
@@ -420,6 +422,7 @@ func (st *State) normalizeDraftTextResolved(color s.Color, native *ui.Theme) {
 // mountColor seeds st for the mounted color signal, clearing stale draft and
 // gamut-clamped state when the same *State is remounted onto a different signal.
 func (st *State) mountColor(colorSig *ui.Signal[s.Color], native *ui.Theme) {
+	st.mountGeneration++
 	st.ensureSignals()
 	prevHSV := st.hsv
 	prevDraft := st.draft
@@ -439,7 +442,8 @@ func (st *State) mountColor(colorSig *ui.Signal[s.Color], native *ui.Theme) {
 	}
 	if colorSig != nil {
 		st.lastColor = nextWeak
-		st.syncResolved(colorSig.Peek(), native, true)
+		raw := colorSig.Peek()
+		st.syncResolved(raw, native, raw != st.lastRaw)
 	}
 	if st.hsv != prevHSV || st.draft != prevDraft || st.invalid != prevInvalid ||
 		st.gamutClamped != prevClamped || st.format != prevFormat || st.draftSig.Peek() != st.draft {
@@ -452,6 +456,7 @@ func (st *State) syncValue(color s.Color) bool {
 }
 
 func (st *State) syncResolved(color s.Color, native *ui.Theme, rawChanged bool) bool {
+	st.lastRaw = color
 	st.format = st.format.normalized()
 	rgba := toCoreRGBAResolved(native, color)
 	if !st.seeded {
@@ -515,7 +520,11 @@ func (st *State) adoptColorResolved(colorSig *ui.Signal[s.Color], next s.Color, 
 	colorSig.Set(next)
 	st.bump()
 	if onChange != nil {
+		generation := st.mountGeneration
 		onChange(next)
+		if generation != st.mountGeneration {
+			return
+		}
 	}
 	// If the host replaced the color inside OnChange, immediately sync working
 	// HSV and draft to the host's replacement value.

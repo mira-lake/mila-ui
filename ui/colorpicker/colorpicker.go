@@ -326,7 +326,6 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		}
 	})
 
-	prevRawColor := colSig.Peek()
 	prevInView := false
 	prevLaidOut := false
 	prevOffscreenCheck := uint64(0)
@@ -350,8 +349,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		if !ctrl.alive {
 			return
 		}
-		rawChanged := next.rawColor != prevRawColor
-		prevRawColor = next.rawColor
+		rawChanged := next.rawColor != st.lastRaw
 		leftView := !next.inView && prevInView
 		justLaidOut := next.laidOut && !prevLaidOut
 		justLaidOutOffscreen := justLaidOut && !next.inView

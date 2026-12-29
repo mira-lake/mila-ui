@@ -1526,3 +1526,23 @@ func TestUpwardExitPreservesGamutClampedHintWithoutJumping(t *testing.T) {
 		})
 	}
 }
+
+func TestThemeRemountPreservesColorDraft(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.LightDark(s.Hex("#123456"), s.Hex("#987654")))
+	mode := ui.NewSignal(theme.AppearanceLight)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(mode.Get, func(m theme.AppearanceMode) {
+			ui.Themed(theme.Resolve(m, false).Native).Children(func() { colorpicker.ColorPicker(st, col, colorpicker.Options{}).Key("well") })
+		})
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Color value")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("unfinished")
+	mode.Set(theme.AppearanceDark)
+	h.Frame()
+	if st.Draft() != "unfinished" || !st.Invalid() {
+		t.Fatalf("remounted draft=%q invalid=%t", st.Draft(), st.Invalid())
+	}
+}
