@@ -127,7 +127,10 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				cat := selectOptionCatalog(snap.list)
 				prevActive := st.activeID.Peek()
 				reinit := st.deferInit && fs.queryText == st.deferInitQuery
-				st.deferInit, st.deferInitQuery = false, ""
+				// An empty or disabled batch cannot establish the initial selection.
+				if !reinit || len(fs.enabledIDs) > 0 {
+					st.deferInit, st.deferInitQuery = false, ""
+				}
 				if reinit {
 					st.core.Close()
 					st.core.Open(cat, fs.filtered, st.single.Peek(), fs.queryText)

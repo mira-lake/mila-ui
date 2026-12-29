@@ -175,7 +175,11 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		loading := prop.ReadBool(o.Loading)
 		errText := prop.ReadText(o.Error)
 		if (loading || errText != "") && !o.RetainOptions {
-			return &popupSnapshot{suppressed: true}
+			out := &popupSnapshot{suppressed: true}
+			if query != nil {
+				out.query = ss.queryCache.Compile(query.Peek())
+			}
+			return out
 		}
 		snap := snapMemo.Get()
 		detail := readDetail()

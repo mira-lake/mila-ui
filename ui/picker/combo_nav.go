@@ -168,6 +168,10 @@ func (n *comboNav) watchEnabled() {
 		}
 		enabled := next.enabledIDs
 		cur := n.activeID.Peek()
+		if next.suppressed {
+			// Keep the navigation target until the catalog is available again.
+			return
+		}
 		if len(enabled) == 0 {
 			n.activeID.Set("")
 			return
@@ -184,7 +188,7 @@ func (n *comboNav) watchEnabled() {
 			}
 		} else if !valid {
 			n.activeID.Set("")
-		} else if prev != nil {
+		} else if prev != nil && !prev.suppressed {
 			before, _ := prev.rowIndex(cur)
 			after, _ := next.rowIndex(cur)
 			if el := n.rowEls[cur]; before != after && el.Valid() && !el.Shown().Empty() {

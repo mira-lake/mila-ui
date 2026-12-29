@@ -483,6 +483,7 @@ func selectNative(
 					})
 				})
 
+				var suspendedID string
 				ui.Watch(rowsSnapMemo.Get, func(next, prev *popupSnapshot) {
 					if !alive || !openSig.Peek() {
 						return
@@ -491,9 +492,23 @@ func selectNative(
 					restore := prev == nil
 					if next.enabledIndex(id) < 0 {
 						restore = true
-						at := max(0, prev.enabledIndex(id))
-						id = ""
-						if len(next.enabledIDs) > 0 {
+						switch {
+						case len(next.enabledIDs) == 0:
+							if id != "" {
+								suspendedID = id
+							}
+							id = ""
+						case prev == nil || len(prev.enabledIDs) == 0:
+							id = suspendedID
+							suspendedID = ""
+							if next.enabledIndex(id) < 0 {
+								id = peekSelected()
+							}
+							if next.enabledIndex(id) < 0 {
+								id = next.enabledIDs[0]
+							}
+						default:
+							at := max(0, prev.enabledIndex(id))
 							id = next.enabledIDs[min(at, len(next.enabledIDs)-1)]
 						}
 						activeIDSig.Set(id)

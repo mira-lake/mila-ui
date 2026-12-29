@@ -431,14 +431,18 @@ func mountTreeSelect(
 					return openSig.Get() && !ro.hasStatus()
 				})
 			}
-			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, hideClearTab, func(_, _ bool) {
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, hideClearTab, func(focused, focusVisible bool) {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
 				} else if single != nil {
 					single.Set("")
 				}
-				closePopup(true)
+				if openSig.Peek() {
+					closePopup(true)
+				} else if focused && triggerEl.Valid() && !dis.Peek() {
+					triggerEl.Focus(ui.FocusOptions{FocusVisible: focusVisible})
+				}
 			})
 
 			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
@@ -670,6 +674,9 @@ func mountTreeSelect(
 					activeIDSig.Set(target)
 					restoreFocus := func() {
 						if !alive || !panel.Valid() || panelEl != panel || !openSig.Peek() || !focusInitialized || focusGen != gen || activeIDSig.Peek() != target {
+							return
+						}
+						if multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
 							return
 						}
 						if replaced && (dis.pressedIn() || !treeRoot.Valid() || !ui.Untrack(treeRoot.Focused)) {
