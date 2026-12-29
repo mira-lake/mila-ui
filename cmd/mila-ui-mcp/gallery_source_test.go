@@ -13,6 +13,11 @@ func TestGalleryMetadataExpressions(t *testing.T) {
 		name, body string
 		want       any
 	}{
+		{"increment", `index:=4; index++; return strconv.Itoa(index)`, "5"},
+		{"decrement", `index:=4; index--; index-=2; return strconv.Itoa(index)`, "1"},
+		{"append key", `id:="a"; id+="-new"; return id`, "a-new"},
+		{"update field", `e:=CatalogEntry{key:"a"}; e.key+="b"; return e.key`, "ab"},
+		{"unknown update", `index:=4; index*=2; return strconv.Itoa(index)`, nil},
 		{"assignment", `a:=CatalogEntry{key:"old"}; b:=a; b.key="new"; return a.key`, "old"},
 		{"argument", `a:=CatalogEntry{key:"old"}; b:=change(a); return a.key+b.key`, "oldnew"},
 		{"mutation", `a:=CatalogEntry{key:"old"}; {a.key="new"}; return a.key`, "new"},

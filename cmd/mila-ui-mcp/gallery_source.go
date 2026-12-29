@@ -418,6 +418,19 @@ func isDataFunction(fn *ast.FuncDecl) bool {
 	return ok && (result.Name == "int" || result.Name == "string" || result.Name == "CatalogEntry")
 }
 
+func assignData(scope evalScope, target ast.Expr, value any, eval func(ast.Expr) any) {
+	switch expr := target.(type) {
+	case *ast.Ident:
+		if variable := scope[expr.Name]; variable != nil {
+			*variable = value
+		}
+	case *ast.SelectorExpr:
+		if fields, ok := eval(expr.X).(bindings); ok {
+			fields[expr.Sel.Name] = value
+		}
+	}
+}
+
 func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) (any, bool) {
 	eval := func(expr ast.Expr) any { return g.eval(expr, scope, depth+1) }
 	for _, node := range stmts {
@@ -443,31 +456,39 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) 
 					scope[name.Name] = &values[i]
 				}
 			}
+		case *ast.IncDecStmt:
+			op := token.ADD
+			if node.Tok == token.DEC {
+				op = token.SUB
+			}
+			assignData(scope, node.X, dataBinary(op, eval(node.X), 1), eval)
 		case *ast.AssignStmt:
-			if len(node.Lhs) == len(node.Rhs) && (node.Tok == token.DEFINE || node.Tok == token.ASSIGN) {
-				values := make([]any, len(node.Rhs))
-				for i, expr := range node.Rhs {
-					values[i] = copyValue(eval(expr))
+			if len(node.Lhs) != len(node.Rhs) {
+				continue
+			}
+			values := make([]any, len(node.Rhs))
+			for i, expr := range node.Rhs {
+				value := copyValue(eval(expr))
+				switch node.Tok {
+				case token.DEFINE, token.ASSIGN:
+				case token.ADD_ASSIGN:
+					value = dataBinary(token.ADD, eval(node.Lhs[i]), value)
+				case token.SUB_ASSIGN:
+					value = dataBinary(token.SUB, eval(node.Lhs[i]), value)
+				default:
+					value = nil
 				}
-				for i, expr := range node.Lhs {
-					switch expr := expr.(type) {
-					case *ast.Ident:
-						if variable := scope[expr.Name]; node.Tok == token.ASSIGN && variable != nil {
-							*variable = values[i]
-						} else {
-							scope[expr.Name] = &values[i]
-						}
-					case *ast.SelectorExpr:
-						if fields, ok := eval(expr.X).(bindings); ok {
-							switch name := expr.Sel.Name; name {
-							case "render", "customRender", "sections", "readingSections":
-								fields[name] = node.Rhs[i]
-							default:
-								fields[name] = values[i]
-							}
-						}
-					}
+				values[i] = value
+			}
+			for i, expr := range node.Lhs {
+				if id, ok := expr.(*ast.Ident); ok && node.Tok == token.DEFINE {
+					scope[id.Name] = &values[i]
+					continue
 				}
+				if sel, ok := expr.(*ast.SelectorExpr); ok && hasName(sel.Sel.Name, "render", "customRender", "sections", "readingSections") {
+					values[i] = node.Rhs[i]
+				}
+				assignData(scope, expr, values[i], eval)
 			}
 		case *ast.IfStmt:
 			local := maps.Clone(scope)
