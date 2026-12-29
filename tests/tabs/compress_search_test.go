@@ -3,6 +3,7 @@ package tabs_test
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"slices"
 	"strings"
@@ -1526,5 +1527,44 @@ func TestTabSearchStaysClosedAfterScrollingAway(t *testing.T) {
 	h.SettleFrames(3)
 	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok || !h.Focused("Other") {
 		t.Fatalf("search reopened=%v, outside focus=%v", ok, h.Focused("Other"))
+	}
+}
+
+func TestCompressedTabRepaintsAttention(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		attn := ui.NewSignal("Unsaved")
+		selected := ui.NewSignal("0")
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, func() []tabs.Item {
+				items := make([]tabs.Item, 20)
+				for i := range items {
+					items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("File %d", i)}
+				}
+				items[1].Attention = attn.Get()
+				return items
+			}, tabs.Options{Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress, Compact: true})
+		}, testkit.WithSize(800, 180), testkit.WithReduceMotion(true))
+		h.SetDirection(dir)
+		h.Frame()
+		r := h.MustAccessByRole(ui.RoleTab, "File 1").Bounds
+		if r.W >= 48 {
+			t.Fatalf("tab not compressed: %v", r)
+		}
+		x := r.X + r.W - 5
+		if dir == ui.RightToLeft {
+			x = r.X + 5
+		}
+		pixel := func() color.RGBA { return h.Image().RGBAAt(int(x), int(r.Y+6)) }
+		marked := pixel()
+		attn.Set("")
+		h.Frame()
+		if pixel() == marked {
+			t.Errorf("direction %v: dot remained after clearing attention", dir)
+		}
+		attn.Set("New")
+		h.Frame()
+		if pixel() != marked {
+			t.Errorf("direction %v: dot did not return", dir)
+		}
 	}
 }

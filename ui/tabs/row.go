@@ -422,6 +422,12 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 		}),
 	)
 
+	if st.overflow == TabOverflowCompress {
+		paintutil.RepaintOn(func() any {
+			return !row.layout.Get().ShowLabel && row.item.Get().Attention != ""
+		}, tab)
+	}
+
 	// Paint bottom underline (Line/Card), rounded focus ring, and compressed Attention corner dot.
 	tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !st.alive {
