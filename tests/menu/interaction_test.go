@@ -585,3 +585,36 @@ func TestArmedActionSubmenuIdentity(t *testing.T) {
 		t.Fatalf("confirmed calls=%d", calls)
 	}
 }
+
+func TestPopupPreservesTriggerKeyUp(t *testing.T) {
+	open := ui.NewSignal(false)
+	down, up := 0, 0
+
+	h := testkit.New(t, func() {
+		btn := ui.Button("Actions")
+		btn.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyF2 {
+				down++
+			}
+			return k.Key == ui.KeyF2
+		})
+		btn.OnKeyUp(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyF2 {
+				up++
+			}
+			return k.Key == ui.KeyF2
+		})
+
+		parts := btn.MenuBase(open)
+		menu.BuildPopup(parts, []menu.MenuGroup{
+			{Items: []menu.Entry{{ID: "run", Label: "Run"}}},
+		}, menu.Options{}, true)
+	})
+
+	h.MustFocus("Actions")
+	h.Key(0, ui.KeyF2)
+
+	if down != 1 || up != 1 || open.Peek() {
+		t.Fatalf("down=%d up=%d open=%v", down, up, open.Peek())
+	}
+}
