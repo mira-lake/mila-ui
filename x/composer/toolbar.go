@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -515,10 +516,17 @@ type sendFace struct {
 
 func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
 	text, revision := st.Text, st.ed.draftRevision
-	selection := captureCheckoutSelection(files)
+	// Input changes cover admissions and manual edits. Prepared deliveries
+	// append rows or replace the selection, even with the same file IDs.
+	epoch, count := files.Epoch(), files.Len()
+	var input uint64
+	if files != nil {
+		input = dropzonecore.SelectionInputRevision(files)
+	}
 	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
 	return func(live *dropzone.State) bool {
-		return st.Text == text && st.ed.draftRevision == revision && live == files && selection.matches(files) &&
+		return st.Text == text && st.ed.draftRevision == revision && live == files &&
+			files.Epoch() == epoch && files.Len() == count && (files == nil || dropzonecore.SelectionInputRevision(files) == input) &&
 			slices.Equal(pastes, st.att.pastedSnippets) && slices.Equal(cards, st.IncludedDraftAttachments())
 	}
 }

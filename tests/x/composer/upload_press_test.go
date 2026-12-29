@@ -17,7 +17,15 @@ func TestUploadDuringPress(t *testing.T) {
 			st.ReplaceDraft("main")
 			var attempt dropzone.UploadAttempt
 			sent := 0
-			h := attachHarness(t, st, composer.Options{SubmitShortcut: composer.SubmitEnter, Orchestration: composer.OrchestrationOptions{Enabled: true}, OnSubmit: func(composer.SubmitEvent) { sent++ }, Attachments: composer.AttachmentOptions{Files: files, Dropzone: dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempt = a; return nil }}}})
+			h := attachHarness(t, st, composer.Options{
+				SubmitShortcut: composer.SubmitEnter,
+				Orchestration:  composer.OrchestrationOptions{Enabled: true},
+				OnSubmit:       func(composer.SubmitEvent) { sent++ },
+				Attachments: composer.AttachmentOptions{
+					Files:    files,
+					Dropzone: dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempt = a; return nil }},
+				},
+			})
 			if label != "Send" {
 				a, b := st.EnqueueBlock("one", nil, nil), st.EnqueueBlock("two", nil, nil)
 				if !st.MergeBlocks(b.ID, a.ID) || !st.CheckoutBlock(a.ID) {
@@ -56,5 +64,23 @@ func TestUploadDuringPress(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSendPressFileReplacement(t *testing.T) {
+	files := dropzone.NewStateWithItems([]dropzone.Item{{ID: "a", Name: "old.txt"}})
+	t.Cleanup(files.Close)
+	sent := 0
+	h := attachHarness(t, composer.NewState(), composer.Options{
+		OnSubmit:    func(composer.SubmitEvent) { sent++ },
+		Attachments: composer.AttachmentOptions{Files: files},
+	})
+	at := h.MustAccessByRole(ui.RoleButton, "Send").Bounds.Center()
+	h.Press(at, 0)
+	files.Replace([]dropzone.Item{{ID: "a", Name: "new.txt"}})
+	h.Frame()
+	h.Release(at)
+	if sent != 0 {
+		t.Fatal("sent a replacement selection")
 	}
 }
