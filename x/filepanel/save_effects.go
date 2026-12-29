@@ -118,7 +118,7 @@ func (p *savePipeline) run(e saveEffect) {
 	var doc *Document
 	if p.source != nil {
 		var valid bool
-		doc, valid = p.source(q.key)
+		doc, valid = p.source(q.key, false)
 		if !valid && !(doc != nil && e.kind == reportDraft && e.draft == nil) {
 			if e.kind == sendWrite {
 				p.invalidate(q, doc)
@@ -201,7 +201,7 @@ func (p *savePipeline) settleDraft(q *saveSession, replacement *Document, confir
 			return
 		}
 		// A publication deferred until this receipt is not a matching edit.
-		if !pending && q.flight == nil && !q.waitingExplicit && q.conflicted() && q.conflict == prior {
+		if !pending && !q.liveWrite() && !q.waitingExplicit && q.conflicted() && q.conflict == prior {
 			matched := p.resolveMatchingEdit(q)
 			if !p.owns(q) || q.reload {
 				return
@@ -272,19 +272,12 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 			continue
 		}
 		if samePath && doc.Draft != nil {
-			next := *doc
-			doc = &next
 			if *doc.Draft != release.read() {
-				// A replacement draft supersedes parked history, including a
-				// confirmed snapshot restored before its revision was published.
-				if q := p.queue; q != nil && (q.buffer != nil || q.markdown != nil) && !q.dirty() {
-					a := q.capture()
-					next.Content = a.text(q.key.kind)
-					q.buffer, q.markdown = nil, nil
-				}
 				continue
 			}
+			next := *doc
 			next.Draft = nil
+			doc = &next
 		}
 		p.enqueue(saveEffect{kind: reportDraft, session: release.session})
 	}
@@ -312,4 +305,24 @@ func (p *savePipeline) importDraft(doc *Document) *Document {
 	}
 	q.hostDraft = &draftSnapshot{saveAttempt: saveAttempt{markdown: draft}, baseline: q.baseline}
 	return doc
+}
+
+// Both a parked editor and a delayed confirmation can supply the saved
+// bytes. A new host draft belongs on top of those bytes, even if the
+// published revision has not caught up with the receipt yet.
+func (p *savePipeline) restoreDraft(doc *Document) *Document {
+	q := p.queue
+	if doc.Draft == nil || q.buffer == nil && q.markdown == nil || q.flight != nil || q.dirty() {
+		return doc
+	}
+	a := q.capture()
+	saved := a.text(q.key.kind)
+	if saved == *doc.Draft {
+		return doc
+	}
+	next := *doc
+	next.Content = saved
+	p.settle(q, &next, nil)
+	q.buffer, q.markdown = nil, nil
+	return &next
 }

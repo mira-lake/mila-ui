@@ -36,6 +36,7 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.doc = richtext.NewDocument(richtext.Text{})
 	s.richSnapshotText = richtext.Text{}
 	s.richSnapshotRaw = ""
+	s.richEnding = ""
 	s.revealCaret = false
 	s.original = nil
 	s.serialized = nil
@@ -70,9 +71,28 @@ func (s *State) loadMarkdown(saved, raw string) {
 	baseline := codechrome.SavedMarkdown(s)
 	if baseline.Park == nil {
 		baseline.Park = func() codechrome.ResumeMarkdown { return s.park() }
+		baseline.CommitRich = func() ui.Element { return s.commitRich() }
 	}
 	baseline.Set(saved)
 	s.publish()
+}
+
+// Only the native client knows the replacement range. It commits on
+// blur, so let the caller restore focus if the same file is still open.
+func (s *State) commitRich() ui.Element {
+	v := s.view
+	if v == nil || v.finishRich == nil || !v.input.Focused() || s.Mode() != ModeRich || !s.Composing() {
+		return ui.Element{}
+	}
+	input, doc := v.input, s.doc
+	v.finishRich(true)
+	if s.view == v && s.doc == doc && v.richBefore != nil {
+		v.changed()
+	}
+	if s.view != v || s.doc != doc || v.input != input || s.Mode() != ModeRich {
+		return ui.Element{}
+	}
+	return input
 }
 
 // Markdown returns the current Markdown document. Before any edit (or after
@@ -402,7 +422,8 @@ func (s *State) sourceHistory(cmd editor.Command) bool {
 }
 
 // Undo reverts the last undo step in the active mode, even in a read-only view.
-// A mounted editor reports a successful undo through OnChange.
+// A mounted editor reports a successful undo through OnChange unless committing
+// and undoing rich composition in the same action leaves the draft unchanged.
 func (s *State) Undo() { s.applyHistory(editor.Undo) }
 
 // Redo reapplies the last undone step in the active mode, even in a read-only view.
@@ -436,9 +457,6 @@ func (s *State) applyHistory(cmd editor.Command) {
 		before := doc.Version()
 		if v != nil && v.finishRich != nil && s.Composing() {
 			v.finishRich(true)
-			if v.input.Valid() && v.State.view == v {
-				v.input.Focus()
-			}
 		}
 		if cmd == editor.Undo {
 			doc.Undo()
@@ -552,13 +570,18 @@ func (s *State) Frontmatter() string {
 		fm, _ := mdroundtrip.SplitFrontmatter(s.sourceMarkdown())
 		return fm
 	}
+	if s.richEnding != "" {
+		return convertLineEndings(s.frontmatter, s.richEnding)
+	}
 	return s.frontmatter
 }
 
 // Dismiss closes open toolbar overflow and inline dropdown menus, the link
-// URL popover, and the slash-command popover, and releases editing focus while
-// keeping the document and undo stack intact and reusable. Safe on a nil or
-// zero-value receiver and idempotent.
+// URL popover, and the slash-command popover, and releases editing focus.
+// It cancels rich composition and restores the previous selection and text
+// unless the host edited the document. Restoring replaced text clears rich
+// undo and redo history. Host edits retain their selection and history.
+// Dismiss is idempotent and safe on a nil or zero-value receiver.
 func (s *State) Dismiss() {
 	if s == nil {
 		return

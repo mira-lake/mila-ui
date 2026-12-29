@@ -38,6 +38,8 @@ func (t *saveTimer) invalidate() {
 	t.stop()
 }
 
+type saveSource func(key docSyncKey, receipt bool) (*Document, bool)
+
 // savePipeline shares debounced auto-save deadline tracking, scheduling, and
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
@@ -51,7 +53,7 @@ type savePipeline struct {
 	paths     map[string]*saveSession
 	recent    []confirmedFile
 	view      bool
-	source    func(docSyncKey) (*Document, bool)
+	source    saveSource
 	onSaved   func(string, func() string)
 	followUp  func(*Document, saveIntent) saveHandler
 	gate      *overlay.AvailabilityGate
@@ -61,7 +63,7 @@ type savePipeline struct {
 	releases  []draftRelease
 }
 
-func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source func(docSyncKey) (*Document, bool)) {
+func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source saveSource) {
 	p.updates = updates
 	p.view, p.source = view, source
 	p.gate = gate

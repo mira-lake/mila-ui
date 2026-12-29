@@ -16,18 +16,21 @@ type saveSession struct {
 	saveQueue
 	editor      *saveEditor
 	buffer      *editor.Buffer
+	codeBase    editor.Snapshot
 	markdown    *markdownDraft
 	keepHistory bool
 	autoEnabled bool
 	richReceipt *string
 	baseline    uint64
 	mdBase      string
+	seenDraft   *string
 	hostDraft   *draftSnapshot // Last shared draft, whether imported or reported.
 }
 
 type markdownDraft struct {
-	text, saved string
-	resume      codechrome.ResumeMarkdown
+	text, saved  string
+	resume       codechrome.ResumeMarkdown
+	forcedSource bool
 }
 
 func (q *saveSession) capture() saveAttempt {
@@ -120,6 +123,7 @@ func (q *saveSession) confirm(changed bool, markdown string) {
 func (q *saveSession) markSaved(a *saveAttempt, changed bool) {
 	q.confirm(changed, a.markdown)
 	if q.key.kind != KindMarkdown {
+		q.codeBase = a.code
 		a.source.MarkSavedAt(a.code)
 		if q.editor != nil && q.editor.edits.composing() {
 			committed := q.capture()
@@ -180,9 +184,10 @@ func (q *saveSession) savedMarkdown() string {
 // A successful receipt can precede the host snapshot by several tab
 // switches. Keep the confirmed bytes without retaining an editor or history.
 type confirmedFile struct {
-	key   docSyncKey
-	owned []string
-	text  string
+	key       docSyncKey
+	owned     []string
+	text      string
+	seenDraft *string
 }
 
 func (q *saveSession) hasHistory() bool {
@@ -201,7 +206,8 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 	if !q.reload && q.keepHistory && q.hasHistory() {
 		return
 	}
-	if !q.reload && q.key.revision != q.base && q.hasDocument() {
+	// Even an unversioned write can leave the host snapshot behind.
+	if !q.reload && slices.Contains(q.owned, q.base) && q.hasDocument() {
 		const limit = 16
 		if len(p.recent) == limit {
 			p.recent = slices.Delete(p.recent, 0, 1)
@@ -209,7 +215,7 @@ func (p *savePipeline) releaseClean(q *saveSession) {
 		key := q.key
 		key.revision = q.base
 		a := q.capture()
-		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind)})
+		p.recent = append(p.recent, confirmedFile{key, q.owned, a.text(key.kind), q.seenDraft})
 	}
 	p.retire(q)
 }
@@ -224,14 +230,15 @@ func (p *savePipeline) restoreConfirmed(q *saveSession) {
 			return
 		}
 		q.owned = saved.owned
-		if saved.key.revision == q.key.revision || !slices.Contains(saved.owned, q.key.revision) {
+		if !slices.Contains(saved.owned, q.key.revision) {
 			return
 		}
 		q.base = saved.key.revision
+		q.seenDraft = saved.seenDraft
 		if q.key.kind == KindMarkdown {
 			q.markdown = &markdownDraft{text: saved.text, saved: saved.text}
 		} else {
-			q.buffer = editor.NewBuffer(saved.text)
+			q.buffer = (&Document{Content: saved.text}).newCodeBuffer(q)
 		}
 		return
 	}
@@ -248,11 +255,14 @@ func (p *savePipeline) retire(q *saveSession) {
 	q.flight, q.conflict, q.richReceipt = nil, nil, nil
 	q.buffer, q.markdown, q.editor = nil, nil, nil
 	q.mdBase = ""
+	q.codeBase = editor.Snapshot{}
+	q.seenDraft = nil
 }
 
-func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
+func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Document {
 	q := p.paths[key.path]
-	if q == nil || q.key.kind != key.kind {
+	existing := q != nil && q.key.kind == key.kind
+	if !existing {
 		p.discard(key.path, allEffects)
 		old := q
 		q = &saveSession{saveQueue: saveQueue{key: key, base: key.revision}}
@@ -268,29 +278,43 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) {
 			p.restoreConfirmed(q)
 			p.paths[key.path] = q
 		}
-	} else {
-		if q.pendingOverwrite() {
-			p.observe(q, doc, false)
-		} else {
-			q.key = key
+	}
+	seen := p.observe(q, doc, false)
+	if existing {
+		// Reconsider only a publication deferred by a pending submission.
+		// A newer local edit still needs the receipt before it can be replaced.
+		if f := q.flight; f != nil && f.latest != nil && !q.pendingOverwrite() {
 			p.publish(q, doc, false)
-			if q.flight != nil {
-				q.flight.latest = nil
-			}
+			f.latest = nil
 		}
+		// A detached receipt can advance the baseline. Reconcile the reader
+		// without treating attachment itself as an edit resolving a conflict.
+		p.settleDraft(q, nil, nil, nil)
 	}
 	q.editor = &e
 	p.queue = q
+	// Hosts without a draft listener can rebuild an older snapshot
+	// after a successful write. Only suppress their own delayed revisions.
+	lagging := p.onSaved == nil && doc.Revision != q.base && slices.Contains(q.owned, doc.Revision)
+	if !q.reload && doc.Draft != nil && (seen || lagging) {
+		clean := *doc
+		clean.Draft = nil
+		return &clean
+	}
+	return doc
 }
 
 func (q *saveSession) hasDocument() bool {
 	return q.buffer != nil || q.markdown != nil || q.editor.available(q.key.kind)
 }
 
+// A moved write occupies the slot but cannot change this document.
+func (q *saveSession) liveWrite() bool { return q.flight != nil && !q.flight.moved }
+
 // Undo can return to the saved baseline while a different snapshot
 // is still on its way to storage.
 func (q *saveSession) pendingOverwrite() bool {
-	return q != nil && q.flight != nil && q.hasDocument() && !readers.UntrackValue(func() bool { return q.submittedSession() })
+	return q != nil && q.liveWrite() && q.hasDocument() && !readers.UntrackValue(func() bool { return q.submittedSession() })
 }
 
 func (q *saveSession) submittedSession() bool {
@@ -305,12 +329,11 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 	q := p.queue
 	// Settling a native commit can rearm the outgoing timer.
 	defer p.cancelAutoSave()
-	s.settleRich()
 	q.autoEnabled = false
 	q.richReceipt = nil
 	if q.reload {
 		// A superseded editor must never become a parked draft.
-		s.discardPreedit()
+		s.discardPreedit(q)
 		if q.flight == nil {
 			p.retire(q)
 		} else {
@@ -323,13 +346,14 @@ func (s *State) leave(flush bool, send func(SaveRequest, func(string, error))) {
 		before := s.richSelection(&s.Markdown)
 		provisional := before != nil || s.composing()
 		a := readers.UntrackValue(func() saveAttempt { return q.editor.capture(KindMarkdown) })
-		s.discardPreedit()
+		s.discardPreedit(q)
 		q.markdown = &markdownDraft{text: a.markdown, saved: codechrome.SavedMarkdown(&s.Markdown).Text}
 		if q.keepHistory && !provisional {
+			q.markdown.forcedSource = s.reveal.forcedMarkdown
 			q.markdown.resume = readers.UntrackValue(codechrome.SavedMarkdown(&s.Markdown).Park)
 		}
 	} else if s.hasCodeSynced && s.Code.Buffer != nil {
-		s.discardPreedit()
+		s.discardPreedit(q)
 		q.buffer = s.Code.Buffer
 	}
 	p.queue, q.editor = nil, nil

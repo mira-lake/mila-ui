@@ -86,7 +86,8 @@ type Options struct {
 	// scoped theme's Typography.ReadingSize.
 	BodySize float32
 	// ReadOnly prevents edits in both modes while allowing selection, copy,
-	// link activation, and mode switching.
+	// link activation, and mode switching. Switching to read-only cancels
+	// rich composition as described by State.Dismiss.
 	ReadOnly prop.Bool
 	// Frameless omits the outer panel fill, border, and corner radius for
 	// embedding directly inside an existing host surface.
@@ -131,13 +132,13 @@ type Options struct {
 	AutoSave prop.Bool
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
 	// current serialized Markdown string. Direct edits to the mounted native
-	// source buffer can also notify. Each successful State.Undo or
-	// State.Redo on a mounted editor reports the resulting Markdown once.
-	// During composition this can include preedit text or omit a replaced
-	// selection. Check State.Composing before persisting changes. A rich
-	// editor configuration change can commit preedit and post a final
-	// notification. Unmounting the editor discards uncommitted rich
-	// preedit without sending a final notification.
+	// source buffer can also notify. Outside rich composition each successful
+	// State.Undo or State.Redo reports the resulting Markdown once.
+	// Source changes can include preedit text. Check State.Composing
+	// before persisting them. Rich composition reports only its final
+	// Markdown, once if different from the text before composition.
+	// Reconfiguration can commit and post that change. Unmounting
+	// cancels composition with the history rules of State.Dismiss.
 	OnChange func(markdown string)
 	// OnSave runs when the user clicks Save or presses Cmd+S / Ctrl+S while the
 	// editor is writable, dirty and not composing. Save requests during
@@ -208,6 +209,7 @@ type documentModel struct {
 	richLoaded       bool
 	revealCaret      bool
 	richSnapshotRaw  string
+	richEnding       string
 	richSnapshotText richtext.Text
 	original         []richtext.Paragraph
 	serialized       map[string]serializedPart

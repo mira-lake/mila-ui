@@ -112,25 +112,38 @@ func (v *view) richCanvas() {
 // Only the native client knows the actual replacement range. Blur it
 // before rebuilding and defer the host callback until the new view is live.
 func (v *view) commitBeforeRebuild(doc *richtext.Document) {
-	before := doc.Version()
 	v.finishRich(true)
+	if v.richBefore == nil {
+		return
+	}
 	after := doc.Version()
-	if after == before || v.o.OnChange == nil {
+	md := ui.Untrack(func() string { return v.Markdown() })
+	if !v.takeChange(md) {
 		return
 	}
 	if ctx := v.ctx(); ctx != nil {
 		ctx.Post(func() {
 			if v.State.view == v && v.doc == doc && v.Mode() == ModeRich && doc.Version() == after {
-				v.changed()
+				v.o.OnChange(md)
 			}
 		})
 	}
 }
 
+// A native composition can produce several temporary replacements or
+// leave a deletion without a final edit. Compare only the settled draft.
+func (v *view) takeChange(md string) bool {
+	before := v.richBefore
+	v.richBefore = nil
+	return before == nil || *before != md
+}
+
 func (v *view) flushChange() {
 	if md := v.pendingChange; md != nil {
 		v.pendingChange = nil
-		v.o.OnChange(*md)
+		if v.takeChange(*md) {
+			v.o.OnChange(*md)
+		}
 	}
 }
 
@@ -143,9 +156,9 @@ func (v *view) mountRich(cfg richConfig) {
 	var pressed, hit, open bool
 	mark := v.richComposition()
 	var marking, pending, committing bool
-	var beforeMark int
 	var originalText richtext.Text
-	var originalVer, markedVer uint64
+	var anchor, caret int
+	var markedVer uint64
 
 	clearMark := func() {
 		pending = false
@@ -157,27 +170,25 @@ func (v *view) mountRich(cfg richConfig) {
 	// Native Markdown shortcuts can edit twice in one handler. Keep
 	// the final user snapshot even if the host edits again in this batch.
 	edits := ui.NewSignal(uint64(0))
-	var coalesce bool
+	var coalesce, mergeText bool
 	readers.WatchSeeded(uint64(0), edits.Get, func(_, _ uint64) { v.flushChange() })
 	var pressEpoch uint64
 	el = richtext.EditorBase(doc, richtext.EditorOptions{
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
-			if marking && pending && doc.Text().Len() < beforeMark {
-				markedVer = doc.Version()
-			}
 			if committing || !el.Valid() {
 				return
 			}
-			// A key or pointer action can commit the mark and edit
-			// again in the same handler. Blur must notify immediately.
 			if pending {
 				focused := ui.Untrack(el.Focused)
-				if !marking || !focused {
-					coalesce = focused
-					clearMark()
+				if marking && focused {
+					markedVer = doc.Version()
+					return
 				}
+				// A key or pointer can edit again in the same handler.
+				coalesce = focused
+				clearMark()
 			}
 			v.updateSlash()
 			if (coalesce || v.pendingChange != nil) && v.o.OnChange != nil {
@@ -238,9 +249,44 @@ func (v *view) mountRich(cfg richConfig) {
 		})
 	}
 	clearMark()
-	// A mark can replace a selection in the same input event. Once the
-	// event settles, any further document or selection change ends that
-	// mark, including native client commands that bypass ObserveInput.
+	finish := func(commit bool) {
+		if !pending || v.doc != doc {
+			return
+		}
+		if commit && doc.Version() == markedVer {
+			committing = true
+			// Stay within the editor so host blur handlers see only the
+			// final result of the command, never the intermediate mark.
+			v.body.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+			el.Focus(ui.FocusOptions{PreventScroll: true})
+			committing = false
+			clearMark()
+			return
+		}
+		pending = false
+		if doc.Version() == markedVer {
+			// A replacement can join a previous commit and erase redo.
+			// Only reload if it changed text, since SetText clears history.
+			if !doc.Text().Same(originalText) {
+				doc.SetText(originalText)
+			}
+			doc.SetSelection(anchor, caret)
+		} else {
+			// Host edits need not move the caret. Drop the virtual mark
+			// explicitly before blur can insert it into the host's edit.
+			doc.SetSelection(doc.Selection())
+		}
+		clearMark()
+		v.changed()
+	}
+	v.finishRich = finish
+	settle := func() {
+		if pending && !committing {
+			clearMark()
+			v.changed()
+		}
+	}
+	// Native selection commands and host edits can bypass ObserveInput.
 	readers.WatchFunc(func() bool {
 		active := mark.Get()
 		if active {
@@ -248,42 +294,20 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 		return active
 	}, func(active, prev bool) {
-		if active && prev && (!marking || doc.Text().Len() >= beforeMark) {
-			clearMark()
+		if !active || !prev || !pending || committing {
+			return
+		}
+		if doc.Version() != markedVer {
+			finish(false)
+		} else if marking {
+			marking = false
+		} else {
+			settle()
 		}
 	}, nil)
-	discard := func() {
-		// One composition step can contain several replacements. A native
-		// client can also join it to a previous, already committed step.
-		if v.doc == doc && pending && markedVer > originalVer && doc.Version() == markedVer && !doc.CanRedo() && doc.CanUndo() {
-			before := originalText
-			doc.Undo()
-			if !doc.Text().Same(before) {
-				doc.Redo()
-			}
-		}
-		clearMark()
-	}
-	v.finishRich = func(commit bool) {
-		if !pending || v.doc != doc {
-			return
-		}
-		if commit {
-			// The surrounding action will report the combined edit.
-			committing = true
-			el.IgnoreInput(true)
-			el.IgnoreInput(false)
-			committing = false
-			return
-		}
-		// Setting the selection drops the native virtual mark before
-		// releasing focus can insert it into the old document.
-		discard()
-		doc.SetSelection(doc.Selection())
-	}
 	ui.OnCleanup(func() {
 		v.flushChange()
-		discard()
+		finish(false)
 		if v.input == el {
 			v.finishRich = nil
 			v.input = ui.Element{}
@@ -291,9 +315,18 @@ func (v *view) mountRich(cfg richConfig) {
 		el = ui.Element{}
 		doc = nil
 	})
-	el.OnFocusLeave(clearMark)
-	mount.ObserveInput(el, func(ev ui.InputEvent) {
+	el.OnFocusLeave(func() {
 		v.flushChange()
+		settle()
+	})
+	var endOnRelease bool
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		// A native replacement can send an empty mark immediately before
+		// the committed text. Let that edit replace the pending deletion.
+		if ev.Kind != ui.InputText || !mergeText {
+			v.flushChange()
+		}
+		mergeText = ev.Kind == ui.InputCompose && ev.Text == "" && pending
 		coalesce = false
 		if ev.Kind != ui.InputCompose {
 			marking = false
@@ -306,26 +339,54 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 		switch ev.Kind {
 		case ui.InputCompose, ui.InputText:
+			endOnRelease = false
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
-				beforeMark = doc.Text().Len()
 				if !mark.Peek() {
-					originalText, originalVer = doc.Text(), doc.Version()
-					markedVer = originalVer
+					originalText, markedVer = doc.Text(), doc.Version()
+					anchor, caret = doc.Selection()
+					if v.o.OnChange != nil {
+						v.richBefore = new(v.Markdown())
+					}
 				}
+				// Purely virtual marks publish no document change, and the
+				// native client exposes no marked range to the view.
 				if !marking {
 					marking = true
 					ui.Current().Post(func() { marking = false })
 				}
 				pending = true
 				mark.Set(true)
-			} else {
+			} else if pending {
 				clearMark()
+				if v.richBefore != nil {
+					// Empty marks can also precede a commit. Flush on the
+					// next input or departure if either beats the posted turn.
+					md := new(v.Markdown())
+					v.pendingChange = md
+					ui.Current().Post(func() {
+						if v.pendingChange == md {
+							v.flushChange()
+						}
+					})
+				}
 			}
 		case ui.InputPointerDown:
 			pressed = ev.Button == 0
-		case ui.InputPointerUp:
-			hit = ev.Button == 0 && !ev.Canceled
+			endOnRelease = pressed && pending
+		case ui.InputPointerUp, ui.InputKeyUp:
+			if ev.Kind == ui.InputPointerUp {
+				hit = ev.Button == 0 && !ev.Canceled
+			}
+			if endOnRelease {
+				endOnRelease = false
+				settle()
+			}
 		case ui.InputKeyDown:
+			// Navigation commits even at a boundary where the caret stays put.
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyBackspace, ui.KeyDelete:
+				endOnRelease = pending
+			}
 			// The native read-only client consumes Undo without editing.
 			// Send this key up the normal host chain, then restore focus
 			// only if the host hasn't moved it elsewhere.

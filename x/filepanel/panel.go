@@ -96,7 +96,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, false, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey, _ bool) (*Document, bool) {
 		d := panelchrome.PeekPtr(data)
 		if d == nil {
 			// Only a reconciled empty snapshot has parked the outgoing file.
@@ -142,8 +142,13 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
+	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
 	buildSnap := func(d Data, roOpt bool, pw float32, hidden, disabled bool, prior *filesViewSnap) *filesViewSnap {
-		prepareFiles(c, state, d, prefs, o, roOpt, hidden || disabled)
+		previous := snapMemo.Peek()
+		// Reset can rebuild the same mounted snapshot without a new
+		// publication. That refresh must not start a second write.
+		rebind := state.save.queue == nil && previous != nil && previous.data.Document == d.Document
+		prepareFiles(c, state, d, prefs, o, roOpt, hidden || disabled, rebind)
 
 		wide := pw >= panelchrome.WideSplitThreshold
 		if d.Document == nil || state.hasLastWide && state.lastWide != wide {
@@ -195,6 +200,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			state.SelectedPath = d.Document.Path
 		} else if isEmpty && state.hasWasEmptyDoc && !state.wasEmptyDoc {
 			state.SelectedPath = ""
+			state.Tree.SetSelected("")
 		}
 		state.wasEmptyDoc = isEmpty
 		state.hasWasEmptyDoc = true
@@ -226,7 +232,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 
 		if treeVisible && (prior == nil || !prior.treeVisible || prior.narrowTreeSwap != narrowTreeSwap) {
-			syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+			syncFilesTreeState(state, prefs, d, narrowTreeSwap && (previous == nil || !previous.narrowTreeSwap))
 		}
 		treeEmptyChanged := prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0
 
@@ -261,7 +267,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 	}
 
-	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
 	type filesSnapKey struct {
 		d                *Data
 		rev              uint64
@@ -342,8 +347,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		if !treeOpen {
 			return
 		}
-		narrowTreeSwap := !snap.wide && treeOpen
-		syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+		syncFilesTreeState(state, prefs, d, false)
 		node := lookupFilesTreeNode(state, d.Document.Path)
 		if node == nil {
 			return
@@ -401,7 +405,17 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			// A keyboard close has no pointer press to commit rich input
 			// before the host decides whether to keep the document.
 			if state.hasMDSynced && state.Markdown.Mode() == markdowneditor.ModeRich && state.Markdown.Composing() {
-				retireEditor(root)
+				gen, key := state.rootGeneration, state.mdSyncedKey
+				input := codechrome.SavedMarkdown(&state.Markdown).CommitRich()
+				current := panelchrome.PeekPtr(data)
+				if owner.Owner() != state || gen != state.rootGeneration ||
+					current == nil || current.RootPath != snap.data.RootPath ||
+					!current.Document.ready() || !key.matchesDocument(current.Document) || current.Document.Revision != key.revision {
+					return true
+				}
+				if input.Valid() && !c.Root().FocusWithin() && !c.FocusInOverlay() {
+					input.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			}
 			closeFile(state, o, snap.data.Document.Path)
 			return true
@@ -441,7 +455,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			}, func(packed, _ int) {
 				// A tree swap can replace the source editor without changing documents.
 				if state.composing() {
-					state.discardPreedit()
+					state.discardPreedit(state.save.queue)
 					state.Refresh()
 				}
 				bodyKey.Set(packed)
@@ -455,6 +469,19 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				if bodyMode == 0 {
 					inlineTree := ui.Column().Key("tree-inline").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 					bindTreeInView(inlineTree)
+					// Enter can replace the entire tree. Keep keyboard shortcuts local
+					// unless the host has already chosen a new focus target.
+					mount.ObserveInput(inlineTree, func(ev ui.InputEvent) {
+						if ev.Kind != ui.InputKeyDown || ev.Key != ui.KeyEnter || ev.Mods != 0 {
+							return
+						}
+						gen := state.rootGeneration
+						c.Post(func() {
+							if !inlineTree.Valid() && root.Valid() && gen == state.rootGeneration && !c.Root().FocusWithin() && !c.FocusInOverlay() {
+								state.treeToggleHandle.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						})
+					})
 					inlineTree.Children(func() {
 						renderFilesTreePane(state, prefs, snapMemo, o, currentRoot)
 					})
@@ -681,7 +708,7 @@ func renderFilesHeaderDivider(key string) {
 	}).Key(key).Style(s.Margin(0, theme.SpaceHairline))
 }
 
-func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, unavailable bool) {
+func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Options, readOnlyOpt, unavailable, rebind bool) {
 	state.save.begin()
 	defer state.save.end()
 	// A relative path and revision only identify a document within its root.
@@ -709,7 +736,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	data.Document = state.reconcileSave(data.Document)
 	state.save.syncHistory(resolveOpenFiles(data))
 	q := state.save.queue
-	data.Document = state.save.releaseDrafts(data.Document)
+
 	doc := data.Document
 	kind := resolveDocumentKind(doc)
 	// Resetting a forced source view can reparse the previous rich document.
@@ -739,7 +766,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
 	if !showCode && state.hasCodeSynced {
-		state.discardComposition(nil)
+		state.discardPreedit(state.save.queue)
 	}
 	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
 		retireEditor(state.codeHandle)
@@ -766,7 +793,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 	enabled := autoSave && !readOnly && doc.ready()
 	// A workspace replacement is not a request to save its restored draft.
-	request := enabled && !rootChanged && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
+	request := enabled && !rootChanged && !rebind && !q.autoEnabled && dirtyNow && !state.save.activeTarget() && !state.draftSubmitted()
 	q.autoEnabled = enabled
 	if state.save.updateAutoSave(c, q.key, enabled && dirtyNow, request, state.inputPending()) {
 		state.save.submit(q.key, automaticSave, o.OnSave)
@@ -785,8 +812,11 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	if s.save.reconcile(doc, synced, false, s.saveEditor()) {
+	doc, load := s.save.reconcile(doc, synced, false, s.saveEditor())
+	doc = s.save.releaseDrafts(doc)
+	if load {
 		s.loadGen++
+		doc = s.save.restoreDraft(doc)
 	}
 	return doc
 }

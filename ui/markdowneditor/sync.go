@@ -103,7 +103,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		anchor, caret = doc.Selection()
 	}
 	if anchor != 0 || caret != 0 {
-		anchor, caret = remapSelection(doc.Text().String(), parsed.String(), anchor, caret)
+		anchor, caret = remapSelection(doc.Text(), parsed, anchor, caret)
 	}
 	wantVer := doc.Version() + 1
 	doc.SetText(parsed)
@@ -117,6 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.richEnding = ""
 	s.original = nil
 	s.serialized = nil
 	s.cachedRichVer = 0
@@ -207,23 +208,40 @@ func (s *State) exportRichMarkdown() string {
 	if !s.richLoaded || s.doc == nil {
 		return s.raw
 	}
-	t := s.doc.Text()
-	if t.Same(s.richSnapshotText) {
-		return s.richSnapshotRaw
-	}
 	ver := s.doc.Version()
 	if s.cachedRichVer == ver && ver != 0 {
 		return s.cachedRichMD
 	}
-	exported := s.exportBlocks(t)
-	out := mdroundtrip.JoinFrontmatter(s.frontmatter, exported)
-	if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
-		out += "\n"
+	t := s.doc.Text()
+	out := s.richSnapshotRaw
+	if !t.Same(s.richSnapshotText) {
+		out = mdroundtrip.JoinFrontmatter(s.frontmatter, s.exportBlocks(t))
+		if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
+			out += "\n"
+		}
+		if s.richEnding == "" {
+			out = richLineEndings(s.richSnapshotRaw, out)
+		}
 	}
-	out = richLineEndings(s.richSnapshotRaw, out)
+	if s.richEnding != "" {
+		out = convertLineEndings(out, s.richEnding)
+	}
 	s.cachedRichVer = ver
 	s.cachedRichMD = out
 	return out
+}
+
+var lineConverters = map[string]*strings.Replacer{
+	"\n":   strings.NewReplacer("\r\n", "\n", "\r", "\n"),
+	"\r":   strings.NewReplacer("\r\n", "\r", "\n", "\r"),
+	"\r\n": strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n"),
+}
+
+func convertLineEndings(raw, ending string) string {
+	if ending == "\n" && !strings.Contains(raw, "\r") {
+		return raw
+	}
+	return lineConverters[ending].Replace(raw)
 }
 
 // Rich text serializes breaks as LF. Retain the snapshot's line endings,
@@ -296,11 +314,25 @@ func (s *State) flushPendingDocInSource() {
 	}
 	// Track the document before the first lazy parse as well. A host can
 	// obtain and edit it without changing either the mode or buffer version.
-	if s.doc == nil || s.doc.Version() == s.syncedRichVer || !s.richLoaded {
+	if s.doc == nil {
 		return
 	}
-	// A retained document is stale once source editing has moved on.
-	if buf := s.sourceState.Buffer; buf == nil || sourceIdentity(buf) != s.syncedSource {
+	version := s.doc.Version()
+	if !s.richLoaded {
+		return
+	}
+	key := sourceIdentity(s.sourceState.Buffer)
+	if key.buf == nil || key.buf != s.syncedSource.buf || key.version != s.syncedSource.version {
+		return
+	}
+	// Line-ending conversion applies to every undo step, including the
+	// original snapshot. It does not supersede pending document edits.
+	if key != s.syncedSource {
+		s.richEnding = key.ending
+		s.cachedRichVer = 0
+		s.syncedSource = key
+	}
+	if version == s.syncedRichVer {
 		return
 	}
 	cur := s.exportRichMarkdown()
@@ -369,7 +401,9 @@ func (s *State) ensureCounts() {
 
 // Keep selection endpoints in unchanged text when a source edit shifts
 // the rich document. Inside the replaced span, keep the relative offset.
-func remapSelection(before, after string, anchor, caret int) (int, int) {
+func remapSelection(old, next richtext.Text, anchor, caret int) (int, int) {
+	before, after := old.String(), next.String()
+	full := after
 	prefix := 0
 	for len(before) > 0 && len(after) > 0 {
 		a, n := utf8.DecodeRuneInString(before)
@@ -402,5 +436,20 @@ func remapSelection(before, after string, anchor, caret int) (int, int) {
 		}
 		return min(pos, newEnd)
 	}
-	return move(anchor), move(caret)
+	a, b := move(anchor), move(caret)
+	if anchor == caret {
+		return a, b
+	}
+	// Separate source edits can leave an unrelated range between the
+	// common ends. Only replace text we can still identify.
+	selected := old.Slice(min(anchor, caret), max(anchor, caret)).String()
+	if next.Slice(min(a, b), max(a, b)).String() == selected {
+		return a, b
+	}
+	i := strings.Index(full, selected)
+	if i < 0 || i != strings.LastIndex(full, selected) {
+		return b, b
+	}
+	start := utf8.RuneCountInString(full[:i])
+	return start + anchor - min(anchor, caret), start + caret - min(anchor, caret)
 }

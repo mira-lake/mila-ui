@@ -137,7 +137,7 @@ func renderFileViewMarkdown(
 			},
 			OnSave: saveMD,
 		}).Key("file-view-md").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(fullH))
-		state.watchRichComposition(&state.Markdown, handle, &state.save, changed)
+		state.watchRichComposition(&state.Markdown, handle, &state.save)
 		state.watchComposition(state.Markdown.SourceState(), handle, func() {
 			if o.RetainOnUnmount {
 				state.preComposeMDSource = captureCodePosition(state.Markdown.SourceState(), retainedCodePosition{})
@@ -683,6 +683,33 @@ func attachFileViewPathContextMenu(target ui.Element, state *ViewState, rootPath
 	})
 }
 
+func (state *ViewState) moveRoot(rootPath string) {
+	state.documentRoot = rootPath
+	state.save.clearEffects()
+	state.save.cancelAutoSave()
+	// The old directory cannot confirm the new one, but the same
+	// logical document still owns its write slot until completion.
+	if q := state.save.queue; q != nil {
+		q.waitingExplicit = false
+		if f := q.flight; f != nil {
+			f.moved = true
+			f.queued = noSave
+			state.save.publish(q, f.latest, q.unsettled())
+			f.latest = nil
+		} else if !state.inputPending() {
+			q.retainDraft(nil)
+		}
+		if q.paused() || q.autoStopped {
+			state.editorChanged()
+		}
+	}
+	state.optionsMenuOpen, state.pathMenuOpen = false, false
+	if state.previewKey.active {
+		state.ImageViewer.Dismiss()
+		state.previewKey = fileViewPreviewKey{}
+	}
+}
+
 func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.save.begin()
 	defer state.save.end()
@@ -695,22 +722,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
-		state.save.clearEffects()
-		state.save.cancelAutoSave()
-		// The old directory cannot confirm the new one, but the same
-		// logical document still owns its write slot until completion.
-		if q := state.save.queue; q != nil && q.flight != nil {
-			q.flight.moved = true
-			q.flight.queued = noSave
-		}
-		if state.save.queue.paused() {
-			state.editorChanged()
-		}
-		state.optionsMenuOpen, state.pathMenuOpen = false, false
-		if state.previewKey.active {
-			state.ImageViewer.Dismiss()
-			state.previewKey = fileViewPreviewKey{}
-		}
+		state.moveRoot(rootPath)
 	}
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey
@@ -802,7 +814,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	if !showCode {
 		state.reveal.clearHighlight()
-		state.discardComposition(nil)
+		state.discardPreedit(state.save.queue)
 		retireEditor(state.codeHandle)
 		if !doc.display(kind).SupportsDualPreviewSource() || !doc.hasDraft() {
 			if reload && state.Code.Buffer != nil {
@@ -818,7 +830,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.retainedCode = retainedCodePosition{}
 		state.restoreGen++
 		retireEditor(state.codeHandle)
-		state.Code.Buffer = doc.newCodeBuffer()
+		state.Code.Buffer = doc.newCodeBuffer(state.save.queue)
 		state.draft = key
 		state.editorChanged()
 		state.cancelAutoSave()

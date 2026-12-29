@@ -85,6 +85,7 @@ func TestRichCompositionFollowsDocumentAndClient(t *testing.T) {
 				}
 				if action == "client-update" {
 					tt.TextInputState().Client.SetMarkedText(nil, "nin", ui.TextInputRange{Start: 3, End: 3})
+					tt.Frame()
 				}
 				client.SetTextSelection(ui.TextInputRange{})
 			case "rebuild":
@@ -285,10 +286,7 @@ func TestRichDiscardReplacement(t *testing.T) {
 			ro.Set(true)
 			tt.Frame()
 			got := state.Markdown()
-			// If both replacements share a native undo step, the second
-			// deletion may remain, but the first commit must survive.
-			joined := kind == "confirmed" && got == "xbc"
-			if state.Composing() || got != want && !joined {
+			if state.Composing() || got != want {
 				t.Fatalf("got %q composing=%t want %q", got, state.Composing(), want)
 			}
 		})
@@ -420,6 +418,34 @@ func TestRichCompositionReplacementSilent(t *testing.T) {
 			tt.Frame()
 			if s.Composing() || s.Dirty() || s.Markdown() != want || len(changes) != 0 {
 				t.Fatalf("text=%q changes=%q", s.Markdown(), changes)
+			}
+		})
+	}
+}
+
+func TestStandaloneCloseShortcutLeavesCompositionToHost(t *testing.T) {
+	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource} {
+		t.Run(string(mode), func(t *testing.T) {
+			var st markdowneditor.State
+			st.SetMode(mode)
+			st.SetMarkdown("")
+			h := testkit.New(t, func() {
+				markdowneditor.MarkdownEditor(&st, markdowneditor.Options{Label: prop.Str("Draft")})
+			}, testkit.WithSize(940, 500), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			focus(t, tt, "Draft")
+			tt.Compose("wen", 3)
+			tt.Frame()
+			tt.Key(ui.Cmd, ui.KeyW)
+			tt.Frame()
+			if !st.Composing() || tt.TextInputState().Client == nil {
+				t.Fatal("shortcut interrupted composition")
+			}
+			tt.Type("文")
+			tt.Frame()
+			if st.Markdown() != "文" {
+				t.Fatalf("committed %q", st.Markdown())
 			}
 		})
 	}

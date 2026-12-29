@@ -135,7 +135,7 @@ func TestRetiredSaveRefreshesPanel(t *testing.T) {
 	key := docSyncKey{path: "doc.go", kind: KindCode, revision: "1"}
 	s.Code.Buffer = editor.NewBuffer("B")
 	s.save.updates = &s.updates
-	s.save.source = func(docSyncKey) (*Document, bool) { return nil, false }
+	s.save.source = func(docSyncKey, bool) (*Document, bool) { return nil, false }
 	s.save.attach(&Document{Path: key.path, Revision: "1"}, key, s.saveEditor())
 	before := s.updates.Changes()
 	s.saveDocument(key, func(_ SaveRequest, complete func(string, error)) { complete("2", nil) })

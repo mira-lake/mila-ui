@@ -172,26 +172,23 @@ func (s *ViewState) unmount(retain bool) {
 				preVer = preBuf.Version()
 			}
 		}
-		s.discardComposition(func(buf *editor.Buffer) {
-			if s.draft.kind == KindMarkdown && s.Markdown.SourceState().Buffer == buf &&
-				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
-				readers.Untrack(func() { s.Markdown.Undo() })
-			} else {
-				buf.Undo()
-			}
-		})
+		s.discardPreedit(s.save.queue)
 	}
-	usePreCompose := func(buf *editor.Buffer, saved retainedCodePosition) bool {
-		if !hadCompose || !saved.pending || buf == nil || saved.buf != buf || preBuf != buf {
+	usePreCompose := func(buf *editor.Buffer, saved *retainedCodePosition) bool {
+		if !hadCompose || !saved.pending || buf == nil || saved.buf != preBuf {
 			return false
 		}
-		return buf.Version() != preVer || codechrome.BufferTextEquals(buf, beforeCompose.String())
+		if preBuf.Version() == preVer && !codechrome.BufferTextEquals(buf, beforeCompose.String()) {
+			return false
+		}
+		saved.buf = buf
+		return true
 	}
 	s.releaseView()
 	s.updates = panelchrome.Updates{}
 	s.Scroll = nil
 	if retain {
-		if usePreCompose(s.Code.Buffer, s.preComposeCode) {
+		if usePreCompose(s.Code.Buffer, &s.preComposeCode) {
 			s.retainedCode = s.preComposeCode
 		} else {
 			s.retainedCode = captureCodePosition(&s.Code, s.retainedCode)
@@ -215,7 +212,7 @@ func (s *ViewState) unmount(retain bool) {
 	}
 	if s.draft.kind == KindMarkdown {
 		source := s.Markdown.SourceState()
-		if usePreCompose(source.Buffer, s.preComposeMDSource) {
+		if usePreCompose(source.Buffer, &s.preComposeMDSource) {
 			s.retainedMDSource = s.preComposeMDSource
 		} else {
 			s.retainedMDSource = captureCodePosition(source, s.retainedMDSource)
@@ -717,9 +714,16 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
 	rootPath, scope := o.RootPath, o.ScopeKey
-	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey) (*Document, bool) {
+	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey, receipt bool) (*Document, bool) {
 		d := panelchrome.PeekPtr(doc)
-		return d, state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && (d == nil || key.matchesDocument(d))
+		same := state.scopeKey == scope && (d == nil || key.matchesDocument(d))
+		root := readers.PeekText(rootPath)
+		// A receipt may run in the same turn as the move, before the
+		// document watcher. Retire the old directory in either order.
+		if receipt && same && scope != "" && state.documentRoot != root && state.save.gate == gate {
+			state.moveRoot(root)
+		}
+		return d, same && state.documentRoot == root
 	})
 	state.save.watchMarkdown(&state.Markdown, func() bool { return state.inputPending() })
 	// Reset can run from OnChange without a new host snapshot. Rebind
@@ -735,23 +739,26 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		}
 	})
 	initialized := false
-	readers.WatchChange(func() any {
-		d := panelchrome.ReadPtr(doc)
-		rev := state.updates.Changes()
-		ro := prop.ReadBool(o.ReadOnly)
+	type viewSnapshot struct {
+		d          *Document
+		rev        uint64
+		ro, hidden bool
+		root       string
+	}
+	readers.WatchAny(func() any {
 		a := gate.Get()
-		h := a.Hidden || a.Disabled
-		rp := prop.ReadText(o.RootPath)
-		return struct {
-			d      *Document
-			rev    uint64
-			ro     bool
-			hidden bool
-			root   string
-		}{d, rev, ro, h, rp}
-	}, func() {
-		d := panelchrome.PeekPtr(doc)
+		return viewSnapshot{panelchrome.ReadPtr(doc), state.updates.Changes(), prop.ReadBool(o.ReadOnly), a.Hidden || a.Disabled, prop.ReadText(o.RootPath)}
+	}, func(next, prev any) {
+		current := next.(viewSnapshot)
+		d := current.d
+		previous, ok := prev.(viewSnapshot)
+		rebind := ok && state.save.queue == nil && previous.d == d && previous.root == current.root && d.ready()
 		prepareFileView(state, d, o)
+		if rebind {
+			q := state.save.queue
+			q.autoEnabled = prefs.AutoSave
+			q.retainDraft(nil)
+		}
 		prefsRevSig.Set(state.prefsRev)
 		nextBranch := computeFileViewBranch(state, prefs, d, o)
 		if !initialized || branchSig.Peek() != nextBranch {

@@ -15,39 +15,15 @@ type fileEdits struct {
 	codeBeforeDirty  bool
 	ime              codechrome.CompositionGuard
 	richBefore       *string
-	pendingRich      func()
 	confirmed        weak.Pointer[editor.Buffer]
 	confirmedVersion uint64
 }
 
-func (e *fileEdits) settleRich() {
-	if finish := e.pendingRich; finish != nil {
-		e.pendingRich = nil
-		finish()
-	}
-}
-
 // Rich preedit is virtual, but its first event can delete a selection.
 // Keep the committed text available to a receipt or a departing tab.
-func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, p *savePipeline, changed func(string, bool)) {
+func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Element, p *savePipeline) {
 	c := ui.Current()
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputCompose && ev.Text == "" && e.richBefore != nil {
-			// Cancellation can leave a deletion without a final edit event.
-			// A following commit owns the notification if it advances the document.
-			before, doc := e.richBefore, md.Document()
-			version := doc.Version()
-			e.pendingRich = func() {
-				if md.Document() == doc && doc.Version() == version && !md.Composing() {
-					if text := md.Markdown(); text != *before {
-						changed(text, true)
-					}
-				}
-			}
-			c.Post(func() { e.settleRich() })
-		} else if ev.Kind == ui.InputText {
-			e.pendingRich = nil
-		}
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
 			e.richBefore = nil
 			return
@@ -55,7 +31,6 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 		if ev.Kind != ui.InputCompose || md.Mode() != markdowneditor.ModeRich || md.Composing() {
 			return
 		}
-		e.settleRich()
 		e.richBefore = nil
 		// The observer covers the toolbar as well as the editor. Only
 		// an editable text client with keyboard focus can start a mark.
@@ -97,7 +72,7 @@ func (e *fileEdits) watchRichComposition(md *markdowneditor.State, handle ui.Ele
 			p.refresh(q)
 		})
 	})
-	ui.OnCleanup(func() { e.settleRich(); e.richBefore = nil })
+	ui.OnCleanup(func() { e.richBefore = nil })
 }
 
 // Receipts and departures can run before the composition watcher settles.
@@ -115,7 +90,7 @@ func (e *fileEdits) composing() bool {
 }
 
 func (e *fileEdits) clearComposition() {
-	e.richBefore, e.pendingRich = nil, nil
+	e.richBefore = nil
 	e.ime.ClearComposition()
 }
 
@@ -137,8 +112,51 @@ func (e *fileEdits) beforeComposition() (editor.Snapshot, bool) {
 	return e.ime.ProvisionalSnapshot()
 }
 
-func (e *fileEdits) discardComposition(undo func(*editor.Buffer)) {
-	e.ime.DiscardComposition(undo)
+// Undo leaves provisional text on the native redo stack. Replace only
+// this editor's buffer so other readers keep their history and listeners.
+func (e *fileEdits) discardPreedit(q *saveSession) {
+	e.richBefore = nil
+	if !e.composing() {
+		return
+	}
+	if q == nil || q.editor == nil {
+		e.ime.DiscardComposition(nil)
+		return
+	}
+	ed := q.editor
+	before, provisional := e.beforeComposition()
+	buf := ed.code.Buffer
+	source := q.key.kind == KindMarkdown &&
+		readers.UntrackValue(func() markdowneditor.Mode { return ed.md.Mode() }) == markdowneditor.ModeSource
+	if source {
+		buf = ed.md.SourceState().Buffer
+	}
+	e.ime.DiscardComposition(func(b *editor.Buffer) {
+		if source && buf == b {
+			readers.Untrack(func() { ed.md.Undo() })
+		} else {
+			b.Undo()
+		}
+	})
+	if source {
+		syncMarkdownBaseline(ed.md)
+	}
+	if !provisional || buf == nil || before.Version() == buf.Version() || !buf.CanRedo() {
+		return
+	}
+	if source && ed.md.SourceState().Buffer == buf {
+		readers.Untrack(func() { ed.md.RestoreDraft(q.savedMarkdown(), snapshotText(before)) })
+		e.resetCodeBuffer(ed.md.SourceState().Buffer)
+	} else if ed.code.Buffer == buf {
+		d := Document{Content: snapshotText(q.codeBase), Draft: new(snapshotText(before))}
+		next := d.newCodeBuffer(q)
+		next.SetLanguage(buf.Language())
+		ed.code.Buffer = next
+		e.resetCodeBuffer(next)
+		if q.flight != nil && q.flight.source == buf {
+			q.flight.source = next
+		}
+	}
 }
 
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {

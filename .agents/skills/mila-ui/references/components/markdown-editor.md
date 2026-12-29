@@ -23,11 +23,11 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 
 ## State, Identity & Host Ownership
 
-- Retain one `*markdowneditor.State` per document and window (never copy after first use). Chain `.Key(...)` in lists, wrap structural chrome toggles (`Frameless`, `HideToolbar`, `HideStatus`, `MaxWidth`, `CompactModeToggle`, `HideSaveWhenClean`) or state switches in `ui.DynamicOn` (calling `State.Dismiss()` before switching states to close overlays and release focus), and update syntax styling live via `State.SetCodeStyle` / `State.SetColorMode`.
-- No `Close()`. `State.Dismiss()` is nil-safe and idempotent. It closes overlays and releases focus, as does unmounting.
+- Retain one `*markdowneditor.State` per document and window (never copy after first use). Use `.Key(...)` in lists. Wrap chrome toggles (`Frameless`, `HideToolbar`, `HideStatus`, `MaxWidth`, `CompactModeToggle`, `HideSaveWhenClean`) or state switches in `ui.DynamicOn`. Call `State.Dismiss()` before switching states. Update syntax styling via `State.SetCodeStyle` / `State.SetColorMode`.
+- No `Close()`. `State.Dismiss()` is nil-safe and idempotent. Dismiss and unmount close overlays and release focus. Canceling rich input clears history only when restoring replaced text.
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
-- Check `State.Composing()` before replacing or saving, even when `State.Dirty()` is false. `Options.OnChange` may include preedit or omit a replaced selection. Rich reconfiguration can commit preedit. Unmount discards it silently.
-- Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. While mounted, each successful `State.Undo()` or `State.Redo()` notifies once.
+- Check `State.Composing()` before replacing or saving, even when `State.Dirty()` is false. `Options.OnChange` may include source preedit. Rich input reports only a changed final draft. Read-only and unmount cancel preedit.
+- Hosts own persistence and `Options.OnLink`. Mounted source edits through `State.SourceState()` may trigger `Options.OnChange`. Outside rich composition, successful `State.Undo()` and `State.Redo()` notify once while mounted.
 - Save and Cmd+S/Ctrl+S require writable, dirty text outside composition. Call `State.MarkSaved()` on synchronous success. For async saves capture `confirm := state.SaveConfirmation()` in `Options.OnSave`, then call `confirm()` on success on the UI thread. Later edits stay dirty. Duplicate and stale receipts are ignored.
 - For a peer save, call `State.MarkSavedAs(saved)` on the UI thread with the persisted Markdown. It supersedes prior receipts without disturbing edits, history, focus or composition. The host orders receipts and resolves conflicts.
 

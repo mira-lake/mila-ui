@@ -1,9 +1,12 @@
 package markdowneditor_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRichLineEndings(t *testing.T) {
@@ -127,4 +130,49 @@ func TestShiftedBlankLineEnding(t *testing.T) {
 	d.SetSelection(0, 0)
 	d.InsertText("x\n")
 	checkBaseline(t, &state, "x\n\na\n\r\nb\n\nd\n", true)
+}
+
+func TestSourceConversionKeepsPendingRichEdit(t *testing.T) {
+	for _, tc := range []struct{ name, raw, ending, before, after string }{
+		{"crlf", "abc\n", "\r\n", "abc\r\n", "Xabc\r\n"},
+		{"lf", "---\r\na: b\n---\nabc\n", "\n", "---\na: b\n---\nabc\n", "---\na: b\n---\nXabc\n"},
+		{"mixed-no-trailing", "---\na: b\r\n---\nabc", "\r\n", "---\r\na: b\r\n---\r\nabc", "---\r\na: b\r\n---\r\nXabc"},
+		{"cr", "abc\n", "\r", "abc\r", "Xabc\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown(tc.raw)
+			state.SetMode(markdowneditor.ModeSource)
+			src := state.SourceState()
+			state.Document().InsertText("X")
+			src.Buffer.SetLineEnding(tc.ending)
+			if got := state.Markdown(); got != tc.after {
+				t.Fatalf("source = %q, want %q", got, tc.after)
+			}
+			front, _, _ := strings.Cut(tc.before, "abc")
+			if got := state.Frontmatter(); got != front {
+				t.Fatalf("source frontmatter = %q, want %q", got, front)
+			}
+			state.SetMode(markdowneditor.ModeRich)
+			if got := state.Frontmatter(); got != front {
+				t.Fatalf("rich frontmatter = %q, want %q", got, front)
+			}
+			var changes []string
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+				OnChange: func(md string) { changes = append(changes, md) },
+			}, 940, 500)
+			checkBaseline(t, &state, tc.after, true)
+			state.Undo()
+			checkBaseline(t, &state, tc.before, true)
+			state.Redo()
+			checkBaseline(t, &state, tc.after, true)
+			tt.Frame()
+			if !slices.Equal(changes, []string{tc.before, tc.after}) {
+				t.Fatalf("undo and redo reported %q", changes)
+			}
+			state.SetMarkdown("next\n")
+			state.Document().InsertText("Y")
+			checkBaseline(t, &state, "Ynext\n", true)
+		})
+	}
 }

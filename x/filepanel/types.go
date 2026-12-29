@@ -405,25 +405,6 @@ func (s *State) RevealActive(highlight bool) {
 	s.revealActiveFn(highlight)
 }
 
-func (s *State) discardPreedit() {
-	s.richBefore = nil
-	if s.composing() {
-		s.discardComposition(func(buf *editor.Buffer) {
-			// Keep the source editor's observed version in step with Undo.
-			// A reset must not report the discarded mark as a user edit.
-			if s.hasMDSynced && s.Markdown.SourceState().Buffer == buf &&
-				readers.UntrackValue(func() markdowneditor.Mode { return s.Markdown.Mode() }) == markdowneditor.ModeSource {
-				s.Markdown.Undo()
-			} else {
-				buf.Undo()
-			}
-		})
-		if s.hasMDSynced && s.Markdown.SourceState().Buffer != nil {
-			s.syncMarkdownBaseline()
-		}
-	}
-}
-
 // retireRoot discards document, tree, overlay, and pending save state when
 // switching workspace roots while keeping live mounted panel handles intact.
 func (s *State) retireRoot() {
@@ -445,7 +426,7 @@ func (s *State) discardSessions() {
 
 func (s *State) releasePanel() {
 	s.rootGeneration++
-	s.discardPreedit()
+	s.discardPreedit(s.save.queue)
 	s.save.clearEffects()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
@@ -705,8 +686,11 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 				draft := q.markdown
 				q.markdown = nil
 				readers.Untrack(func() {
+					restoreRich := draft.forcedSource && state.Markdown.Mode() == markdowneditor.ModeRich
 					if draft.resume == nil || !draft.resume(draft.saved) {
 						state.Markdown.RestoreDraft(draft.saved, draft.text)
+					} else if restoreRich {
+						state.Markdown.SetMode(markdowneditor.ModeRich)
 					}
 				})
 			} else {
@@ -751,13 +735,19 @@ func (doc *Document) loadMarkdown(state *markdowneditor.State) {
 	})
 }
 
-func (doc *Document) newCodeBuffer() *editor.Buffer {
+func (doc *Document) newCodeBuffer(q *saveSession) *editor.Buffer {
 	buf := editor.NewBuffer(doc.Content)
+	if q != nil {
+		q.codeBase = buf.Snapshot()
+	}
+	doc.applyCodeDraft(buf)
+	return buf
+}
+
+func (doc *Document) applyCodeDraft(buf *editor.Buffer) {
 	if doc.hasDraft() {
 		buf.EditWithLineEndings(editor.Edit{End: buf.Len(), Text: *doc.Draft})
 	}
-
-	return buf
 }
 
 func (doc *Document) syncLanguage(st *editor.State) {
@@ -775,7 +765,8 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	if q := state.save.queue; q != nil && q.buffer != nil {
 		buf, q.buffer = q.buffer, nil
 	} else {
-		buf = state.save.importDraft(doc).newCodeBuffer()
+		doc = state.save.importDraft(doc)
+		buf = doc.newCodeBuffer(q)
 	}
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key

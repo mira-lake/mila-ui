@@ -20,7 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func syncFilesTreeState(state *State, prefs *Prefs, data Data, isNarrowSwap bool) {
+func syncFilesTreeState(state *State, prefs *Prefs, data Data, enteringSwap bool) {
 	syncFilesTree(state, prefs, data)
 	activePath := state.SelectedPath
 	if data.Document != nil && data.Document.Path != "" {
@@ -31,7 +31,7 @@ func syncFilesTreeState(state *State, prefs *Prefs, data Data, isNarrowSwap bool
 		activeItem = state.Tree.Item(node)
 	}
 	// Refreshing the same document must leave the user's cursor and range alone.
-	if isNarrowSwap || activePath == "" {
+	if enteringSwap {
 		state.Tree.SetSelected("")
 	} else if ui.Untrack(func() filetree.Item { return state.Tree.Active() }) != activeItem {
 		state.Tree.SetSelected(activeItem.ID)
