@@ -26,6 +26,7 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 
 - Retain one `*pathpicker.State` (or `pathpicker.NewState(initialPath)`) at a stable address per instance and window; wrap in `ui.DynamicOn` keyed by state pointer (or structural mode/policy options) when switching owners while mounted, and chain `.Key(...)` on the returned `ui.Element` in lists.
 - Call `State.Close()` when permanently retiring the picker state to invalidate outstanding request IDs, close `LoadRequest.Done`, and release transient overlay state; a closed `State` cannot be reused.
+- `State.OpenDialog()` ignores calls on a nil or closed state or while folder creation is pending. The Browse button stays disabled until creation finishes or is canceled.
 - Echo `LoadRequest.RequestID` and `CreateRequest.RequestID` back in `DirectoryResult` and `CreateResult` passed to `State.ApplyDirectoryResult` and `State.ApplyCreateResult` so stale, out-of-order, or post-`Close` replies are dropped automatically.
 - Only an empty `DirectoryResult.Path` counts as omitted. A create reply without an ID cannot change an unsubmitted draft. Return a child path in `CreateResult.CreatedPath`, never a parent step.
 - Use `LoadRequest.Inline` and `CreateRequest.Inline` to scope any retained directory metadata to the requesting surface (inline suggestions or browser dialog).
@@ -34,7 +35,7 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 ## Key Contracts & Pitfalls
 
 - Call `State.ApplyDirectoryResult` and `State.ApplyCreateResult` strictly on the UI thread (`Context.Post` / `Window.Update`); guard callbacks against owner teardown.
-- `Options.Mode` defaults to `pathpicker.ModeDirectory`, `Options.CreatePolicy` defaults to `pathpicker.CreateExplicit`, and `Options.PathStyle` defaults to `pathpicker.PathStyleAuto`.
+- `Options.Mode` defaults to `pathpicker.ModeDirectory`, `Options.CreatePolicy` defaults to `pathpicker.CreateExplicit`, and `Options.PathStyle` defaults to `pathpicker.PathStyleAuto`. Automatic navigation follows the target syntax. Relative paths without Windows markers inherit the active style, initially inferred from `Options.HomePath` and `Options.Shortcuts`.
 - Parent navigation stops at unresolved `..` steps. For missing directories, `pathpicker.CreateAuto` validates each folder name below the root.
 - `Options.IconTint` defaults to `theme.DefaultTintPercent` (`40%`) for file and directory icons; disabled and non-selectable context rows remain monochrome.
 - `DialogOptions` defaults to 720 DIP width and 520 DIP `MaxHeight`, clamped to the active viewport.
