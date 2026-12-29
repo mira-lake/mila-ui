@@ -60,12 +60,17 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 		value.Get()
 		return true
 	})
-	type revisions struct{ host, edits uint64 }
-	readers.WatchSnapshot(func() revisions { return revisions{host.Get(), buf.Edits()} }, func(next, prev revisions) {
+	var lastHost, nextHost, edits uint64
+	readers.Watch(func() bool {
+		nextHost, edits = host.Get(), buf.Edits()
+		return nextHost == lastHost && edits == version
+	}, func() {
+		hostChanged := nextHost != lastHost
+		lastHost = nextHost
 		if !ed.Valid() {
 			return
 		}
-		if next.edits != version && next.host == prev.host {
+		if !hostChanged && edits != version {
 			publish()
 		}
 		if !ed.Valid() {
