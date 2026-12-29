@@ -31,6 +31,7 @@ Reusable caller-owned keyboard shortcut settings panel with live search, grouped
 
 - `Panel` never mutates `Data.Items` in place; handle updates in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
 - When `Options.ReplaceOnConflict` is false, `Panel` rejects conflicting reset operations and invokes `Options.OnConflict` instead of `Options.OnChordChange`; scope edits that introduce a new overlap are similarly rejected via `Options.OnConflict`.
+- `State.SubmitAdd` returns true when `Options.OnAdd` accepts the binding. If the callback edits or replaces the draft, the dialog stays open and the new draft receives no error from the previous submission. Calling `SubmitAdd` inside `OnAdd` does not invoke the callback again.
 - Inside the Add dialog, active shortcut capture or a pending conflict claims `Escape` before dismissing the modal, and saving is blocked until the pending conflict is resolved.
 - Provide `Item.SearchTerms` and `Group.SearchTerms` for alias or alternate-locale search matches; set `Options.NarrowWidth` (or constrain width below 560 DIP) for the two-row touch layout with explicit reset and clear buttons. Resizing across the breakpoint keeps an active recorder mounted.
 
