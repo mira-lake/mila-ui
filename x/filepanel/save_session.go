@@ -287,7 +287,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Docu
 			p.paths[key.path] = q
 		}
 	}
-	seen := p.observe(q, doc, false)
+	p.observe(q, doc, false)
 	if existing {
 		// Reconsider only a publication deferred by a pending submission.
 		// A newer local edit still needs the receipt before it can be replaced.
@@ -301,6 +301,7 @@ func (p *savePipeline) attach(doc *Document, key docSyncKey, e saveEditor) *Docu
 	}
 	q.editor = &e
 	p.queue = q
+	seen := p.draftIDs[key.path].Value() == doc.Draft
 	// Hosts without a draft listener can rebuild an older snapshot
 	// after a successful write. Only suppress their own delayed revisions.
 	lagging := p.onSaved == nil && doc.Revision != q.base && slices.Contains(q.owned, doc.Revision)

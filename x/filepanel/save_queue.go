@@ -216,20 +216,16 @@ func (p *savePipeline) adopt(q *saveSession, doc *Document) {
 	p.settle(q, doc, nil)
 }
 
-func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) bool {
-	if !doc.ready() {
-		return false
+func (p *savePipeline) observe(q *saveSession, doc *Document, keepDirty bool) {
+	if !doc.ready() || q.key.revision == doc.Revision {
+		return
 	}
-	seen := !p.view && p.observeDraft(doc)
-	if q.key.revision != doc.Revision {
-		q.key.revision = doc.Revision
-		if q.liveWrite() {
-			q.flight.latest = doc
-		} else {
-			p.publish(q, doc, keepDirty)
-		}
+	q.key.revision = doc.Revision
+	if q.liveWrite() {
+		q.flight.latest = doc
+	} else {
+		p.publish(q, doc, keepDirty)
 	}
-	return seen
 }
 
 // A new session or external replacement starts a load. Confirming a

@@ -289,9 +289,6 @@ func (p *savePipeline) releaseDrafts(doc *Document) *Document {
 // then only that specific reader is stale, even if the text repeats.
 func (p *savePipeline) importDraft(doc *Document) *Document {
 	q := p.queue
-	if q != nil && q.key.kind == KindMarkdown {
-		q.mdBase = doc.Content
-	}
 	if q == nil || !doc.hasDraft() {
 		return doc
 	}

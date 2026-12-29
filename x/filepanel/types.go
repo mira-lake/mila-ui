@@ -697,6 +697,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 			} else {
 				state.save.importDraft(doc).loadMarkdown(&state.Markdown)
 			}
+			state.save.queue.mdBase = codechrome.SavedMarkdown(&state.Markdown).Text
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
 		}

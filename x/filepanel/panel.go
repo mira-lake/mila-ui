@@ -807,7 +807,12 @@ func (s *State) reconcileSave(doc *Document) *Document {
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
+	published := doc
 	doc, load := s.save.reconcile(doc, synced, false, s.saveEditor())
+	// A receipt can observe a publication without ever loading its draft.
+	if published.ready() && !s.save.queue.liveWrite() {
+		s.save.observeDraft(published)
+	}
 	doc = s.save.releaseDrafts(doc)
 	if load {
 		s.loadGen++

@@ -66,18 +66,15 @@ type savePipeline struct {
 }
 
 // Draft identity outlives a retired tab, but must not keep its text alive.
-func (p *savePipeline) observeDraft(doc *Document) bool {
+func (p *savePipeline) observeDraft(doc *Document) {
 	if doc.Draft == nil {
 		delete(p.draftIDs, doc.Path)
-		return false
+		return
 	}
 	if p.draftIDs == nil {
 		p.draftIDs = make(map[string]weak.Pointer[string])
 	}
-	id := weak.Make(doc.Draft)
-	seen := p.draftIDs[doc.Path] == id
-	p.draftIDs[doc.Path] = id
-	return seen
+	p.draftIDs[doc.Path] = weak.Make(doc.Draft)
 }
 
 func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, prefs *Prefs, readOnly prop.Bool, send saveHandler, source saveSource) {
