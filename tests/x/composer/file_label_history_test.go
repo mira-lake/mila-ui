@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/x/composer"
 )
 
 func TestExistingFileLabel(t *testing.T) {
@@ -66,5 +67,11 @@ func TestExistingFileLabelReplacement(t *testing.T) {
 	f.Frame()
 	if f.state.Text != "[B]" || len(f.state.References()) != 1 || f.state.References()[0].ID != "b" || removed != 0 || files.Len() != 2 {
 		t.Errorf("redo=%q files=%v removed=%d", f.state.Text, files.Summaries(), removed)
+	}
+	var submitted []composer.SubmitEvent
+	f.onSubmit = func(ev composer.SubmitEvent) { submitted = append(submitted, ev) }
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(submitted) != 1 || len(submitted[0].Attachments) != 2 || len(submitted[0].References) != 1 || submitted[0].References[0].ID != "b" {
+		t.Fatalf("submitted=%+v", submitted)
 	}
 }
