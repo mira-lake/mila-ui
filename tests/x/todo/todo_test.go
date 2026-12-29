@@ -671,3 +671,25 @@ func TestPopoverFlipRetainsFocus(t *testing.T) {
 		t.Fatal("flip overrode focus acquired during resize")
 	}
 }
+
+func TestPopoverFlipAfterClick(t *testing.T) {
+	state := todo.NewState()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.PaddingTop(300)).Children(func() {
+			todo.Popover(state, []todo.Item{{ID: "a", Title: "First"}}, todo.Options{})
+		})
+	}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Todos")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Close todos") {
+		t.Fatal("close did not receive focus")
+	}
+	h.Resize(460, 460)
+	h.Frame()
+	h.Frame()
+	trigger := h.MustAccessByRole(ui.RoleButton, "Todos")
+	if !trigger.Expanded || !h.Focused("Close todos") {
+		t.Fatalf("expanded=%t close focused=%t", trigger.Expanded, h.Focused("Close todos"))
+	}
+}
