@@ -271,3 +271,59 @@ func TestPaletteFrame1StaysOpenWhenSizeRegisteredBeforeInView(t *testing.T) {
 		t.Fatalf("Palette closed prematurely on Frame 1 when Size registered before InView: open=%v texts=%v", s.Open.Peek(), tt.Texts())
 	}
 }
+
+func TestReopenedPaletteIgnoresHeldActivation(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyTab} {
+		s := commandpalette.NewState()
+		s.Open.Set(true)
+		var calls []string
+		reopen := func(v string) {
+			calls = append(calls, v)
+			s.Open.Set(true)
+		}
+		tt := tester(t, func() {
+			commandpalette.Palette(s, []commandpalette.Item{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, commandpalette.Options{OnChoose: reopen, OnSearch: reopen})
+		}, 680, 540)
+		tt.Key(0, ui.KeyDown)
+		tt.KeyPress(0, key)
+		tt.KeyRepeat(0, key)
+		tt.KeyRelease(0, key)
+		if len(calls) != 1 || key == ui.KeyEnter && calls[0] != "b" {
+			t.Errorf("key %v invoked %q", key, calls)
+		}
+	}
+}
+
+func TestPalettePendingKeys(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var source *ui.AsyncSource[[]commandpalette.Item]
+	var chosen string
+	tt := tester(t, func() {
+		items, src := ui.NewAsyncSource[[]commandpalette.Item]()
+		source = src
+		commandpalette.Palette(s, items, commandpalette.Options{OnChoose: func(id string) { chosen = id }})
+	}, 680, 540)
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyEnter} {
+		func() {
+			defer func() {
+				if failure := recover(); failure != nil {
+					t.Errorf("pending command key %v panicked: %v", key, failure)
+				}
+			}()
+			tt.Key(0, key)
+		}()
+	}
+	if !s.Open.Peek() || chosen != "" {
+		t.Fatal("activated a pending command")
+	}
+	source.Resolve([]commandpalette.Item{{ID: "run", Label: "Run"}})
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if chosen != "run" {
+		t.Fatal("resolved command did not activate")
+	}
+}

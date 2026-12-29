@@ -235,6 +235,13 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		}
 		return project(readItems(), p.Query.Get(), scope.Get(), prop.ReadBool(o.HostFiltered))
 	})
+	// Before the first asynchronous result there is no projection to navigate.
+	currentResults := func() *projection {
+		if p := results.Peek(); p != nil {
+			return p
+		}
+		return &projection{}
+	}
 	active := ui.NewSignal("").OwnedWrite()
 	reconcile := func(cur, prev *projection) {
 		id := active.Peek()
@@ -253,11 +260,11 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		p.Open.Set(false)
 		notify(value)
 		if p.Open.Peek() {
-			reconcile(results.Peek(), nil)
+			reconcile(currentResults(), nil)
 		}
 	}
 	choose := func(id string) {
-		if live() && o.OnChoose != nil && results.Peek().selectable(id) {
+		if live() && o.OnChoose != nil && currentResults().selectable(id) {
 			dialog.generation++
 			active.Set("")
 			dismiss(o.OnChoose, id)
@@ -279,7 +286,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			if key == ui.KeyUp {
 				delta = -1
 			}
-			active.Set(results.Peek().next(active.Peek(), delta))
+			active.Set(currentResults().next(active.Peek(), delta))
 		case ui.KeyEnter:
 			if !editor.Focused() {
 				return false
@@ -297,6 +304,9 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		}
 		return true
 	}
+	editor.OnKey(func(k ui.KeyEvent) bool {
+		return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeyTab && o.OnSearch != nil)
+	})
 	editor.OnTextKey(func(k ui.TextKey) bool { return handle(k.Key, k.Mods) })
 	panel.OnKey(func(k ui.KeyEvent) bool { return handle(k.Key, k.Mods) })
 	ui.Show(func() bool { return len(results.Get().rows) > 0 }, func() {
