@@ -114,8 +114,8 @@ func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette {
 	return menucore.ItemStylePalette{
 		SurfaceCanvas:    toRGBA8(tok.Surface.Canvas),
 		SurfaceOverlay:   toRGBA8(tok.Surface.Overlay),
-		SurfaceHover:     toRGBA8(tok.Surface.Hover),
-		SurfacePressed:   toRGBA8(tok.Surface.Pressed),
+		SurfaceHover:     toRGBA8(tok.MenuRowSurface(false, true, false)),
+		SurfacePressed:   toRGBA8(tok.MenuRowSurface(false, true, true)),
 		SelectionSurface: toRGBA8(tok.Selection.Surface),
 		SelectionHover:   toRGBA8(tok.Selection.SurfaceHover),
 		SelectionPressed: toRGBA8(tok.Selection.SurfacePressed),
@@ -231,7 +231,12 @@ func styleMenuItemReactive(
 		if selection != nil && !dis {
 			sel, separateFocus = selection()
 		}
-		hi := (item.Focused() || readers.Flag(subOpen)) && !dis
+		focused := item.Focused()
+		hi := (focused || readers.Flag(subOpen)) && !dis
+		if hi && !focused {
+			// Retained action-menu ancestors keep their quieter open state.
+			pal.SurfaceHover = toRGBA8(tok.Surface.Hover)
+		}
 		pr := readers.Flag(pressed) && !dis
 		res := themerecipe.MenuItem(tok, pal, sel, hi, pr, dis)
 
@@ -259,11 +264,11 @@ func styleMenuItemReactive(
 			res.Border,
 		}
 		if pressed == nil && !dis {
-			attrs = append(attrs, s.Pressed(s.Background(tok.Surface.Pressed)))
+			attrs = append(attrs, s.Pressed(s.Background(tok.MenuRowSurface(false, true, true))))
 		}
 		// Keep pointer feedback when the keyboard moves focus to another row.
 		if separateFocus && !hi && !pr {
-			attrs = append(attrs, s.Hover(s.Background(tok.InteractiveSurface(sel, true, false))))
+			attrs = append(attrs, s.Hover(s.Background(tok.MenuRowSurface(sel, true, false))))
 		}
 		if extraStyle != nil {
 			if ex := extraStyle(tok); ex != (s.Attr{}) {

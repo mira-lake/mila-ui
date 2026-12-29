@@ -569,7 +569,7 @@ func TestInlineMultiSelectRTLNarrowIMEVirtualAndAppearances(t *testing.T) {
 
 					img := h.Image()
 					wantRest := pickerPixel(theme.Composite(tok.RestingSurface(s.Transparent), tok.Surface.Overlay))
-					wantActive := pickerPixel(tok.Surface.Hover)
+					wantActive := pickerPixel(tok.MenuRowSurface(false, true, false))
 					gotRest := img.RGBAAt(int(selRow.Bounds.X+selRow.Bounds.W-12), int(selRow.Bounds.Y+selRow.Bounds.H/2))
 					gotActive := img.RGBAAt(int(actRow.Bounds.X+actRow.Bounds.W-12), int(actRow.Bounds.Y+actRow.Bounds.H/2))
 					if gotRest != wantRest || gotActive != wantActive || gotRest == gotActive {

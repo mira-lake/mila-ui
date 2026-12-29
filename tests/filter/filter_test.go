@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func fields() []filter.Field {
@@ -1203,4 +1204,30 @@ func TestMenuDescribesDuplicateOptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFilterMenuHintContrast(t *testing.T) {
+	var state filter.State
+	values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+	opts := fields()
+	opts[0].Options[0].Hint = "MMMWWW"
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, opts, filter.Options{MenuStyle: filter.ClickMenu, OnChange: func(v []filter.Condition) { values.Set(v) }})
+	}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(900, 700))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	click(t, h.Tester, ui.RoleMenuItem, "Project")
+	row := access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas").Bounds
+	h.MoveTo(row.Center())
+	for _, pressed := range []bool{false, true} {
+		if pressed {
+			h.Press(row.Center(), 0)
+		}
+		bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+		if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+			t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
+		}
+		h.AssertTextContrast("MMMWWW", bg, theme.ContrastNormalText)
+	}
+	h.CancelPress()
 }

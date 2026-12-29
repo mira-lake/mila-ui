@@ -7319,6 +7319,7 @@ pkg ui/theme
     method (*Tokens) FrameStyle(radius float32, hovered bool, focused bool) style.Attr
     method (*Tokens) HighlightOutline() (ink style.Color, draw bool)
     method (*Tokens) InlineWash(tone Tone) style.Color
+    method (*Tokens) MenuRowSurface(selected bool, highlighted bool, pressed bool) style.Color
     method (Tokens) AccentSeed() style.Color
     method (Tokens) BackdropPalette() BackdropPalette
     method (Tokens) Catalog() []TokenSpec

@@ -269,6 +269,10 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 				want := a.Overlay
 				if pointed {
 					want = a.Theme.SurfaceHover
+					if mode == theme.AppearanceDark {
+						tok := a.Tokens()
+						want = tok.MenuRowSurface(false, true, false)
+					}
 				}
 				img := tt.Image()
 				pixel := img.RGBAAt(int(b.X+b.W-34), int(b.Y+b.H/2))

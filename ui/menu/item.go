@@ -86,6 +86,9 @@ func menuEntryContent(
 		dis := sn.disabled
 		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
 		hi := highlightedReader.Get()
+		if hi && !item.Focused() {
+			pal.SurfaceHover = toRGBA8(tok.Surface.Hover)
+		}
 		pr := !dis && readers.Flag(pressed)
 
 		isVisHidden := sn.entry.Control == ControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)

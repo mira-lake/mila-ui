@@ -423,9 +423,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 									hl := readHighlighted()
 									return s.Of(
 										s.Radius(tok.Radius.Control),
-										s.Background(tok.InteractiveSurface(sel, hl, false)),
+										s.Background(tok.MenuRowSurface(sel, hl, false)),
 										s.TextColor(tok.Text.Primary),
-										s.Pressed(s.Background(tok.InteractiveSurface(sel, hl, true))),
+										s.Pressed(s.Background(tok.MenuRowSurface(sel, hl, true))),
 									)
 								}),
 							)
@@ -478,7 +478,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 							})
 
 							rowFill := func(tok *theme.Tokens) s.Color {
-								return tok.InteractiveSurface(readSelected(), readHighlighted(), false)
+								return tok.MenuRowSurface(readSelected(), readHighlighted(), false)
 							}
 							supporting := func(tok *theme.Tokens) s.Color {
 								return selectRowSupportingInk(tok, rowFill(tok))

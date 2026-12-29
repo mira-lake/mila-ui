@@ -93,6 +93,14 @@ func facetRowChildren(
 				s.MinWidth(0),
 				s.SingleLine(true),
 				paintutil.Caption(tokens),
+				theme.Style(func(tok *theme.Tokens) s.Attr {
+					press := tok.MenuRowSurface(checked, true, true)
+					if disabled || checked || press == tok.Surface.Pressed {
+						return s.Of()
+					}
+					ink := paintutil.FitInk(tok.Text.Tertiary, press, theme.ContrastNormalText, tok.Text.Primary)
+					return s.GroupPressed(s.TextColor(ink))
+				}),
 			)
 		}
 	}

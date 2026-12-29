@@ -23,14 +23,14 @@ func styleFilterRow(
 	readDisabled func() bool,
 	useNativeFocusHighlight bool,
 ) {
-	row.Style(s.Dynamic(func() s.Attr {
+	row.Group().Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		selected := readSelected()
 		disabled := readDisabled()
 		highlighted := readHighlighted != nil && readHighlighted() && !disabled
-		rest := tok.InteractiveSurface(selected, highlighted, false)
-		hover := tok.InteractiveSurface(selected, true, false)
-		pressed := tok.InteractiveSurface(selected, true, true)
+		rest := tok.MenuRowSurface(selected, highlighted, false)
+		hover := tok.MenuRowSurface(selected, true, false)
+		pressed := tok.MenuRowSurface(selected, true, true)
 		ink := tok.Text.Primary
 		if disabled {
 			ink = tok.Disabled.Text

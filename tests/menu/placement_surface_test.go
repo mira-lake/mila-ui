@@ -192,11 +192,9 @@ func TestStyleMenuItemAndFooterUseNeutralSurfaceHover(t *testing.T) {
 			item := menuAccess(t, tt, ui.RoleMenuItem, "Open").Bounds
 			img := tt.Image()
 			px := img.RGBAAt(int(item.X+item.W-8), int(item.Y+item.H/2))
-			th := theme.Theme(dark)
-			distHover := math.Abs(float64(px.R)-float64(th.SurfaceHover.R)) + math.Abs(float64(px.G)-float64(th.SurfaceHover.G)) + math.Abs(float64(px.B)-float64(th.SurfaceHover.B))
-			distAccent := math.Abs(float64(px.R)-float64(th.Accent.R)) + math.Abs(float64(px.G)-float64(th.Accent.G)) + math.Abs(float64(px.B)-float64(th.Accent.B))
-			if distHover >= distAccent || distHover > 30 {
-				t.Fatalf("highlighted StyleMenuItem background (%v) did not match neutral SurfaceHover (%v) vs Accent (%v)", px, th.SurfaceHover, th.Accent)
+			want := h.Tokens().Peek().MenuRowSurface(false, true, false)
+			if !testkit.ColorNear(px, want) {
+				t.Fatalf("highlighted StyleMenuItem background = %v, want %v", px, want)
 			}
 		})
 	}

@@ -115,7 +115,7 @@ var recipeReads = []readKey{
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarInlineFace", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "17637ca105a1591296811c49/4", ""},
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarSwitchFace", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceDark", "cdac05e80eee3c7b732998ca/4", ""},
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarOverflowRow", ruleComponentAppearanceBranch, "Traits.FlatRestingSurfaces", "p0.Traits.FlatRestingSurfaces", "60a3fcb287005ca682ab0880/4", ""},
-	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarOverflowRow", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "0d2161bc8ce54473850cd907/1", ""},
+	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarOverflowRow", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "108e156db5d7a64dc161e9c5/1", ""},
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarFilterAttr", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "732bc562886a29ad3a1bb1a3/2", ""},
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarFilterCutout", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "f898bfd218674ffcfefb0cdc/4", ""},
 	{"internal/uishared/themerecipe/nav_toolbar.go", "ToolbarFilterWash", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "f898bfd218674ffcfefb0cdc/4", ""},

@@ -57,7 +57,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				writeMultiSelectEvidence(t, img, tc.name+"-"+state+".png")
 				x := int(row.Bounds.X + 12)
 				y := int(row.Bounds.Y + row.Bounds.H/2)
-				face := tok.Surface.Hover
+				face := tok.MenuRowSurface(false, true, false)
 				edge := tok.Border.Strong
 				if checked {
 					edge = tok.Selection.Border

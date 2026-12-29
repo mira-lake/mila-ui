@@ -53,6 +53,10 @@ func checkRowStates(t *testing.T, opts theme.AppearanceOptions, tok *theme.Token
 		}
 	}
 	rest, hover, pressed := tok.Surface.Canvas, tok.Surface.Hover, tok.Surface.Pressed
+	if row.menu && opts.Mode == theme.AppearanceDark {
+		hover = tok.MenuRowSurface(false, true, false)
+		pressed = tok.MenuRowSurface(false, true, true)
+	}
 	check("rest", 20, rest)
 	h.Key(0, ui.KeyTab)
 	if row.menu {
@@ -71,5 +75,31 @@ func checkRowStates(t *testing.T, opts theme.AppearanceOptions, tok *theme.Token
 	check("disabled", 20, tok.Surface.Canvas)
 	if got := h.Image().RGBAAt(40, 20); got != rgbaOf(tok.Disabled.Text) {
 		t.Errorf("disabled ink = %v, want %v", got, rgbaOf(tok.Disabled.Text))
+	}
+}
+
+func TestMenuRowSurface(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := theme.Resolve(mode, false)
+		for _, sel := range []bool{false, true} {
+			for _, hi := range []bool{false, true} {
+				for _, press := range []bool{false, true} {
+					if mode == theme.AppearanceDark && !sel && (hi || press) {
+						continue
+					}
+					if got, want := tok.MenuRowSurface(sel, hi, press), tok.InteractiveSurface(sel, hi, press); got != want {
+						t.Errorf("%s selected=%t highlighted=%t pressed=%t: got %v want %v", mode, sel, hi, press, got, want)
+					}
+				}
+			}
+		}
+	}
+	custom := *theme.Resolve(theme.AppearanceDark, false)
+	custom.Surface.OverlayOpaque = s.RGB(25, 42, 57)
+	hover := custom.MenuRowSurface(false, true, false)
+	press := custom.MenuRowSurface(false, false, true)
+	panel := custom.Surface.OverlayOpaque
+	if hover.B <= hover.R || theme.ContrastRatio(hover, panel) < 1.24 || theme.ContrastRatio(press, panel) <= theme.ContrastRatio(hover, panel) || press != custom.MenuRowSurface(false, true, true) {
+		t.Errorf("panel %v: hover %v press %v", panel, hover, press)
 	}
 }

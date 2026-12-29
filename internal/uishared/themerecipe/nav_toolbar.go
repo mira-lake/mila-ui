@@ -132,12 +132,17 @@ func ToolbarOverflowRow(tok *theme.Tokens, pal toolbarcore.OverflowFacePalette, 
 				rest = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
 			}
 		} else {
-			rest = s.Background(tok.InteractiveSurface(false, hi, false))
+			rest = s.Background(tok.MenuRowSurface(false, hi, false))
 		}
 		attrs[na] = s.Pressed(rest)
 		na++
 	}
-	return s.Of(attrs[:na]...), menuColor(res.Secondary), menuColor(res.Mark), menuColor(res.Cutout)
+	secondary, cutout = menuColor(res.Secondary), menuColor(res.Cutout)
+	if tok != nil && in.Highlighted && !in.Disabled && !res.ApplyBackground &&
+		tok.MenuRowSurface(false, true, in.Pressed) != tok.InteractiveSurface(false, true, in.Pressed) {
+		secondary = FitInk(secondary, cutout, theme.ContrastNormalText, fg)
+	}
+	return s.Of(attrs[:na]...), secondary, menuColor(res.Mark), cutout
 }
 
 func resolveToolbarFilter(stroke bool, focus theme.FocusTokens, controlRadius float32, in toolbarcore.FilterFaceInput) toolbarcore.FilterFaceResult {

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -227,4 +228,28 @@ func TestToolbarOverflowPressReplacement(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOverflowRowHintContrast(t *testing.T) {
+	st := toolbar.NewState()
+	item := toolbar.Item{ID: "format", Label: "Format", Shortcut: &menu.MenuShortcut{Hint: "Ctrl+M"}}
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(st, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{
+			Width: 36, MoreLabel: prop.Str("More"), OnAction: func(string) {},
+		})
+	}, testkit.WithSize(600, 360), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	mustClick(t, h.Tester, "More")
+	row := mustAccess(t, h.Tester, ui.RoleMenuItem, "Format").Bounds
+	h.MoveTo(row.Center())
+	for _, pressed := range []bool{false, true} {
+		if pressed {
+			h.Press(row.Center(), 0)
+		}
+		bg := h.Image().RGBAAt(int(row.X+6), int(row.Center().Y))
+		if want := h.Tokens().Peek().MenuRowSurface(false, true, pressed); !testkit.ColorNear(bg, want) {
+			t.Errorf("pressed=%v: got %v, want %v", pressed, bg, want)
+		}
+		h.AssertTextContrast("Ctrl+M", bg, theme.ContrastNormalText)
+	}
+	h.CancelPress()
 }
