@@ -464,6 +464,20 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 	// A pending source can suspend the watch until the first document
 	// arrives. Compare it with what the native view actually mounted.
 	var snap readerThemeSnapshot
+	tablePending := ui.NewSignal(false)
+	ui.Watch(func() bool {
+		if !tablePending.Get() || !m.gate.alive {
+			return false
+		}
+		root, _ := m.currentView()
+		return !root.Selecting() && len(root.SelectedTexts()) == 0 &&
+			(!root.FocusWithin() || root.Focused() || c.FocusSelectsText())
+	}, func(ready, _ bool) {
+		if ready && m.gate.alive {
+			tablePending.Set(false)
+			m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
+		}
+	})
 	readers.Watch(func() bool {
 		vp := resolveTableViewport(c, m.d.width.Get(), m.d.boundedH > 0, m.readFocusRail(), overflow.Get())
 		vp.hostWidth = normFloat32(vp.hostWidth)
@@ -495,10 +509,14 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 			return
 		}
 		st.fitTables(snap.pres, snap.displaySrc, snap.viewport)
-		if m.hasMountedTheme && (!sameNativeMarkdownTheme(st.effectiveTheme, m.mountedTheme) ||
-			st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax)) {
+		if m.hasMountedTheme && !sameNativeMarkdownTheme(st.effectiveTheme, m.mountedTheme) {
+			tablePending.Set(false)
 			m.captureRetainedSelection()
 			m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
+		} else {
+			// A width-only rebuild would discard the live selection owner,
+			// its native copy separators and the focused fence control.
+			tablePending.Set(m.hasMountedTheme && st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax))
 		}
 		if snap.source != prev.source {
 			m.handleSourceChange(snap.source, prev.source)
