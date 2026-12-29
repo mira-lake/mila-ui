@@ -124,6 +124,13 @@ func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
 		t.Fatal("bulk delete must not fire before confirmation")
 	}
 
+	tt.Key(0, ui.KeyEnter)
+	if _, open := tt.AccessByRole(ui.RoleAlertDialog, ""); open || len(deleted) != 0 {
+		t.Fatalf("default Enter should cancel deletion: open=%v deleted=%v", open, deleted)
+	}
+	if err := tt.Click("彻底删除"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("彻底删除 (1)"); err != nil {
 		t.Fatalf("confirm bulk delete: %v", err)
 	}

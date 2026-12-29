@@ -14,6 +14,43 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
+func TestArchivedHoldDeletesOnlyPressedSession(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	entries := []sidebar.ArchivedSession{
+		{ID: "a", Title: "First", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+		{ID: "b", Title: "Second", ProjectLabel: "Notes", ArchivedAtOrder: 1},
+	}
+	var deleted []string
+	h := testkit.New(t, func() {
+		sidebar.ArchivedSessionsView(&state, func() []sidebar.ArchivedSession { return entries }, sidebar.ArchivedSessionsOptions{
+			DeleteHold: 400 * time.Millisecond,
+			OnDelete:   func(ids []string) { deleted = append(deleted, ids...) },
+		})
+	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+	row := h.MustFind("Second")
+	for _, button := range h.AccessAll() {
+		pt := button.Bounds.Center()
+		if button.Role != ui.RoleButton || button.Name != "长按彻底删除" || pt.Y < row.Y || pt.Y > row.Y+row.H {
+			continue
+		}
+		h.Press(pt, 0)
+		h.Advance(300 * time.Millisecond)
+		h.Release(pt)
+		if len(deleted) != 0 {
+			t.Fatalf("early release deleted %v", deleted)
+		}
+		h.Press(pt, 0)
+		h.Advance(400 * time.Millisecond)
+		h.Release(pt)
+		if !slices.Equal(deleted, []string{"b"}) {
+			t.Fatalf("deleted %v, want [b]", deleted)
+		}
+		return
+	}
+	t.Fatal("missing delete button for second session")
+}
+
 func TestArchivedHoldAcrossEqualSources(t *testing.T) {
 	for _, tc := range []struct {
 		mode  sidebar.ArchivedSessionsMode
@@ -267,10 +304,13 @@ func TestArchivedPressKeepsOriginalTargets(t *testing.T) {
 				want = append(want, "b")
 			}
 			if tc.label == "彻底删除" {
+				entries = append(entries, sidebar.ArchivedSession{ID: "c", Title: "Later", ProjectLabel: "Notes"})
+				data.publish()
+				h.Frame()
 				h.MustClick("彻底删除 (2)")
 			}
 			if len(calls) != 1 || !slices.Equal(calls[0], want) {
-				t.Fatalf("press across an unrelated change submitted %v, want %v", calls, want)
+				t.Fatalf("press across a refresh submitted %v, want %v", calls, want)
 			}
 		})
 	}
