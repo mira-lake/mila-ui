@@ -46,7 +46,7 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	readPhase := func() recordercore.Phase { return readCorePhase(o.Phase) }
+	root, readPhase := recorderRoot(c, o.Phase)
 	readElapsed := func() time.Duration {
 		if o.Elapsed == nil {
 			return 0
@@ -54,13 +54,13 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 		return o.Elapsed()
 	}
 	readSamples := func() []float32 {
-		if o.Samples == nil {
+		if !root.Valid() || o.Samples == nil {
 			return nil
 		}
 		return o.Samples()
 	}
 
-	root := recorderRoot(c, readPhase).DimDisabled(false)
+	root.DimDisabled(false)
 	tokens := paintutil.ObserveTheme(root)
 	effDis := paintutil.EffectiveDisabled(root)
 	disProbe := paintutil.DisabledProbe(root)

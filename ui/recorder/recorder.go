@@ -203,7 +203,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	winActive := c.WindowActive()
 	winSize := c.Size()
 
-	readPhase := func() recordercore.Phase { return readCorePhase(o.Phase) }
+	root, readPhase := recorderRoot(c, o.Phase)
 	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
 	// Keep host inputs independent. Only the displayed second affects the
 	// strip, and a sample update must not re-read the clock or slide bounds.
@@ -231,6 +231,9 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	var boundsRev *ui.Memo[uint64]
 	if sliding && o.SlideBounds != nil {
 		boundsRev = readers.VersionMemo(func() bool {
+			if !root.Valid() {
+				return false
+			}
 			next := sanitizeSlideBounds(o.SlideBounds())
 			if slideBounds == next {
 				return false
@@ -249,7 +252,6 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	var m recorderMotion
 	var anchorSlot, cancelSlot handlepool.Slot
 
-	root := recorderRoot(c, readPhase)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -458,6 +460,9 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 	mounting := true
 	var nextStrip, prevStrip stripWatchSnap
 	readers.Watch(func() bool {
+		if !root.Valid() {
+			return true
+		}
 		nextStrip = stripWatchSnap{
 			phase:       readPhase(),
 			elapsed:     time.Duration(elapsedSeconds.Get()) * time.Second,

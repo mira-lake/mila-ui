@@ -38,22 +38,22 @@ func recorderLabelFor(locale, value, key string) string {
 	return i18n.TextFor(locale, key, nil)
 }
 
-func recorderRoot(c *ui.Context, readPhase func() recordercore.Phase) ui.Element {
+func recorderRoot(c *ui.Context, phase func() Phase) (ui.Element, func() recordercore.Phase) {
 	root := ui.Row().Role(ui.RoleGroup)
+	// Direct removal can leave bindings alive in the enclosing owner.
+	readPhase := func() recordercore.Phase {
+		if !root.Valid() || phase == nil {
+			return recordercore.PhaseIdle
+		}
+		return recordercore.NormalizePhase(recordercore.Phase(phase()))
+	}
 	root.Busy(func() bool {
 		return readPhase() == recordercore.PhaseProcessing
 	})
 	root.Label(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "recorderLabel", nil)
 	})
-	return root
-}
-
-func readCorePhase(fn func() Phase) recordercore.Phase {
-	if fn == nil {
-		return recordercore.PhaseIdle
-	}
-	return recordercore.NormalizePhase(recordercore.Phase(fn()))
+	return root, readPhase
 }
 
 func refreshActions(slots *recordercore.ActionSlots, phase recordercore.Phase, o Options, unavailable bool) {
