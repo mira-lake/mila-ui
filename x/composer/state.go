@@ -271,6 +271,7 @@ type attachmentState struct {
 	transferring         *dropzone.State
 	transferInput        uint64
 	switchingSlot        bool
+	clearing             bool
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -716,9 +717,12 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
-	if s == nil || s.closed {
+	if s == nil || s.closed || s.att.clearing {
 		return
 	}
+	// Clearing the file selection synchronously invokes attachment observers.
+	s.att.clearing = true
+	defer func() { s.att.clearing = false }()
 	s.retireMaterialHistory()
 	s.clearAttachmentsNoRefresh(files)
 	s.Refresh()
@@ -739,18 +743,13 @@ func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 		s.att.nextImageAnchorSeq = 0
 		s.att.nextFileAnchorSeq = 0
 		s.att.nextPasteAnchorSeq = 0
-		if internal := s.att.internalFiles; internal != files && hasAttachmentWork(internal) {
-			internal.Clear()
+		if s.att.internalFiles != nil && s.att.internalFiles != files {
+			s.att.internalFiles.Clear()
 		}
 	}
-	if hasAttachmentWork(files) {
+	if files != nil {
 		s.transferFileSelection(files, func() { files.Clear() })
 	}
-}
-
-// Clearing an empty selection would notify the same change observer again.
-func hasAttachmentWork(files *dropzone.State) bool {
-	return files != nil && (files.Len() != 0 || files.PendingAsync() || files.Error() != "")
 }
 
 func (s *State) resetCompletionPopup() {
