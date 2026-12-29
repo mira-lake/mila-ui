@@ -1,6 +1,10 @@
 package commandpalette
 
 import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -50,6 +54,7 @@ type projection struct {
 	byID         map[string]int
 	match        searchmatch.Query
 	hasIcons     bool
+	partial      map[string][]searchmatch.SpanRange
 }
 
 // String returns the compact key shown in the automation tree.
@@ -73,6 +78,31 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		seen = make(map[string]struct{}, len(items))
 	}
 	group := ""
+	appendItem := func(i int) {
+		item := &items[i]
+		if item.Group != group {
+			group = item.Group
+			if group != "" {
+				p.rows = append(p.rows, row{id: item.ID, heading: group})
+			}
+		}
+		if p.byID == nil {
+			p.byID = make(map[string]int)
+		}
+		itemIdx := i
+		if !direct {
+			itemIdx = len(p.items)
+			p.items = append(p.items, *item)
+		}
+		p.byID[item.ID] = len(p.rows)
+		p.rows = append(p.rows, row{id: item.ID, item: itemIdx})
+		p.hasIcons = p.hasIcons || item.Icon != nil
+	}
+	var partial []int
+	han := strings.TrimSpace(query)
+	if direct || !hanQuery(han) {
+		han = ""
+	}
 	for i := range items {
 		item := &items[i]
 		id := item.ID
@@ -93,26 +123,23 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 				continue
 			}
 			if !p.match.Empty() && !p.match.MatchAllFields(item.Label, id, item.Detail, item.Keywords, item.Meta) {
+				ranges := hanGap(item.Label, han)
+				if ranges == nil {
+					continue
+				}
+				if p.partial == nil {
+					p.partial = make(map[string][]searchmatch.SpanRange)
+				}
+				p.partial[id] = ranges
+				partial = append(partial, i)
 				continue
 			}
 		}
-		if item.Group != group {
-			group = item.Group
-			if group != "" {
-				p.rows = append(p.rows, row{id: id, heading: group})
-			}
-		}
-		if p.byID == nil {
-			p.byID = make(map[string]int)
-		}
-		itemIdx := i
-		if !direct {
-			itemIdx = len(p.items)
-			p.items = append(p.items, *item)
-		}
-		p.byID[id] = len(p.rows)
-		p.rows = append(p.rows, row{id: id, item: itemIdx})
-		p.hasIcons = p.hasIcons || item.Icon != nil
+		appendItem(i)
+	}
+	// Preserve host order within each tier and keep literal hits first.
+	for _, i := range partial {
+		appendItem(i)
 	}
 	if len(p.rows) == 0 {
 		return p
@@ -154,4 +181,55 @@ func (p *projection) next(id string, delta int) string {
 		}
 	}
 	return ""
+}
+
+// Only a single Han token can omit a short modifier in the label.
+// Two-character searches would otherwise match unrelated compounds.
+func hanQuery(q string) bool {
+	n := 0
+	for _, r := range q {
+		if !unicode.Is(unicode.Han, r) {
+			return false
+		}
+		n++
+	}
+	return n >= 3
+}
+
+func hanGap(label, query string) []searchmatch.SpanRange {
+	if query == "" || len(label) <= len(query) {
+		return nil
+	}
+	first, _ := utf8.DecodeRuneInString(query)
+	for start, r := range label {
+		if r != first {
+			continue
+		}
+		// A gap inside a repeated run can always be shifted to the first mismatch.
+		split := 0
+		for split < len(query) && start+split < len(label) {
+			a, n := utf8.DecodeRuneInString(query[split:])
+			b, _ := utf8.DecodeRuneInString(label[start+split:])
+			if a != b {
+				break
+			}
+			split += n
+		}
+		if split == len(query) {
+			continue
+		}
+		end := start + split
+		tail := end
+		for range 2 {
+			ch, n := utf8.DecodeRuneInString(label[tail:])
+			if !unicode.Is(unicode.Han, ch) {
+				break
+			}
+			tail += n
+			if strings.HasPrefix(label[tail:], query[split:]) {
+				return []searchmatch.SpanRange{{Start: start, End: end}, {Start: tail, End: tail + len(query) - split}}
+			}
+		}
+	}
+	return nil
 }

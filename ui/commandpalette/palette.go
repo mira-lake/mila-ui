@@ -52,7 +52,9 @@ type Item struct {
 // defaults to 600 DIP, both constrained to the viewport. Loading or Error replaces
 // results and prevents invocation. HostFiltered accepts items as prepared results;
 // otherwise every query word must occur in the item's label, detail, ID, metadata or keywords
-// and the active [Scope] filters by Item.Scope.
+// and the active [Scope] filters by Item.Scope. A single query of at least
+// three Han characters also matches labels with one gap of one or two Han
+// characters. These follow literal matches in host order.
 // Scopes optionally renders a bottom category filter strip in the palette footer.
 // OnScopeChange optionally runs when the user selects a different scope pill.
 // OnChoose receives a stable ID once after explicit activation and dismissal.

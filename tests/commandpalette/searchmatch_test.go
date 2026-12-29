@@ -94,3 +94,44 @@ func TestCommandPaletteNarrowWrappedDetailsNoHalfClippedBottomRow(t *testing.T) 
 		t.Fatal("no visible options found in narrow wrapped command palette")
 	}
 }
+
+func TestPaletteHanGapRanking(t *testing.T) {
+	state := commandpalette.NewState()
+	state.Open.Set(true)
+	state.Query.Set("发布清单")
+	items := []commandpalette.Item{
+		{ID: "a", Label: "发布检查清单"},
+		{ID: "b", Label: "发布清单"},
+		{ID: "c", Label: "发布前清单"},
+		{ID: "d", Label: "发布项目检查清单"},
+		{ID: "e", Label: "清单发布"},
+		{ID: "f", Label: "发布", Detail: "清单"},
+		{ID: "g", Label: "新建文件夹"},
+		{ID: "h", Label: "新建"},
+	}
+	tt := tester(t, func() { commandpalette.Palette(state, items, commandpalette.Options{}) }, 720, 600, true)
+	tt.Frame()
+	for i, want := range []string{"发布清单", "发布检查清单", "发布前清单"} {
+		if i > 0 {
+			tt.Key(0, ui.KeyDown)
+		}
+		if row, ok := tt.AccessByRole(ui.RoleListItem, want); !ok || !row.Selected {
+			t.Fatalf("expected %s at rank %d", want, i+1)
+		}
+	}
+	for _, item := range items[3:6] {
+		if _, ok := tt.AccessByRole(ui.RoleListItem, item.Label); ok {
+			t.Errorf("unexpected match %q", item.Label)
+		}
+	}
+	state.Query.Set("新文件夹")
+	tt.Frame()
+	if !tt.HasText("新建文件夹") {
+		t.Fatal("missing single-character omission")
+	}
+	state.Query.Set("新夹")
+	tt.Frame()
+	if tt.HasText("新建文件夹") {
+		t.Fatal("short query should stay literal")
+	}
+}

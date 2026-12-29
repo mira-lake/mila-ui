@@ -348,7 +348,12 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 				}
 				var ranges []searchmatch.SpanRange
 				if !it.Disabled {
-					ranges = results.Get().match.Ranges(txt)
+					projection := results.Get()
+					if label && projection.partial[id] != nil {
+						ranges = projection.partial[id]
+					} else {
+						ranges = projection.match.Ranges(txt)
+					}
 				}
 				host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
 				rowFill := theme.Composite(fillFn(), host)
