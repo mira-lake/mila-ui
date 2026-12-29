@@ -383,3 +383,18 @@ func TestViewResetFromChange(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelResetFromChange(t *testing.T) {
+	for _, path := range []string{"doc.go", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := mountPanelDocument(t, &filepanel.Document{Path: path, Content: "A"}, false, 760)
+			w.onDraft = func() { w.onDraft = nil; w.panel.Reset() }
+			w.replace("B")
+			clickEditorBody(t, w.Tester, path)
+			w.replace("C")
+			if w.draft == nil || w.draft() != "C" || !w.panel.HasUnsavedChanges(path) {
+				t.Fatal("lost edit after reset")
+			}
+		})
+	}
+}

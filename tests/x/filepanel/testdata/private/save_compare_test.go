@@ -143,3 +143,15 @@ func TestRetiredSaveRefreshesPanel(t *testing.T) {
 		t.Fatal("invalid source retired without notifying the panel")
 	}
 }
+
+func TestBinaryViewSkipsInitialReset(t *testing.T) {
+	ui.TakeTurn(t)
+	var state ViewState
+	doc := ui.NewSignal(&Document{Path: "data.bin", Kind: KindBinary})
+	tt := ui.NewTester(func() { View(&state, doc, ViewOptions{}) }, 760, 560)
+	defer tt.Close()
+	tt.Frame()
+	if got := state.updates.Changes(); got != 0 {
+		t.Fatalf("unexpected startup refresh: %d", got)
+	}
+}

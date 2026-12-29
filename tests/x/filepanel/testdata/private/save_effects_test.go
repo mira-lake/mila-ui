@@ -303,14 +303,9 @@ func testHostReentry(t *testing.T, posted bool) {
 					if w.state.save.activeTarget() || original.flight != nil {
 						t.Fatal("reset kept a pending write")
 					}
-					if posted && callback == "draft" {
-						// The refresh at batch end must load the host snapshot.
-						// Only an explicit host draft can restore discarded edits.
-						if q == nil || q == original || q.base != "1" || q.flight != nil || w.state.Code.Buffer.String() != "A" || w.state.HasUnsavedChanges("doc.go") {
-							t.Fatal("batch refresh reused stale save state")
-						}
-					} else if q != nil {
-						t.Fatal("reset revived a session")
+					// A mounted panel must reconnect to the host snapshot.
+					if q == nil || q == original || q.base != "1" || q.flight != nil || w.state.Code.Buffer.String() != "A" || w.state.HasUnsavedChanges("doc.go") {
+						t.Fatal("batch refresh reused stale save state")
 					}
 				case "root":
 					if q == nil || q.base != "1" || w.state.Code.Buffer.String() != "restored" || !w.state.HasUnsavedChanges("doc.go") {

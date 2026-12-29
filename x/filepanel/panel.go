@@ -84,6 +84,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	owner := mount.Bind(state, func(st *State) {
 		st.revealActiveFn = nil
 		st.detach()
+		st.clearHandles()
 		clear(st.tabMenuOpen)
 		codechrome.ReleaseDetachedMark(&st.Code)
 	})

@@ -488,6 +488,16 @@ func (s *State) Reset() {
 	}
 	s.reveal.reset(&s.Markdown)
 	s.PreviewPath = ""
+	// Rebuild retired inputs if the host keeps this panel mounted and
+	// does not publish a replacement in the same event.
+	if c := s.reveal.c; c != nil {
+		generation := s.rootGeneration
+		c.Post(func() {
+			if generation == s.rootGeneration && s.save.gate != nil && s.save.queue == nil {
+				s.Refresh()
+			}
+		})
+	}
 }
 
 // Ordinary unmount preserves both the active editor and parked drafts.
@@ -505,6 +515,9 @@ func (s *State) detach() {
 	for _, q := range s.save.paths {
 		q.endMount()
 	}
+}
+
+func (s *State) clearHandles() {
 	s.rootHandle = ui.Element{}
 	s.viewerHandle = ui.Element{}
 	s.dockedTreeHandle = ui.Element{}
