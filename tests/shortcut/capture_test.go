@@ -719,3 +719,74 @@ func TestCaptureDismissActiveNotice(t *testing.T) {
 		t.Fatalf("value=%v notice=%v", value.Peek(), state.Notice())
 	}
 }
+
+func TestCaptureBeforeEditorDismissal(t *testing.T) {
+	for _, mode := range []string{"refresh", "close", "prompt"} {
+		t.Run(mode, func(t *testing.T) {
+			var rec shortcut.RecorderState
+			old := shortcut.NewChord(ui.Ctrl, ui.KeyA)
+			k := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			value := ui.NewSignal(old)
+			other := ui.NewSignal(shortcut.Chord{})
+			if mode == "prompt" {
+				other.Set(k)
+			}
+			open := ui.NewSignal(true)
+			calls := 0
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				ui.Show(open.Get, func() {
+					ui.OnCleanup(rec.Reset)
+					shortcut.Recorder(value, &rec, shortcut.RecorderOptions{
+						Bindings: func() []shortcut.Binding {
+							return []shortcut.Binding{
+								{ID: "other", Chord: other.Get()},
+							}
+						},
+						OnChange: func(d shortcut.ChangeDetail) {
+							calls++
+							if value.Peek() != d.Current {
+								t.Error("stale signal")
+							}
+							if d.Reason == shortcut.ChangeRecorded &&
+								d.Current == other.Peek() {
+								t.Errorf("recorded without confirmation, other already owns %v", d.Current)
+							}
+						},
+					})
+				})
+				ui.Watch(rec.Recording, func(now, was bool) {
+					if was && !now {
+						c.Post(func() {
+							if mode == "refresh" {
+								other.Set(k)
+							} else if !rec.Recording() && !rec.HasConflict() {
+								open.Set(false)
+							}
+						})
+					}
+				})
+			})
+			rec.Start()
+			h.Frame()
+			h.Key(ui.Ctrl, ui.KeyK)
+			h.Frame()
+			switch mode {
+			case "refresh":
+				if other.Peek() != k ||
+					(value.Peek() != k && rec.Candidate() != k) {
+					t.Fatal("lost update")
+				}
+			case "close":
+				if open.Peek() || value.Peek() != k || calls != 1 {
+					t.Fatalf("open=%v value=%v calls=%d", open.Peek(), value.Peek(), calls)
+				}
+			case "prompt":
+				if !open.Peek() || rec.Candidate() != k ||
+					value.Peek() != old || calls != 0 {
+					t.Fatalf("open=%v candidate=%v calls=%d", open.Peek(), rec.Candidate(), calls)
+				}
+			}
+		})
+	}
+}

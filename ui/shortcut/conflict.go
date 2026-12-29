@@ -258,12 +258,10 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 	if !state.core.CanCompleteCapture() {
 		return
 	}
-	// End capture in the key handler. Cancel also drains the remaining
-	// presses so they cannot replace the first accepted chord.
-	state.Cancel()
-	if !st.identityMatchesLive() || previous != boundChord(valSig) {
-		return
-	}
+	// Drain trailing presses now, but notify observers only once the
+	// result is known. An idle notification can dismiss the editor.
+	state.core.Cancel()
+	state.generation++
 	settleRev := state.generation
 	st.settlingRev = settleRev
 	valid := func() bool {
@@ -273,6 +271,9 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		if !st.alive || st.mountedState != state || state.generation != settleRev ||
 			st.identityGen != identity || !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
 			st.settlingRev = 0
+			if state.generation == settleRev {
+				state.refresh()
+			}
 			return false
 		}
 		return true
@@ -284,6 +285,7 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 			return
 		}
 		if !ui.Untrack(st.outer.FocusWithin) {
+			state.refresh()
 			return
 		}
 		st.showConflict(lookup, previous, candidate, conflict, nil)
