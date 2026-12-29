@@ -85,3 +85,32 @@ func TestPanelArrowsAncestorDirection(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectionKeepsFocusedRowAction(t *testing.T) {
+	var state threadpanel.CollaborationState
+	data := sampleCollabData()
+	var parent ui.Element
+	opened := ""
+	h := testkit.New(t, func() {
+		parent = ui.Column().Style(s.Size(s.Fill))
+		parent.Children(func() {
+			threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{OnOpen: func(string) {}, OnOpenInTab: func(id string) { opened = id }})
+		})
+	}, testkit.WithSize(440, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.ClickAt(h.MustAccessByRole(ui.RoleTreeItem, "API contract worker").Bounds.Center())
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	const action = "Open in tab: API contract worker"
+	if !h.Focused(action) {
+		t.Fatal("Tab did not focus action")
+	}
+	parent.Direction(ui.RightToLeft)
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyEnter)
+	if opened != "child-sub" {
+		t.Fatalf("focused=%t opened=%q", h.Focused(action), opened)
+	}
+}

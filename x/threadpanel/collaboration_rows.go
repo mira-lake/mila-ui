@@ -83,7 +83,7 @@ type collabRowStructKey struct {
 }
 
 type collabRowMountSpec struct {
-	rtl               bool
+	rtl               ui.Reader[bool]
 	rows              *sessionRows
 	index             int
 	section           collabRowSection
@@ -517,7 +517,7 @@ func renderCollabLeadingSlot(state *CollaborationState, spec collabRowMountSpec)
 					if isOpen() {
 						return icons.ChevronDown()
 					}
-					if spec.rtl {
+					if spec.rtl.Get() {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()

@@ -67,7 +67,6 @@ type collabChildGroupStruct struct {
 
 type collabListLive struct {
 	locale           string
-	dir              ui.Direction
 	currentID        string
 	searching        bool
 	searchFilterKey  string
@@ -94,7 +93,6 @@ type collabListLive struct {
 type collabListStruct struct {
 	resetGeneration  uint64
 	locale           string
-	dir              ui.Direction
 	currentID        string
 	searching        bool
 	searchFilterKey  string
@@ -117,7 +115,6 @@ func sameCollabListStruct(a, b *collabListStruct) bool {
 		return a == b
 	}
 	if a.resetGeneration != b.resetGeneration || a.locale != b.locale ||
-		a.dir != b.dir ||
 		a.currentID != b.currentID ||
 		a.searching != b.searching ||
 		a.searchFilterKey != b.searchFilterKey ||
@@ -157,7 +154,6 @@ func makeCollabRowStructKey(entry threadcore.CollabEntry, id string, leading col
 }
 
 func buildCollabListLive(
-	dir ui.Direction,
 	state *CollaborationState,
 	f *collabFilterSnap,
 	showTags, hovered bool,
@@ -182,7 +178,6 @@ func buildCollabListLive(
 	rowsByKey := make(map[collabRowLookupKey]collabRowLive)
 	live := &collabListLive{
 		locale:          f.locale,
-		dir:             dir,
 		currentID:       filtered.CurrentID,
 		searching:       searching,
 		searchFilterKey: state.filterKey,

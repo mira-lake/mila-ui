@@ -256,7 +256,6 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 					liveMemo := ui.NewMemoFunc(func() *collabListLive {
 						f := filterSnap.Get()
 						showTags := showTagsSig.Get()
-						dir := mount.Direction(c, listArea)
 						_ = sectionRev.Get()
 						_ = holdReleaseRev.Get()
 						if o.FitViewport {
@@ -264,10 +263,10 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 							_ = searchOpen.Get()
 						}
 						if f.mode != 0 {
-							return &collabListLive{locale: f.locale, dir: dir}
+							return &collabListLive{locale: f.locale}
 						}
 						holdActive = state.overList && !gate.Peek().Hidden
-						return buildCollabListLive(dir, state, f, showTags, holdActive, o)
+						return buildCollabListLive(state, f, showTags, holdActive, o)
 					}, nil)
 
 					structMemo := ui.NewMemoFunc(func() *collabListStruct {
@@ -275,7 +274,6 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 						return &collabListStruct{
 							resetGeneration:  state.resetGeneration,
 							locale:           lv.locale,
-							dir:              lv.dir,
 							currentID:        lv.currentID,
 							searching:        lv.searching,
 							searchFilterKey:  lv.searchFilterKey,
@@ -526,7 +524,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 		}
 		tree := ui.Column().Key(treeKey).Role(ui.RoleTree).FocusGroup(ui.Vertical)
 		tree.Label(title).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-			rtl := st.dir == ui.RightToLeft
+			rtl := mount.WatchRTL(ui.Current(), tree)
 			var rows sessionRows
 			for groupIndex, group := range st.childGroups {
 				open := group.open
@@ -588,6 +586,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 					})
 					if groupCol.Valid() {
 						groupTokens := paintutil.ObserveTheme(groupCol)
+						paintutil.RepaintOn(func() any { return rtl.Get() }, groupCol)
 						paintutil.Bind(func() uint64 { return paintutil.TokenStamp(groupTokens.Get()) }, groupCol)
 						groupCol.Style(
 							s.Width(s.Fill),
@@ -601,7 +600,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 							tok := paintutil.PainterTokens(p.Theme(), groupTokens.Peek())
 							guideColor := paintutil.PainterColor(p, tok, tok.Border.Separator)
 							x := r.X + collabTreeGuideOffset - theme.BorderWidthBase/2
-							if rtl {
+							if rtl.Peek() {
 								x = r.X + r.W - collabTreeGuideOffset - theme.BorderWidthBase/2
 							}
 							step := collabRowHeight + theme.SpaceHairline
@@ -622,7 +621,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 									break
 								}
 								tickX := x + theme.BorderWidthBase
-								if rtl {
+								if rtl.Peek() {
 									tickX = x - collabTreeGuideTickW
 								}
 								p.Fill(ui.Rect{
@@ -742,14 +741,16 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 		return panelTextFor(st.locale, "threadPanelCollabSectionCompleted", map[string]any{"count": liveMemo.Get().completedTotal})
 	}
 	expanded := state.bindBool(open, bumpSection)
-	ui.Column().Key("section-completed").Style(
+	section := ui.Column().Key("section-completed").Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(theme.SpaceHairline),
 		seamBorderColor(tokens),
 		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
 		s.Padding(theme.SpaceMicro, 0, 0),
-	).Children(func() {
+	)
+	section.Children(func() {
+		rtl := mount.WatchRTL(ui.Current(), section)
 		bindPanelClick(button.Button(headerText, button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
@@ -760,7 +761,7 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 					if expanded.Get() {
 						return icons.ChevronDown()
 					}
-					if st.dir == ui.RightToLeft {
+					if rtl.Get() {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()
