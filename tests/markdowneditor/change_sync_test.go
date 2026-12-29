@@ -277,9 +277,9 @@ func TestHistoryDuringComposition(t *testing.T) {
 		action string
 		want   []string
 	}{
-		{markdowneditor.ModeRich, "shortcut undo", []string{"Xabc"}},
-		{markdowneditor.ModeRich, "host undo", []string{"Xabc"}},
-		{markdowneditor.ModeRich, "toolbar undo", []string{"Xabc"}},
+		{markdowneditor.ModeRich, "shortcut undo", nil},
+		{markdowneditor.ModeRich, "host undo", nil},
+		{markdowneditor.ModeRich, "toolbar undo", nil},
 		{markdowneditor.ModeRich, "shortcut redo", []string{"niabc"}},
 		{markdowneditor.ModeRich, "host redo", []string{"niabc"}},
 		{markdowneditor.ModeRich, "toolbar redo", []string{"niabc"}},
@@ -346,7 +346,15 @@ func TestHistoryDuringComposition(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if state.Composing() || !slices.Equal(changes, tc.want) || state.Markdown() != tc.want[len(tc.want)-1] {
+			wantText := "Xabc"
+			if len(tc.want) > 0 {
+				wantText = tc.want[len(tc.want)-1]
+			} else {
+				if !state.CanUndo() || !state.CanRedo() || !state.Dirty() || access(t, tt, "Undo").Disabled || access(t, tt, "Redo").Disabled {
+					t.Fatal("history or dirty state did not update after composition")
+				}
+			}
+			if state.Composing() || !slices.Equal(changes, tc.want) || state.Markdown() != wantText {
 				t.Errorf("text %q composing %v changes %q, want %q", state.Markdown(), state.Composing(), changes, tc.want)
 			}
 		})
@@ -371,5 +379,25 @@ func TestHostUndoAfterPendingEdit(t *testing.T) {
 	tt.Frame()
 	if len(changes) != 2 || changes[0] != "&#32;abc" || changes[1] != "abc" {
 		t.Fatalf("changes %q", changes)
+	}
+}
+
+func TestUndoJoinedRichCompositionReportsFinalText(t *testing.T) {
+	var st markdowneditor.State
+	st.SetMarkdown("abc")
+	var changes []string
+	tt := mountEditor(t, theme.AppearanceLight, &st, markdowneditor.Options{Label: prop.Str("Draft"), OnChange: func(s string) { changes = append(changes, s) }}, 940, 500)
+	focus(t, tt, "Draft")
+	client := tt.TextInputState().Client
+	caret := ui.TextInputRange{Start: 1, End: 1}
+	client.SetMarkedText(nil, "X", caret)
+	client.UnmarkText()
+	tt.Frame()
+	client.SetMarkedText(&ui.TextInputRange{Start: 1, End: 2}, "Y", caret)
+	tt.Frame()
+	st.Undo()
+	tt.Frame()
+	if st.Markdown() != "abc" || st.Dirty() || !slices.Equal(changes, []string{"Xabc", "abc"}) {
+		t.Fatalf("after undo: %q dirty=%t changes=%q", st.Markdown(), st.Dirty(), changes)
 	}
 }

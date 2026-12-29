@@ -423,7 +423,8 @@ func (s *State) sourceHistory(cmd editor.Command) bool {
 }
 
 // Undo reverts the last undo step in the active mode, even in a read-only view.
-// A mounted editor reports a successful undo through OnChange.
+// A mounted editor reports a successful undo through OnChange unless committing
+// and undoing rich composition in the same action leaves the draft unchanged.
 func (s *State) Undo() { s.applyHistory(editor.Undo) }
 
 // Redo reapplies the last undone step in the active mode, even in a read-only view.
@@ -581,8 +582,9 @@ func (s *State) Frontmatter() string {
 
 // Dismiss closes open toolbar overflow and inline dropdown menus, the link
 // URL popover, and the slash-command popover, and releases editing focus.
-// Canceling rich composition clears rich undo and redo history only when
-// restoring text that the input method already replaced.
+// It cancels rich composition and restores the previous selection and text
+// unless the host edited the document. Restoring replaced text clears rich
+// undo and redo history. Host edits retain their selection and history.
 // Dismiss is idempotent and safe on a nil or zero-value receiver.
 func (s *State) Dismiss() {
 	if s == nil {

@@ -116,21 +116,36 @@ func (v *view) commitBeforeRebuild(doc *richtext.Document) {
 	v.finishRich(true)
 	after := doc.Version()
 	if after == before || v.o.OnChange == nil {
+		v.richBefore = nil
+		return
+	}
+	md := ui.Untrack(func() string { return v.Markdown() })
+	if !v.takeChange(md) {
 		return
 	}
 	if ctx := v.ctx(); ctx != nil {
 		ctx.Post(func() {
 			if v.State.view == v && v.doc == doc && v.Mode() == ModeRich && doc.Version() == after {
-				v.changed()
+				v.o.OnChange(md)
 			}
 		})
 	}
 }
 
+// A native composition can produce several temporary replacements or
+// leave a deletion without a final edit. Compare only the settled draft.
+func (v *view) takeChange(md string) bool {
+	before := v.richBefore
+	v.richBefore = nil
+	return before == nil || *before != md
+}
+
 func (v *view) flushChange() {
 	if md := v.pendingChange; md != nil {
 		v.pendingChange = nil
-		v.o.OnChange(*md)
+		if v.takeChange(*md) {
+			v.o.OnChange(*md)
+		}
 	}
 }
 
@@ -143,13 +158,15 @@ func (v *view) mountRich(cfg richConfig) {
 	var pressed, hit, open bool
 	mark := v.richComposition()
 	var marking, pending, committing bool
-	var beforeMark int
+	var markText string
+	var markAt, tail int
 	var originalText richtext.Text
 	var anchor, caret int
 	var markedVer uint64
 
 	clearMark := func() {
 		pending = false
+		markText = ""
 		originalText = richtext.Text{}
 		if v.State.view == v && v.input == el && mark.Peek() {
 			mark.Set(false)
@@ -165,23 +182,22 @@ func (v *view) mountRich(cfg richConfig) {
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
-			if marking && pending && doc.Text().Len() < beforeMark {
-				// The replacement is still virtual. Reporting its deletion
-				// alone would leave the host with a partial draft on cancel.
-				markedVer = doc.Version()
-				return
-			}
 			if committing || !el.Valid() {
 				return
 			}
-			// A key or pointer action can commit the mark and edit
-			// again in the same handler. Blur must notify immediately.
 			if pending {
 				focused := ui.Untrack(el.Focused)
-				if !marking || !focused {
-					coalesce = focused
-					clearMark()
+				// SetTextSelection commits without an input event. Its insertion
+				// at the caret is the mark itself, even in the same batch as
+				// the deletion it replaces. Partial clauses can insert other text.
+				_, at := doc.Selection()
+				if marking && focused && (at <= markAt || doc.Text().Len()-at != tail || doc.Text().Slice(markAt, at).String() != markText) {
+					markedVer, markAt, tail = doc.Version(), at, doc.Text().Len()-at
+					return
 				}
+				// A key or pointer can edit again in the same handler.
+				coalesce = focused
+				clearMark()
 			}
 			v.updateSlash()
 			if (coalesce || v.pendingChange != nil) && v.o.OnChange != nil {
@@ -242,9 +258,27 @@ func (v *view) mountRich(cfg richConfig) {
 		})
 	}
 	clearMark()
-	// A mark can replace a selection in the same input event. Once the
-	// event settles, any further document or selection change ends that
-	// mark, including native client commands that bypass ObserveInput.
+	discard := func() {
+		if !pending || v.doc != doc {
+			return
+		}
+		pending = false
+		if doc.Version() == markedVer {
+			// A replacement can join a previous commit and erase redo.
+			// Only reload if it changed text, since SetText clears history.
+			if !doc.Text().Same(originalText) {
+				doc.SetText(originalText)
+			}
+			doc.SetSelection(anchor, caret)
+		} else {
+			// Host edits need not move the caret. Drop the virtual mark
+			// explicitly before blur can insert it into the host's edit.
+			doc.SetSelection(doc.Selection())
+		}
+		clearMark()
+		v.changed()
+	}
+	// Native selection commands and host edits can bypass ObserveInput.
 	readers.WatchFunc(func() bool {
 		active := mark.Get()
 		if active {
@@ -252,22 +286,16 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 		return active
 	}, func(active, prev bool) {
-		if active && prev && (!marking || doc.Text().Len() >= beforeMark) {
+		if !active || !prev || !pending || committing {
+			return
+		}
+		if doc.Version() != markedVer {
+			discard()
+		} else if !marking {
 			clearMark()
+			v.changed()
 		}
 	}, nil)
-	discard := func() {
-		if pending && v.doc == doc && doc.Version() == markedVer {
-			// A replacement can join a previous commit and erase redo.
-			// Only reload if it changed text, since SetText clears history.
-			if !doc.Text().Same(originalText) {
-				doc.SetText(originalText)
-			}
-			// Also drop a purely virtual mark before blur can commit it.
-			doc.SetSelection(anchor, caret)
-		}
-		clearMark()
-	}
 	v.finishRich = func(commit bool) {
 		if !pending || v.doc != doc {
 			return
@@ -278,6 +306,7 @@ func (v *view) mountRich(cfg richConfig) {
 			el.IgnoreInput(true)
 			el.IgnoreInput(false)
 			committing = false
+			clearMark()
 			return
 		}
 		discard()
@@ -294,7 +323,11 @@ func (v *view) mountRich(cfg richConfig) {
 	})
 	el.OnFocusLeave(clearMark)
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
-		v.flushChange()
+		// A native replacement can send an empty mark immediately before
+		// the committed text. Let that edit replace the pending deletion.
+		if ev.Kind != ui.InputText || v.richBefore == nil {
+			v.flushChange()
+		}
 		coalesce = false
 		if ev.Kind != ui.InputCompose {
 			marking = false
@@ -308,10 +341,15 @@ func (v *view) mountRich(cfg richConfig) {
 		switch ev.Kind {
 		case ui.InputCompose, ui.InputText:
 			if ev.Kind == ui.InputCompose && ev.Text != "" && !cfg.readOnly && el.Focused() && live() {
-				beforeMark = doc.Text().Len()
+				markText = ev.Text
+				_, markAt = doc.Selection()
+				tail = doc.Text().Len() - markAt
 				if !mark.Peek() {
 					originalText, markedVer = doc.Text(), doc.Version()
 					anchor, caret = doc.Selection()
+					if v.o.OnChange != nil {
+						v.richBefore = new(v.Markdown())
+					}
 				}
 				if !marking {
 					marking = true
@@ -319,8 +357,19 @@ func (v *view) mountRich(cfg richConfig) {
 				}
 				pending = true
 				mark.Set(true)
-			} else {
+			} else if pending {
 				clearMark()
+				if v.richBefore != nil {
+					// Empty marks can also precede a commit. Flush on the
+					// next input or departure if either beats the posted turn.
+					md := new(v.Markdown())
+					v.pendingChange = md
+					ui.Current().Post(func() {
+						if v.pendingChange == md {
+							v.flushChange()
+						}
+					})
+				}
 			}
 		case ui.InputPointerDown:
 			pressed = ev.Button == 0
