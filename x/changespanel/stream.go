@@ -563,12 +563,14 @@ func renderStickyFileHeader(
 	fileMenuOpen := ui.NewSignal(false)
 	contextOpen := ui.NewSignal(false)
 	// Keep the row mounted, but retire actions targeting an earlier source.
-	readers.WatchSnapshot(func() reviewSource {
-		if item := entryData.Get(); item != nil {
-			return sourceOf(model.Peek().snap.data, item.file)
+	readers.WatchChange(func() any { return entryData.Get() }, func() {
+		var next reviewSource
+		if item := entryData.Peek(); item != nil {
+			next = sourceOf(model.Peek().snap.data, item.file)
 		}
-		return reviewSource{}
-	}, func(next, _ reviewSource) {
+		if source == next {
+			return
+		}
 		source = next
 		version++
 		fileMenuOpen.Set(false)
@@ -585,7 +587,6 @@ func renderStickyFileHeader(
 			return func() bool { return pressed == version }
 		})
 		btn.OnClick(func() {
-			ui.Flush()
 			if !blocked() && !c.WindowHidden().Peek() && current() {
 				action()
 			}
