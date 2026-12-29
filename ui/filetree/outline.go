@@ -281,7 +281,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			if rt.canWrite() {
 				key := visibleCursor()
 				if key != "" {
-					st.Edit(m.keys.item(key), FileTreeRename)
+					st.edit(m.keys.item(key), FileTreeRename, rt)
 					return true
 				}
 			}
@@ -879,7 +879,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.scrollRevealKey = ""
 	}
 
-	if rt.editable && rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && rt.scrolledDraft != m.editGen {
+	if rt.editable && rt.isAvailableNow() && m.wantsEditFocus(rt) && m.editAction == FileTreeRename && rt.scrolledDraft != m.editGen {
 		if tr != nil && tr.Valid() {
 			if editKey := m.editKey(); editKey != "" {
 				if i := indexOf(editKey); i >= 0 {

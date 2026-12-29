@@ -137,6 +137,7 @@ type fileTreeModel struct {
 	errorText       string
 	errorAtDraft    bool
 	focusEdit       bool
+	focusView       *treeRuntime
 	pending         *FileTreeActionRequest
 	pendingEditGen  uint64
 	views           []*treeRuntime
@@ -303,7 +304,7 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 	rt.clearHover()
 	rt.clearRevealSweep()
 	if keepRename && len(m.views) == 1 {
-		m.focusEdit = false
+		m.focusEdit, m.focusView = false, nil
 		return changed
 	}
 	return m.discardOrphanDraft(rt) || changed
@@ -312,6 +313,9 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 // A sibling can take over the draft only while it can edit. A newly mounted
 // editor checks its own availability after its first layout.
 func (m *fileTreeModel) discardOrphanDraft(leaving *treeRuntime) bool {
+	if m.focusView == leaving {
+		m.focusView = nil
+	}
 	// A submitted draft belongs to the request until its result arrives.
 	if m.Edit == (Item{}) || (m.pending != nil && m.pendingEditGen == m.editGen) {
 		return false
@@ -437,6 +441,15 @@ func (s *State) Selection() []Item {
 // Edit starts a retained name draft for rename or creation. It does not modify
 // host nodes. Selection changes never retarget this draft.
 func (s *State) Edit(item Item, action FileTreeAction) bool {
+	return s.edit(item, action, nil)
+}
+
+// A host draft can focus any editable view. A tree command belongs to its opener.
+func (m *fileTreeModel) wantsEditFocus(rt *treeRuntime) bool {
+	return m.focusEdit && (m.focusView == nil || m.focusView == rt)
+}
+
+func (s *State) edit(item Item, action FileTreeAction, opener *treeRuntime) bool {
 	if s == nil {
 		return false
 	}
@@ -448,6 +461,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 		return false
 	}
 	m.editGen++
+	m.focusView = opener
 	m.draft = nil
 	m.invalidName, m.errorAtDraft = false, false
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
@@ -476,6 +490,7 @@ func (s *State) CancelEdit() {
 }
 
 func (m *fileTreeModel) clearEdit() {
+	m.focusView = nil
 	m.Edit, m.editAction, m.Name, m.focusEdit = Item{}, "", "", false
 	m.draft = nil
 	m.invalidName, m.errorAtDraft = false, false

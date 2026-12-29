@@ -204,7 +204,7 @@ func (rt *treeRuntime) applyMenuActionForSnapshot(snap menuOpenSnapshot, action 
 			}
 			return
 		}
-		s.Edit(item, FileTreeAction(action))
+		s.edit(item, FileTreeAction(action), rt)
 		return
 	}
 	if !m.canDeleteItems(snap.deleteItems) {

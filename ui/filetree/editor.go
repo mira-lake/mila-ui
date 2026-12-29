@@ -216,7 +216,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			return
 		}
 		model.visibleDraft = editGen
-		if !model.focusEdit {
+		if !model.wantsEditFocus(rt) {
 			return
 		}
 		inputEl.Focus(ui.FocusOptions{PreventScroll: true})
@@ -229,7 +229,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			}
 		}
 		inputEl.SetTextSelection(0, end)
-		model.focusEdit = false
+		model.focusEdit, model.focusView = false, nil
 	}
 
 	readers.WatchUint64(func() uint64 {

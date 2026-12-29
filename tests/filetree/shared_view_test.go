@@ -371,3 +371,21 @@ func TestScrolledRenameReleasesInput(t *testing.T) {
 		t.Fatalf("submitted restored name %q", name)
 	}
 }
+
+func TestRenameFocusStaysWithInitiatingTree(t *testing.T) {
+	st := sharedOutline()
+	submitted := -1
+	h := testkit.New(t, func() {
+		for i := range 2 {
+			filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180, OnAction: func(filetree.FileTreeActionRequest) { submitted = i }})
+		}
+	}, testkit.WithSize(340, 420))
+	h.ClickAt(ui.Point{X: 100, Y: 195})
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Type("draft")
+	h.Key(0, ui.KeyEnter)
+	if submitted != 1 {
+		t.Fatalf("rename submitted by tree %d, want second tree", submitted)
+	}
+}
