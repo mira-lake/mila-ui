@@ -35,3 +35,24 @@ func TestProjectStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectSummaryHierarchyAndEarlyExit(t *testing.T) {
+	tree := &countedSessionTree{testTree: testTree{
+		{sessions: []testSession{{tone: ToneError}}, worktrees: []testWorktree{
+			{sessions: []testSession{{tone: ToneRunning}}},
+			{sessions: []testSession{{tone: ToneUnread}, {tone: ToneIdle}}},
+		}},
+		{sessions: []testSession{{tone: ToneIdle}, {tone: ""}}},
+	}}
+	if got := ProjectSummary(tree, 0); got.Tone != ToneRunning || !got.Unread || tree.reads != 3 {
+		t.Fatalf("worktrees: %+v, reads=%d", got, tree.reads)
+	}
+	tree.testTree[0].worktrees[0].sessions[0].tone = ToneWaiting
+	tree.reads = 0
+	if got := ProjectSummary(tree, 0); got.Tone != ToneWaiting || !got.Unread || tree.reads != 2 {
+		t.Fatalf("waiting with unread: %+v, reads=%d", got, tree.reads)
+	}
+	if got := ProjectSummary(tree, 1); got != (ProjectStatus{}) {
+		t.Fatalf("resting sessions: %+v", got)
+	}
+}

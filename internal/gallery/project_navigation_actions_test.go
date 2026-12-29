@@ -810,3 +810,44 @@ func TestProjectNavigationCollapsedStatusBeyondWindow(t *testing.T) {
 	}
 	check("studio-app")
 }
+
+func TestProjectNavigationCollapsedDotYieldsToAction(t *testing.T) {
+	d := newProjectNavigationForm()
+	d.Nodes[0].Expanded = false
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := newGalleryTester(t, func() { ui.Current().SetTheme(app.Theme); d.render(false) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "studio-app · 需要处理")
+	if !ok {
+		t.Fatal("missing folded project")
+	}
+	x, y := int(row.Bounds.X+row.Bounds.W-16-projectNavigationActionWidth/2), int(row.Bounds.Center().Y)
+	check := func(wantDot bool) {
+		t.Helper()
+		tt.Frame()
+		c := tt.Image().RGBAAt(x, y)
+		ink := app.Tokens().Status.Warning.Mark
+		if got := c.R == ink.R && c.G == ink.G && c.B == ink.B; got != wantDot {
+			t.Errorf("tail pixel %v, want dot=%v", c, wantDot)
+		}
+	}
+	check(true)
+	made := tt.Stats().Made
+	tt.MoveTo(row.Bounds.Center())
+	check(false)
+	tt.MoveTo(ui.Point{})
+	check(true)
+	if got := tt.Stats().Made - made; got != 0 {
+		t.Errorf("hover remounted %d elements", got)
+	}
+	if err := tt.Click("docs-site"); err != nil {
+		t.Fatal(err)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.Key(0, ui.KeyUp)
+	if !tt.Focused("studio-app") {
+		t.Fatal("keyboard focus missed project")
+	}
+	check(false)
+	tt.Key(0, ui.KeyDown)
+	check(true)
+}

@@ -30,6 +30,9 @@ it never performs an action merely because the pointer moved. Each row reserves
 one 28×28 DIP right-edge slot: at rest it centers the status dot (or the Show
 more hidden-unread badge), and on hover, keyboard focus or during an active
 undo window the primary action replaces the dot in place so labels never shift.
+In the Gallery, folded projects summarize all remaining conversations, including
+those behind Show more. For custom `Sidebar` trees, compute the status before
+limiting the list and render it in `Trailing`.
 Context-only menus provide
 the other actions without an inline ellipsis button.
 
@@ -406,12 +409,17 @@ persistent session hierarchy with live dynamic creation and removal motion:
   count (when enabled), status, unread and paused flags, and the standalone
   branch name in flat mode (`ShowWorktrees: false`).
 - **Unread replies** stay on the session icon until its parent folds. A folded
-  worktree highlights its branch icon. A folded project highlights its folder
-  or custom icon. Each folded row also announces unread replies in its accessible
-  label. Exiting sessions are excluded. The cue uses `session.UnreadInk` and
+  worktree highlights its branch icon and announces unread replies. A folded
+  project highlights its folder or custom icon independently of the trailing
+  dot. Exiting sessions are excluded. The cue uses `session.UnreadInk` and
   `StatusDotSaturation`, with title emphasis in monochrome. It survives hover,
   selection, scrolling and keyboard hints. Folding and expanding preserve the
   host's read state.
+- **Folded projects** show and announce only the most urgent session status
+  across the filtered project, including all worktrees. Waiting or errors take
+  priority over running sessions or active workers, followed by unread replies.
+  The dot yields to the project action on hover or keyboard focus and disappears
+  on expansion.
 - **Configurable runtime tags, worker badges, tint intensity, and strict 3-slot alignment**:
   session rows align non-Git sessions to the same vertical axis as Git worktree
   sessions when `ShowWorktrees` is enabled. Trailing indicators occupy three

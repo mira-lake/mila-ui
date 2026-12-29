@@ -424,10 +424,10 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 				}
 				return label()
 			})
-			ui.Show(func() bool {
-				return tone.Get() != "" && !hover.Get() && !row.FocusVisible() && !(row.FocusWithin() && !row.Focused())
-			}, func() {
-				session.StatusDot(tone.Get, session.StatusOptions{}).IgnoreInput(true).AccessHidden(true)
+			ui.Show(func() bool { return tone.Get() != "" }, func() {
+				session.StatusDot(tone.Get, session.StatusOptions{}).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
+					return hover.Get() || row.FocusVisible() || row.FocusWithin() && !row.Focused()
+				})
 			})
 			action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Style(style.Position(style.Absolute), style.Insets(0)).Label(func() string { return primary() + " · " + label() })
 			mount.BindGuardedClick(action, func() bool { return !d.Disabled }, func() {
