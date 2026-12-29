@@ -82,7 +82,38 @@ func actionIsActive(state *State, o resolvedOptions, a ToolbarAction) bool {
 	return a.Toggle && a.Active
 }
 
-func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
+// Menu rows use source occurrence order. The pinned strip uses the first
+// pinnable occurrence of each ID.
+func invokeToolbarAction(state *State, o resolvedOptions, key composercore.ItemKey) {
+	if !state.acceptsInsertion() {
+		return
+	}
+	pinned := key.Occurrence == 0
+	for _, a := range readers.UntrackValue(func() []ToolbarAction { return readToolbarActions(o.Toolbar) }) {
+		if a.ID != key.ID {
+			continue
+		}
+		if pinned {
+			if !a.Pinnable {
+				continue
+			}
+			if !state.IsActionPinned(key.ID) {
+				return
+			}
+		} else {
+			key.Occurrence--
+			if key.Occurrence != 0 {
+				continue
+			}
+		}
+		if !a.Disabled {
+			applyToolbarAction(state, o, a)
+		}
+		return
+	}
+}
+
+func applyToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 	if a.Completion != "" {
 		state.resetCompletionPopup()
 		state.comp.chooserKind, state.comp.chooserDraft = a.Completion, state.Text
@@ -197,7 +228,7 @@ func renderPlusMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tok
 					}
 				}
 
-				renderPlusMenuRow(state, o, a, hasPinnable, tokens, available, open, itemKey("action", seen.Next(a.ID)))
+				renderPlusMenuRow(state, o, a, hasPinnable, tokens, available, open, seen.Next(a.ID))
 			}
 		})
 	})
@@ -209,7 +240,8 @@ func hoverPrimaryTextStyle(tok *theme.Tokens) s.Attr {
 
 func smallRadiusStyle(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Small) }
 
-func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
+func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], target composercore.ItemKey) {
+	key := itemKey("action", target)
 	rowDisabled := o.disabled || o.readOnly || a.Disabled || (a.IsPlanMode && o.DisablePlanMode)
 	active := func() bool { return a.Toggle && a.Active }
 	if a.IsPlanMode {
@@ -328,7 +360,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 				return state.canInteract != nil && state.canInteract() && available()
 			}, func() {
 				open.Set(false)
-				invokeToolbarAction(state, o, a)
+				invokeToolbarAction(state, o, target)
 				state.Refresh()
 			})
 		}
@@ -516,7 +548,7 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 			if blocked() || state.canInteract == nil || !state.canInteract() {
 				return
 			}
-			invokeToolbarAction(state, o, a)
+			invokeToolbarAction(state, o, composercore.ItemKey{ID: actionID})
 			state.Refresh()
 		})
 	}

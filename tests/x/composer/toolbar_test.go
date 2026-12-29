@@ -755,3 +755,30 @@ func toolbarPermissions() []modelpicker.Permission {
 		{ID: "full", Label: "Full access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: modelpicker.PermissionToneWarning},
 	}
 }
+
+func TestToolbarActionLiveAvailability(t *testing.T) {
+	for _, mode := range []string{"pinned", "menu"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			ro := ui.NewSignal(false)
+			f.opts.ReadOnly = ro.Get
+			f.actions = []composer.ToolbarAction{{ID: "run", Label: "Run", Pinnable: true}}
+			f.opts.Toolbar.OnAction = func(string) { t.Error("stale action") }
+			if mode == "pinned" {
+				f.state.PinAction("run")
+			}
+			f.remount()
+			if mode == "menu" {
+				click(t, f.Harness, "More actions")
+			}
+			f.MustFocus("Run")
+			f.batch(func() {
+				if mode == "pinned" {
+					ro.Set(true)
+				} else {
+					f.actions[0].Disabled = true
+				}
+			}, func() { f.Key(0, ui.KeyEnter) })
+		})
+	}
+}
