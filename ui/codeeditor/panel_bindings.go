@@ -73,7 +73,7 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 			buf := v.source().buffer
 			ro := v.readOnly()
 			if !hasKey || buf != lastBuf || ro != lastRO {
-				restore = query != nil && query.Valid() && buf == lastBuf && ui.Untrack(bar.FocusWithin)
+				restore = query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
 				if restore {
 					start, end = query.TextSelection()
 				}

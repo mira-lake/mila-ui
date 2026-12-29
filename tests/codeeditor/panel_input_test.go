@@ -180,7 +180,7 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 }
 
 func TestEditorPanelFocusAfterUpdate(t *testing.T) {
-	for _, panel := range []string{"find", "outside", "line"} {
+	for _, panel := range []string{"find", "outside", "buffer", "buffer-outside", "line"} {
 		t.Run(panel, func(t *testing.T) {
 			st := editor.State{Buffer: editor.NewBuffer("text")}
 			ro := ui.NewSignal(false)
@@ -201,20 +201,25 @@ func TestEditorPanelFocusAfterUpdate(t *testing.T) {
 				if !h.Focused("Replacement text") {
 					t.Fatal("missing replacement focus")
 				}
-				if panel == "outside" {
+				if strings.HasSuffix(panel, "outside") {
 					input.Focus()
 				}
-				ro.Set(true)
+				if strings.HasPrefix(panel, "buffer") {
+					st.Buffer = editor.NewBuffer("new")
+					rev.Set(1)
+				} else {
+					ro.Set(true)
+				}
 				h.SettleFrames(3)
-				if panel == "outside" {
+				if strings.HasSuffix(panel, "outside") {
 					if !input.Focused() {
-						t.Error("read-only change stole document focus")
+						t.Error("panel update stole document focus")
 					}
 					return
 				}
 				after := h.MustAccessByRole(ui.RoleTextField, "Find text")
 				if !after.Focused || after.Value != before.Value || after.SelStart != before.SelStart || after.SelEnd != before.SelEnd {
-					t.Errorf("read-only change: focused=%t, query=%q, selection=%d..%d, want %q %d..%d", after.Focused, after.Value, after.SelStart, after.SelEnd, before.Value, before.SelStart, before.SelEnd)
+					t.Errorf("panel update: focused=%t, query=%q, selection=%d..%d, want %q %d..%d", after.Focused, after.Value, after.SelStart, after.SelEnd, before.Value, before.SelStart, before.SelEnd)
 				}
 			} else {
 				h.Key(ui.Cmd, ui.KeyG)
