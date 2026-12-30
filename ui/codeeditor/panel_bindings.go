@@ -24,6 +24,14 @@ func (v *view) clearMarkSnapshot() {
 	v.beforeMark = editor.Snapshot{}
 }
 
+// The native finder keeps its selection flag even while the bar is closed.
+func (v *view) resetFindScope() {
+	if v.resetScope && v.find != nil {
+		v.find.InSelection().Set(false)
+		v.resetScope = false
+	}
+}
+
 type findDock struct{ inset, row *ui.Signal[float32] }
 
 func (v *view) installRenderers(frame ui.Element, dock findDock) {
@@ -67,6 +75,7 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	find, line, completions := st.RenderFindBar, st.RenderGoToLine, st.RenderCompletions
 	st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 		v.find = f
+		v.resetFindScope()
 		v.refreshTools()
 		ui.OnCleanup(func() {
 			if v.find == f {
@@ -310,6 +319,10 @@ func (v *view) bindInput(root ui.Element) {
 	readers.WatchUint64(v.version.Get, func(_, _ uint64) {
 		next := v.current
 		if next.owner != v.owner {
+			if v.owner.buffer != nil && next.buffer != v.owner.buffer {
+				v.resetScope = true
+				v.resetFindScope()
+			}
 			v.owner = next.owner
 			v.generation++
 			if next.buffer != nil {

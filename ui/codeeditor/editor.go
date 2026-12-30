@@ -85,6 +85,7 @@ type view struct {
 	generation      uint64
 	find            *editor.FindBar
 	findRequested   bool
+	resetScope      bool
 	line            *editor.GoToLineBar
 	numbers         editor.LineNumbers
 	installedFont   string

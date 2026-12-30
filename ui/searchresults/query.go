@@ -70,6 +70,12 @@ func (v *panelView) searchBar() {
 			}
 		})
 		keys := overlay.TrackPreedit(field, hub)
+		field.Element.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEscape || keys.Marked() || ui.Untrack(field.Composing) {
+				return false
+			}
+			return v.escape.Handle(k)
+		})
 		// Undo and redo can publish text without a native change notice.
 		ui.Watch(st.query.Get, func(_, _ string) { st.edited() })
 		field.OnChange(func() { st.edited() }).OnTextKey(func(k ui.TextKey) bool {

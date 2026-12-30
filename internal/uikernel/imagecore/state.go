@@ -119,7 +119,7 @@ type State struct {
 	cachedPctText  string
 
 	gesture           stageGesture
-	scrollGestureZoom bool
+	scrollGestureZoom bool // Suppress momentum after zoom or reset until a new pan starts.
 	scrollInProgress  bool
 }
 

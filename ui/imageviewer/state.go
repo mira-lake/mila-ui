@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 // Origin identifies one original image occurrence in a specific window
@@ -129,6 +130,7 @@ type focusReturn struct {
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread.
 type State struct {
+	escape     mount.EscapePress
 	core       imagecore.State
 	item       Item
 	focus      *focusReturn

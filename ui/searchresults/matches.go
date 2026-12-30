@@ -76,6 +76,7 @@ func (v *panelView) matches() {
 		}
 	}).OnShortcut(0, ui.KeyEscape, func() {
 		if v.available() {
+			v.escape.Take()
 			st.input.Focus()
 		}
 	}).OnKey(func(k ui.KeyEvent) bool {
@@ -92,6 +93,8 @@ func (v *panelView) matches() {
 		}
 		return true
 	})
+
+	v.escape.Bind(v.list)
 
 	type cursorSnap struct {
 		serial uint64

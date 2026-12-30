@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -73,6 +74,13 @@ func (v *panelView) enter() {
 		reader.Focus()
 	} else {
 		v.backButton.Focus()
+	}
+}
+
+func (v *panelView) escapePreview() {
+	if v.available() {
+		v.escape.Take()
+		v.focusList(true)
 	}
 }
 
@@ -145,7 +153,7 @@ func (v *panelView) watchNavigation() {
 
 func (v *panelView) reader() {
 	v.right = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Hidden(func() bool { return v.narrow() && !v.preview.Get() })
-	v.right.OnShortcut(0, ui.KeyEscape, func() { v.back() }).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
+	v.right.OnShortcut(0, ui.KeyEscape, func() { v.escapePreview() }).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
 	v.right.Children(func() {
 		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(func() { v.tools() })
 		if v.options.Preview != nil {
@@ -163,7 +171,7 @@ func (v *panelView) tools() {
 		ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(func() s.Color { return v.divider() }))
 	}
 	hideBack := func() bool { return !v.narrow() && v.options.Preview != nil }
-	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack)
+	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack).OnKey(mount.RepeatActivation)
 	v.action(v.backButton, selectionAction, func(int) { v.back() })
 	ui.Show(func() bool { return !hideBack() }, separator)
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -319,7 +327,7 @@ func (v *panelView) previews() {
 					// before Escape reaches the panel. Leave nested controls alone.
 					reader.OnKey(func(k ui.KeyEvent) bool {
 						if k.Key == ui.KeyEscape && k.Mods == 0 && reader.Focused() {
-							v.back()
+							v.escapePreview()
 							return true
 						}
 						return false
