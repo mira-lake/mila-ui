@@ -429,3 +429,36 @@ func TestFavoriteReleaseAfterHostUpdate(t *testing.T) {
 		t.Fatalf("fresh clicks: got %v, want [false true]", calls)
 	}
 }
+
+func TestFavoriteReleaseAfterWindowsCaseChange(t *testing.T) {
+	const dir = `C:\work`
+	st := pathpicker.NewState(dir)
+	defer st.Close()
+	load := func(name string) {
+		t.Helper()
+		if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: []pathpicker.Entry{{Name: name, IsDir: true}}}) {
+			t.Fatal("directory update rejected")
+		}
+	}
+	load("docs")
+	var added []string
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			PathStyle: pathpicker.PathStyleWindows,
+			OnToggleFavorite: func(path string, on bool) {
+				if on {
+					added = append(added, path)
+				}
+			},
+		})
+	}, 840, 620)
+	h.ClickAt(centerOf(t, h, ui.RoleListItem, "docs"))
+	star := centerOf(t, h, ui.RoleButton, "Add to favorites docs")
+	h.PressButton(star, 0, 1)
+	load("Docs")
+	h.Frame()
+	h.ReleaseButton(star, 0)
+	if len(added) != 1 || added[0] != `C:\work\Docs` {
+		t.Fatalf("added %q after a case-only refresh", added)
+	}
+}
