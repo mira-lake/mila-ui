@@ -60,15 +60,21 @@ type rowView struct {
 var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
 
 func (v *inbox) renderRow(r *rowState, enter bool) {
+	var last *Item
 	row := &rowView{item: ui.NewMemo(func() *Item {
-		if item := v.state.snapshot.Get().rows[r.id].item; item != nil {
-			return item
+		if e := v.state.snapshot.Get().rows[r.id]; e.row == r && e.item != nil {
+			last = e.item
+			return e.item
+		}
+		if last != nil {
+			return last
 		}
 		return &Item{}
 	})}
 	v.rows[r] = row
 	ui.OnCleanup(func() {
 		delete(v.rows, r)
+		last = nil
 		row.root = ui.Element{}
 		row.disclosure = ui.Element{}
 		row.view = ui.Element{}

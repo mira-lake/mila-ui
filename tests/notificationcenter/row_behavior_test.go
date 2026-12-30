@@ -1,12 +1,17 @@
 package notificationcenter_test
 
 import (
+	"image"
+	"image/color"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRowActionDoubleClickDoesNotActOnReplacement(t *testing.T) {
@@ -152,4 +157,120 @@ func TestRowActionDoubleClickDoesNotActOnReplacement(t *testing.T) {
 			t.Fatalf("same-row toggle double-click failed: intents=%+v", intents)
 		}
 	})
+}
+
+func TestRemovingRowKeepsContentDuringExit(t *testing.T) {
+	solidIcon := ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="currentColor"/></svg>`))
+	retired := weak.Make(solidIcon)
+
+	s := notificationcenter.NewState()
+	items := []notificationcenter.Item{
+		{ID: "read-item", Title: "Completed report", Preview: "notes.pdf", Time: "2m", Read: true, Icon: solidIcon},
+		{ID: "unread-item", Title: "Pending review", Preview: "diff.patch", Time: "5m", Read: false, Icon: solidIcon},
+		{ID: "tail-item", Title: "Earlier event", Preview: "done", Time: "1d", Read: true},
+	}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOpen(true)
+
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(24)).Children(func() {
+			notificationcenter.Center(s, notificationcenter.Options{})
+		})
+	}, 640, 720, false)
+	tt.Advance(time.Second)
+
+	tok := theme.TokensFor(theme.Theme(true))
+	mark := tok.Selection.Mark
+
+	hasUnreadDot := func(img *image.RGBA, area ui.Rect) bool {
+		x0, y0 := int(area.X), int(area.Y)
+		x1, y1 := int(area.X+area.W), int(area.Y+area.H)
+		hits := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := img.RGBAAt(x, y)
+				// Unread dot uses accent blue (Selection.Mark), strongly higher B than R.
+				if int(px.B)-int(px.R) > 40 && int(px.B) > 100 && mark.B > mark.R {
+					hits++
+				}
+			}
+		}
+		return hits >= 4
+	}
+
+	countBrightTextPixels := func(img *image.RGBA, area ui.Rect, bg color.RGBA, threshold int) int {
+		x0, y0 := int(area.X), int(area.Y)
+		x1, y1 := int(area.X+area.W), int(area.Y+area.H)
+		count := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := img.RGBAAt(x, y)
+				dr := int(px.R) - int(bg.R)
+				dg := int(px.G) - int(bg.G)
+				db := int(px.B) - int(bg.B)
+				if dr*dr+dg*dg+db*db > threshold*threshold {
+					count++
+				}
+			}
+		}
+		return count
+	}
+
+	// Capture title area of the read row before removing it.
+	rowRead, ok := tt.AccessByRole(ui.RoleButton, "Completed report")
+	if !ok {
+		t.Fatal("missing read row")
+	}
+	titleBand := ui.Rect{
+		X: rowRead.Bounds.X + 44,
+		Y: rowRead.Bounds.Y,
+		W: rowRead.Bounds.W - 104,
+		H: 22,
+	}
+	panelBg := panelPixel(t, tt, 5)
+	beforeText := countBrightTextPixels(tt.Image(), titleBand, panelBg, 25)
+	if beforeText < 30 {
+		t.Fatalf("expected title pixels before removal, got %d", beforeText)
+	}
+	if hasUnreadDot(tt.Image(), titleBand) {
+		t.Fatal("read row unexpectedly showed unread dot before removal")
+	}
+
+	// Remove the read row; check both the first exit frame and mid-exit (~48ms of 100ms fade).
+	if err := s.SetItems(items[1:]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := countBrightTextPixels(tt.Image(), titleBand, panelBg, 25); got < 30 {
+		t.Fatalf("exiting read row lost its title text on first exit frame: before=%d first=%d", beforeText, got)
+	}
+	if hasUnreadDot(tt.Image(), titleBand) {
+		t.Fatal("exiting read row flashed an unread blue dot on first exit frame")
+	}
+	tt.Advance(32 * time.Millisecond)
+	exitingImg := tt.Image()
+	if midText := countBrightTextPixels(exitingImg, titleBand, panelBg, 10); midText < 20 {
+		t.Fatalf("exiting read row lost its title text during exit fade: before=%d mid=%d", beforeText, midText)
+	}
+	if hasUnreadDot(exitingImg, titleBand) {
+		t.Fatal("exiting read row flashed an unread blue dot during exit")
+	}
+
+	// Let exit settle, then remove all remaining rows and verify icon GC.
+	tt.Advance(300 * time.Millisecond)
+	if err := s.SetItems(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	solidIcon = nil
+	items = nil
+	runtime.GC()
+	if retired.Value() != nil {
+		t.Fatal("exited row retained retired icon after exit cleanup")
+	}
+	runtime.KeepAlive(tt)
 }
