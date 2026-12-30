@@ -26,17 +26,16 @@ type swatchRowBand struct {
 }
 
 type swatchLayoutSnapshot struct {
-	order  []s.Color
-	slots  []swatchSlot
-	rows   []swatchRowBand
-	bounds ui.Rect
+	order []s.Color
+	slots []swatchSlot
+	rows  []swatchRowBand
 }
 
 func (l *swatchLayoutSnapshot) hitTest2D(pt ui.Point, shown ui.Rect) (swatchItemKey, bool) {
-	if !shown.Contains(pt) || len(l.slots) == 0 || len(l.rows) == 0 {
+	if shown.Empty() || len(l.slots) == 0 || len(l.rows) == 0 {
 		return swatchItemKey{}, false
 	}
-	if pt.Y < l.bounds.Y-swatchDragVerticalSlop || pt.Y > l.bounds.Y+l.bounds.H+swatchDragVerticalSlop {
+	if pt.Y < shown.Y-swatchDragVerticalSlop || pt.Y > shown.Y+shown.H+swatchDragVerticalSlop {
 		return swatchItemKey{}, false
 	}
 	bestRow := -1
@@ -184,8 +183,6 @@ func (s *swatchStore) refreshLayout(liveSwatches []s.Color, drag *swatchDrag) {
 	snap := s.entriesMemo.Peek()
 	slots := s.layout.slots[:0]
 	rows := s.layout.rows[:0]
-	var minX, minY, maxX, maxY float32
-	hasBounds := false
 
 	for _, key := range snap.entries {
 		btn, ok := s.tileButtons[key]
@@ -217,26 +214,12 @@ func (s *swatchStore) refreshLayout(liveSwatches []s.Color, drag *swatchDrag) {
 			band.last = len(slots)
 		}
 		slots = append(slots, swatchSlot{key: key, rect: lr, rowIdx: rowIdx})
-		if !hasBounds {
-			minX, minY, maxX, maxY = lr.X, lr.Y, lr.X+lr.W, lr.Y+lr.H
-			hasBounds = true
-		} else {
-			minX = min(minX, lr.X)
-			minY = min(minY, lr.Y)
-			maxX = max(maxX, lr.X+lr.W)
-			maxY = max(maxY, lr.Y+lr.H)
-		}
 	}
 
 	orderChanged := !slices.Equal(s.layout.order, liveSwatches)
 	s.layout.order = append(s.layout.order[:0], liveSwatches...)
 	s.layout.slots = slots
 	s.layout.rows = rows
-	if hasBounds {
-		s.layout.bounds = ui.Rect{X: minX, Y: minY, W: maxX - minX, H: maxY - minY}
-	} else {
-		s.layout.bounds = ui.Rect{}
-	}
 	s.lastRowSize = ui.Size{Width: rowRect.W, Height: rowRect.H}
 	s.layoutDirty = false
 
