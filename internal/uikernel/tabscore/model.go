@@ -106,6 +106,8 @@ const (
 	FocusSelectedTab
 	// FocusAddButton moves focus to the trailing add-tab button when no enabled tab remains.
 	FocusAddButton
+	// FocusSearchButton moves focus to search when no enabled tab or add button remains.
+	FocusSearchButton
 )
 
 // StripState owns the UI-independent selection history, reveal scheduling, and
@@ -167,6 +169,7 @@ type ReconcileInput struct {
 	StripDisabled     bool
 	WindowHidden      bool
 	HasAdd            bool
+	HasSearch         bool
 	HadListFocus      bool
 	RetainedListFocus bool
 	HadPanelFocus     bool
@@ -263,8 +266,8 @@ func ResolveRevealTarget(s *StripState, items TabList) (int, bool) {
 }
 
 // ReconcileRevealAndFocus advances strip-internal horizontal reveal and
-// determines whether keyboard focus must recover to the selected tab or add
-// button after tab close, removal, disabling, or search activation.
+// determines whether keyboard focus must recover to the selected tab, add button,
+// or search button after tab close, removal, disabling, or search activation.
 func ReconcileRevealAndFocus(s *StripState, items TabList, in ReconcileInput) ReconcileResult {
 	var res ReconcileResult
 	if s == nil {
@@ -309,6 +312,8 @@ func ReconcileRevealAndFocus(s *StripState, items TabList, in ReconcileInput) Re
 			res.FocusTarget = FocusSelectedTab
 		} else if in.HasAdd {
 			res.FocusTarget = FocusAddButton
+		} else if in.HasSearch {
+			res.FocusTarget = FocusSearchButton
 		}
 	}
 	s.ShownID = in.SelectedID

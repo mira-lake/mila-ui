@@ -252,7 +252,8 @@ remove the approved page, request saving or decline. Changes run on its original
 UI thread. When removing an inactive page, retain the selected ID. When removing
 the active page, the component's neighbor fallback applies unless the host
 supplies a valid explicit selection. It returns focus to the surviving selected
-tab; after the last close, an available add button becomes the focus target.
+tab. After the last close, focus moves to the add button if available.
+If there is no add button and search is enabled, focus returns to the search button.
 
 Close buttons use native buttons with meaningful localized labels. They do not
 add a Tab stop inside the native tab group; Delete on a focused closable tab
