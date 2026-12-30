@@ -93,11 +93,14 @@ func (h *Host) groups() []toolbar.Group {
 }
 
 func (h *Host) View() {
-	toolbar.Toolbar(&h.Bar, h.groups, toolbar.Options{
+	bar := toolbar.Toolbar(&h.Bar, h.groups, toolbar.Options{
 		Label:    prop.Str("Session controls"),
 		Size:     button.Small,
 		Align:    toolbar.AlignEnd,
 		OnAction: h.LastAction.Set,
+	})
+	bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
+		h.LastAction.Set("side-chat")
 	})
 }
 ```

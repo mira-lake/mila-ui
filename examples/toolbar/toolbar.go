@@ -17,6 +17,7 @@ type Host struct {
 	Overview       *ui.Signal[bool]
 	TerminalOpen   *ui.Signal[bool]
 	KeepAwake      *ui.Signal[bool]
+	Target         *ui.Signal[string]
 	RunnerPresence badge.BadgePresence
 	AlertUnread    bool
 	Dispatch       func(string)
@@ -116,15 +117,22 @@ func Toolbar03(host *Host) {
 //
 //mila:example Toolbar-04
 func Toolbar04(host *Host, targetMenuGroups []menu.MenuGroup) {
-	// Retain host.Bar (toolbar.State) on the owning host and call Dismiss on teardown.
-	groups := []toolbar.Group{
-		{ID: "prepare", Items: []toolbar.Item{
-			{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
-			{ID: "target", Label: "Target: Staging", Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
-		}},
-		{ID: "execute", Items: []toolbar.Item{
-			{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
-		}},
+	// Retain host.Bar (toolbar.State) and host.Target (e.g. ui.NewSignal("Target: Staging"))
+	// on the owning host; update host.Target in host.Dispatch only when a change is accepted.
+	groups := func() []toolbar.Group {
+		label := "Target: Staging"
+		if host.Target != nil && host.Target.Get() != "" {
+			label = host.Target.Get()
+		}
+		return []toolbar.Group{
+			{ID: "prepare", Items: []toolbar.Item{
+				{ID: "format", Label: "Format config", Icon: icons.SlidersHorizontal(), ShowLabel: true},
+				{ID: "target", Label: label, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},
+			}},
+			{ID: "execute", Items: []toolbar.Item{
+				{ID: "run-pipeline", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},
+			}},
+		}
 	}
 	toolbar.Toolbar(&host.Bar, groups, toolbar.Options{
 		Label:    prop.Str("Pipeline execution toolbar"),

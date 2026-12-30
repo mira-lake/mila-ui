@@ -23,7 +23,7 @@ Compact categorization, semantic status, link, checkable filter, and dual-zone t
 
 ## State, Identity & Host Ownership
 
-- Key dynamic `tag.Tag`, `tag.LinkTag`, `tag.CheckableTag`, and `tag.AnimatedTags` calls with `ui.For` or a stable `.Key(...)` on the returned element using stable item IDs (never slice indexes); `AnimatedItem.ID` must be nonempty and unique (duplicates after the first are ignored).
+- Key dynamic `tag.Tag`, `tag.LinkTag`, `tag.CheckableTag`, and `tag.AnimatedTags` lists with `ui.For` using stable item IDs (never slice indexes; `.Key(...)` alone is only for automation targeting and does not preserve identity or focus across reorders); `AnimatedItem.ID` must be nonempty and unique (duplicates after the first are ignored).
 - Caller owns the writable `*ui.Signal[bool]` passed as `checked` on `CheckableTag` (`nil` disables toggling), the `*ui.Signal[[]string]` `selected` and `items` (`ui.ListValue[AnimatedItem]`) on `AnimatedTags`, and the item collection removed on `Tag` `Options.OnClose`.
 - No public `Close()` method exists on `ui/tag`; spin, edge, and `AnimatedTags` transfer animations retire automatically on unmount.
 - The host owns removal approval (`OnClose` fires intent only—keeping the item in host state prevents removal), `AnimatedTagsOptions.OnClear` custom confirmation, and URL handling on `LinkTag`.

@@ -48,7 +48,7 @@ ui.Text(func() string { return session.StatusText(observedTone.Get()) })
 Use `session.Offline` for a confirmed release or a session that has yet to
 start. Use `session.Unknown` while the connection is unverified. `session.Hibernated` represents an idle hibernated session that can resume
 when opened. Empty or unrecognized tones display `session.Unknown`. In full mode an idle
-tone with `Unread: true` uses the green dot. Active, waiting, interrupting,
+tone with `Unread` returning `true` (for example `Unread: prop.True` or `hasUnread.Get`) uses the green dot. Active, waiting, interrupting,
 subagent, hibernated, released, error and unknown marks retain their primary
 meaning while the program tag can independently stay green. `session.Unread` is
 also accepted as the earlier explicit idle/unread observation.
@@ -134,7 +134,7 @@ count is non-positive and reappears when the count becomes positive.
 Counts above `Max` display `<Max>+` (by default, `99+`). The accessible name and
 tooltip report the exact count by default. A custom `Label` replaces both.
 
-The `Tint` option on runtime, worker and running-session badges inherits the current appearance’s default tint (40% by default). Use `theme.TintPercent(0)` for neutral or `theme.TintPercent(100)` for full color.
+The `Tint` option (`func() theme.Tint`) on runtime, worker and running-session badges inherits the current appearance’s default tint (40% by default). Pass `func() theme.Tint { return theme.TintPercent(0) }` for neutral or `func() theme.Tint { return theme.TintPercent(100) }` for full color.
 
 Session marks and badges support compact conversation navigation.
 Detailed tasks, requests, native Working indicators and authoritative outcomes

@@ -1,9 +1,11 @@
 package shortcut
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
 func TestCaptureDrainsTrailingPress(t *testing.T) {
@@ -92,4 +94,56 @@ func TestCancelButtonDuringLookup(t *testing.T) {
 	if state.Recording() || state.HasConflict() || !value.Peek().IsZero() {
 		t.Fatalf("cancel during lookup wrote %v", value.Peek())
 	}
+}
+
+func TestPendingRowResetKeepsFocus(t *testing.T) {
+	ui.TakeTurn(t)
+	var state RecorderState
+	panel := shortcutcore.PanelFor(&state)
+	panel.Enabled = true
+	value := ui.NewSignal(NewChord(ui.Ctrl, ui.KeyJ))
+	calls := 0
+	var source *ui.AsyncSource[*BindingIndex]
+	tt := ui.NewTester(func() {
+		bindings, supply := ui.NewAsyncSource[*BindingIndex]()
+		source = supply
+		ui.Column().Children(func() {
+			Recorder(value, &state, RecorderOptions{BindingIndex: bindings.Get, ResetValue: func() Chord { return NewChord(ui.Ctrl, ui.KeyK) }})
+			ui.Button("Reset row").OnClick(func() {
+				panel.RequestReset(shortcutcore.RowReset{Valid: func() bool { return true }, Confirm: func(shortcutcore.Conflict, bool) { calls++ }})
+			})
+		})
+	}, 480, 240)
+	t.Cleanup(tt.Close)
+	if err := tt.Focus("Reset row"); err != nil {
+		t.Fatal(err)
+	}
+	for _, failed := range []bool{false, true} {
+		if failed {
+			source.Reject(errors.New("unavailable"))
+			tt.Frame()
+		}
+		tt.Key(0, ui.KeyEnter)
+		if !tt.Focused("Reset row") || calls != 0 || state.HasConflict() || value.Peek() != NewChord(ui.Ctrl, ui.KeyJ) {
+			t.Fatalf("reset focused=%v calls=%d chord=%v", tt.Focused("Reset row"), calls, value.Peek())
+		}
+	}
+	source.Resolve(IndexBindings(nil, nil))
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("reset calls=%d", calls)
+	}
+}
+
+func TestBindingReadPropagatesHostPanic(t *testing.T) {
+	failure := errors.New("binding callback")
+	defer func() {
+		if got := recover(); got != failure {
+			t.Fatalf("host panic = %v", got)
+		}
+	}()
+	appendActiveConflicts(nil, NewChord(ui.Ctrl, ui.KeyJ), "", "", RecorderOptions{
+		Bindings: func() []Binding { panic(failure) },
+	})
 }

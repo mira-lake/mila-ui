@@ -564,3 +564,22 @@ func TestAsyncFrame(t *testing.T) {
 	src.Resolve(true)
 	tt.Frame()
 }
+
+func TestCancelCompositionKeepsHostInputMethodOff(t *testing.T) {
+	ui.TakeTurn(t)
+	blocked := ui.NewSignal(false)
+	enabled := false
+	tt := ui.NewTester(func() {
+		// Some platforms keep composing even when the host disables input methods.
+		CancelCompositionOn(blocked.Get, func() bool { return true }, func(on bool) { enabled = on })
+	}, 120, 60)
+	defer tt.Close()
+	tt.Frame()
+	blocked.Set(true)
+	tt.Frame()
+	blocked.Set(false)
+	tt.Frame()
+	if enabled {
+		t.Fatal("restored input methods disabled by the host")
+	}
+}

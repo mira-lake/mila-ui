@@ -169,7 +169,13 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
 		renderMotion(icon, m, count.Get, o.Variant, t, active, reduce, inView, unavailable, open != nil)
 	})
-	cancel := bindActivate(anchor, false, nil, func() bool { return !unavailable() && !anchor.Shown().Empty() }, func() {
+	openVersion := func() uint64 {
+		if open != nil && open.Peek() {
+			return 1
+		}
+		return 0
+	}
+	cancel := bindActivate(anchor, false, openVersion, func() bool { return !unavailable() && !anchor.Shown().Empty() }, func() {
 		if o.OnClick != nil {
 			o.OnClick()
 		}
@@ -197,9 +203,7 @@ func bindActivate(el ui.Element, inScroll bool, revision func() uint64, availabl
 			cancel()
 		}
 	})
-	el.OnKey(func(k ui.KeyEvent) bool {
-		return k.Mods == 0 && k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
-	})
+	el.OnKey(mount.RepeatActivation)
 	capture := func() func() bool {
 		pressed := generation
 		var version uint64

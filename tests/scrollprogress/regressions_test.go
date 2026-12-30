@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -515,4 +516,44 @@ func TestScrollImpreciseWheelConsecutiveAndReversal(t *testing.T) {
 			t.Fatalf("imprecise boundary scroll did not propagate to outer: outer.Y=%v", ui.Untrack(outerScroll.Y))
 		}
 	})
+}
+
+func TestScrollWheelMotionPolicy(t *testing.T) {
+	scroll := ui.NewScrollState()
+	policy := ui.NewSignal(motion.Policy{ReduceMotion: true})
+
+	h := testkit.New(t, func() {
+		motion.Adopt(policy)
+		scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{
+			HideScrollbar: true,
+			Bar: scrollprogress.BarOptions{
+				Position: scrollprogress.Top,
+				Scrub:    true,
+				Label:    prop.Str("Reading progress"),
+			},
+			NoSpring: true,
+		}, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(1000), s.NoShrink(true))
+		}).Style(s.Width(200), s.Height(200))
+	}, testkit.WithSize(400, 240))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	pt := ui.Point{X: 40, Y: 4}
+	h.MoveTo(pt)
+	h.SendScroll(pt, ui.ScrollEvent{DY: 120, Precise: false})
+	h.Advance(30 * time.Millisecond)
+
+	scrolling := ui.Untrack(scroll.Scrolling)
+	y := ui.Untrack(scroll.Y)
+
+	if scrolling || y < 119 {
+		t.Fatalf("bar wheel forwarding started smooth scroll despite motion.Adopt(ReduceMotion:true): scrolling=%t y=%g", scrolling, y)
+	}
+	policy.Set(motion.Policy{})
+	h.Frame()
+	h.SendScroll(pt, ui.ScrollEvent{DY: 120})
+	h.Advance(30 * time.Millisecond)
+	if !ui.Untrack(scroll.Scrolling) {
+		t.Fatal("expected smooth scrolling after restoring motion")
+	}
 }

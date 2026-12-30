@@ -206,8 +206,9 @@ takes precedence. Settings rows can pair `ElasticSlider` with
 `settings.SliderEdit` to keep live preview readouts separate from committed
 modified/reset state until release.
 
-`Color` defaults to the theme foreground. Use `s.Palette.Accent` from
-`s "github.com/egoist/mygo/style"` for ticks that follow the theme accent.
+`Color` (`func() s.Color`) defaults to the theme foreground. Pass
+`func() s.Color { return s.Palette.Accent }` (with
+`s "github.com/egoist/mygo/style"`) for ticks that follow the theme accent.
 Adjacent grid ticks preserve uniform stroke width and dissolve
 symmetrically inside the marker's clearance zone; hover waves fade in place
 when the pointer leaves, narrow widths reduce drawn tick density automatically

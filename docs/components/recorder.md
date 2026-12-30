@@ -25,6 +25,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 ```
 
@@ -118,7 +119,9 @@ stays a single fixed square (`40×40` for `SizeDefault`, `36×36` for
 - `Processing` calms to a neutral framed waiting ring (`Accent.Blue.Mark` arc
   over `Progress.Track`), distinct from an empty disabled `SendButton`. Native
   accessibility marks the button disabled and busy while keeping keyboard focus
-  in place so `Escape` can still call `OnCancel`.
+  in place so `Escape` can still call `OnCancel`. Because `InPlace` renders no
+  clickable cancel button during `Processing`, provide a separate host cancel
+  control when touch or pointer-only cancellation is needed.
 - Pointer presses that cross a host-initiated phase change are rejected on
   release, and tooltips wait for pointer re-entry after an in-place phase
   change under a stationary cursor.

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,7 @@ import (
 func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element {
 	c := ui.Current()
 	inset := finiteClamped(o.RingInset, defaultRingInset, minRingInset, maxRingInset)
-	tokens := theme.TokensOf()
+	reduced := motion.Reduced()
 
 	vpScroll := scroll
 	if vpScroll == nil {
@@ -138,7 +139,7 @@ func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element 
 		hasPending = true
 		animating = false
 
-		if ev.Precise || tokens.Peek().ReduceMotion || c.Instant() {
+		if ev.Precise || reduced.Peek() || c.Instant() {
 			vpScroll.ScrollTo(nextX, nextY)
 		} else {
 			vpScroll.ScrollTo(nextX, nextY, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})

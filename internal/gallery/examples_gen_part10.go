@@ -4,6 +4,32 @@ package gallery
 
 func compiledGalleryExamplePart10(code string) (string, string, bool) {
 	switch code {
+	case "Notification-06":
+		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
+notification.Viewport(notices, notification.ViewportOptions{})
+
+button.Button("Pause on hover", button.Options{}).Key("pause").OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:           "countdown-pause",
+		Title:        "Pause on hover",
+		Description:  "Closes after 8 seconds. Hovering the stack pauses both timer and progress line.",
+		Tone:         notification.Info,
+		Duration:     8 * time.Second,
+		ShowProgress: true,
+	})
+})
+// The second button keeps counting while hovered; keyboard focus pauses either notice.
+button.Button("Continue on hover", button.Options{}).Key("continue").OnClick(func() {
+	notices.Show(notification.Notice{
+		ID:             "countdown-continue",
+		Title:          "Continue on hover",
+		Description:    "Closes after 8 seconds. Continues counting on pointer hover; pauses on keyboard focus.",
+		Tone:           notification.Info,
+		Duration:       8 * time.Second,
+		ShowProgress:   true,
+		NoPauseOnHover: true,
+	})
+})`, "examples/notification/notification.go", true
 	case "Notification-07":
 		return `// Retain notices (*notification.State) per window and mount Viewport once in the root.
 notification.Viewport(notices, notification.ViewportOptions{
@@ -194,11 +220,22 @@ pathpicker.PathPickerDialog(model.Open, model.Picker, pathpicker.DialogOptions{
 		HomePath:                 prop.Str("~"),
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			// Carry req.RequestID into the result even when loading asynchronously.
+			entries := append([]pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}}, model.Created[req.Path]...)
 			model.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
 				RequestID: req.RequestID,
 				Path:      req.Path,
 				Status:    pathpicker.LoadReady,
-				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+				Entries:   entries,
+			})
+		},
+		OnCreateDirectory: func(req pathpicker.CreateRequest) {
+			entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+			model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
+			model.Picker.ApplyCreateResult(pathpicker.CreateResult{
+				RequestID:   req.RequestID,
+				ParentPath:  req.ParentPath,
+				CreatedPath: req.FullPath,
+				Entry:       &entry,
 			})
 		},
 		OnConfirm: func(ev pathpicker.ConfirmEvent) { model.Chosen = ev.Path },
@@ -207,6 +244,9 @@ pathpicker.PathPickerDialog(model.Open, model.Picker, pathpicker.DialogOptions{
 	case "PathPicker-02":
 		return `// Retain model.Dir = ui.NewSignal("~/workspaces/") and model.State = pathpicker.NewState("~")
 // on the window model, and call model.State.Close() on permanent retirement.
+entriesFor := func(dir string) []pathpicker.Entry {
+	return append([]pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}}, model.Created[dir]...)
+}
 pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 	Label:            prop.Str("Workspace directory"),
 	Compact:          false,
@@ -222,8 +262,30 @@ pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 				RequestID: req.RequestID,
 				Path:      req.Path,
 				Status:    pathpicker.LoadReady,
-				Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+				Entries:   entriesFor(req.Path),
 			})
+		},
+		OnCreateDirectory: func(req pathpicker.CreateRequest) {
+			entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+			model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
+			model.State.ApplyCreateResult(pathpicker.CreateResult{
+				RequestID:   req.RequestID,
+				ParentPath:  req.ParentPath,
+				CreatedPath: req.FullPath,
+				Entry:       &entry,
+			})
+		},
+		OnConfirm: func(ev pathpicker.ConfirmEvent) {
+			if ev.WillCreate {
+				parent := path.Dir(ev.Path)
+				model.Created[parent] = append(model.Created[parent], pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
+				model.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					Path:    parent,
+					Status:  pathpicker.LoadReady,
+					Entries: entriesFor(parent),
+				})
+			}
+			model.Adopted = ev.Path
 		},
 	},
 })`, "examples/pathpicker/pathpicker.go", true
@@ -310,21 +372,49 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 })`, "examples/chart/pie.go", true
 	case "PieChart-04":
-		return `// Retain model.Chart and model.Selected (initialized with ui.NewSignal("")) on the owning window model.
+		return `// Retain model.Selected (initialized with ui.NewSignal("")) and update data only through model.Publish.
+type pieRow struct {
+	id, label string
+	value     float64
+	slot      int
+	color     style.Color
+}
+var pie chart.PieChartState
+slots, byID := map[string]int{}, map[string]pieRow{}
+summarize := func(snap chart.PieChartSnapshot) []pieRow {
+	next := make([]pieRow, len(snap.Items))
+	for i, item := range snap.Items {
+		slot, ok := slots[item.ID]
+		if !ok {
+			slot = len(slots)
+			slots[item.ID] = slot
+		}
+		next[i] = pieRow{id: item.ID, label: item.Label, value: item.Value, slot: slot, color: item.Color}
+		byID[item.ID] = next[i]
+	}
+	return next
+}
 snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
 	{ID: "model-0", Label: "Sol", Value: 42},
 	{ID: "model-1", Label: "Astra", Value: 28},
 	{ID: "model-2", Label: "Terra", Value: 18},
 	{ID: "model-3", Label: "Luna", Value: 12},
 }}
-if !model.Initialized {
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
+_ = pie.Replace(snapshot)
+rows := ui.NewSignalFunc(summarize(snapshot), nil)
+model.Publish = func(snap chart.PieChartSnapshot) error {
+	if err := pie.Replace(snap); err != nil {
+		return err
 	}
+	next := summarize(snap)
+	if sel := model.Selected.Peek(); sel != "" && !slices.ContainsFunc(next, func(r pieRow) bool { return r.id == sel }) {
+		model.Selected.Set("")
+	}
+	rows.Set(next)
+	return nil
 }
 
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
+chart.PieChart(&pie, chart.PieChartOptions{
 	Label:       prop.Str("Usage by model · Sample data"),
 	Description: prop.Str("Hover or use the arrows to inspect without selecting. Click or press Enter to choose a category. Select it again or choose All categories to show everything."),
 	Unit:        prop.Str("kToken"),
@@ -346,26 +436,42 @@ chart.PieChart(&model.Chart, chart.PieChartOptions{
 	},
 })
 button.Button("All categories", button.Options{}).OnClick(func() { model.Selected.Set("") })
-// Match the legend's first-seen order in this initial snapshot.
-for slot, item := range snapshot.Items {
-	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == item.ID }, func() {
+// Keep first-seen palette slots and explicit item colors matched with the slices.
+ids := ui.NewMemoFunc(func() []string {
+	cur := rows.Get()
+	out := make([]string, len(cur))
+	for i, r := range cur {
+		out[i] = r.id
+	}
+	return out
+}, slices.Equal)
+ui.For(ids.Get, func(id string) string { return id }, func(id string) {
+	ui.Show(func() bool { return model.Selected.Get() == "" || model.Selected.Get() == id }, func() {
 		dotColor := theme.Color(func(tok *theme.Tokens) style.Color {
-			return tok.Chart.Series[slot%len(tok.Chart.Series)]
+			rows.Get()
+			r := byID[id]
+			if r.color != (style.Color{}) {
+				return r.color
+			}
+			return tok.Chart.Series[r.slot%len(tok.Chart.Series)]
 		})
-		ui.Row().Key("detail-"+item.ID).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
+		ui.Row().Key("detail-"+id).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Children(func() {
 			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor), style.Shrink(0)).AccessHidden(true)
-			ui.Show(func() bool { return model.Selected.Get() == item.ID }, func() {
+			ui.Show(func() bool { return model.Selected.Get() == id }, func() {
 				ui.Text("Filtered").Role(ui.RoleStatus)
 			})
-			ui.Text(item.Label).Style(style.Grow(1))
-			value := fmt.Sprintf("%.0f kToken", item.Value)
-			if math.IsNaN(item.Value) {
-				value = "—"
-			}
-			ui.Text(value).Style(style.FontFeatures("tnum"))
+			ui.Text(func() string { rows.Get(); return byID[id].label }).Style(style.Grow(1))
+			ui.Text(func() string {
+				rows.Get()
+				v := byID[id].value
+				if math.IsNaN(v) {
+					return "—"
+				}
+				return fmt.Sprintf("%.0f kToken", v)
+			}).Style(style.FontFeatures("tnum"))
 		})
 	})
-}`, "examples/chart/pie.go", true
+})`, "examples/chart/pie.go", true
 	case "PixelButton-01":
 		return `// Primary pixel field action; the host owns the job and its result.
 pixelbutton.Button(func() string {
@@ -386,12 +492,15 @@ pixelbutton.Button(func() string {
 	},
 }).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
 
-// Motion and size variants
+// Motion and size variants sharing task availability
 pixelbutton.Button("Run thread", pixelbutton.Options{
 	Motion: pixelbutton.Thread, // Diamond or Stars
 	Icon:   icons.Sparkles,
-	Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
-}).OnClick(start)`, "examples/button/async.go", true
+	Style: button.Style{
+		Size: button.Large, // Small, Medium, or Large
+		Busy: model.Running.Get,
+	},
+}).Disabled(model.Unavailable.Get).OnClick(start)`, "examples/button/async.go", true
 	case "ProgressRing-01":
 		return `progressring.Ring(5, 3, progressring.Options{
 	InProgress: func() int { return 1 },
@@ -769,94 +878,6 @@ recorder.Recorder(recorder.Options{
 	OnConfirm:  finishCapture,
 	OnCancel:   cancelCapture,
 })`, "examples/recorder/recorder.go", true
-	case "Recorder-02":
-		return `// Keep utility controls and Send outside the recording area's bounds.
-toolbar := ui.Row().Style(
-	style.Width(style.Fill), style.MinWidth(0), style.Height(48),
-	style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
-	style.Background(style.Palette.Surface),
-)
-toolbarSize := toolbar.Size()
-toolbar.Children(func() {
-	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
-		button.IconButton("Add tool (example)", icons.Plus(), button.Style{
-			Variant: button.Quiet,
-		}).Style(style.Size(32), style.Radius(16))
-		ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
-			button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
-		})
-	})
-	area := ui.Row().Style(
-		style.Grow(1), style.MinWidth(120), style.Height(40),
-		style.Justify(style.End), style.Align(style.Center),
-	)
-	areaSize := area.Size()
-	area.Children(func() {
-		// Retain model.Phase, model.Elapsed, and model.Samples per object/window.
-		recorder.Recorder(recorder.Options{
-			Phase:       model.Phase.Get,
-			Elapsed:     model.Elapsed.Get,
-			Samples:     model.Samples.Get,
-			Expansion:   recorder.SlideAuto,
-			SlideBounds: func() ui.Rect { areaSize.Get(); return area.Bounds() },
-			Appearance:  recorder.Outline,
-			OnStart:     startCapture,
-			OnConfirm:   finishCapture,
-			OnCancel:    cancelCapture,
-		})
-	})
-	button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
-		Variant: button.Neutral,
-	}).Style(style.Size(40))
-})`, "examples/recorder/recorder.go", true
-	case "Recorder-03":
-		return `// Keep model.Phase and model.Elapsed in the host model per object/window.
-// InPlace keeps a fixed square slot beside Send.
-ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-	recorder.Recorder(recorder.Options{
-		Expansion:  recorder.InPlace,
-		Size:       recorder.SizeSmall,
-		Appearance: recorder.Quiet,
-		Phase:      model.Phase.Get,
-		Elapsed:    model.Elapsed.Get,
-		OnStart:    startCapture,
-		OnConfirm:  finishCapture,
-		OnCancel:   cancelCapture,
-	})
-	sendbutton.Button(sendbutton.Options{
-		Status: func() sendbutton.Status { return sendbutton.Idle },
-		Size:   button.Small,
-		Shape:  sendbutton.Round,
-		OnSend: sendMessage,
-	})
-})`, "examples/recorder/recorder.go", true
-	case "RelativeTime-01":
-		return `// Keep the original event timestamp and update now (*ui.Signal[time.Time]) only while visible.
-timer.RelativeTime(
-	func() time.Time { return event },
-	now.Get,
-	timer.RelativeTimeOptions{},
-)`, "examples/readouts/readouts.go", true
-	case "RelativeTime-02":
-		return `// Keep the original boundary event and update now (*ui.Signal[time.Time]) only while visible.
-ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
-	for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
-		timer.RelativeTime(
-			func() time.Time { return event.Add(delta) },
-			now.Get,
-			timer.RelativeTimeOptions{},
-		).Key(delta)
-	}
-})`, "examples/readouts/readouts.go", true
-	case "ReorderList-01":
-		return `// Retain model.List (reorderlist.State) and initialize model.Items with
-// ui.NewSignalFunc([]reorderlist.Item{...}, nil) on the owning model.
-reorderlist.List(&model.List, model.Items, reorderlist.Options{
-	Label: prop.Str("Model routing priority"),
-	OnReorder: func(mv reorderlist.Move) {
-		model.Items.Set(reorderlist.MoveSlice(model.Items.Peek(), mv.From, mv.To))
-	},
-}).Style(style.MaxWidth(560))`, "examples/reorderablelist/reorderablelist.go", true
 	}
 	return "", "", false
 }

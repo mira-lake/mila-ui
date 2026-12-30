@@ -482,11 +482,12 @@ func TestAutoScrollVerticalOvershootAndExternalScrollState(t *testing.T) {
 	// 2. Unbounded list with external Options.Scroll auto-scrolls parent scroll container.
 	outerScroll := ui.NewScrollState()
 	var extState reorderlist.State
+	var moves []reorderlist.Move
 	ttExt := testkit.New(t, func() {
 		ui.ScrollView().Scrollbars(false).Style(s.Width(s.Fill), s.Height(200)).TrackScroll(outerScroll).Children(func() {
 			reorderlist.List(&extState, many, reorderlist.Options{
 				Scroll:    outerScroll,
-				OnReorder: func(reorderlist.Move) {},
+				OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
 			})
 		})
 	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
@@ -500,7 +501,11 @@ func TestAutoScrollVerticalOvershootAndExternalScrollState(t *testing.T) {
 	if outerScroll.Y() < 80 {
 		t.Fatalf("external Options.Scroll did not auto-scroll during drag: scroll.Y=%v", outerScroll.Y())
 	}
+	preview := extState.TargetIndex()
 	ttExt.Release(ui.Point{X: ex0, Y: 195})
+	if len(moves) != 1 || moves[0].To != preview {
+		t.Fatalf("auto-scroll preview=%d moves=%+v", preview, moves)
+	}
 	ttExt.Frame()
 	if ttExt.FrameRequested() || ttExt.Animating() || ttExt.Timers() != 0 {
 		t.Fatal("external scroll drag left pending frames or timers")

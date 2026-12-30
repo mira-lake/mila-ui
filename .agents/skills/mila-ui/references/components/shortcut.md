@@ -32,9 +32,9 @@ Tactile keycap badges (`Kbd`, `Keys`), platform-aware `Chord` parsing/formatting
 
 - If `BindingID` or `Scope` reads a pending `ui.Async`, start capture after it resolves so the recording belongs to the resolved binding.
 - Capture arms only on the active trigger, tracks `InputCompose`/`InputText` to exclude composition keystrokes, and uses `ObserveInput`/`OnKey` so bound chords record without firing window commands or closing parent modals.
-- Pressing `Escape`, moving focus via `Tab`/`Shift+Tab`, clicking outside, disabling via `.Disabled(true)`, hiding, or unmounting cancels capture without mutating the bound `*ui.Signal[Chord]`.
+- Pressing `Escape`, moving focus via `Tab`/`Shift+Tab`, pressing outside (even on a control that keeps focus), disabling via `.Disabled(true)`, hiding, or unmounting cancels capture without mutating the bound `*ui.Signal[Chord]`.
 - Non-modifier keys require at least one modifier unless `AllowSingleKey` is true (`F1`–`F12` are always accepted); set `Clearable` for `Backspace`/`Delete` clearing and `HasReset`/`ResetValue` for restore.
-- Supply `BindingID`, `Scope`, and either `BindingIndex` (returning a shared `IndexBindings` memo) or `Bindings` for built-in collision checks; when using custom `ConflictFunc`, also supply `ActiveConflicts` so idle badges stay consistent.
+- Supply `BindingID`, `Scope`, and either `BindingIndex` (returning a shared `IndexBindings` memo) or `Bindings` for built-in collision checks. Pending or failed binding reads leave capture or confirmation open for retry and block row resets. The host must ensure data is ready for synchronous `ConflictFunc` calls and supply `ActiveConflicts` for matching idle badges.
 - Set `HideConflictBanner: true` on `shortcut.RecorderOptions` when using `shortcut.ConflictBanner` below compact right-aligned rows.
 
 ## Related & Next Hop

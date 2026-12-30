@@ -166,7 +166,8 @@ func BindReveal(
 	var secondary bool
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		generation := canceled
-		return func() bool { return generation == canceled }
+		visible := reveal != nil && reveal.Peek()
+		return func() bool { return generation == canceled && reveal != nil && reveal.Peek() == visible }
 	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -187,6 +188,7 @@ func BindReveal(
 			secondary = false
 		}
 	})
+	btn.OnKey(mount.RepeatActivation)
 	btn.OnClick(func() {
 		if blocked() || reveal == nil || (hasDisabled && disabled.Peek()) {
 			return

@@ -29,7 +29,7 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 
 - `Options.Samples` expects normalized `[0, 1]` amplitudes ordered oldest to newest (retaining the newest 56 samples; non-finite values render as silence).
 - `Options.OnStart`, `Options.OnConfirm`, and `Options.OnCancel` run once per user action and never from rendering or timers; nil callbacks disable their corresponding actions.
-- In `recorder.Processing`, Finish is disabled while Cancel (`Escape` or button click) remains active so stuck permissions or transcription waits stay cancellable.
+- In `recorder.Processing`, Finish is disabled while expanded forms keep Cancel (`Escape` or button click) active so stuck permissions or transcription waits stay cancellable. In `recorder.InPlace`, the button is disabled and busy during `Processing` while retaining focus for `Escape`; provide a separate host cancel control if touch or pointer-only cancellation is needed.
 - In `recorder.InPlace` mode, pointer presses crossing a host-initiated phase change are rejected on release, and `SizeDefault`/`SizeMedium`/`SizeSmall` align (`40`/`36`/`28` DIP) with `sendbutton.Button`.
 
 ## Related & Next Hop

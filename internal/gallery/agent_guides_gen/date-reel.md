@@ -30,7 +30,7 @@ Cylindrical scroll-wheel date-and-time or time-only drum picker (`DateReel`) and
 
 - Zero bound `time.Time` indicates an absent selection and seeds the initial draft from `DateReelOptions.Today` (or `ui.Current().Now()`) in that seed's `time.Location` without mutating the bound signal during mount or render.
 - In `DateReelPicker`, Cancel, Escape, outside clicks and `SetOpen(false)` leave `Draft()` readable without committing. Reopening seeds it from the bound signal. Cancel and Escape refocus the trigger. Outside clicks can focus the clicked control.
-- `DateReelOptions.MinuteStep` accepts `1`, `5`, `10`, `15`, `20`, or `30` (zero defaults to `5`); `calendar.DateReelTime` keeps the draft's date and `time.Location` while ignoring `DateConstraints` and only reading hour and minute wall-clock components from `DateReelPreset.Time`.
+- `DateReelOptions.MinuteStep` accepts `1`, `5`, `10`, `15`, `20`, or `30` (zero defaults to `5`); `calendar.DateReelTime` keeps the draft's date and `time.Location` while ignoring `DateConstraints` and only reading hour and minute wall-clock components from `DateReelPreset.Time`. In date layouts, changing month or year under `DateConstraints` searches at most `732` days in either direction for a permitted day and keeps the prior draft if none matches.
 - `DateReelOptions.ReadOnly` allows wheel inspection without mutating the draft or confirming; disabling the returned `ui.Element` blocks interaction and halts active reel motion.
 
 ## Related & Next Hop

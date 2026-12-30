@@ -280,7 +280,13 @@ func mountCollectionView(
 							}
 							return o.BatchDisabled != nil && o.BatchDisabled() && !readBatchActive()
 						})
-						blockedBatchClick := mount.GuardSelfRelease(batchBtn)
+						blockedBatchClick := mount.GuardTargetRelease(batchBtn, func() func() bool {
+							if !o.BatchMode.Peek() {
+								return func() bool { return !o.BatchMode.Peek() }
+							}
+							target := st.bulkTarget()
+							return func() bool { return o.BatchMode.Peek() && target.valid(st) }
+						})
 						batchBtn.OnClick(func() {
 							if blockedBatchClick() || isDisabledNow() {
 								return
@@ -388,7 +394,7 @@ func mountCollectionView(
 							Floating:    true,
 							ReturnFocus: &bulkFocus.Target,
 							OnClear: func() {
-								if isDisabledNow() {
+								if isDisabledNow() || !press.valid(st) {
 									return
 								}
 								clearSelection(true)
@@ -482,26 +488,33 @@ type bulkSelectionPress struct {
 }
 
 type bulkTarget struct {
-	ids     []string
-	changed bool
+	ids, pending []string
+	changed      bool
+}
+
+func (st *State) bulkTarget() *bulkTarget {
+	return &bulkTarget{ids: st.CheckedLeafIDs(), pending: st.PendingBranchIDs()}
+}
+
+func (t *bulkTarget) valid(st *State) bool {
+	return !t.changed && slices.Equal(t.ids, st.CheckedLeafIDs()) && slices.Equal(t.pending, st.PendingBranchIDs())
 }
 
 func (p *bulkSelectionPress) observe(bar ui.Element, st *State) {
 	c := ui.Current()
 	readers.WatchUint64(st.checkSignal().Get, func(_, _ uint64) {
 		for _, target := range []*bulkTarget{p.pointer, p.space} {
-			if target != nil && !target.changed && !slices.Equal(target.ids, st.CheckedLeafIDs()) {
-				target.changed = true
-				target.ids = nil
+			if target != nil && !target.valid(st) {
+				*target = bulkTarget{changed: true}
 			}
 		}
 	})
 	mount.ObserveInput(bar, func(ev ui.InputEvent) {
 		switch {
 		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
-			p.pointer = &bulkTarget{ids: st.CheckedLeafIDs()}
+			p.pointer = st.bulkTarget()
 		case ev.Kind == ui.InputKeyDown && ev.Key == ui.KeySpace && !ev.Repeat:
-			p.space = &bulkTarget{ids: st.CheckedLeafIDs()}
+			p.space = st.bulkTarget()
 		case ev.Kind == ui.InputPointerUp && ev.Button == 0:
 			p.releasing, p.pointer = p.pointer, nil
 		case ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace:
@@ -522,5 +535,5 @@ func (p *bulkSelectionPress) observe(bar ui.Element, st *State) {
 func (p *bulkSelectionPress) valid(st *State) bool {
 	target := p.releasing
 	p.releasing = nil
-	return target == nil || (!target.changed && slices.Equal(target.ids, st.CheckedLeafIDs()))
+	return target == nil || target.valid(st)
 }

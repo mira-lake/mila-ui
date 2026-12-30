@@ -235,6 +235,9 @@ func (r *Recorder) BeginCheck() bool {
 	return true
 }
 
+// EndCheck resumes input after an unavailable lookup without losing held modifiers.
+func (r *Recorder) EndCheck() { r.checking = false }
+
 // Start arms capture mode for the next build and requests focus on the trigger.
 func (r *Recorder) Start() {
 	if r == nil {

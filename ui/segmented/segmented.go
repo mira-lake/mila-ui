@@ -387,7 +387,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	})
 
 	group.OnKey(func(k ui.KeyEvent) bool {
-		handled := handleSegmentedKey(k, o, selection, st, radios, dirReader, avail)
+		handled := handleSegmentedKey(k, o, selection, st, slots, radios, dirReader, avail)
 		if handled {
 			pressCancelGen++
 		}
@@ -516,7 +516,7 @@ func handleSegmentedKey(
 	o Options,
 	selection segmentSelection,
 	st *segState,
-	radios map[string]ui.Element,
+	slots, radios map[string]ui.Element,
 	dirReader ui.Reader[ui.Direction],
 	avail *overlay.AvailabilityGate,
 ) bool {
@@ -530,7 +530,7 @@ func handleSegmentedKey(
 	}
 	at := -1
 	for i, opt := range tbl.list {
-		if r, ok := radios[opt.ID]; ok && r.Valid() && ui.Untrack(r.Focused) {
+		if slot, ok := slots[opt.ID]; ok && slot.Valid() && ui.Untrack(slot.FocusWithin) {
 			at = i
 			break
 		}

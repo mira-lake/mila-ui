@@ -138,8 +138,8 @@ func TextDiff05(model *Model) {
 //
 //mila:example TextDiff-06
 func TextDiff06(model *Model, original, replacement string) {
-	// Compare large inputs once outside View, and retain model.Comparison.
-	if model.Comparison == nil {
+	// Recompare when inputs change outside View, and retain model.Comparison.
+	if model.Comparison == nil || model.Comparison.Original() != original || model.Comparison.Replacement() != replacement {
 		comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
 		if err != nil {
 			ui.Text(err.Error()).Role(ui.RoleAlert)

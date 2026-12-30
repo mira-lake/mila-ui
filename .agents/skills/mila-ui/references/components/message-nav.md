@@ -34,7 +34,7 @@ Compact wave-tick conversation turn and chapter rail with an anchored, searchabl
 
 - `TotalTurns` and `SavedTurns` come from the host (negative means unknown). Filtering and `ActiveID` leave them unchanged. Previews show `Entry.Round` against `TotalTurns` for a known, in-range turn.
 - Supply a reactive `Options.AvailableHeight` in DIPs to fit whole ticks below the directory button. `Options.Height` caps the tick area (default 320). Drive `ActiveID` from the reading viewport, keeping explicit jumps selected until the reader moves.
-- Typing in the directory search box filters supplied entries (including exact `#N` or `N` queries against `Entry.Round`) without scrolling; `Enter` or `Down` activates the first matching anchor.
+- Typing in the directory search box filters supplied entries without scrolling; integrated `Navigator` enables exact `#N` or `N` queries against `Entry.Round` automatically, while standalone `Directory` requires `DirectoryOptions.Numbered: true` alongside `Search: true` for exact round matching. `Enter` or `Down` activates the first matching anchor.
 - In indexed mode use the search box to find text. Focused list rows support arrows and activation without scanning offscreen names on letter keys. If new matches remove the focused Clear search button, focus returns to the search field.
 - An unpinned directory selection closes the panel and returns focus to the trigger unless `OnNavigate` or `OnLatest` moves focus elsewhere; pinned panels stay open across navigation until `Escape` or Close.
 - `theme.WithReducedMotion` (converged with system `ReduceMotion`) disables wave crest and floating preview motion while keeping zero idle animation frames at rest.

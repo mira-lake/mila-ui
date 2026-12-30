@@ -172,8 +172,9 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 	if st != nil && st.rev != nil {
 		stRev = st.rev.Peek()
 	}
+	policyChanged := false
 	if baseReorder {
-		needMovable := !ctrl.movableCached ||
+		policyChanged = !ctrl.movableCached ||
 			ctrl.lastMovableGen != snap.sourceGen ||
 			ctrl.lastMovableAvail != ctrl.available ||
 			ctrl.lastMovableIDsValid != ctrl.idsValid ||
@@ -181,7 +182,7 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 			ctrl.lastMovableRev != stRev ||
 			ctrl.lastMovableSelectedID != ctrl.curSelectedID ||
 			(snap.config.canStart != nil && len(st.movableScratch) != len(snap.items))
-		if needMovable {
+		if policyChanged {
 			ctrl.cachedAnyMovable = snap.config.prepareMovable(st, snap.items)
 			ctrl.movableCached = true
 			ctrl.lastMovableGen = snap.sourceGen
@@ -219,6 +220,8 @@ func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 			widthSwitch := narrow != prevNarrow && st.drag.FromSurface
 			if !ctrl.available || !ctrl.canReorder || scrollChanged || itemLocked || snapshotChanged || widthSwitch {
 				ctrl.cancelPointerGesture(false)
+			} else if policyChanged && st.drag.Dragging() {
+				ctrl.reprojectActiveDrag()
 			}
 		}
 	}

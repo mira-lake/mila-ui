@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -347,37 +346,28 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}
 		if o.Password && o.Reveal != nil {
 			side, margin := inputframe.FieldActionGeometry(o.Size)
-			labelFn := func() string {
-				key := "passwordShow"
-				if o.Reveal.Get() {
-					key = "passwordHide"
-				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
-			}
-			revealBtn := button.Button(labelFn, button.Options{
-				Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
-				Style: button.Style{
-					Variant:  button.Quiet,
-					Size:     o.Size,
-					IconOnly: true,
-				},
-			}).Disabled(edDisabled.Get).DimDisabled(false).Style(
-				s.Size(side),
-				s.Margin(margin),
-				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
-				s.Radius(func() float32 {
-					face := app
-					if appearance != nil {
-						face = appearance()
-					}
-					return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, face, cfg.pill), 2)
-				}),
-			)
-			mount.BindGuardedClick(revealBtn, nil, func() {
-				if !slotCtx.disabledNow() {
-					o.Reveal.Set(!o.Reveal.Peek())
-				}
+			disabled := readers.Pair[bool]{Read: edDisabled.Get, Sample: func() bool { return slotCtx.disabledNow() }}
+			inputframe.BindReveal(o.Reveal, disabled, func(label func() string, _ func() *ui.SVG) ui.Element {
+				return button.Button(label, button.Options{
+					Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
+					Style: button.Style{
+						Variant:  button.Quiet,
+						Size:     o.Size,
+						IconOnly: true,
+					},
+				}).Style(
+					s.Size(side),
+					s.Margin(margin),
+					s.BorderWidth(0),
+					s.BorderColor(s.Transparent),
+					s.Radius(func() float32 {
+						face := app
+						if appearance != nil {
+							face = appearance()
+						}
+						return theme.NestedRadius(inputframe.EffectiveControlRadius(tokens.Get(), o.Size, face, cfg.pill), 2)
+					}),
+				)
 			})
 		}
 		if cfg.after != nil {

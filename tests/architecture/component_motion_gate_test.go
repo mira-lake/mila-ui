@@ -64,6 +64,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/radiocard/radiocard.go mountCards":                           1,
 	"ui/recorder/recorder.go Recorder":                               1,
 	"ui/scrollprogress/bar.go Bar":                                   1,
+	"ui/scrollprogress/container.go Scroll":                          1,
 	"ui/scrollprogress/ring.go Ring":                                 1,
 	"ui/segmented/segmented.go mountSegmented":                       1,
 	"ui/selectionbar/bar.go mountBar":                                1,

@@ -121,8 +121,8 @@ the caller composes it inside the action slot.
 Decorative gaps and insets can compress when the row runs out of room.
 `Actions` sits opposite the label: at the reading end for Start, at the reading
 start for End. Center places it after the trailing rule and centers the label
-in the remaining space. Changing alignment keeps the keyed content/action
-slots, including native focus. Action content keeps its intrinsic width;
+in the remaining space. Wrap structural `Variant` or `Align` switches in
+`ui.DynamicOn`. Action content keeps its intrinsic width;
 callers size it to fit the available host width and give it a meaningful name.
 
 ## Appearance and composition
