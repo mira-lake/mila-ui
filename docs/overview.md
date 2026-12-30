@@ -13,9 +13,9 @@ Structural counts (packages, Gallery forms, examples, visual baselines, architec
 | Metric | Value | Scope / Source |
 | --- | --- | --- |
 | Public `ui/*` packages | `91` | Stable controls, theme tokens, motion, and embedded icons under [`ui/`](../ui) |
-| Experimental `x/*` packages | `24` | Experimental domain widgets and workbench shells under [`x/`](../x) |
-| Gallery forms & modules | `556` forms / `119` modules | `12` functional groups across `3` partitions in [`internal/gallery/catalog_organization.go`](../internal/gallery/catalog_organization.go) |
-| Example packages | `109` (`3` standalone apps) | Compilable component examples and runnable apps under [`examples/`](../examples) |
+| Experimental `x/*` packages | `25` | Experimental domain widgets and workbench shells under [`x/`](../x) |
+| Gallery forms & modules | `557` forms / `120` modules | `12` functional groups across `3` partitions in [`internal/gallery/catalog_organization.go`](../internal/gallery/catalog_organization.go) |
+| Example packages | `110` (`3` standalone apps) | Compilable component examples and runnable apps under [`examples/`](../examples) |
 | Production Go code (library) | `~430k` lines | Hand-authored non-test `.go` under `ui/`, `x/`, `internal/uikernel/`, and `internal/uishared/` (snapshot `2026-12-28`, commit `4be5084`) |
 | Production Go code (repository) | `~550k` lines | Hand-authored non-test `.go` across the repository, excluding `// Code generated` files and `testdata/` (snapshot `2026-12-28`, commit `4be5084`) |
 | Test Go code | `~810k` lines | All `*_test.go` files across `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-28`, commit `4be5084`) |
@@ -38,7 +38,7 @@ Both columns below use identical compilation flags (`-trimpath`, `-tags=mygo_noi
 | Empty MyGo app (`probe_empty`) | Minimal MyGo window with zero Mila UI imports ([source](../scripts/testdata/sizeprobe/probe_empty/main.go)) | `3.31 MiB` | — | `8.29 MiB` | — |
 | Everyday app (`probe_core`) | Core controls: theme, prop, button, input, textarea, checkbox, toggle, badge, divider, card, menu, picker, popover, tabs ([source](../scripts/testdata/sizeprobe/probe_core/main.go)) | `5.54 MiB` | `+2.23 MiB` | `14.32 MiB` | `+6.03 MiB` |
 | Workbench app (`probe_workspace`) | Rich workbench: code editor, diff viewer, file tree, Markdown reader, command palette, settings, split layout, tree table, `x/composer`, `x/sidebar` ([source](../scripts/testdata/sizeprobe/probe_workspace/main.go)) | `9.16 MiB` | `+3.62 MiB` | `23.48 MiB` | `+9.15 MiB` |
-| Component Gallery (`cmd/gallery`, demo only) | All 556 forms, embedded guides, bundled demo examples and fonts — **demo only, not representative of consumer app size** ([source](../cmd/gallery)) | `23.64 MiB` | `+14.48 MiB` | `80.59 MiB` | `+57.11 MiB` |
+| Component Gallery (`cmd/gallery`, demo only) | All 557 forms, embedded guides, bundled demo examples and fonts — **demo only, not representative of consumer app size** ([source](../cmd/gallery)) | `23.64 MiB` | `+14.48 MiB` | `80.59 MiB` | `+57.11 MiB` |
 
 - **Module download archive (`.zip`)**: `~8.3 MiB` — root module archive measured from tracked regular files using deflate level 6 under the Go module zip prefix (`<module>@v0.0.0/`), excluding nested `go.mod` submodule directories, symbolic links, vendored packages, and root `vendor/modules.txt` (reported to two significant figures in binary units). Refreshed atomically with code and binary metrics via `python3 scripts/generate-overview.py --refresh-metrics`.
 

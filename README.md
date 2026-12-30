@@ -380,7 +380,7 @@ See [x/README.md](x/README.md) for experimental package scope and stability.
 
 Snapshot: 2026-12-28 (linux/amd64). See [docs/overview.md](docs/overview.md) for methodology, quality gates, benchmarks, and limitations.
 
-- **Scale**: 91 `ui/*` packages, 24 experimental `x/*` packages, 556 Gallery forms, ~430k lines of library Go, ~13k tests.
+- **Scale**: 91 `ui/*` packages, 25 experimental `x/*` packages, 557 Gallery forms, ~430k lines of library Go, ~13k tests.
 - **Footprint**: Go links only what you import (root module zip: ~8.3 MiB).
 
 | Tier | Wasm (gzip-6) | Native (linux/amd64) |

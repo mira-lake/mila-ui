@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 556 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 557 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -148,6 +148,7 @@ The inventory lists all 556 active forms in display order across three sidebar p
 - **AI 行内编辑**: `InlineEdit-01`, `InlineEdit-02`, `InlineEdit-03`, `InlineEdit-04`, `InlineEdit-05`, `InlineEdit-06`.
 - **工具调用**: `ToolCall-01`, `ToolCall-02`, `ToolCall-03`, `ToolCall-04`, `ToolCall-05`, `ToolCall-06`, `ToolCall-07`, `ToolCall-08`, `Approval-01`, `Approval-02`, `Approval-03`, `Approval-04`.
   The former `#components/module/request-review` link opens `#components/Approval-01`.
+- **计划审阅**: `PlanReview-01`.
 - **AI 任务清单**: `Todo-01`.
 - **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`.
 - **Turn 变更**: `TurnChanges-01`.

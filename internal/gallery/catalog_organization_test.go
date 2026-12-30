@@ -128,8 +128,8 @@ func catalogCodeSequenceProblems(entries []CatalogEntry) []string {
 }
 
 const (
-	expectedCatalogForms    = 556
-	expectedCatalogFamilies = 139
+	expectedCatalogForms    = 557
+	expectedCatalogFamilies = 140
 )
 
 func TestCatalogFormCountAndCodeSequence(t *testing.T) {

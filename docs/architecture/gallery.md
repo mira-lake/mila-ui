@@ -1,6 +1,6 @@
 # Component Browser (`cmd/gallery`)
 
-The component browser presents all **556 active component forms** across **111 public packages** (90 `ui/*` packages — 89 top-level packages plus `ui/icons/brands` — and 21 `x/*` packages) in both native desktop and WebAssembly builds.
+The component browser presents all **557 active component forms** across **113 public packages** (90 `ui/*` packages — 89 top-level packages plus `ui/icons/brands` — and 23 `x/*` packages) in both native desktop and WebAssembly builds.
 
 ## Default Entrance & Navigation Hierarchy
 
@@ -19,7 +19,7 @@ Launching `cmd/gallery` opens the **catalog overview** (`Mode = "catalog"`), org
 Modules are grouped by primary object and user intent without catch-all buckets:
 
 - **Layout, Overlays & Settings** (`布局、浮层与设置`) holds `ShellLayout-01..03` (module slug `workbench-layout`), dialogs/drawers/floating panels/hover cards/help tips, collapsible/resizable containers, and settings modules (`Settings-01..02`, `Appearance-01..02` under `appearance-settings`, `AutoSaveSwitch-01` and `SwitchRow-01..02` under `setting-switch`, `Keybindings-01`).
-- **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelPicker`, `SpeechBubble`, `MarkdownReader`, `MessageNav`, `InlineEdit`, `ToolCall`, `Approval`, `Todo`, `Working`, `TurnChanges`). The **Tool Calls** (`工具调用`) module lists `ToolCall-01..08` followed by `Approval-01..04`.
+- **AI Conversation** (`AI 对话与执行`) keeps the single-session interaction suite together (`Composer`, `SendButton`, `ModelPicker`, `SpeechBubble`, `MarkdownReader`, `MessageNav`, `InlineEdit`, `ToolCall`, `Approval`, `PlanReview`, `Todo`, `Working`, `TurnChanges`). The **Tool Calls** (`工具调用`) module lists `ToolCall-01..08` followed by `Approval-01..04`.
 - **AI Agents & Sessions** (`AI 协同与编排`) unifies multi-session and collaboration controls (`Sidebar-10..11`/`Session-03`/`WorkspaceTree-01..02`, `Session-01..02`, `ActionMenu-03`/`WorktreeActionMenu-01`, `ThreadPanel-01..04`/`ChangesPanel-01`/`FilePanel-01`, `TaskCard`, `TaskMonitor`).
 - **AI Ops & Setup** (`AI 观测与装配`) gathers context windows, quota pools, and machine views (`ContextMeter`, `QuotaPool`, `MachineView`).
 - **Actions & Navigation** (`操作与导航`) holds buttons, menus, navigation rails, command palette, search results, and `UndoButton-03`.
