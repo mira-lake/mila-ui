@@ -1,8 +1,11 @@
 package diffviewer_test
 
 import (
+	"errors"
+	"image/color"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -211,5 +214,40 @@ func TestEditingLayoutRoundTrip(t *testing.T) {
 		if d.New.String() != before {
 			t.Fatalf("lost input at %v: %q", d.CursorPos(), d.New.String())
 		}
+	}
+}
+
+func TestCopyNewIcon(t *testing.T) {
+	tt, d := editingView(t)
+	p := buttonCenter(t, tt, "Copy new text")
+	type face [15][15]color.RGBA
+	icon := func() (out face) {
+		tt.MoveTo(ui.Point{})
+		tt.Advance(300 * time.Millisecond)
+		im := tt.Image()
+		for y := range out {
+			for x := range out[y] {
+				out[y][x] = im.RGBAAt(int(p.X)+x-7, int(p.Y)+y-7)
+			}
+		}
+		return out
+	}
+	idle := icon()
+	tt.FailClipboard(errors.New("refused"))
+	tt.ClickAt(p)
+	if icon() == idle {
+		t.Error("unchanged failed copy icon")
+	}
+	tt.FailClipboard(nil)
+	tt.ClickAt(p)
+	if tt.Clipboard() != d.New.String() {
+		t.Fatal("copy failed")
+	}
+	if copied := icon(); copied == idle || copied[0][0] == idle[0][0] {
+		t.Error("missing copy feedback or active background")
+	}
+	tt.Advance(2 * time.Second)
+	if icon() != idle {
+		t.Error("copy icon did not reset")
 	}
 }

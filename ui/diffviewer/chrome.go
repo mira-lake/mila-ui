@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -219,25 +220,35 @@ func (v *viewer) copyNew() {
 		ob := v.observed.Get()
 		return &source{ob.new, ob.newVersion, v.config.Get().revision}
 	}, func(a, b *source) bool { return *a == *b })
-	var status ui.Reader[clipboard.Status]
+	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
 	idle, success, failed := label("diffCopyNew"), label("diffCopied"), label("copyFailed")
 	feedback := func() string {
-		if status != nil {
-			switch status.Get() {
-			case clipboard.Succeeded:
-				return success()
-			case clipboard.Failed:
-				return failed()
-			}
+		switch status.Get() {
+		case clipboard.Succeeded:
+			return success()
+		case clipboard.Failed:
+			return failed()
 		}
 		return idle()
 	}
-	b := codechrome.QuietTool(idle, icons.Copy())
+	glyph := func() *ui.SVG {
+		switch status.Get() {
+		case clipboard.Succeeded:
+			return icons.Check()
+		case clipboard.Failed:
+			return icons.TriangleAlert()
+		}
+		return icons.Copy()
+	}
+	style := button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}
+	b := button.Button(feedback, button.Options{Style: style, Icon: glyph}).KeepFocus()
 	allow := allowAction(b, v.dis, func() any { return src.Peek() })
-	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{
+	receipt := clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{
 		Source:   src,
 		Duration: 2 * time.Second,
 		Allow:    func() bool { return allow() && v.live() && src.Peek().version == v.d.New.Version() },
 	})
-	b.Label(feedback).Tooltip(feedback).Checked(func() bool { return status.Get() == clipboard.Succeeded })
+	ui.Watch(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })
+	copied := func() bool { return status.Get() == clipboard.Succeeded }
+	codechrome.StyleActiveToolWhen(b.Checked(copied), copied, .1)
 }
