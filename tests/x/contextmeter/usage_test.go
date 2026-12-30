@@ -234,10 +234,19 @@ func TestContextUsageInspectionEscapeBeforeFolding(t *testing.T) {
 		})
 	}, testkit.WithSize(500, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
-	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
+	const category = "系统工具的较长分类名称, 40, 40.0%"
+	if err := tt.Click(category); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(0, ui.KeyEscape)
+	if !h.MustAccessByRole(ui.RoleToggleButton, category).Checked {
+		t.Fatal("category was not pinned")
+	}
+	tt.KeyPress(0, ui.KeyEscape)
+	if h.MustAccessByRole(ui.RoleToggleButton, category).Checked {
+		t.Fatal("Escape left category pinned")
+	}
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	if !open.Peek() {
 		t.Fatal("clearing pinned inspection folded the panel")
 	}

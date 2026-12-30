@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -209,7 +208,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 	}, metertrack.SameData)
 
 	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
-	root.OnKey(ic.Escape(avail.InputUnavailable)).OnKey(mount.RepeatEscape)
+	root.OnKey(ic.Escape(avail.InputUnavailable))
 
 	renderLabel := func() {
 		if o.Label == nil {

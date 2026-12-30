@@ -209,3 +209,45 @@ func TestMeterFirstFrameScopedInk(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageMeterIdleEscapeRepeats(t *testing.T) {
+	for _, layout := range []string{"default", "compact", "custom"} {
+		t.Run(layout, func(t *testing.T) {
+			o := usageMotionOptions()
+			o.Compact = layout == "compact"
+			if layout == "custom" {
+				o.Layout = func(overview, breakdown func()) { overview(); breakdown() }
+			}
+			presses, repeats := 0, 0
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyEscape, func() {
+					if ui.Current().ShortcutRepeated() {
+						repeats++
+					} else {
+						presses++
+					}
+				})
+				meter.UsageMeter(6.0, 10.0, o)
+			}, testkit.WithSize(460, 420), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Documents, 4.0 GB") {
+				t.Fatal("first segment not focused")
+			}
+			h.Key(0, ui.KeySpace)
+			h.KeyPress(0, ui.KeyEscape)
+			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
+			if presses != 0 || repeats != 0 {
+				t.Fatal("pinned Escape reached host")
+			}
+			h.KeyPress(0, ui.KeyEscape)
+			for range 3 {
+				h.KeyRepeat(0, ui.KeyEscape)
+			}
+			h.KeyRelease(0, ui.KeyEscape)
+			if presses != 1 || repeats != 3 {
+				t.Fatalf("idle Escape: %d presses, %d repeats", presses, repeats)
+			}
+		})
+	}
+}
