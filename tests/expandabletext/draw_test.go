@@ -40,6 +40,18 @@ func TestDisclosureAvailabilityAndCapture(t *testing.T) {
 	if open.Peek() {
 		t.Fatal("subsequent keyboard activation was blocked")
 	}
+	h.MustFocus("More")
+	h.KeyPress(0, ui.KeySpace)
+	open.Set(true)
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if !open.Peek() {
+		t.Fatal("Space reversed host expansion")
+	}
+	h.Key(0, ui.KeySpace)
+	if open.Peek() {
+		t.Fatal("fresh Space did not collapse text")
+	}
 	h.SettleMotion(0)
 	h.Frame()
 	if h.FrameRequested() || h.Timers() != 0 {
