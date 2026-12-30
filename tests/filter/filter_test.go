@@ -927,6 +927,7 @@ func TestRemoveFocusAcrossFieldRefresh(t *testing.T) {
 	}, testkit.WithSize(640, 480))
 	h.SetLocale("en")
 	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	if !h.Focused("Remove Project: Atlas") {
 		t.Fatal("remove button did not receive focus")
 	}

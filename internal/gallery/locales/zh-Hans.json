@@ -6856,6 +6856,7 @@
   "fileTreeUsage": "使用与交互",
   "filterDemoCascadingHint": "点击“添加筛选”，悬停在“项目”上，在旁边查看选项",
   "filterDemoClickHint": "点击“添加筛选”，选择“项目”，在原菜单中查看选项",
+  "filterDemoEditHint": "点击“运行状态”修改筛选值",
   "filterDemoFailed": "失败",
   "filterDemoIdle": "空闲",
   "filterDemoIs": "是",

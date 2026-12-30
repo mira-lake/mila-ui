@@ -814,8 +814,8 @@ func TestSetConditionsBeforeDismissUpdatesChipsAndGuardsRemoval(t *testing.T) {
 			h.Frame()
 
 			// Chip must reflect B immediately rather than staying stuck on A.
-			access(t, h.Tester, ui.RoleText, "Project · 中文项目")
-			absent(t, h.Tester, ui.RoleText, "Project · Atlas")
+			access(t, h.Tester, ui.RoleButton, "Project · 中文项目")
+			absent(t, h.Tester, ui.RoleButton, "Project · Atlas")
 
 			// Releasing the stale press held from A must not remove B.
 			h.Release(pt)

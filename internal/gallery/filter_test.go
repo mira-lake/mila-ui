@@ -125,8 +125,7 @@ func TestFilterSidebarResults(t *testing.T) {
 	if tt.HasText("#103 · Orion · Running") {
 		t.Fatal("narrowing the project left an unmatched run visible")
 	}
-	mustClick(t, tt, "Add filter")
-	mustClick(t, tt, "Run status")
+	mustClick(t, tt, "Run status · Running")
 	mustClick(t, tt, "Idle")
 	check("Runs · 0 of 5", "No runs match these filters.")
 	mustClick(t, tt, "Refresh project options")

@@ -46,6 +46,15 @@ func TestFilterExamplesSmoke(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleButton, "Add filter"); !ok {
 				t.Fatal("missing Add filter button")
 			}
+			if err := tt.Click("Run status · Running"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Idle"); err != nil {
+				t.Fatal(err)
+			}
+			if got := model.Conditions.Peek()[0]; got.ID != "a" || got.Values[0] != "idle" {
+				t.Fatalf("changed condition = %+v", got)
+			}
 			if err := tt.Click("Clear all"); err != nil {
 				t.Fatalf("click Clear all: %v", err)
 			}

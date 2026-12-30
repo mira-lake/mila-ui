@@ -215,7 +215,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 			refreshMenuOrder(m, fieldIDs, parentKBGuard)
 			focusNearestField := func(preferredIdx int, visible bool) {
-				if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
+				if !panelAlive || !panel.Valid() || !env.alive || !env.addOpen.Peek() {
 					return
 				}
 				if !visible {
@@ -283,7 +283,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					if cur, ok := fieldEls[fieldID]; ok && !cur.Valid() {
 						delete(fieldEls, fieldID)
 					}
-					if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
+					if !panelAlive || !panel.Valid() || !env.alive || !env.addOpen.Peek() {
 						return
 					}
 					if focusedBranchID != fieldID || (!env.menuHasFocus() && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin))) {
@@ -333,7 +333,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					)
 
 				ui.Watch(itemDisabledMemo.Get, func(dis, prev bool) {
-					if !dis || prev || !panelAlive || !env.alive || !env.openSig.Peek() || env.isDisabledNow() {
+					if !dis || prev || !panelAlive || !env.alive || !env.addOpen.Peek() || env.isDisabledNow() {
 						return
 					}
 					focused := focusedBranchID == fieldID && (env.menuHasFocus() || (!c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)))
@@ -480,7 +480,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 						refreshMenuOrder(sub, optionIDs, subKBGuard)
 						recoverSubmenuFocus := func(preferredIdx int, previous ui.Element) {
-							if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() {
+							if !subAlive || !child.Valid() || !env.alive || !env.addOpen.Peek() {
 								return
 							}
 							if !ui.Untrack(child.FocusWithin) && (c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)) {
@@ -498,7 +498,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 									return
 								}
 								c.Post(func() {
-									if !subAlive || !child.Valid() || !env.alive || !env.openSig.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+									if !subAlive || !child.Valid() || !env.alive || !env.addOpen.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
 										return
 									}
 									if el, ok := optEls[targetID]; ok && el.Valid() {
@@ -711,7 +711,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 			// Registered AFTER ui.For(fieldIDs) so LIFO cleanup marks panelAlive=false
 			// before individual field branch cleanups run on menu close.
 			ui.OnCleanup(func() {
-				if env.alive && env.openSig.Peek() && env.menuHasFocus() && ui.Untrack(env.readNarrow) != narrow {
+				if env.alive && env.addOpen.Peek() && env.menuHasFocus() && ui.Untrack(env.readNarrow) != narrow {
 					restoreField = focusedBranchID
 					m.Trigger.Focus()
 				}

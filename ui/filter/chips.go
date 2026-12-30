@@ -148,13 +148,17 @@ func renderFilterChips(env *filterEnv) {
 				return desc
 			}
 
+			editable := func() bool {
+				return env.canChange() && readChip().Editable && !env.isDisabled() && !env.condsPending.Get() && !env.fieldsPending.Get()
+			}
+			expanded := func() bool { return env.edit.Get().key == key }
 			chip := ui.Row().Style(
 				s.MaxWidth(s.Percent(100)),
 				s.MinWidth(0),
 				s.MinHeight(filterControlHeight),
 				s.Align(s.Center),
-				s.Gap(5),
-				s.Padding(2, 4),
+				s.Gap(1),
+				s.Padding(1, 4),
 				s.BorderWidth(theme.BorderWidthBase),
 				s.Dynamic(func() s.Attr {
 					tok := env.tokens.Get()
@@ -164,11 +168,16 @@ func renderFilterChips(env *filterEnv) {
 					if invalid || icon != nil {
 						padStart = 8
 					}
+					if editable() {
+						padStart = 1
+					}
 					attrs := []s.Attr{
 						s.PaddingStart(padStart),
 						s.Radius(tok.Radius.Small),
 					}
-					if invalid {
+					if expanded() {
+						attrs = append(attrs, s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border))
+					} else if invalid {
 						attrs = append(attrs,
 							s.Background(tok.Status.Danger.Surface),
 							s.BorderColor(tok.Status.Danger.Border),
@@ -179,9 +188,6 @@ func renderFilterChips(env *filterEnv) {
 							s.BorderColor(tok.Border.Subtle),
 							tok.Shadow.Subtle.Attr(),
 						)
-						if !env.isDisabled() {
-							attrs = append(attrs, s.Hover(s.BorderColor(tok.Border.Control)))
-						}
 					}
 					if !env.reduced.Get() {
 						attrs = append(attrs,
@@ -195,54 +201,81 @@ func renderFilterChips(env *filterEnv) {
 			).Tooltip(chipDescription)
 
 			chip.Children(func() {
-				ui.Show(func() bool {
-					cd := readChip()
-					return cd.Issue != nil
-				}, func() {
-					ui.Icon(icons.CircleAlert()).Style(
-						s.Size(s.Px(13), s.Px(13)),
-						s.NoShrink(true),
-						s.TextColor(func() s.Color { return env.tokens.Get().Status.Danger.Mark }),
-					).AccessHidden(true)
-				}, func() {
-					ui.DynamicOn(func() *ui.SVG {
+				content := func() {
+					ui.Show(func() bool {
 						cd := readChip()
-						if cd.Issue != nil {
-							return nil
-						}
-						return icon
-					}, func(ic *ui.SVG) {
-						if ic == nil {
-							return
-						}
-						ui.Icon(ic).Style(
+						return cd.Issue != nil
+					}, func() {
+						ui.Icon(icons.CircleAlert()).Style(
 							s.Size(s.Px(13), s.Px(13)),
 							s.NoShrink(true),
-							paintutil.MutedText(env.tokens),
+							s.TextColor(func() s.Color { return env.tokens.Get().Status.Danger.Mark }),
 						).AccessHidden(true)
+					}, func() {
+						ui.DynamicOn(func() *ui.SVG {
+							cd := readChip()
+							if cd.Issue != nil {
+								return nil
+							}
+							return icon
+						}, func(ic *ui.SVG) {
+							if ic == nil {
+								return
+							}
+							ui.Icon(ic).Style(
+								s.Size(s.Px(13), s.Px(13)),
+								s.NoShrink(true),
+								paintutil.MutedText(env.tokens),
+							).AccessHidden(true)
+						})
 					})
-				})
 
-				ui.Spans(func() []ui.Span {
-					tok := env.tokens.Get()
-					cd := readChip()
-					return []ui.Span{
-						{
-							Text:  cd.FieldLabel + " · ",
-							Style: s.Of(s.TextColor(tok.Text.Muted), s.FontWeight(s.Regular)),
-						},
-						{
-							Text:  cd.DisplaySummary,
-							Style: s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Medium)),
-						},
+					ui.Spans(func() []ui.Span {
+						tok := env.tokens.Get()
+						cd := readChip()
+						return []ui.Span{
+							{
+								Text:  cd.FieldLabel + " · ",
+								Style: s.Of(s.TextColor(tok.Text.Muted), s.FontWeight(s.Regular)),
+							},
+							{
+								Text:  cd.DisplaySummary,
+								Style: s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Medium)),
+							},
+						}
+					}).Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.SingleLine(true),
+						s.LineHeight(1.3),
+						paintutil.LabelSize(env.tokens),
+					)
+
+				}
+				ui.Show(editable, func() {
+					label := func() string {
+						cd := readChip()
+						return cd.FieldLabel + " · " + cd.DisplaySummary
 					}
-				}).Style(
-					s.MinWidth(0),
-					s.Shrink(1),
-					s.SingleLine(true),
-					s.LineHeight(1.3),
-					paintutil.LabelSize(env.tokens),
-				)
+					body := button.Button(label, button.Options{
+						Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
+						Content: content,
+					}).Style(s.MinWidth(0), s.Shrink(1), s.Gap(5), s.Padding(0, 4), s.Dynamic(func() s.Attr {
+						tok := env.tokens.Get()
+						start := float32(8)
+						if readChip().Issue != nil || icon != nil {
+							start = 6
+						}
+						attrs := []s.Attr{s.PaddingStart(start), s.Radius(tok.Radius.Small), s.Background(s.Transparent), s.BorderColor(s.Transparent)}
+						if expanded() {
+							attrs = append(attrs, s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)))
+						}
+						return s.Of(attrs...)
+					})).Description(func() string { return env.label(nil, "filterChangeValue") })
+					env.bindChip(menuTarget{anchor: chip, trigger: body, key: key})
+				}, func() {
+					ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(5), s.PaddingEnd(4)).Children(content)
+				})
 
 				removeLabel := func() string {
 					cd := readChip()
@@ -286,6 +319,9 @@ func renderFilterChips(env *filterEnv) {
 				removeBtn.OnClick(func() {
 					if releaseBlocked() || !env.canChange() {
 						return
+					}
+					if env.edit.Peek().key == key {
+						env.closeMenu(false, false)
 					}
 					stamp := env.captureSource()
 					cd := projected.Peek().byKey[k]

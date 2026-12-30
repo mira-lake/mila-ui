@@ -42,10 +42,10 @@ func TestCascadeTouchReleaseDoesNotBlockNextOpen(t *testing.T) {
 			// Queue the next open before FingerUp posts its end-of-turn cleanup.
 			env := st.env
 			env.c.Post(func() {
-				if env.openSig.Peek() {
+				if env.addOpen.Peek() {
 					t.Error("release opened the menu")
 				}
-				env.openSig.Set(true)
+				env.addOpen.Set(true)
 			})
 			tt.FingerUp(add)
 			if !st.Open() {

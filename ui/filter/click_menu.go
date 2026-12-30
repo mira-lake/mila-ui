@@ -75,14 +75,19 @@ func packClickPlaceKey(rtl bool, align s.Alignment) uint64 {
 	return k
 }
 
-func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
-	var escape mount.EscapePress
-	escape.Bind(add)
+func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
+	anchor := target.anchor
 	c := env.c
 	winSize := c.Size()
 
 	showMenu := ui.NewMemo(func() bool {
-		return env.openSig.Get() && !env.readCascade() && !env.isAddDisabled() && !env.readHidden()
+		if env.isAddDisabled() || env.readHidden() {
+			return false
+		}
+		if target.chip() {
+			return env.edit.Get() == target
+		}
+		return env.addOpen.Get() && !env.readCascade()
 	})
 
 	// Recompute placement only when discrete placement inputs change so pixel
@@ -98,8 +103,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 		}
 		align := s.Start
 		width := filtercore.ClickMenuWidth(sz.Width)
-		aBounds, rBounds := add.Bounds(), env.root.Bounds()
-		if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
+		aBounds, rBounds := anchor.Bounds(), env.root.Bounds()
+		if !target.chip() && filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
 			align = s.End
 		}
 		return packClickPlaceKey(rtl, align)
@@ -118,7 +123,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 			EdgeMargin: 12,
 		}
 
-		ui.AttachTo(add, place, func(panel ui.Element) {
+		ui.AttachTo(anchor, place, func(panel ui.Element) {
 			panelAlive := true
 			if env.clickPanel.Valid() && ui.Untrack(env.clickPanel.FocusWithin) {
 				// Re-anchoring an open focused menu: transfer focus to the new
@@ -141,7 +146,16 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 			surface.StylePopover(panel).
 				Role(ui.RoleDialog).
-				Label(func() string { return env.label(env.labels.Add, "filterAddCondition") }).
+				Label(func() string {
+					if target.chip() {
+						_ = env.dataVer.Get()
+						fc := fieldCatalog(env.fieldsSnap)
+						if i := filtercore.FindFieldIndex(&fc, env.s.core.Field); i >= 0 {
+							return env.fieldsSnap[i].Label
+						}
+					}
+					return env.label(env.labels.Add, "filterAddCondition")
+				}).
 				FocusRing(false).
 				Disabled(func() bool { return env.isDisabled() })
 
@@ -167,17 +181,18 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 			}))
 
 			panel.OnPressOutside(func() {
-				if !panelAlive {
+				if !panelAlive || env.menuOwner() != target {
 					return
 				}
-				env.closeMenu(false, false)
+				restore := target.chip() && !ui.Untrack(c.Root().FocusWithin) && (!c.FocusInOverlay() || env.menuHasFocus())
+				env.closeMenu(false, restore)
 			})
 			panel.OverlayShortcut(0, ui.KeyEscape, func() {
 				if !panelAlive || c.FocusTakesText() || c.ShortcutRepeated() {
 					return
 				}
-				escape.Take()
-				env.dismissToAdd()
+				env.escape.Take()
+				env.closeMenu(false, true)
 			})
 
 			// Track active stage + field + projected rows reactively.
@@ -196,7 +211,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				// Header or Back button for current stage.
 				if stageField == "" {
 					facetMenuHeader(env.tokens, func() string { return env.label(env.labels.Add, "filterAddCondition") })
-				} else {
+				} else if !target.chip() {
 					readStageField := func() (Field, bool) {
 						_ = env.dataVer.Get()
 						fc := fieldCatalog(env.fieldsSnap)
@@ -217,7 +232,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							return
 						}
 						c.Post(func() {
-							if !env.alive || !stageAlive || !env.openSig.Peek() ||
+							if !env.alive || !stageAlive || !ui.Untrack(env.menuOpen) ||
 								env.menuSessionGen != stageSess || env.stageGen != stageID ||
 								env.s.core.Field != stageField {
 								return
@@ -317,9 +332,13 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					} else {
 						activeFieldIdx = filtercore.FindFieldIndex(&fc, stageField)
 						if activeFieldIdx >= 0 {
-							coreCond, count, editable := filtercore.ValueContext(&fc, activeFieldIdx, &cc)
+							coreCond, count, editable := target.key.ValueContext(&fc, activeFieldIdx, &cc)
 							srcParentDis = !editable || env.isDisabledNow() || !env.canChange()
-							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, srcParentDis, &scratch)
+							selection := coreCond
+							if !editable || count != 1 {
+								selection = filtercore.Condition{}
+							}
+							rows = filtercore.ProjectOptions(&fc, activeFieldIdx, selection, srcParentDis, &scratch)
 							srcOpts = slices.Clone(fields[activeFieldIdx].Options)
 							if count > 0 {
 								srcCond = Condition{
@@ -380,7 +399,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						}
 						fc := fieldCatalog(liveFields)
 						cc := conditionCatalog(liveConds)
-						coreCond, count, editable := filtercore.ValueContext(&fc, fi, &cc)
+						coreCond, count, editable := target.key.ValueContext(&fc, fi, &cc)
 						if (!editable || env.isDisabledNow() || !env.canChange()) != snap.sourceParentDisabled {
 							return false
 						}
@@ -521,7 +540,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				}
 
 				chooseIndex := func(idx int) {
-					if !stageAlive || env.isDisabledNow() {
+					if !stageAlive || stageSess != env.menuSessionGen || env.isDisabledNow() {
 						return
 					}
 					if available != nil && !available() {
@@ -725,7 +744,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					nextRows, nextItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
 					first, end := list.Visible()
-					reveal := !pointerActive && env.openSig.Peek() && ui.Untrack(list.FocusWithin) && (pendingReveal || *activePtr >= first && *activePtr < end)
+					reveal := !pointerActive && ui.Untrack(env.menuOpen) && ui.Untrack(list.FocusWithin) && (pendingReveal || *activePtr >= first && *activePtr < end)
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of
@@ -752,7 +771,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 				// Handle keyboard navigation directly before ListElement's own OnKey.
 				list.OnKey(func(ev ui.KeyEvent) bool {
-					if !stageAlive || env.isDisabledNow() {
+					if !stageAlive || stageSess != env.menuSessionGen || env.isDisabledNow() {
 						return false
 					}
 					into, back := ui.KeyRight, ui.KeyLeft
@@ -781,7 +800,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 					if ev.Key == ui.KeyTab && (ev.Mods == 0 || ev.Mods == ui.Shift) {
 						env.s.core.HandleMenuNav(rowsSnap, filtercore.NavDismiss)
-						env.dismissToAdd()
+						env.closeMenu(false, true)
 						return true
 					}
 					if ev.Mods != 0 {
@@ -816,6 +835,10 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					case ui.KeyEnd:
 						action = filtercore.NavEnd
 					case back:
+						if target.chip() {
+							env.closeMenu(false, true)
+							return true
+						}
 						action = filtercore.NavBackward
 					default:
 						// Let printable type-ahead keys fall through to ListElement.
@@ -828,7 +851,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					case filtercore.NavReturnEarly:
 						// Back from values to fields or dismiss.
 						if !env.s.core.Open {
-							env.dismissToAdd()
+							env.closeMenu(false, true)
 						} else if env.s.core.Stage != previousStage {
 							env.bumpMenu()
 						}

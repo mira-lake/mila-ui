@@ -4283,6 +4283,7 @@
   "fileTreeUsage": "Usage & Interaction",
   "filterDemoCascadingHint": "Open Add filter and hover over Project to see its values alongside the menu",
   "filterDemoClickHint": "Open Add filter and click Project to see its values in the same menu",
+  "filterDemoEditHint": "Click Run status to change its value",
   "filterDemoFailed": "Failed",
   "filterDemoIdle": "Idle",
   "filterDemoIs": "is",

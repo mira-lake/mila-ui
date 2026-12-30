@@ -92,7 +92,7 @@ type State struct {
 	open       *ui.Signal[bool]
 }
 
-// Dismiss closes any open filter menu, returns focus to the add trigger when
+// Dismiss closes any open filter menu, returns focus to the opening trigger when
 // appropriate, and invalidates in-flight pointer or keyboard presses against
 // prior dataset snapshots. Safe to call on a nil or unmounted State.
 func (s *State) Dismiss() {
@@ -114,7 +114,7 @@ func (s *State) Open() bool {
 	open := s.openSignal().Get()
 	// A handler may read before the menu watcher publishes this batch.
 	if s.env != nil {
-		return s.env.openSig.Peek()
+		return ui.Untrack(s.env.menuOpen)
 	}
 	return open
 }
@@ -243,7 +243,7 @@ func (env *filterEnv) maybeRestoreAddFocus() {
 	env.restoreAddFocus = false
 	stamp := env.restoreAddStamp
 	env.c.Post(func() {
-		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || env.openSig.Peek() ||
+		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || ui.Untrack(env.menuOpen) ||
 			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() ||
 			env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 			return

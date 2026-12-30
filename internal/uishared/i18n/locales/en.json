@@ -1050,6 +1050,7 @@
   "filterChooseAValue": "Choose a value",
   "filterValueUnavailable": "Value unavailable",
   "filterValueEditorUnavailable": "Value editor unavailable",
+  "filterChangeValue": "Change value",
   "filterBackFields": "Back to fields",
   "filterNoValues": "No available values",
   "filterDuplicateField": "Multiple conditions",

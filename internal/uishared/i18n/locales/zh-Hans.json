@@ -1226,6 +1226,7 @@
   "filterChooseAValue": "请选择值",
   "filterValueUnavailable": "值已不可用",
   "filterValueEditorUnavailable": "值编辑器不可用",
+  "filterChangeValue": "修改筛选值",
   "filterBackFields": "返回字段",
   "filterNoValues": "没有可用选项",
   "filterDuplicateField": "多个条件",

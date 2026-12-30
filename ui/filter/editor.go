@@ -97,7 +97,9 @@ type filterEnv struct {
 	effectiveDisabled ui.Reader[bool]
 	rtl               ui.Reader[bool]
 	reduced           ui.Reader[bool]
-	openSig           *ui.Signal[bool]
+	addOpen           *ui.Signal[bool]
+	edit              *ui.Signal[menuTarget]
+	escape            mount.EscapePress
 	suppressExitSig   *ui.Signal[bool]
 	menuVer           *ui.Signal[uint64]
 	dataVer           *ui.Signal[uint64]
@@ -247,7 +249,7 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 		return
 	}
 
-	wasOpen := env.openSig.Peek()
+	wasOpen := ui.Untrack(env.menuOpen)
 	wasFocusInRoot := ui.Untrack(env.root.FocusWithin)
 	addEl := env.addSlot.Peek()
 	wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
@@ -304,6 +306,7 @@ func (env *filterEnv) resetMenuSession() {
 }
 
 func (env *filterEnv) closeMenu(discard, returnFocus bool) {
+	target := env.edit.Peek()
 	env.resetMenuSession()
 	if discard {
 		env.suppressExitSig.Set(true)
@@ -313,32 +316,15 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 		env.s.core.DiscardMenu()
 	} else {
 		env.suppressExitSig.Set(false)
-		env.s.core.Open = false
-		env.s.core.Field = ""
-		env.s.core.ReturnField = ""
-		env.s.core.ReleaseMenuRows()
+		env.s.core.DismissToAdd()
 	}
-	env.openSig.Set(false)
-	if returnFocus && !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
-		if add := env.addSlot.Peek(); add.Valid() {
-			add.Focus()
-		}
+	env.clearOpen()
+	if returnFocus {
+		env.focusTrigger(target)
 	}
 }
 
-func (env *filterEnv) dismissToAdd() {
-	env.resetMenuSession()
-	env.suppressExitSig.Set(false)
-	env.s.core.DismissToAdd()
-	env.openSig.Set(false)
-	if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
-		if add := env.addSlot.Peek(); add.Valid() {
-			add.Focus()
-		}
-	}
-}
-
-func (env *filterEnv) openClickMenu(last bool) {
+func (env *filterEnv) openClickMenu(target menuTarget, field string, last bool) {
 	if env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 		return
 	}
@@ -350,7 +336,14 @@ func (env *filterEnv) openClickMenu(last bool) {
 	env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
 	env.suppressExitSig.Set(false)
 	env.s.core.Begin(last)
-	env.openSig.Set(true)
+	if target.chip() {
+		env.s.core.Enter(field)
+		env.addOpen.Set(false)
+		env.edit.Set(target)
+	} else {
+		env.edit.Set(menuTarget{})
+		env.addOpen.Set(true)
+	}
 	env.bumpMenu()
 }
 
@@ -363,18 +356,17 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !sourceReady(env.readConditions) || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
+	target := env.edit.Peek()
 	addFocusable := len(env.fieldsSnap) != 0 && env.addSlot.Peek().Valid()
 	env.resetMenuSession()
 	env.suppressExitSig.Set(false)
 	focusAddNow := env.s.core.CommitEmit(announcement, focusRemove, addFocusable)
-	env.openSig.Set(false)
+	env.clearOpen()
 	if msg := env.s.core.TakeAnnouncement(); msg != "" {
 		env.c.Announce(msg)
 	}
 	if focusAddNow {
-		if addEl := env.addSlot.Peek(); addEl.Valid() {
-			addEl.Focus()
-		}
+		env.focusTrigger(target)
 	}
 	env.onChange(next)
 	if env.alive && env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
@@ -403,11 +395,20 @@ func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStam
 	}
 	liveConds := conditionCatalog(readers.UntrackValue(env.readConditions))
 	liveFields := fieldCatalog(readers.UntrackValue(env.readFields))
-	next, fieldLabel, optLabel, ok := env.s.core.SelectValueByID(&liveConds, &liveFields, fieldID, optionID)
+	target := env.edit.Peek()
+	if target.chip() && (!env.menuConditionsMatch() || !fieldsEqual(liveFields, env.fieldsSnap)) {
+		return
+	}
+	next, fieldLabel, optLabel, ok := env.s.core.SelectTargetValue(target.key, &liveConds, &liveFields, fieldID, optionID)
 	if !ok {
 		return
 	}
-	env.emit(fromCoreConditions(next), fieldLabel+": "+optLabel, filtercore.ConditionKey{}, stamp)
+	proposal := fromCoreConditions(next)
+	if target.chip() && conditionsEqual(proposal, liveConds) {
+		env.closeMenu(false, true)
+		return
+	}
+	env.emit(proposal, fieldLabel+": "+optLabel, filtercore.ConditionKey{}, stamp)
 }
 
 func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel string, stamp sourceStamp) {
@@ -427,8 +428,8 @@ func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel st
 
 // Editor renders controlled finite facets with click-through or cascading menus.
 // ClickMenu follows Add, field, value; CascadingMenu keeps both levels visible.
-// Choosing immediately adds or replaces that field and closes the menu. Modify
-// through Add again; chip bodies are summaries with separate remove buttons.
+// Choosing immediately adds or replaces that field and closes the menu. Click a Choice
+// chip to change only its value. Its remove button is a separate action.
 // Back, Escape and outside dismissal never change conditions. Fields use finite
 // Choice options and a host-selected fixed operator. Legacy text, date and
 // multi-value conditions remain visible and removable without conversion.
@@ -470,7 +471,8 @@ func mountEditor(
 		s:               st,
 		addSlot:         overlay.NewAnchorSlot(),
 		reduced:         reduced,
-		openSig:         ui.NewSignal(false).OwnedWrite(),
+		edit:            ui.NewSignal(menuTarget{}).OwnedWrite(),
+		addOpen:         ui.NewSignal(false).OwnedWrite(),
 		suppressExitSig: ui.NewSignal(false).OwnedWrite(),
 		menuVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		dataVer:         ui.NewSignal[uint64](0).OwnedWrite(),
@@ -567,7 +569,7 @@ func mountEditor(
 			firstStyle = false
 			return
 		}
-		wasOpen := env.openSig.Peek()
+		wasOpen := ui.Untrack(env.menuOpen)
 		w := winSize.Peek().Width
 		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w)
 		if wasOpen {
@@ -577,7 +579,7 @@ func mountEditor(
 			// Return focus to the newly mounted trigger after DynamicOn swaps it,
 			// unless a new menu session opened or focus already moved cleanly.
 			c.Post(func() {
-				if !env.alive || env.menuSessionGen != sess || env.openSig.Peek() {
+				if !env.alive || env.menuSessionGen != sess || ui.Untrack(env.menuOpen) {
 					return
 				}
 				if ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
@@ -600,36 +602,40 @@ func mountEditor(
 			return
 		}
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
-		if env.openSig.Peek() {
+		if ui.Untrack(env.menuOpen) {
 			env.closeMenu(true, false)
 		}
 	})
 
 	var staleTap bool
 	var tapGeneration uint64
-	// Keep filtercore.State.Open synchronized when native MenuBase opens/closes openSig.
-	ui.Watch(env.openSig.Get, func(open, prev bool) {
+	ui.Watch(env.menuOwner, func(owner, previous menuTarget) {
+		open := owner != (menuTarget{})
 		if !env.alive {
 			return
 		}
 		// Native cascading menus can open independently of the click handler.
-		if open && !prev && (staleTap || !env.gate.Peek().CanAct()) {
+		if open && (!owner.chip() && staleTap || !env.gate.Peek().CanAct()) {
 			staleTap = false
-			env.openSig.Set(false)
+			env.clearOpen()
 			return
+		}
+		if open && !owner.chip() && env.edit.Peek().chip() {
+			// Native menus take ownership on pointer down, before outside dismissal.
+			env.edit.Set(menuTarget{})
+			env.resetMenuSession()
+			env.s.core.DismissToAdd()
 		}
 		env.s.core.Open = open
 		if st.env == env {
 			st.openSignal().Set(open)
 		}
-		if open && !prev {
-			if !env.menuWasOpen {
-				env.menuWasOpen = true
-				env.menuSessionGen++
-			}
+		if open && !env.menuWasOpen {
+			env.menuWasOpen = true
+			env.menuSessionGen++
 			env.menuOpenStamp = env.captureSource()
 			env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
-		} else if !open && prev {
+		} else if !open && previous != (menuTarget{}) {
 			if env.menuWasOpen {
 				env.resetMenuSession()
 			}
@@ -650,6 +656,9 @@ func mountEditor(
 				return
 			}
 			env.fieldsSnap = cloneFields(nextFields)
+			if env.edit.Peek().chip() {
+				env.closeMenu(true, env.menuHasFocus())
+			}
 			env.fieldsSource = env.s.dismissGen
 			env.bumpData()
 		})
@@ -672,6 +681,7 @@ func mountEditor(
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
 	root.Children(func() {
 		renderFilterChips(env)
+		mountChipMenu(env)
 
 		actions := ui.Row().Style(
 			s.Gap(6),
@@ -708,7 +718,7 @@ func mountEditor(
 					s.Dynamic(func() s.Attr {
 						tok := env.tokens.Get()
 						_ = env.dataVer.Get()
-						open := env.openSig.Get()
+						open := env.addOpen.Get()
 						dis := env.isAddDisabled()
 						attrs := []s.Attr{
 							s.Radius(tok.Radius.Control),
@@ -759,7 +769,7 @@ func mountEditor(
 				addDisabledMemo := ui.NewMemo(func() bool { return env.isAddDisabled() })
 
 				if isCascade {
-					m := ui.MenuBase(env.openSig)
+					m := ui.MenuBase(env.addOpen)
 					add := button.StyleButton(m.Trigger, addOpts.Style).Disabled(addNoFields).Label(addLabelFn)
 					button.RenderContent(add, addLabelFn, addOpts)
 					addStyleFn(add)
@@ -796,7 +806,7 @@ func mountEditor(
 						}
 					})
 					overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
-						Open:     env.openSig,
+						Open:     env.addOpen,
 						Disabled: addDisabledMemo,
 						Discard:  func() { env.closeMenu(true, false) },
 					})
@@ -806,7 +816,7 @@ func mountEditor(
 
 				add := button.Button(addLabelFn, addOpts).Disabled(addNoFields)
 				addStyleFn(add)
-				add.HasPopup(ui.PopupMenu).Expanded(env.openSig.Get)
+				add.HasPopup(ui.PopupMenu).Expanded(env.addOpen.Get)
 				env.addSlot.Bind(add)
 
 				addBlocked := mount.GuardTargetRelease(add, func() func() bool {
@@ -817,10 +827,10 @@ func mountEditor(
 					if addBlocked() || env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 						return
 					}
-					if env.openSig.Peek() {
+					if env.addOpen.Peek() {
 						env.closeMenu(false, false)
 					} else {
-						env.openClickMenu(false)
+						env.openClickMenu(menuTarget{anchor: add}, "", false)
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
@@ -829,21 +839,22 @@ func mountEditor(
 					}
 					switch ev.Key {
 					case ui.KeyDown:
-						env.openClickMenu(false)
+						env.openClickMenu(menuTarget{anchor: add}, "", false)
 						return true
 					case ui.KeyUp:
-						env.openClickMenu(true)
+						env.openClickMenu(menuTarget{anchor: add}, "", true)
 						return true
 					}
 					return false
 				})
 
 				available := overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
-					Open:     env.openSig,
+					Open:     env.addOpen,
 					Disabled: addDisabledMemo,
 					Discard:  func() { env.closeMenu(true, false) },
 				})
-				mountClickMenu(env, add, available)
+				env.escape.Bind(add)
+				mountClickMenu(env, menuTarget{anchor: add}, available)
 			})
 
 			// Keep the localized width reserved so Clear never replaces Add under the pointer.
@@ -902,7 +913,7 @@ func mountEditor(
 		if env.clickPanel.Valid() {
 			env.clickPanel.Style(ui.Animate(nil), s.Exit())
 		}
-		env.openSig.Set(false)
+		env.clearOpen()
 		env.rootSentinel = ui.Element{}
 		env.clickPanel = ui.Element{}
 		env.cascadePanel = ui.Element{}

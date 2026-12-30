@@ -1,11 +1,12 @@
 # Condition Filter
 
 `ui/filter` expresses a host-owned, flat **AND** set without executing queries.
-The finite-choice toolbar follows this workflow: **Add filter → field → value**. Selecting a value immediately adds or
-replaces that field's chip and closes the menu. There is no operator page,
-search input, or Apply/Cancel footer. To change a filter, open Add filter and
-choose that field again. Chip bodies are summaries; each has a separate remove
-action. Back, Escape and outside dismissal make no changes.
+Choose **Add filter → field → value** to add or replace a filter. To change
+one condition, click its icon or text. Both menu styles open just that
+field's options below the chip, with the current value checked. Choosing a
+different value preserves the condition's position, ID and operator and
+calls `OnChange` once. Choosing the current value just closes the menu.
+The separate × removes the condition.
 
 The gallery exposes three forms sharing the same condition data:
 
@@ -18,9 +19,14 @@ The gallery exposes three forms sharing the same condition data:
 Wide-toolbar actions stay beside the first chip row as conditions wrap. The
 sidebar keeps its separate action row.
 
-In either layout, clicking a chip summary dismisses the click menu. Hovering
-an enabled row moves the keyboard highlight. Enter and Space confirm the
-highlighted item once per press. A held key cannot both enter a field and
+Clicking another chip or Add filter switches menus in one click. Clicking
+the same chip closes its menu. `State.Open()` tracks both entry points.
+Tab reaches an editable chip before its remove action. Enter, Space or Down
+opens the options. Selection and Escape return focus to the chip. An outside
+press returns focus unless another control takes it.
+
+Hovering an enabled row moves the keyboard highlight. Enter and Space
+confirm the highlighted item once per press. A held key cannot both enter a field and
 commit its first value.
 
 The cascade keeps a continuous pointer route into the child menu. Fields remain
@@ -83,11 +89,11 @@ first supplied operator. Operator IDs remain opaque to the component.
 Call `editor.Dismiss()` on dataset/project switches or explicit host replacement
 or clear; condition changes dismiss the current menu without emitting.
 Dynamic field/option updates keep caller conditions intact and revalidate them.
-Disabling the active cascading field closes its submenu. A checked option
+Disabling the active cascading field closes its submenu. In Add filter, a checked option
 requires a single matching condition with the primary operator, one value
 and no free text.
-If a field disappears while its value menu is open, navigation returns to the
-field menu. A removed value is never replaced by the first available choice.
+If a field disappears, Add filter returns to the field menu. A chip menu
+closes when its source changes. A removed value is never replaced by the first available choice.
 
 ## Validation and retained data
 
@@ -101,14 +107,14 @@ The chip tooltip and remove action's accessible description use the editor's
 active locale for the diagnostic. Users can remove the condition or repair it
 by explicitly selecting a compatible value.
 Unavailable option IDs use a localized readable value in the chip and field
-menu. The tooltip and remove action's accessible description retain the original
-ID for identification; the host's condition data is unchanged.
+menu. The original ID stays in the host's condition data.
 
-`Editor` edits **Choice** fields with finite options and a fixed non-unary
-operator. A field with another kind, a conflicting existing operator or multiple
-caller predicates remains visibly disabled in the field menu with a reason.
-Its conditions remain visible/removable. Changing the host predicate is an
-explicit host action, rather than a side effect of selecting a new value.
+Add filter uses the field's primary non-unary operator. Fields with a
+different existing operator or several conditions are disabled in that menu.
+Each editable **Choice** chip uses its own non-unary operator, even if
+another chip references the same field. A missing or disabled value can be
+repaired by choosing an available option. Missing fields, unknown operators,
+unary predicates and read-only conditions have no value button.
 
 For existing consumers, `Text`, `Date`, `Multiple` and unary predicate storage
 remain validated. `Condition.Text` stores nonblank text or an ISO civil date;
@@ -142,8 +148,8 @@ replacement and project-option refresh to exercise retained invalid values.
 
 ## Input and implementation
 
-In `ClickMenu`, Up/Down wrap and skip disabled rows; Home/End select the first
-or last available row. Right enters a field, Left returns with its parent
+In the Add filter `ClickMenu`, Up/Down wrap and skip disabled rows.
+Home/End select the first or last available row. Right enters a field, Left returns with its parent
 highlight retained. Enter/Space select; letter keys use native list typeahead.
 Escape closes the whole menu and returns focus to Add filter. A mouse hovering
 over a field only highlights it; the field page does not change.
@@ -159,7 +165,8 @@ In right-to-left layouts, both styles mirror their chevrons and horizontal
 navigation keys. Left enters a field and Right returns to its parent.
 
 Chinese labels remain readable selectable options; neither style contains a
-text-input editor. Selection and clear return focus to Add filter; removal
+text-input editor. Selecting through Add or clearing all filters returns focus
+to Add filter. Removal
 focuses a neighboring remove action or the trigger. Native announcements
 describe changes. Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`,
 and system reduced motion) disables the short anchored transitions.

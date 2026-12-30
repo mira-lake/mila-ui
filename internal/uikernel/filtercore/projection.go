@@ -301,6 +301,34 @@ func ValueContext(fields FieldCatalog, fieldIndex int, conditions ConditionCatal
 	return existing, count, editable
 }
 
+func editableChoice(fields FieldCatalog, index int, v Condition) bool {
+	if fields == nil || index < 0 || index >= fields.FieldCount() {
+		return false
+	}
+	return choiceOperand(fields, index, fields.FieldAt(index), v)
+}
+
+func choiceOperand(fields FieldCatalog, index int, f FieldMeta, v Condition) bool {
+	if f.Kind != KindChoice || f.ID == "" || f.ID != v.Field {
+		return false
+	}
+	op, ok := findOperator(fields, index, v.Operator)
+	return ok && !op.Unary
+}
+
+// ValueContext limits an edit to one chip. A zero key uses the Add menu's field rules.
+func (k ConditionKey) ValueContext(fields FieldCatalog, index int, conditions ConditionCatalog) (Condition, int, bool) {
+	if k.Occurrence == 0 {
+		return ValueContext(fields, index, conditions)
+	}
+	i := k.indexIn(conditions)
+	if i < 0 {
+		return Condition{}, 0, false
+	}
+	v := conditions.ConditionAt(i)
+	return v, 1, editableChoice(fields, index, v)
+}
+
 // ProjectValueRows projects the options of fields[fieldIndex] into menu rows,
 // deduplicating ambiguous repeated option IDs into a single disabled,
 // unselected row at their first occurrence.
@@ -308,14 +336,22 @@ func ValueContext(fields FieldCatalog, fieldIndex int, conditions ConditionCatal
 // The returned slice borrows scratch storage until the next row projection on
 // the same Scratch (or ReleaseMenuRows).
 func ProjectValueRows(fields FieldCatalog, fieldIndex int, conditions ConditionCatalog, parentDisabled bool, scratch *Scratch) []Row {
+	current, count, editable := ValueContext(fields, fieldIndex, conditions)
+	if !editable || count != 1 {
+		current = Condition{}
+	}
+	return ProjectOptions(fields, fieldIndex, current, parentDisabled, scratch)
+}
+
+// ProjectOptions builds choice rows for an already resolved condition.
+func ProjectOptions(fields FieldCatalog, fieldIndex int, current Condition, parentDisabled bool, scratch *Scratch) []Row {
 	if fields == nil || fieldIndex < 0 || fieldIndex >= fields.FieldCount() {
 		if scratch != nil {
 			scratch.rows = nil
 		}
 		return nil
 	}
-	current, count, editable := ValueContext(fields, fieldIndex, conditions)
-	if !editable || count != 1 || current.Text != "" {
+	if current.Text != "" {
 		current = Condition{}
 	}
 	n := fields.OptionCount(fieldIndex)
@@ -383,6 +419,7 @@ func ProjectValueRows(fields FieldCatalog, fieldIndex int, conditions ConditionC
 // Chip is a UI-independent active filter chip projection.
 type Chip struct {
 	Key            ConditionKey
+	Editable       bool
 	FieldIndex     int
 	FieldLabel     string
 	RawSummary     string
@@ -484,8 +521,10 @@ func ProjectChipsWithLabels(fields FieldCatalog, conditions ConditionCatalog, un
 		}
 		fieldIdx := lookupFieldIndex(fields, v.Field, fieldMap)
 		fieldLabel := v.Field
+		var field FieldMeta
 		if fieldIdx >= 0 {
-			fieldLabel = fields.FieldAt(fieldIdx).Label
+			field = fields.FieldAt(fieldIdx)
+			fieldLabel = field.Label
 		}
 		var issue *Issue
 		if issues != nil {
@@ -494,7 +533,6 @@ func ProjectChipsWithLabels(fields FieldCatalog, conditions ConditionCatalog, un
 		key := ConditionKey{ID: v.ID, Occurrence: occ}
 		var remember func(string, string) string
 		if history != nil && fieldIdx >= 0 && (issue == nil || issue == IssueUnavailableValue) {
-			field := fields.FieldAt(fieldIdx)
 			remember = func(id, label string) string {
 				k := optionKey{key, field, v.Operator, id}
 				if label == "" {
@@ -512,6 +550,7 @@ func ProjectChipsWithLabels(fields FieldCatalog, conditions ConditionCatalog, un
 		rawSummary, displaySummary := valueSummaries(fields, fieldIdx, v, unavailableText, scratch, remember)
 		chips = append(chips, Chip{
 			Key:            key,
+			Editable:       choiceOperand(fields, fieldIdx, field, v),
 			FieldIndex:     fieldIdx,
 			FieldLabel:     fieldLabel,
 			RawSummary:     rawSummary,

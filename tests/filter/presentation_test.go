@@ -115,7 +115,7 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 			fs[0].Options = fs[0].Options[1:]
 			fsSig.Set(fs)
 			h.Frame()
-			access(t, h.Tester, ui.RoleText, "Project · Atlas · "+test.unavailable)
+			access(t, h.Tester, ui.RoleButton, "Project · Atlas · "+test.unavailable)
 			remove := access(t, h.Tester, ui.RoleButton, "Remove item Project: Atlas · "+test.unavailable)
 			if strings.Contains(remove.Description, "p1") {
 				t.Fatal("unavailable ID exposed in accessible diagnostics")

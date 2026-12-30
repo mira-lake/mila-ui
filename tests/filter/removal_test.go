@@ -53,6 +53,8 @@ func TestRemoveResolvesConditionAtActivation(t *testing.T) {
 			if tc.keyboard {
 				h.Key(0, ui.KeyTab)
 				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
 				if !h.Focused(target) {
 					t.Fatal("remove button did not receive keyboard focus")
 				}
@@ -136,7 +138,7 @@ func TestKeyboardFocusSurvivesHostRestoringAnotherCondition(t *testing.T) {
 				}})
 			}, testkit.WithSize(960, 480))
 			h.SetLocale("en")
-			for range 3 {
+			for range 5 {
 				h.Key(0, ui.KeyTab)
 				if h.Focused(name) {
 					break
@@ -409,6 +411,7 @@ func TestRemoveEnterRepeatAfterFocusTransfer(t *testing.T) {
 			filter.Editor(&state, values, fields(), filter.Options{MenuStyle: style, OnChange: func(v []filter.Condition) { values.Set(v) }})
 		}, testkit.WithSize(960, 480), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
+		h.Key(0, ui.KeyTab)
 		h.Key(0, ui.KeyTab)
 		for _, want := range []int{1, 0} {
 			h.KeyPress(0, ui.KeyEnter)

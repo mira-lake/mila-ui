@@ -199,7 +199,7 @@ func TestFilterOpenAcrossRemount(t *testing.T) {
 	}
 }
 
-func TestStackedClickMenuDismissOnChip(t *testing.T) {
+func TestStackedClickMenuDismissOnReadOnlyChip(t *testing.T) {
 	var st filter.State
 	h := testkit.New(t, func() { filter.Editor(&st, projectConditions(), fields(), filter.Options{Stacked: true}) }, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -314,7 +314,7 @@ func TestExitingChipRetainsSummary(t *testing.T) {
 	h := testkit.New(t, func() { filter.Editor(&st, cs, fields(), filter.Options{OnChange: cs.Set}) }, testkit.WithSize(900, 480), testkit.WithReduceMotion(false))
 	h.SetLocale("en")
 	h.Advance(time.Second)
-	b := access(t, h.Tester, ui.RoleText, "Project · Atlas").Bounds
+	b := access(t, h.Tester, ui.RoleButton, "Project · Atlas").Bounds
 	// Count adjacent high-contrast edges in the value half of the chip,
 	// away from the replacement placeholder, chip outline and remove icon.
 	edges := func() int {
@@ -423,6 +423,7 @@ func TestFilterFocusOwnership(t *testing.T) {
 					cs.Set(append(projectConditions(), filter.Condition{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}}))
 					h.Frame()
 				}
+				h.Key(0, ui.KeyTab)
 				h.Key(0, ui.KeyTab)
 				if scenario == "clear" {
 					want = "Add filter"

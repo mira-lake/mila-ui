@@ -247,12 +247,37 @@ func (s *State) nextID(values []Condition) string {
 // constructs only an explicit valid leaf choice, and preserves all other caller
 // predicates, including invalid conditions requiring host review.
 func (s *State) SelectValueByID(conditions ConditionCatalog, fields FieldCatalog, fieldID, optionID string) (next []Condition, fieldLabel, optionLabel string, ok bool) {
+	return s.SelectTargetValue(ConditionKey{}, conditions, fields, fieldID, optionID)
+}
+
+// SelectTargetValue resolves the target against live data before replacing its value.
+// A zero key retains field-level Add behavior.
+func (s *State) SelectTargetValue(key ConditionKey, conditions ConditionCatalog, fields FieldCatalog, fieldID, optionID string) (next []Condition, fieldLabel, optionLabel string, ok bool) {
 	fieldIndex := FindFieldIndex(fields, fieldID)
-	f, op, _, _, _, editable := checkFieldEditable(fields, fieldIndex, conditions)
-	if !editable {
+	if fieldIndex < 0 {
 		return nil, "", "", false
 	}
-	candidate := Condition{Field: f.ID, Operator: op.ID, Values: []string{optionID}}
+	f := fields.FieldAt(fieldIndex)
+	target := -1
+	var operator string
+	if key.Occurrence > 0 {
+		target = key.indexIn(conditions)
+		if target < 0 {
+			return nil, "", "", false
+		}
+		v := conditions.ConditionAt(target)
+		if !choiceOperand(fields, fieldIndex, f, v) {
+			return nil, "", "", false
+		}
+		operator = v.Operator
+	} else {
+		_, op, _, _, _, editable := checkFieldEditable(fields, fieldIndex, conditions)
+		if !editable {
+			return nil, "", "", false
+		}
+		operator = op.ID
+	}
+	candidate := Condition{Field: f.ID, Operator: operator, Values: []string{optionID}}
 	if predicateIssueForField(fields, fieldIndex, candidate, &s.Scratch) != nil {
 		return nil, "", "", false
 	}
@@ -262,7 +287,7 @@ func (s *State) SelectValueByID(conditions ConditionCatalog, fields FieldCatalog
 	}
 	out := copyConditions(conditions)
 	for i, v := range out {
-		if v.Field == f.ID {
+		if i == target || (target < 0 && v.Field == f.ID) {
 			candidate.ID = v.ID
 			out[i] = candidate
 			return out, f.Label, optionLabel, true
