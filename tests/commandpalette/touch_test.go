@@ -133,9 +133,13 @@ func TestPaletteTouchFlingAndLongPressHighlight(t *testing.T) {
 	h.SetLocale("en")
 	h.Frame()
 
-	// Long press on second row (unselected) shows pressed fill, then swipe clears it and scrolls.
-	second := func() ui.AccessInfo { return h.MustAccessByRole(ui.RoleListItem, "Command 01") }
-	b0 := second().Bounds
+	// Pick a non-selected row near the middle of the viewport so crossing touch
+	// slop keeps it fully visible for an unconditional color comparison.
+	target := h.MustAccessByRole(ui.RoleListItem, "Command 02")
+	if target.Offscreen || target.Bounds != target.UnclippedBounds {
+		t.Fatalf("target row not fully visible: offscreen=%v bounds=%+v unclipped=%+v", target.Offscreen, target.Bounds, target.UnclippedBounds)
+	}
+	b0 := target.Bounds
 	sample := func(r ui.Rect) (int, int) { return int(r.X + r.W - 6), int(r.Y + r.H/2) }
 	sx, sy := sample(b0)
 	rest := h.Image().RGBAAt(sx, sy)
@@ -148,16 +152,30 @@ func TestPaletteTouchFlingAndLongPressHighlight(t *testing.T) {
 	if pressed == rest {
 		t.Fatalf("long touch press did not show pressed background: %v", pressed)
 	}
+
+	// Cross MyGo's touch slop and scroll a few DIP so the row has moved while staying fully visible.
+	for range 2 {
+		h.Advance(16 * time.Millisecond)
+		p.Y -= 12
+		h.FingerMove(p)
+	}
+	cur, ok := h.AccessByRole(ui.RoleListItem, target.Name)
+	if !ok || cur.Offscreen || cur.Bounds != cur.UnclippedBounds {
+		t.Fatalf("target row must stay fully visible after crossing slop: ok=%v offscreen=%v bounds=%+v unclipped=%+v", ok, cur.Offscreen, cur.Bounds, cur.UnclippedBounds)
+	}
+	if cur.UnclippedBounds.Y >= b0.Y {
+		t.Fatalf("swipe past slop did not start scrolling: before=%+v after=%+v", b0, cur.UnclippedBounds)
+	}
+	mx, my := sample(cur.Bounds)
+	if got := h.Image().RGBAAt(mx, my); got != rest {
+		t.Fatalf("pressed background did not clear on swipe: got=%v want=%v (pressed=%v)", got, rest, pressed)
+	}
+
+	// Continue the swipe to launch fling momentum and lift.
 	for range 4 {
 		h.Advance(16 * time.Millisecond)
 		p.Y -= 22
 		h.FingerMove(p)
-	}
-	if cur, ok := h.AccessByRole(ui.RoleListItem, "Command 01"); ok && !cur.Offscreen {
-		mx, my := sample(cur.Bounds)
-		if got := h.Image().RGBAAt(mx, my); got != rest {
-			t.Fatalf("pressed background did not clear on swipe: got=%v want=%v (pressed=%v)", got, rest, pressed)
-		}
 	}
 	h.Advance(16 * time.Millisecond)
 	p.Y -= 22
