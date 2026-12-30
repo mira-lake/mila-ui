@@ -441,6 +441,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			if next&1 != 0 {
 				ctrl.focusedDateSig.Set(date)
 				if next&2 != 0 && ctrl.peekReadoutAvailable() {
+					ctrl.dismissedSig.Set("")
 					ctrl.keyboardReadoutSig.Set(true)
 					ctrl.readoutBlockedSig.Set(false)
 				}
