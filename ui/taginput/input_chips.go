@@ -20,7 +20,12 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 	var removals mount.RowClicks[tagKey]
 	chips := tagKeys(edits.values)
 	duplicate := ui.NewSelector(edits.duplicate)
-	// Transfer focus before the keyed list detaches the current chip.
+	// Transfer focus before the chip is disabled or detached.
+	ui.Watch(readOnly.Get, func(locked, _ bool) {
+		if locked && kb.focusedChip != "" {
+			kb.focusEditor()
+		}
+	})
 	ui.Watch(chips.Get, func(next, _ *chipSnapshot) {
 		if kb.focusedChip != "" {
 			if _, ok := next.byKey[kb.focusedChip]; !ok {
