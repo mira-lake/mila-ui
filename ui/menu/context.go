@@ -155,7 +155,11 @@ func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.S
 	c := ui.Current()
 	// A pointer opening can return focus outside the context target.
 	ui.Watch(open.Get, func(shown, wasShown bool) {
-		if shown || !wasShown {
+		if shown {
+			*escape = mount.EscapePress{}
+			return
+		}
+		if !wasShown {
 			return
 		}
 		var remove func()

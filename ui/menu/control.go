@@ -377,8 +377,7 @@ func renderSubmenuSearchBar(
 					}
 				})
 				// Both shortcuts share an input handler. Filter repeats before either runs.
-				var escape mount.EscapePress
-				escape.Panel(in.Element)
+				in.Element.OnKey(mount.RepeatEscape)
 			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
