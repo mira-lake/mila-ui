@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/planreview"
 )
 
@@ -259,6 +260,47 @@ func TestActionWidths(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestFeedbackAndHistoryLayout(t *testing.T) {
+	p := ready("source")
+	p.Title = strings.Repeat("Detailed plan ", 6)
+	var st planreview.State
+	d := change(p, 0, "source", "edited")
+	d.Comments = []planreview.Comment{{End: 6, Quote: "edited", Text: "Check this"}}
+	if !st.Restore(p, d) {
+		t.Fatal("missing review")
+	}
+	current := ui.NewSignal(p)
+	h := testkit.New(t, func() {
+		planreview.Card(&st, planreview.CardOptions{Plan: current.Get, OnOpen: func() {}})
+	}, testkit.WithSize(420, 480), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	for _, phase := range []planreview.Phase{planreview.Ready, planreview.Submitting, planreview.Replaced} {
+		next := *p
+		next.Phase = phase
+		current.Set(&next)
+		h.SettleFrames(3)
+		if phase == planreview.Replaced {
+			break
+		}
+		want := tok.FieldSurface()
+		if phase == planreview.Submitting {
+			want = tok.Disabled.Surface
+		}
+		field := h.MustAccessByRole(ui.RoleTextField, "Overall feedback").Bounds
+		if h.CountColorIn(field, want, 0) < int(field.W*field.H/2) {
+			t.Fatalf("wrong field surface in phase %v", phase)
+		}
+	}
+	const counts = "1 edit · 1 comment"
+	narrow := h.MustFind(counts)
+	h.Resize(760, 480)
+	h.SettleFrames(3)
+	if wide := h.MustFind(counts); narrow.W != wide.W || narrow.X+narrow.W > 420 {
+		t.Fatalf("history counts clipped: narrow %v, wide %v", narrow, wide)
 	}
 }
 

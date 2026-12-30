@@ -160,15 +160,14 @@ func (r *review) header(p *Plan, l language, open func()) {
 	}
 	row.Children(func() {
 		ui.Icon(icons.FileText()).Style(s.Size(16), s.NoShrink(true), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })))
-		title := func() string {
-			if p.Phase == Replaced {
-				if count := r.counts(l); count != "" {
-					return p.Title + " · " + count
+		ui.Text(p.Title).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).TooltipTruncated()
+		if p.Phase == Replaced {
+			ui.DynamicOn(func() string { return r.counts(l) }, func(count string) {
+				if count != "" {
+					ui.Text(count).Style(muted(), s.SingleLine(true), s.NoShrink(true))
 				}
-			}
-			return p.Title
+			})
 		}
-		ui.Text(title).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).TooltipTruncated()
 		tag.Tag(label, badge).Style(s.MaxWidth(s.Percent(42)), s.MinWidth(0)).TooltipTruncated()
 		if open != nil {
 			el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.NoShrink(true))
@@ -253,9 +252,10 @@ func (r *review) feedback(l language, p *Plan, open func()) {
 	})
 	if p.Phase == Ready || p.Phase == Submitting {
 		msg := l.t("Overall feedback", "整体意见")
-		textarea.TextArea(r.overall, textarea.Options{Borderless: true, ReadOnly: prop.Flag(p.Phase == Submitting), Label: prop.Str(msg), Placeholder: prop.Str(msg), MinLines: 1, MaxLines: 4, Size: theme.ControlSmall}).Key("plan-overall").Style(s.Padding(theme.SpaceInline, theme.SpaceTight), s.MinHeight(32), theme.Style(func(t *theme.Tokens) s.Attr {
-			return s.Of(s.Background(t.Surface.Inset), s.Radius(t.Radius.Control), s.BorderWidth(1), s.BorderColor(t.Border.Subtle), s.Focused(s.BorderColor(t.Status.Info.Mark)))
-		}))
+		textarea.TextArea(r.overall, textarea.Options{
+			ReadOnly: prop.Flag(p.Phase == Submitting), Label: prop.Str(msg), Placeholder: prop.Str(msg),
+			MinLines: 1, MaxLines: 4, Size: theme.ControlSmall,
+		}).Key("plan-overall")
 	} else if r.overall.Peek() != "" {
 		ui.Text(r.overall.Get)
 	}
