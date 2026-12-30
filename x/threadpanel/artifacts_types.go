@@ -425,3 +425,95 @@ func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth fl
 		return 0
 	}
 }
+
+type artifactsPreviewSnap struct {
+	hasSelected    bool
+	item           Artifact
+	siblings       []Artifact
+	activeRev      ArtifactRevision
+	activeIdx      int
+	isLatest       bool
+	hasRev         bool
+	activeID       string
+	now            time.Time
+	locale         string
+	currentSession string
+}
+
+func sameArtifactRevision(a, b ArtifactRevision) bool {
+	return a.ID == b.ID &&
+		a.Path == b.Path &&
+		a.SizeLabel == b.SizeLabel &&
+		sameTimeWithLocation(a.UpdatedAt, b.UpdatedAt) &&
+		a.Content == b.Content &&
+		a.Language == b.Language &&
+		a.Summary == b.Summary
+}
+
+func sameRevisionChoices(a, b []ArtifactRevision) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].SizeLabel != b[i].SizeLabel || !sameTimeWithLocation(a[i].UpdatedAt, b[i].UpdatedAt) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameArtifactSiblings(a, b []Artifact) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Kind != b[i].Kind || a[i].Title != b[i].Title {
+			return false
+		}
+	}
+	return true
+}
+
+func sameArtifactsPreviewBody(a, b *artifactsPreviewSnap) bool {
+	if a.hasSelected != b.hasSelected {
+		return false
+	}
+	if !a.hasSelected {
+		return true
+	}
+	return a.item.ID == b.item.ID &&
+		a.activeID == b.activeID &&
+		a.item.Kind == b.item.Kind &&
+		a.hasRev == b.hasRev &&
+		a.item.Title == b.item.Title &&
+		a.item.SourceAgent == b.item.SourceAgent &&
+		a.item.SourceTurnID == b.item.SourceTurnID &&
+		a.item.TurnExcerpt == b.item.TurnExcerpt &&
+		a.currentSession == b.currentSession &&
+		sameArtifactRevision(a.activeRev, b.activeRev) &&
+		sameArtifactSiblings(a.siblings, b.siblings)
+}
+
+func sameArtifactsPreviewHeader(a, b *artifactsPreviewSnap) bool {
+	if a.hasSelected != b.hasSelected {
+		return false
+	}
+	if !a.hasSelected {
+		return true
+	}
+	return a.item.ID == b.item.ID &&
+		a.activeID == b.activeID &&
+		a.item.Kind == b.item.Kind &&
+		a.hasRev == b.hasRev &&
+		a.isLatest == b.isLatest &&
+		a.activeIdx == b.activeIdx &&
+		a.item.Title == b.item.Title &&
+		a.activeRev.Path == b.activeRev.Path &&
+		a.activeRev.ID == b.activeRev.ID &&
+		a.locale == b.locale &&
+		sameRevisionChoices(a.item.Revisions, b.item.Revisions)
+}
+
+func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
+	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b) && sameTimeWithLocation(a.now, b.now)
+}
