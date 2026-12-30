@@ -53,7 +53,7 @@ func (s *State) resetGesture() {
 // ResetScrollGesture clears precise-touchpad scroll gesture tracking (for
 // example when window focus loss drops a trailing ScrollEnded event).
 func (s *State) ResetScrollGesture() {
-	s.scrollGestureZoom = false
+	s.scrollGestureZoom = true
 	s.scrollInProgress = false
 }
 
