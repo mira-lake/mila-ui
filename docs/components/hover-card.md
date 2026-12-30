@@ -26,7 +26,7 @@ action, such as opening a detail view. Use an explicit popup for forms and menus
 - **Keyboard, Focus & Accessibility**
   - Keyboard navigation that gives the trigger visible focus opens the preview immediately.
   - A read-only panel uses `ui.RoleTooltip` and `KeepFocus()`. The trigger's `DescribedBy` relation exposes the preview copy to assistive technology. Tab advances directly to the next focusable element in the document.
-  - Interactive cards stay open after pointer exit while focus is in a child popup from a plain Select, a picker with popup search, a DropdownMenu or a click-triggered help tip built directly in the card content.
+  - Interactive cards stay open after pointer exit while focus is in a child popup from a plain Select, `TreeSelect`, `TreeMultiSelect`, a picker with popup search, a DropdownMenu or a click-triggered help tip built directly in the card content.
   - Escape dismisses the open card even when hovered without focus. The preview stays dismissed until the pointer and keyboard focus leave the trigger.
 - **Primary Trigger Action & Touch Contract**
   - Attaching `HoverCard` preserves the trigger's primary click or link navigation (`OnClick`, `ui.Link`, `link.Link`) and dismisses the preview on activation.

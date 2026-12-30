@@ -20,10 +20,17 @@ func TestCardOwnsTreePopup(t *testing.T) {
 				var state picker.TreeSelectState
 				single := ui.NewSignal("")
 				multi := ui.NewSignalFunc([]string{}, nil)
-				changes := 0
+				changes, closed := 0, 0
+				top := ui.NewSignal(float32(48))
 				h := testkit.New(t, func() {
-					ui.Column().Style(s.Padding(24), s.Align(s.Start)).Children(func() {
-						hovercard.HoverCard(ui.Button("Details"), hovercard.Options{Interactive: true, Scope: &scope}, func() {
+					ui.Column().Style(s.Dynamic(func() s.Attr { return s.Padding(top.Get(), 24) }), s.Align(s.Start)).Children(func() {
+						hovercard.HoverCard(ui.Button("Details"), hovercard.Options{
+							Interactive: true, Scope: &scope, OnOpenChange: func(open bool) {
+								if !open {
+									closed++
+								}
+							},
+						}, func() {
 							nodes := []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}
 							opts := picker.TreeSelectOptions{Label: prop.Str("Go to"), OnChange: func() { changes++ }}
 							if mode == "multi" {
@@ -33,7 +40,7 @@ func TestCardOwnsTreePopup(t *testing.T) {
 							}
 						})
 					})
-				}, testkit.WithSize(800, 600))
+				}, testkit.WithSize(800, 600), testkit.WithReduceMotion(false))
 				h.MoveTo(h.MustAccessByRole(ui.RoleButton, "Details").Bounds.Center())
 				h.Advance(time.Second)
 				h.Advance(time.Second)
@@ -43,10 +50,14 @@ func TestCardOwnsTreePopup(t *testing.T) {
 					t.Fatal("tree item not focused")
 				}
 				if action == "dismiss" {
-					scope.Dismiss()
-					h.Frame()
+					// Moving the anchor in view requests a normal animated close.
+					top.Set(24)
+					h.SettleFrames(3)
+					if closed != 1 || scope.Open() {
+						t.Fatalf("close notifications = %d, open = %t", closed, scope.Open())
+					}
 					h.Key(0, ui.KeyEnter)
-					if scope.Open() || changes != 0 || single.Peek() != "" || len(multi.Peek()) != 0 {
+					if changes != 0 || single.Peek() != "" || len(multi.Peek()) != 0 {
 						t.Fatal("dismissed tree accepted input")
 					}
 					return
