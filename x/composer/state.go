@@ -160,6 +160,11 @@ type VoiceOptions struct {
 	OnCancel func()
 }
 
+type triggerPosition struct {
+	byteStart int
+	symbol    rune
+}
+
 type triggerSignature struct {
 	kind      composercore.TriggerKind
 	runeStart int
@@ -250,7 +255,7 @@ type completionState struct {
 	completionOpen           bool
 	completionWasOpen        bool
 	completionDismissed      bool
-	dismissedTrigger         triggerSignature
+	escapedTrigger           triggerPosition
 	lastTrigger              triggerSignature
 	activeIndex              int
 	activeItemKey            composercore.ItemKey

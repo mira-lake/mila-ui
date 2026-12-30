@@ -14,6 +14,30 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// A replacement can start with the same symbol. Check the old selection
+// before tracking the trigger through the unchanged prefix or suffix.
+func (pos *triggerPosition) trackEdit(old, text string, start, end int) {
+	if pos.symbol == 0 {
+		return
+	}
+	at := pos.byteStart
+	covered := false
+	if at < len(old) && start >= 0 && start < end {
+		r := utf8.RuneCountInString(old[:at])
+		covered = start <= r && r < end
+	}
+	switch {
+	case covered || at >= len(old):
+		*pos = triggerPosition{}
+	case strings.HasPrefix(text, old[:at+1]):
+		// All trigger symbols are ASCII.
+	case strings.HasSuffix(text, old[at:]):
+		pos.byteStart += len(text) - len(old)
+	default:
+		*pos = triggerPosition{}
+	}
+}
+
 // TriggerKind identifies one of the four symbol-triggered completion families
 // supported by Composer ('@', '#', '$', and '/').
 type TriggerKind string
@@ -237,7 +261,6 @@ type completionSession struct {
 	cursor            *completionCursor
 	buildText         string
 	trigger           composercore.ActiveTrigger
-	sig               triggerSignature
 	effectiveCategory string
 	categories        []CompletionCategory
 	matches           []completionMatch
@@ -381,7 +404,6 @@ func resolveCompletionSession(state *State, o resolvedOptions, selStart, selEnd 
 		state.comp.completionOpen = false
 		state.comp.completionWasOpen = false
 		state.comp.completionDismissed = false
-		state.comp.dismissedTrigger = triggerSignature{}
 		state.comp.lastTrigger = triggerSignature{}
 		state.comp.activeVariants = nil
 		state.comp.activeCategory = ""
@@ -419,10 +441,10 @@ func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.Ac
 	// Detect external dismissal from PopoverBase (e.g. clicking outside).
 	if state.comp.completionWasOpen && !state.comp.completionOpen && sig == state.comp.lastTrigger {
 		state.comp.completionDismissed = true
-		state.comp.dismissedTrigger = sig
 	}
 
-	if state.comp.completionDismissed && state.comp.dismissedTrigger == sig {
+	escaped := !trig.Explicit && state.comp.escapedTrigger == (triggerPosition{trig.ByteStart, trig.Rune})
+	if escaped || (state.comp.completionDismissed && state.comp.lastTrigger == sig) {
 		state.comp.completionOpen = false
 		state.comp.completionWasOpen = false
 		return completionSession{}
@@ -433,7 +455,6 @@ func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.Ac
 		prevKind := state.comp.lastTrigger.kind
 		state.comp.lastTrigger = sig
 		state.comp.completionDismissed = false
-		state.comp.dismissedTrigger = triggerSignature{}
 		state.comp.activeVariants = nil
 		state.comp.lastHoveredKey = composercore.ItemKey{}
 		state.comp.scrollToActive = true
@@ -447,7 +468,7 @@ func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.Ac
 		}
 	}
 
-	session := completionSession{open: true, revision: state.ed.draftRevision, buildText: state.Text, trigger: trig, sig: sig}
+	session := completionSession{open: true, revision: state.ed.draftRevision, buildText: state.Text, trigger: trig}
 	session.matchItems(state, o, pubKind)
 	if state.closed || state.ed.draftRevision != session.revision || state.Text != session.buildText || (trig.Explicit && state.comp.chooserKind != pubKind) {
 		if state.comp.chooserKind == pubKind && state.comp.chooserDraft == session.buildText {

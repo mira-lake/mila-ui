@@ -55,7 +55,7 @@ func (c *completionState) resetPopup() {
 	c.chooserAutoFocused = false
 	c.completionWasOpen = false
 	c.completionDismissed = false
-	c.dismissedTrigger = triggerSignature{}
+	c.escapedTrigger = triggerPosition{}
 	c.lastTrigger = triggerSignature{}
 	c.activeIndex = 0
 	c.activeItemKey = composercore.ItemKey{}

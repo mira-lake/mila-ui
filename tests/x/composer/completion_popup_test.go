@@ -116,10 +116,15 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 		t.Fatalf("Escape dismissing popup unexpectedly cancelled voice recording: %d", f.voiceCancels)
 	}
 
-	// Typing another character updates the query and reopens popup.
 	tt.Type("group")
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
+		t.Fatal("typing after Escape reopened completion popup")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Type("#group")
 	if _, ok := tt.AccessNamed("row-5.4"); !ok {
-		t.Fatal("typing after Escape dismissal did not reopen completion popup")
+		t.Fatal("fresh trigger did not reopen completion popup")
 	}
 
 	// ArrowLeft / ArrowRight are never intercepted by the completion popup.
@@ -681,5 +686,111 @@ func TestCompletionPreservesHostIDsAndMetadata(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCompletionDismissedTriggerPosition(t *testing.T) {
+	f, tt := setupCompletion(t, func(f *completionFixture) { f.shortcut = composer.SubmitEnter })
+	click(t, tt, "Message composer")
+	tt.Type("标签 #")
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("groupx")
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnd)
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
+		t.Fatal("caret movement reopened dismissed trigger")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(f.submits) != 1 || len(f.selectedRefs) != 0 {
+		t.Fatal("Enter did not submit plain text")
+	}
+	f.state.ClearDraft()
+	tt.Frame()
+	tt.Type("#")
+	tt.Key(0, ui.KeyEscape)
+	if !f.state.SelectDraftSlot(1) {
+		t.Fatal("cannot switch drafts")
+	}
+	tt.Frame()
+	tt.Type("#group")
+	if _, ok := tt.AccessNamed("row-5.4"); !ok {
+		t.Fatal("dismissal leaked to next draft")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("test #group")
+	if _, ok := tt.AccessNamed("row-5.4"); !ok {
+		t.Fatal("new trigger was suppressed")
+	}
+}
+
+func TestEscapedTriggerEdits(t *testing.T) {
+	for _, edit := range []string{"replace", "paste", "prefix", "composition", "backspace", "history", "host"} {
+		t.Run(edit, func(t *testing.T) {
+			f, h := setupCompletion(t, nil)
+			click(t, h, "Message composer")
+			h.Type("#foo")
+			h.Key(0, ui.KeyEscape)
+			check := func(want bool) {
+				t.Helper()
+				if _, open := h.AccessNamed("Completion suggestions"); open != want {
+					t.Fatalf("popup open=%t for %q", open, f.state.Text)
+				}
+			}
+			check(false)
+			switch edit {
+			case "replace":
+				h.Key(ui.Cmd, ui.KeyA)
+				h.Type("#")
+				check(true)
+			case "paste":
+				h.Key(ui.Cmd, ui.KeyA)
+				h.SetClipboard("#group")
+				h.Key(ui.Cmd, ui.KeyV)
+				check(true)
+			case "prefix":
+				h.Key(0, ui.KeyHome)
+				h.Type("早上好 ")
+				h.Key(0, ui.KeyEnd)
+				h.Type("x")
+				check(false)
+			case "composition":
+				h.Compose("houxuan", 7)
+				h.Type("候选")
+				if f.state.Text != "#foo候选" {
+					t.Fatalf("commit = %q", f.state.Text)
+				}
+				check(false)
+			case "backspace":
+				for range 3 {
+					h.Key(0, ui.KeyBackspace)
+					check(false)
+				}
+				if f.state.Text != "#" {
+					t.Fatalf("after backspace = %q", f.state.Text)
+				}
+			case "history":
+				h.Key(ui.Cmd, ui.KeyA)
+				h.Type("#group")
+				h.Command("undo")
+				if f.state.Text != "#foo" {
+					t.Fatalf("undo = %q", f.state.Text)
+				}
+				h.Key(0, ui.KeyEnd)
+				check(true)
+				h.Command("redo")
+				if f.state.Text != "#group" {
+					t.Fatalf("redo = %q", f.state.Text)
+				}
+				h.Key(0, ui.KeyEnd)
+				check(true)
+			case "host":
+				f.state.Text = "#group"
+				f.state.Refresh()
+				h.Frame()
+				h.Key(0, ui.KeyEnd)
+				check(true)
+			}
+		})
 	}
 }

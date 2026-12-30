@@ -251,8 +251,7 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 			state.resetCompletionPopup()
 			return true
 		}
-		state.comp.completionDismissed = true
-		state.comp.dismissedTrigger = session.sig
+		state.comp.escapedTrigger = triggerPosition{session.trigger.ByteStart, session.trigger.Rune}
 		state.comp.completionOpen = false
 		state.comp.completionWasOpen = false
 		return true

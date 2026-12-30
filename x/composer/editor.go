@@ -107,6 +107,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
+		state.comp.escapedTrigger = triggerPosition{}
 		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
 			return
@@ -136,6 +137,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	var materials materialHistory
 	var restored bool
 	if before.history {
+		state.comp.escapedTrigger = triggerPosition{}
 		materials, restored = state.restoreArchivedDisplaySnapshot(rawDisplay, before.redo)
 	}
 	if restored {
@@ -192,6 +194,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 			autoPaired = true
 		}
 	}
+	state.comp.escapedTrigger.trackEdit(prevText, state.Text, state.att.editStart, state.att.editEnd)
 	revision, text, changes := state.ed.draftRevision, state.Text, state.changes
 	reconciled := reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo)
 	if !reconciled || changes != state.changes {
