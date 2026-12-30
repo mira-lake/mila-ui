@@ -408,6 +408,7 @@ func (st *tabsState) reconcileRevealAndFocus(items []Item, selected int, selecte
 	in.StripDisabled = st.isDisabledPeek()
 	in.WindowHidden = st.c.WindowHidden().Peek()
 	in.HasAdd = st.hasAdd
+	in.HasSearch = st.searchOpts != nil
 	in.RTL = st.dirReader.Peek() == ui.RightToLeft
 
 	res := tabscore.ReconcileRevealAndFocus(&st.stripState, itemList, in)
@@ -535,6 +536,20 @@ func (st *tabsState) recoverFocus(target tabscore.FocusTarget, selectedID string
 		if st.addEl.Valid() {
 			st.addEl.Focus(ui.FocusOptions{PreventScroll: true})
 		}
+	case tabscore.FocusSearchButton:
+		st.pendingFocusID = ""
+		st.pendingFocusVis = false
+		// A host may clear and replace the list in the same turn.
+		st.c.Post(func() {
+			if !st.inputEnabled() {
+				return
+			}
+			var noEnabledTabs bool
+			ui.IsPending(func() { noEnabledTabs = st.selMemo.Get().selected < 0 })
+			if noEnabledTabs && st.canRecoverFocus(false) && st.searchTriggerEl.Valid() {
+				st.searchTriggerEl.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
 	}
 }
 

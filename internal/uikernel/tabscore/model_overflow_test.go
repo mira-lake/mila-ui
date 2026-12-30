@@ -262,6 +262,7 @@ func TestStripStateRevealAndFocusRecovery(t *testing.T) {
 		SelectedID:    "",
 		PreviousIndex: 0,
 		HasAdd:        true,
+		HasSearch:     true,
 	})
 	if res.FocusTarget != FocusAddButton {
 		t.Fatalf("last-tab close focus = %v, want FocusAddButton", res.FocusTarget)

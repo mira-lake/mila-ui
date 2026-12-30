@@ -323,7 +323,9 @@ func (st *tabsState) onListKey(k ui.KeyEvent) bool {
 
 	if k.Mods == 0 && k.Key == ui.KeyDelete {
 		if st.onClose != nil && !items[focusedIdx].Disabled && items[focusedIdx].Closable {
-			st.closeByID(focusedID)
+			if !k.Repeat {
+				st.closeByID(focusedID)
+			}
 			return true
 		}
 		return false

@@ -1,6 +1,7 @@
 package tabs_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -117,5 +118,94 @@ func TestSearchClickDuringOtherTabUpdate(t *testing.T) {
 	h.Release(p)
 	if selected.Peek() != "a" {
 		t.Fatalf("selected %q", selected.Peek())
+	}
+}
+
+func TestLastTabRemovalReturnsFocusToSearch(t *testing.T) {
+	for _, overflow := range []tabs.TabOverflowMode{tabs.TabOverflowScroll, tabs.TabOverflowCompress} {
+		rows := ui.NewSignalFunc(gestureItems()[:2], nil)
+		selected := ui.NewSignal("a")
+		h := searchFromBefore(t, func() {
+			tabs.Tabs(selected, rows, tabs.Options{
+				Overflow: overflow,
+				OnClose:  func(string) { rows.Set(rows.Peek()[1:]) },
+				Search:   &tabs.TabSearchOptions{Label: prop.Str("Find"), EnableShortcut: true},
+			})
+		})
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyDelete)
+		if !h.Focused("Bravo") {
+			t.Fatalf("overflow=%v: search took focus from the remaining tab", overflow)
+		}
+		h.Key(0, ui.KeyDelete)
+		if len(rows.Peek()) != 0 || !h.MustAccessByRole(ui.RoleButton, "Find").Focused {
+			t.Fatalf("overflow=%v: closing the last tab did not focus search", overflow)
+		}
+		h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+		if !h.MustAccessByRole(ui.RoleTextField, "Find").Focused {
+			t.Fatalf("overflow=%v: search shortcut did not focus the field", overflow)
+		}
+	}
+}
+
+func TestLastTabFocusRecovery(t *testing.T) {
+	for _, overflow := range []tabs.TabOverflowMode{tabs.TabOverflowScroll, tabs.TabOverflowCompress} {
+		for _, action := range []string{"panel", "disable", "unfocused", "outside", "replace"} {
+			t.Run(fmt.Sprintf("%v/%s", overflow, action), func(t *testing.T) {
+				item := tabs.Item{ID: "a", Label: "Alpha", Closable: true, Content: func() { ui.Button("Panel") }}
+				rows := ui.NewSignalFunc([]tabs.Item{item}, nil)
+				h := testkit.New(t, func() {
+					ui.Column().Children(func() {
+						tabs.Tabs(ui.NewSignal("a"), rows, tabs.Options{
+							Overflow: overflow,
+							OnClose:  func(string) { rows.Set(nil) },
+							Search:   &tabs.TabSearchOptions{Label: prop.Str("Find"), EnableShortcut: true},
+						})
+						ui.Button("Outside")
+					})
+				}, testkit.WithSize(600, 320))
+				h.SetLocale("en")
+				h.Frame()
+				switch action {
+				case "panel":
+					h.MustClick("Panel")
+					if !h.Focused("Panel") {
+						t.Fatal("panel did not take focus")
+					}
+					h.MustClick("Close Alpha")
+				case "unfocused":
+					h.MustClick("Close Alpha")
+				case "disable":
+					h.MustClick("Alpha")
+					item.Disabled = true
+					rows.Set([]tabs.Item{item})
+				case "replace":
+					h.MustClick("Alpha")
+					rows.Set(nil)
+					rows.Set(gestureItems()[1:])
+					h.Frame()
+					if !h.Focused("Bravo") {
+						t.Fatal("replacement tab did not retain focus")
+					}
+					return
+				case "outside":
+					h.MustClick("Outside")
+					rows.Set(nil)
+					h.Frame()
+					if !h.Focused("Outside") {
+						t.Fatal("external focus was stolen")
+					}
+					return
+				}
+				h.Frame()
+				if !h.Focused("Find") {
+					t.Fatal("search trigger did not receive focus")
+				}
+				h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+				if !h.MustAccessByRole(ui.RoleTextField, "Find").Focused {
+					t.Fatal("search shortcut failed")
+				}
+			})
+		}
 	}
 }
