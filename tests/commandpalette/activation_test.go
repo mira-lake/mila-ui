@@ -327,3 +327,79 @@ func TestPalettePendingKeys(t *testing.T) {
 		t.Fatal("resolved command did not activate")
 	}
 }
+
+func TestFocusedResultEnterFollowsHighlight(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var calls []string
+	h := testkit.NewCanvas(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{
+			{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}, {ID: "gamma", Label: "Gamma"},
+		}, commandpalette.Options{OnChoose: func(id string) {
+			calls = append(calls, id)
+			s.Open.Set(true)
+		}})
+	}, testkit.WithSize(700, 520))
+	h.SettleFrames(3)
+	h.MustFocus("Alpha")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyDown)
+	if !h.MustAccessByRole(ui.RoleListItem, "Gamma").Selected {
+		t.Fatal("expected Gamma to be highlighted")
+	}
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if len(calls) != 1 || calls[0] != "gamma" {
+		t.Fatalf("chosen=%v", calls)
+	}
+
+	h.MustFocus("Alpha")
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if len(calls) != 2 || calls[1] != "alpha" {
+		t.Fatalf("held Enter on reopened result chose %v", calls)
+	}
+}
+
+func TestFocusedResultHeldNavigation(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	modified := 0
+	h := testkit.NewCanvas(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{
+			{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"},
+		}, commandpalette.Options{Configure: func(panel ui.Element) {
+			panel.OverlayShortcut(ui.Ctrl, ui.KeyEnter, func() { modified++ })
+		}})
+	}, testkit.WithSize(680, 540))
+	h.SettleFrames(3)
+	h.MustFocus("Alpha")
+	h.KeyPress(ui.Ctrl, ui.KeyEnter)
+	h.KeyRepeat(ui.Ctrl, ui.KeyEnter)
+	h.KeyRelease(ui.Ctrl, ui.KeyEnter)
+	if modified != 2 {
+		t.Errorf("modified Enter delivered %d times", modified)
+	}
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp} {
+		h.MustFocus("Alpha")
+		h.KeyPress(0, key)
+		first, second := "Beta", "Gamma"
+		if key == ui.KeyUp {
+			first, second = second, first
+		}
+		if !h.MustAccessByRole(ui.RoleListItem, first).Selected {
+			t.Fatalf("first press missed %s", first)
+		}
+		h.KeyRepeat(0, key)
+		if !h.MustAccessByRole(ui.RoleListItem, second).Selected {
+			t.Fatalf("repeat missed %s", second)
+		}
+		h.KeyRepeat(0, key)
+		h.KeyRelease(0, key)
+		if !h.MustAccessByRole(ui.RoleListItem, "Alpha").Selected {
+			t.Fatal("repeat did not wrap")
+		}
+	}
+}

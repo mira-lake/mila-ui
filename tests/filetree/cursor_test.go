@@ -2,6 +2,7 @@ package filetree_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -356,5 +357,64 @@ func TestInitialSelectionAfterModelRead(t *testing.T) {
 	}
 	if got := st.Selection(); len(got) != 1 || got[0] != st.Item(n) {
 		t.Fatalf("selection=%v", got)
+	}
+}
+
+func TestCursorMovePreservesMultiSelection(t *testing.T) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		t.Skip("Ctrl+Down moves only the cursor on platforms without Mac key bindings")
+	}
+	st := outlineTestTree()
+	var seen, opened string
+	var notices, previews int
+	h := testkit.New(t, func() {
+		ui.Effect(func() { seen = st.SelectedValue() })
+		filetree.FileTree(&st, filetree.Options{Multiple: true, OnSelection: func([]filetree.Item) { notices++ }, OnActivate: func(i filetree.Item, pin bool) {
+			if pin {
+				opened = i.ID
+			} else {
+				previews++
+			}
+		}})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	h.Key(ui.Ctrl, ui.KeyDown)
+	h.SettleFrames(3)
+	if seen != "two" || st.Selected != "two" {
+		t.Errorf("cursor=%q observed=%q", st.Selected, seen)
+	}
+	if !slices.Equal(st.Selection(), []filetree.Item{st.Item(st.Nodes[0].Children[0])}) || notices != 1 || previews != 1 {
+		t.Fatalf("selection=%v notices=%d previews=%d", st.Selection(), notices, previews)
+	}
+	h.Key(0, ui.KeyEnter)
+	if opened != "two" {
+		t.Fatalf("opened %q", opened)
+	}
+}
+
+func TestToolbarPublishesSelection(t *testing.T) {
+	for _, label := range []string{"定位当前文件", "全部折叠"} {
+		t.Run(label, func(t *testing.T) {
+			st := outlineTestTree()
+			src := st.Nodes[0]
+			want := st.Item(src.Children[1])
+			st.SetActive(want)
+			if label == "全部折叠" {
+				want = st.Item(src)
+			}
+			var cached []filetree.Item
+			var calls int
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{OnSelection: func(items []filetree.Item) { calls++; cached = items }})
+			}, testkit.WithSize(500, 400))
+			h.SetLocale("zh-Hans")
+			h.MustClick("one.go")
+			h.MustClick(label)
+			h.MustClick(label)
+			h.SettleFrames(3)
+			if calls != 2 || !slices.Equal(cached, []filetree.Item{want}) || !slices.Equal(cached, st.Selection()) || st.Selected != want.ID {
+				t.Fatalf("calls=%d cached=%v selection=%v cursor=%q", calls, cached, st.Selection(), st.Selected)
+			}
+		})
 	}
 }

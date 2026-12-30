@@ -30,6 +30,10 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
+	} else {
+		// A live takeover keeps its input session. Only a detached client
+		// can leave an orphaned mark mapped through a reload.
+		codechrome.ReleaseDetachedMark(st)
 	}
 	mounted[st] = v
 	size := frame.Size()
@@ -330,6 +334,9 @@ func (v *view) bindInput(root ui.Element) {
 		if active {
 			peerMarks.Notify()
 		} else {
+			if v.beforeBuffer != nil && v.beforeBuffer != v.st.Buffer {
+				v.endComposition(false)
+			}
 			v.clearMarkSnapshot()
 		}
 	})

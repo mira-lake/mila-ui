@@ -54,6 +54,7 @@ type panels struct {
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
 	stripID         uint64
+	resetScope      bool
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
 	jump            *lineJump
@@ -158,6 +159,7 @@ func (v *viewer) claim() *viewerMount {
 				d.SetScrollY(0)
 			}
 			v.resetOther = true
+			v.panels.resetScope = m.new != weak.Make(d.New)
 		} else {
 			v.resetOther = m.resetOther
 			if d.Layout != m.layout {
@@ -209,7 +211,17 @@ func (v *viewer) install() {
 	hostTheme := d.Theme
 	installedTheme := hostTheme
 	hunk := d.RenderHunkActions
+	// A split view builds both bars before it mirrors the search. Let
+	// every bar in that batch drop its old scope before the host runs.
+	ui.Effect(func() {
+		if len(v.panels.find.Get()) != 0 {
+			v.panels.resetScope = false
+		}
+	})
 	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+		if v.panels.resetScope {
+			f.InSelection().Set(false)
+		}
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {

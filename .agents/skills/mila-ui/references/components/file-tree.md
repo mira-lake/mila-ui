@@ -27,6 +27,7 @@ Virtualized workspace file and directory tree (`FileTree`) with lazy directory l
 - Retain one `*filetree.State` per explorer and window; wrap `filetree.FileTree` in `ui.DynamicOn` to switch retained trees or structural options, and chain `.Key(...)` on the returned `ui.Element` in lists. Mutate `State` only on the owning UI thread (`c.Post` or `Window.Update` for async directory reads and file ops).
 - No public `Close()` method exists on `ui/filetree`; call `State.CancelReads` when unsubscribing or hiding a source, keeping loaded rows and expansion intact.
 - The host owns filesystem I/O, status flags, authorization (`Options.CanMove`), and applying confirmed tree mutations before calling `State.ResolveAction`. Set `FileNode.Modified` for unsaved edits. For saved changes set `ContainsChanges` on the file and its ancestors, and use `Status` for the file's badge.
+- `State.Selected` and `State.SelectedValue()` track the keyboard cursor, which can move independently of the selection. Use `State.Selection()` for multi-select actions.
 
 ## Key Contracts & Pitfalls
 

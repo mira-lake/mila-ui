@@ -187,8 +187,8 @@ func TestPieChart04DetailSourceAndPaletteOrder(t *testing.T) {
 	src := compiledExample("PieChart-04")
 	for _, want := range []string{
 		"dotColor := theme.Color(func(tok *theme.Tokens) style.Color",
-		"for slot, item := range snapshot.Items",
-		"return tok.Chart.Series[slot%len(tok.Chart.Series)]",
+		"ui.For(ids.Get,",
+		"return tok.Chart.Series[r.slot%len(tok.Chart.Series)]",
 		"ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Background(dotColor)",
 	} {
 		if !strings.Contains(src, want) {
@@ -293,14 +293,15 @@ func TestPieChartCopiedDetails(t *testing.T) {
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedPieDetails(t *testing.T){
+	_ = slices.Equal[[]string]
 	model := struct {
-		Chart       chart.PieChartState
-		Selected    *ui.Signal[string]
-		Initialized bool
+		Selected *ui.Signal[string]
+		Publish  func(chart.PieChartSnapshot) error
 	}{Selected: ui.NewSignal("")}
 	tt:=ui.NewTester(func(){
 		ui.Column().Style(style.Width(style.Fill)).Children(func(){
@@ -309,15 +310,28 @@ func TestCopiedPieDetails(t *testing.T){
 	},700,720)
 	defer tt.Close()
 	tt.Frame()
-	legend,ok:=tt.AccessByRole(ui.RoleToggleButton,"Sol")
-	if !ok {t.Fatal("missing Sol legend")}
-	value,ok:=tt.Find("42 kToken")
-	if !ok {t.Fatal("missing Sol value")}
-	token:=theme.TokensPtrFor(ui.LightTheme()).Chart.Series[0]
-	for _,pt:=range []ui.Point{{X:legend.Bounds.X+12,Y:legend.Bounds.Y+legend.Bounds.H/2},{X:4,Y:value.Y+value.H/2}} {
-		p:=tt.Image().RGBAAt(int(pt.X),int(pt.Y))
-		if p.R!=token.R || p.G!=token.G || p.B!=token.B || p.A!=token.A{t.Errorf("missing first palette color at %v, got %v",pt,p)}
+	checkColor := func(label, val string, want style.Color) {
+		t.Helper()
+		legend, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+		if !ok { t.Fatalf("missing %s legend", label) }
+		value, ok := tt.Find(val)
+		if !ok { t.Fatalf("missing %s value", val) }
+		for _, pt := range []ui.Point{{X: legend.Bounds.X+12, Y: legend.Bounds.Y+legend.Bounds.H/2}, {X: 4, Y: value.Y+value.H/2}} {
+			p := tt.Image().RGBAAt(int(pt.X), int(pt.Y))
+			if p.R != want.R || p.G != want.G || p.B != want.B || p.A != want.A {
+				t.Errorf("%s color mismatch at %v: got %v want %v", label, pt, p, want)
+			}
+		}
 	}
+	palette := theme.TokensPtrFor(ui.LightTheme()).Chart.Series
+	checkColor("Sol", "42 kToken", palette[0])
+	if err := model.Publish(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "model-1", Label: "Astra", Value: 28}, {ID: "model-0", Label: "Sol", Value: 84}}}); err != nil { t.Fatal(err) }
+	tt.Frame()
+	checkColor("Astra", "28 kToken", palette[1])
+	explicit := style.Hex("#7c3aed")
+	if err := model.Publish(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "model-1", Label: "Astra", Value: 35, Color: explicit}}}); err != nil { t.Fatal(err) }
+	tt.Frame()
+	checkColor("Astra", "35 kToken", explicit)
 }
 `, "TestCopiedPieDetails")
 }

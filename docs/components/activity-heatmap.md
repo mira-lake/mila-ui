@@ -71,7 +71,7 @@ date even while the pointer rests over another cell; moving or clicking the
 pointer returns the readout to the hovered date. `HeatmapDay.Label` supplies each day's tooltip and
 accessible name; the default is the ISO date plus its exact numeric value.
 
-Up/Down move by one day through native roving focus; Left/Right move a week
+Up/Down move by one day through native roving focus (crossing week boundaries and wrapping between the first and last day); Left/Right move a week
 (clamped at the endpoints); Home/End reach the first/last day. Tab enters and
 leaves the day group once. Native focus scrolling reveals the focused date.
 An adopted selection uses a thin neutral inner outline; the native blue outer

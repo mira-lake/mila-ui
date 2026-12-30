@@ -37,10 +37,18 @@ func DateReel01(model *InlineModel) {
 		Clock:      calendar.DateReelClock12,
 		MinuteStep: 5,
 		Presets: func() []calendar.DateReelPreset {
+			at := func(days, hour, minute int) time.Time {
+				d := model.Today.AddDate(0, 0, days)
+				return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, loc)
+			}
+			daysToMon := (int(time.Monday) - int(model.Today.Weekday()) + 7) % 7
+			if daysToMon == 0 {
+				daysToMon = 7
+			}
 			return []calendar.DateReelPreset{
-				{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-				{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-				{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+				{ID: "evening", Label: "This evening", Time: at(0, 18, 0)},
+				{ID: "tomorrow", Label: "Tomorrow", Time: at(1, 9, 0)},
+				{ID: "monday", Label: "Monday", Time: at(daysToMon, 9, 30)},
 			}
 		},
 		ConfirmLabel: prop.Str("Apply"),
@@ -87,10 +95,18 @@ func DateReel03(model *PickerModel) {
 			Clock:      calendar.DateReelClock12,
 			MinuteStep: 5,
 			Presets: func() []calendar.DateReelPreset {
+				at := func(days, hour, minute int) time.Time {
+					d := model.Today.AddDate(0, 0, days)
+					return time.Date(d.Year(), d.Month(), d.Day(), hour, minute, 0, 0, loc)
+				}
+				daysToMon := (int(time.Monday) - int(model.Today.Weekday()) + 7) % 7
+				if daysToMon == 0 {
+					daysToMon = 7
+				}
 				return []calendar.DateReelPreset{
-					{ID: "evening", Label: "This evening", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-					{ID: "tomorrow", Label: "Tomorrow", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-					{ID: "monday", Label: "Monday", Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+					{ID: "evening", Label: "This evening", Time: at(0, 18, 0)},
+					{ID: "tomorrow", Label: "Tomorrow", Time: at(1, 9, 0)},
+					{ID: "monday", Label: "Monday", Time: at(daysToMon, 9, 30)},
 				}
 			},
 			ConfirmLabel: prop.Str("Apply"),
@@ -114,10 +130,13 @@ func DateReel04(model *PickerModel) {
 			Clock:      calendar.DateReelClock12,
 			MinuteStep: 5,
 			Presets: func() []calendar.DateReelPreset {
+				at := func(hour, minute int) time.Time {
+					return time.Date(model.Today.Year(), model.Today.Month(), model.Today.Day(), hour, minute, 0, 0, model.Today.Location())
+				}
 				return []calendar.DateReelPreset{
-					{ID: "morning", Label: "Morning", Time: model.Today},
-					{ID: "noon", Label: "Noon", Time: model.Today.Add(3 * time.Hour)},
-					{ID: "evening", Label: "Evening", Time: model.Today.Add(9 * time.Hour)},
+					{ID: "morning", Label: "Morning", Time: at(9, 0)},
+					{ID: "noon", Label: "Noon", Time: at(12, 0)},
+					{ID: "evening", Label: "Evening", Time: at(18, 0)},
 				}
 			},
 			ConfirmLabel: prop.Str("Set time"),

@@ -289,15 +289,19 @@ type ReelState struct {
 	ConstraintGen   uint64
 }
 
+func reelBase(value, now time.Time) time.Time {
+	if value.IsZero() {
+		return now
+	}
+	return value
+}
+
 // SeedFrom initializes Draft from value (or now when value is zero), snapped
 // to minuteStep and resolved against p.
 func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) bool {
 	s.Announced, s.PendingSpeak = "", false
-	if value.IsZero() {
-		value = now
-	}
 	var valid bool
-	s.Draft, valid = p.Resolve(SnapMomentToStep(value, p.MinuteStep))
+	s.Draft, valid = p.Resolve(SnapMomentToStep(reelBase(value, now), p.MinuteStep))
 	return valid
 }
 
@@ -363,10 +367,8 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 		}
 	}
 	reseeded = !s.Initialized || !SameWallMoment(s.Observed, value)
-	loc := value.Location()
-	if value.IsZero() {
-		loc = now.Location()
-	}
+	base := reelBase(value, now)
+	loc := base.Location()
 	zoneChanged := s.Initialized && loc != s.Draft.Location() && !s.rebindZone(loc)
 	restored := (unavailable || readOnly || layoutChanged || zoneChanged) && s.RestoreDrag()
 	direct := !s.Initialized || reduced || boundsChanged || restored || zoneChanged
@@ -391,6 +393,10 @@ func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, read
 			}
 			s.Draft = projected
 			s.DragOriginDraft = time.Time{}
+		}
+		if p.Layout == ReelTime && s.LastLayout != ReelTime {
+			// A hidden date can no longer be edited or checked before confirming.
+			s.Draft = ReelPresetTarget(s.Draft, now, base, p.Layout, p.MinuteStep)
 		}
 		s.Draft, valid = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
 		s.SyncColumns(p, direct)

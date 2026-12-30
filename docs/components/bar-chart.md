@@ -165,7 +165,10 @@ affecting the default forms above:
   keyboard focus (`FocusVisible`) and ignores hidden series. `OnVisibilityChange`
   reports built-in legend visibility toggles after state commits, and
   `BarChartState.SeriesColor(tok, id)` returns a series' resolved base color under
-  `*theme.Tokens` (or default Light tokens when `tok` is `nil`).
+  `*theme.Tokens` (or default Light tokens when `tok` is `nil`). Because
+  `BarChartState.Replace` does not notify external controls, hosts using
+  `HideLegend: true` with live snapshots should publish updates through one host
+  entry and key external series rows with `ui.For`.
 
 `BarChart-05` is 100% Stacked Bar Chart. Use `Mode: chart.BarNormalized` for that form.
 

@@ -135,8 +135,9 @@ overlap in the resting state.
 `floatinput.Options.Style` chooses between two layouts without changing editing
 semantics:
 
-- `floatinput.Notch` (default) follows the selected control height of 20, 24, 28,
-  36 or 44 DIP, keeping sibling controls in place.
+- `floatinput.Notch` (default) uses 28, 36, or 44 DIP control heights
+  (`theme.ControlMini` and `theme.ControlCompact` promote to `theme.ControlSmall`
+  at 28 DIP), keeping sibling controls in place.
   As the label crosses the top edge, both the 1 DIP border and the outer focus
   ring open a matching cutout sized to the label width, with a transparent
   outlined face so the notch blends cleanly over any surface. When a leading

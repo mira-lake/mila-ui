@@ -2,6 +2,8 @@
 package pathpickerexamples
 
 import (
+	"path"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
@@ -11,16 +13,18 @@ import (
 
 // WorkspacePicker holds host-owned modal state for PathPicker01.
 type WorkspacePicker struct {
-	Open   *ui.Signal[bool]
-	Picker *pathpicker.State
-	Chosen string
+	Open    *ui.Signal[bool]
+	Picker  *pathpicker.State
+	Chosen  string
+	Created map[string][]pathpicker.Entry
 }
 
 // NewWorkspacePicker creates retained state for PathPicker01.
 func NewWorkspacePicker() *WorkspacePicker {
 	return &WorkspacePicker{
-		Open:   ui.NewSignal(false),
-		Picker: pathpicker.NewState("~"),
+		Open:    ui.NewSignal(false),
+		Picker:  pathpicker.NewState("~"),
+		Created: map[string][]pathpicker.Entry{},
 	}
 }
 
@@ -29,15 +33,18 @@ func (m *WorkspacePicker) Close() { m.Picker.Close() }
 
 // SettingsForm holds host-owned input value and completion state for PathPicker02.
 type SettingsForm struct {
-	Dir   *ui.Signal[string]
-	State *pathpicker.State
+	Dir     *ui.Signal[string]
+	State   *pathpicker.State
+	Adopted string
+	Created map[string][]pathpicker.Entry
 }
 
 // NewSettingsForm creates retained state for PathPicker02.
 func NewSettingsForm() *SettingsForm {
 	return &SettingsForm{
-		Dir:   ui.NewSignal("~/workspaces/"),
-		State: pathpicker.NewState("~"),
+		Dir:     ui.NewSignal("~/workspaces/"),
+		State:   pathpicker.NewState("~"),
+		Created: map[string][]pathpicker.Entry{},
 	}
 }
 
@@ -62,11 +69,22 @@ func PathPicker01(model *WorkspacePicker) {
 			HomePath:                 prop.Str("~"),
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				// Carry req.RequestID into the result even when loading asynchronously.
+				entries := append([]pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}}, model.Created[req.Path]...)
 				model.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
 					RequestID: req.RequestID,
 					Path:      req.Path,
 					Status:    pathpicker.LoadReady,
-					Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+					Entries:   entries,
+				})
+			},
+			OnCreateDirectory: func(req pathpicker.CreateRequest) {
+				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+				model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
+				model.Picker.ApplyCreateResult(pathpicker.CreateResult{
+					RequestID:   req.RequestID,
+					ParentPath:  req.ParentPath,
+					CreatedPath: req.FullPath,
+					Entry:       &entry,
 				})
 			},
 			OnConfirm: func(ev pathpicker.ConfirmEvent) { model.Chosen = ev.Path },
@@ -80,6 +98,9 @@ func PathPicker01(model *WorkspacePicker) {
 func PathPicker02(model *SettingsForm) {
 	// Retain model.Dir = ui.NewSignal("~/workspaces/") and model.State = pathpicker.NewState("~")
 	// on the window model, and call model.State.Close() on permanent retirement.
+	entriesFor := func(dir string) []pathpicker.Entry {
+		return append([]pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}}, model.Created[dir]...)
+	}
 	pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 		Label:            prop.Str("Workspace directory"),
 		Compact:          false,
@@ -95,8 +116,30 @@ func PathPicker02(model *SettingsForm) {
 					RequestID: req.RequestID,
 					Path:      req.Path,
 					Status:    pathpicker.LoadReady,
-					Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+					Entries:   entriesFor(req.Path),
 				})
+			},
+			OnCreateDirectory: func(req pathpicker.CreateRequest) {
+				entry := pathpicker.Entry{Name: req.Name, Path: req.FullPath, IsDir: true}
+				model.Created[req.ParentPath] = append(model.Created[req.ParentPath], entry)
+				model.State.ApplyCreateResult(pathpicker.CreateResult{
+					RequestID:   req.RequestID,
+					ParentPath:  req.ParentPath,
+					CreatedPath: req.FullPath,
+					Entry:       &entry,
+				})
+			},
+			OnConfirm: func(ev pathpicker.ConfirmEvent) {
+				if ev.WillCreate {
+					parent := path.Dir(ev.Path)
+					model.Created[parent] = append(model.Created[parent], pathpicker.Entry{Name: ev.Name, Path: ev.Path, IsDir: true})
+					model.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						Path:    parent,
+						Status:  pathpicker.LoadReady,
+						Entries: entriesFor(parent),
+					})
+				}
+				model.Adopted = ev.Path
 			},
 		},
 	})

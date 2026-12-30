@@ -605,14 +605,13 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 				if wasSurfaceTap && env.OnSelect != nil {
 					env.OnSelect(releasedID)
 				} else if wasGenuineDrop && len(slots) == n {
-					// Re-measure live row geometry and recompute landing from the final
-					// pointer position so height reflows or layout shifts while stationary
-					// never commit a stale target.
+					// Direct input delivers the final move before release. Only
+					// polled input may still have an unprojected pointer position.
 					slots = CaptureRowSlots(slots, false, env.ListBounds, n, itemID, env.RowBounds, env.TopPad, env.Gap)
 					if len(slots) == n {
 						to := prevTo
 						allowed := false
-						if env.PointerY != nil {
+						if !env.DirectSource && env.PointerY != nil {
 							ptrY := env.PointerY()
 							visY = ClampDragVisualY(slots, from, ptrY, grabOff)
 							var disallowed bool

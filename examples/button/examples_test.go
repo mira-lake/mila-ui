@@ -322,6 +322,35 @@ func TestAsyncAndConfirmButtonsSmoke(t *testing.T) {
 		if starts != 1 {
 			t.Fatalf("starts = %d, want 1", starts)
 		}
+		if err := tt.Click("Run thread"); err != nil {
+			t.Fatal(err)
+		}
+		if starts != 2 {
+			t.Fatalf("starts after idle Run thread = %d, want 2", starts)
+		}
+		model.Running.Set(true)
+		tt.Frame()
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "Run thread"); !ok || !btn.Busy || !btn.Disabled {
+			t.Fatalf("Run thread should be busy/disabled while Running: ok=%v node=%+v", ok, btn)
+		} else {
+			tt.ClickAt(btn.Bounds.Center())
+			tt.Frame()
+		}
+		if starts != 2 {
+			t.Fatalf("Run thread re-triggered while Running: starts = %d, want 2", starts)
+		}
+		model.Running.Set(false)
+		model.Unavailable.Set(true)
+		tt.Frame()
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "Run thread"); !ok || !btn.Disabled {
+			t.Fatalf("Run thread should be disabled while Unavailable: ok=%v node=%+v", ok, btn)
+		} else {
+			tt.ClickAt(btn.Bounds.Center())
+			tt.Frame()
+		}
+		if starts != 2 {
+			t.Fatalf("Run thread triggered while Unavailable: starts = %d, want 2", starts)
+		}
 	})
 
 	t.Run("SlideConfirm-01", func(t *testing.T) {

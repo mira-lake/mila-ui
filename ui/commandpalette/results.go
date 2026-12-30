@@ -99,11 +99,11 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 			scheduleClear()
 		}
 	})
-	el.OnKey(func(ui.KeyEvent) bool {
+	el.OnKey(func(k ui.KeyEvent) bool {
 		press.pointerActive = false
 		press.primaryDown = false
 		press.awaitingRelease = false
-		return false
+		return k.Repeat && k.Mods == 0 && k.Key == ui.KeyEnter
 	})
 	el.OnClick(func() {
 		if press.pointerActive {
@@ -161,6 +161,13 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		revision.Get()
 		return s.Of(s.Shrink(1), s.MaxHeight(listHeight(c, tok.Get(), results.Get(), g, cache)))
 	}))
+	// Resume active-descendant navigation before the arrow reaches the panel.
+	list.Element.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
+			editor.Focus()
+		}
+		return false
+	})
 	editor.Controls(list.Element)
 
 	scroll := ui.NewScrollState()

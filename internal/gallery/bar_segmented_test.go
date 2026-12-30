@@ -139,12 +139,14 @@ func TestBarChartSegmentedCopiedUsage(t *testing.T) {
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/style"
 )
 func TestCopiedBarSegmentedUsage(t *testing.T) {
+	_ = slices.Equal[[]string]
 `)
 	for i := range barSegmentedIDs {
 		code := fmt.Sprintf("BarChart-%02d", 8+i)
@@ -153,10 +155,18 @@ func TestCopiedBarSegmentedUsage(t *testing.T) {
 			t.Fatalf("%s single-line Values slice kept trailing comma-space:\n%s", barSegmentedIDs[i], src)
 		}
 		fmt.Fprintf(&source, "\tt.Run(%q, func(t *testing.T) {\n", barSegmentedIDs[i])
-		source.WriteString("\t\tvar model struct { Chart chart.BarChartState; Initialized bool }\n")
+		if i == 0 {
+			source.WriteString("\t\tvar model struct { Publish func(chart.BarChartSnapshot) error; SetSeriesVisible func(string, bool) bool }\n")
+		} else {
+			source.WriteString("\t\tvar model struct { Chart chart.BarChartState; Initialized bool }\n")
+		}
 		source.WriteString("\t\ttt := ui.NewTester(func() {\n")
 		source.WriteString(src + "\n")
-		source.WriteString("\t\t}, 640, 420)\n\t\ttt.Frame()\n\t\ttt.Close()\n\t})\n")
+		source.WriteString("\t\t}, 640, 420)\n\t\ttt.Frame()\n")
+		if i == 0 {
+			source.WriteString("\t\tif err := model.Publish(chart.BarChartSnapshot{Categories: []chart.BarChartCategory{{ID: \"day-07\", Label: \"Mon\"}}, Series: []chart.BarChartSeries{{ID: \"grok\", Label: \"Grok\", Values: []float64{2000}}}}); err != nil { t.Fatal(err) }\n\t\ttt.Frame()\n\t\tif !tt.HasText(\"2K\") { t.Fatalf(\"copied BarChart-08 did not sync legend: %v\", tt.Texts()) }\n")
+		}
+		source.WriteString("\t\ttt.Close()\n\t})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedBarSegmentedUsage")

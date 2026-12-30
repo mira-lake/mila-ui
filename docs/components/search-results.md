@@ -95,8 +95,10 @@ from its editor. Real OS IME composition remains platform verification work.
 
 ## Layout, motion and cost
 
-Supply the actual parent content `Width`, excluding padding (wrap in
-`ui.DynamicOn` when switching across layout widths). A wide
+Leave `Width` at `0` so the panel adapts to its measured container width (or
+bind width with `.Style(s.Width(parentWidth.Get))` while keeping `Options.Width`
+zero). Do not wrap `Panel` in `ui.DynamicOn` on container width changes, because
+remounting replaces the native search input and drops active IME composition. A wide
 parent uses two columns. Below 700 DIPs the same mounted subtrees switch
 between results and preview with an explicit return.
 This uses parent width even in a large window. Height defaults to 460 DIPs.

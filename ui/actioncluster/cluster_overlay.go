@@ -21,7 +21,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			// Take Escape on the focus chain before tooltips, and as an
 			// overlay shortcut when focus is outside the cluster.
 			scope.OnKey(func(k ui.KeyEvent) bool {
-				return k.Mods == 0 && ctrl.navigate(k.Key, false)
+				return mount.RepeatActivation(k) || k.Mods == 0 && ctrl.navigate(k.Key, false)
 			})
 			scope.OverlayShortcut(0, ui.KeyEscape, func() { ctrl.escape() })
 			scope.Children(func() {
