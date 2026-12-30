@@ -88,21 +88,17 @@ func customFontMissingLabels(id string) map[string]string {
 	return nil
 }
 
-// A host can reuse an ID for a different family during a picker press.
-func fontChoiceKey(id, family string) string {
-	return strconv.Quote(id) + family
-}
-
-func fontFamilyForID(id string, choices []FontChoice) (string, bool) {
+func fontFamilyForID(id string, choices []FontChoice) string {
 	for _, ch := range choices {
 		if ch.ID == id {
-			return ch.Family, true
+			return ch.Family
 		}
 	}
-	return "", false
+	return ""
 }
 
-func uiFontFamilyForChoice(id, fam, hostFamily string) string {
+func uiFontFamilyForChoice(id string, choices []FontChoice, hostFamily string) string {
+	fam := fontFamilyForID(id, choices)
 	if fam == "" {
 		return ""
 	}
@@ -110,7 +106,7 @@ func uiFontFamilyForChoice(id, fam, hostFamily string) string {
 	if hostFamily == "" {
 		return fam
 	}
-	if id == fontChoiceKey("geist", fam) && strings.Contains(strings.ToLower(fontStackLead(hostFamily)), "geist") {
+	if id == "geist" && strings.Contains(strings.ToLower(fontStackLead(hostFamily)), "geist") {
 		return fam + ", " + hostFamily
 	}
 	if _, tail, ok := strings.Cut(hostFamily, ","); ok {
@@ -211,9 +207,6 @@ func (p *panel) fontRows(sc *settings.Scope) {
 			} else {
 				list = slices.Clone(list)
 			}
-			for i, ch := range list {
-				list[i].ID = fontChoiceKey(ch.ID, ch.Family)
-			}
 			return &list
 		}, func(a, b *[]FontChoice) bool { return slices.Equal(*a, *b) })
 	}
@@ -230,9 +223,10 @@ func (p *panel) fontRows(sc *settings.Scope) {
 			Placeholder:   p.label("appearanceFontSystem"),
 			MissingLabels: func() map[string]string { return customFontMissingLabels(uiSelected()) },
 		}, uiSelected, func() []picker.SelectOption { return fontPickerOptions(*uiFonts.Get()) }, func(id string) {
-			if fam, ok := fontFamilyForID(id, *uiFonts.Peek()); ok {
-				setUI(uiFontFamilyForChoice(id, fam, readers.PeekText(o.HostUIFont)))
+			if strings.HasPrefix(id, customFontChoicePrefix) {
+				return
 			}
+			setUI(uiFontFamilyForChoice(id, *uiFonts.Peek(), readers.PeekText(o.HostUIFont)))
 		}, nil)
 	})
 
@@ -244,9 +238,10 @@ func (p *panel) fontRows(sc *settings.Scope) {
 			Placeholder:   p.label("appearanceMonoSystem"),
 			MissingLabels: func() map[string]string { return customFontMissingLabels(monoSelected()) },
 		}, monoSelected, func() []picker.SelectOption { return fontPickerOptions(*monoFonts.Get()) }, func(id string) {
-			if fam, ok := fontFamilyForID(id, *monoFonts.Peek()); ok {
-				setMono(fam)
+			if strings.HasPrefix(id, customFontChoicePrefix) {
+				return
 			}
+			setMono(fontFamilyForID(id, *monoFonts.Peek()))
 		}, nil)
 	})
 }
