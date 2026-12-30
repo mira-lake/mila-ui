@@ -89,6 +89,26 @@ func (b *numberBinding) apply(next string, changed bool) bool {
 	return true
 }
 
+// Let host callbacks and native text bindings settle before checking focus.
+func (b *numberBinding) applyBeforeFocusCheck(next string, changed bool) {
+	b.apply(next, changed)
+	ui.Flush()
+}
+
+func (b *numberBinding) applyStep(btn ui.Element, direction int64, next string, changed bool) bool {
+	focused := btn.Valid() && ui.Untrack(btn.Focused)
+	keyboard := focused && ui.Untrack(btn.FocusVisible)
+	if !changed {
+		b.publish()
+	}
+	if !focused {
+		b.apply(next, changed)
+		return false
+	}
+	b.applyBeforeFocusCheck(next, changed)
+	return b.alive && (!keyboard || b.core.AtLimit(direction))
+}
+
 func (b *numberBinding) finish(draft string, restoreFocus bool) {
 	b.core.Draft = draft
 	next, changed := b.core.FinishEdit(b.sig.Peek(), restoreFocus, b.clamp)

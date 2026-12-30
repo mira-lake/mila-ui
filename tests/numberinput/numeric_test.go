@@ -511,3 +511,115 @@ func TestNumberInputRejectsInvalidStepAndOverpreciseBounds(t *testing.T) {
 		t.Fatalf("trailing-zero max bound was not enforced: got %q, want %q", value.Peek(), "1")
 	}
 }
+
+func TestDecimalStepContinuity(t *testing.T) {
+	value := ui.NewSignal("5")
+	var field ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			field = numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), Min: "0", Max: "10"})
+			ui.Button("Done")
+		})
+	}, testkit.WithSize(320, 160), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Increase")
+	h.MustClick("Increase")
+	h.Key(0, ui.KeyDown)
+	if value.Peek() != "6" {
+		t.Errorf("two clicks then Down = %s", value.Peek())
+	}
+	for _, tc := range []struct{ button, start, end string }{{"Increase", "9", "10"}, {"Decrease", "1", "0"}} {
+		value.Set(tc.start)
+		h.Frame()
+		h.MustFocus(tc.button)
+		h.Key(0, ui.KeySpace)
+		if value.Peek() != tc.end || !h.MustAccessByRole(ui.RoleTextField, "Amount").Focused {
+			t.Errorf("%s at %s lost editor focus or missed step: %s", tc.button, tc.end, value.Peek())
+		}
+	}
+	edit := func(text string) {
+		h.ClickAt(h.MustAccessByRole(ui.RoleTextField, "Amount").Bounds.Center())
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Type(text)
+	}
+	for _, tc := range []struct{ draft, want string }{{"13", "10"}, {"-2", "0"}} {
+		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown} {
+			edit("8")
+			edit(tc.draft)
+			h.Key(0, key)
+			if value.Peek() != tc.want || h.MustAccessByRole(ui.RoleTextField, "Amount").Invalid {
+				t.Errorf("%s then %v = %s, want %s", tc.draft, key, value.Peek(), tc.want)
+			}
+		}
+	}
+	for _, text := range []string{"abc", "3.5"} {
+		edit("5")
+		edit(text)
+		h.Key(0, ui.KeyUp)
+		if value.Peek() != "6" {
+			t.Errorf("step after %q = %s", text, value.Peek())
+		}
+	}
+	for _, text := range []string{"abc", "5"} {
+		edit(text)
+		h.MustFocus("Done")
+		r := field.Bounds()
+		want := h.Tokens().Peek().Border.Control
+		if text == "abc" {
+			want = h.Tokens().Peek().Status.Danger.Mark
+		}
+		if got := h.Image().RGBAAt(int(r.Center().X), int(r.Y)); got != testkit.ColorFromStyle(want) {
+			t.Errorf("resting edge after %q = %v, want %v", text, got, testkit.ColorFromStyle(want))
+		}
+	}
+}
+
+func TestDecimalStepHandoff(t *testing.T) {
+	for _, reject := range []bool{false, true} {
+		value := ui.NewSignal("9")
+		h := testkit.New(t, func() {
+			ui.Button("Before")
+			numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), Min: "0", Max: "10", OnChange: func(string) {
+				if reject {
+					value.Set("9")
+				}
+			}})
+		}, testkit.WithSize(350, 150))
+		h.SetLocale("en")
+		h.MustFocus("Before")
+		for range 3 {
+			h.Key(0, ui.KeyTab)
+		}
+		if !h.Focused("Increase") {
+			t.Fatal("Tab did not reach Increase")
+		}
+		h.Key(0, ui.KeySpace)
+		if reject {
+			if !h.Focused("Increase") || value.Peek() != "9" {
+				t.Error("rejected step stole button focus")
+			}
+			continue
+		}
+		h.Type("5")
+		if got := h.MustAccessByRole(ui.RoleTextField, "Amount").Value; got != "105" {
+			t.Errorf("typing after step got %q", got)
+		}
+	}
+}
+
+func TestNumberStepHandoff(t *testing.T) {
+	v := ui.NewSignal("5")
+	h := newNumberHost(t, v, numberinput.NumberOptions{Min: "0", Max: "10"})
+	h.view.MustClick("Increase")
+	h.view.Key(0, ui.KeyDown)
+	if v.Peek() != "5" {
+		t.Errorf("click then Down = %s", v.Peek())
+	}
+	v.Set("9")
+	h.view.Frame()
+	h.view.MustFocus("Increase")
+	h.view.Key(0, ui.KeySpace)
+	if v.Peek() != "10" || !h.view.MustAccessByRole(ui.RoleTextField, "Quantity").Focused {
+		t.Error("lost display focus at limit")
+	}
+}

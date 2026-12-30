@@ -1,8 +1,11 @@
 package numberinput
 
 import (
+	"unicode/utf8"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -52,8 +55,9 @@ var (
 // DecimalInput uses an exact-decimal editor with shared vector minus/plus
 // stepper icons. Its contract retains invalid typed text separately, formats
 // valid text on blur, and restores the last value after an empty edit loses
-// focus. Validation reasons display below the stepper, and explicit stepping
-// from an invalid draft starts from the last accepted value.
+// focus. Validation reasons display below the stepper. Up and Down first
+// clamp an out-of-range draft to the nearest bound. Other invalid drafts
+// step from the last accepted value.
 func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	c := ui.Current()
 	var field ui.Element
@@ -94,8 +98,6 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			}
 		}, nil)
 
-		// Resting border stays tok.Border.Control; while focused the single-ring
-		// focus border takes tok.Focus.Ring (or tok.Focus.InvalidRing when invalid).
 		field.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			dis := disabled.Get()
@@ -106,6 +108,8 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
 			} else if foc {
 				edge = inputframe.FocusBorderColor(tok, inv)
+			} else if inv {
+				edge = tok.Status.Danger.Mark
 			}
 			z := 0
 			if foc && !dis {
@@ -152,20 +156,28 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			})
 		}
 
-		stepBy := func(direction int64, focusedText ui.Element) {
+		stepBy := func(direction int64, source ui.Element) {
 			if !b.alive || disabledNow() {
 				return
 			}
-			if focusedText.Valid() {
-				if !mount.FocusedEnabled(focusedText, disabled) {
-					return
-				}
+			fromEditor := source == activeEd.Element
+			if fromEditor && !mount.FocusedEnabled(source, disabled) {
+				return
 			}
-			if next, changed := core.StepDecimal(b.sig.Peek(), direction); changed {
-				b.apply(next, true)
+			var next string
+			var changed bool
+			if fromEditor && (core.Fault() == inputcore.FaultBelow || core.Fault() == inputcore.FaultAbove) {
+				next, changed = core.FinishEdit(b.sig.Peek(), false, true)
 			} else {
-				// Still replace an invalid draft with the canonical stepped value if unchanged.
-				b.publish()
+				next, changed = core.StepDecimal(b.sig.Peek(), direction)
+			}
+			if fromEditor {
+				source = ui.Element{}
+			}
+			if b.applyStep(source, direction, next, changed) && !disabledNow() {
+				activeEd.Focus()
+				end := utf8.RuneCountInString(b.draft.Peek())
+				activeEd.SetTextSelection(end, end)
 			}
 		}
 
@@ -265,7 +277,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
 			)
 			btn.OnClick(func() {
-				stepBy(direction, ui.Element{})
+				stepBy(direction, btn)
 			})
 		}
 

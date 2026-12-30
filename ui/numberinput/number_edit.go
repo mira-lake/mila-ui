@@ -85,8 +85,7 @@ func (a *numberActions) stepFromEditor(ed, frame ui.Element, buf *ui.TextBuffer,
 	startSession := a.availSession
 	b.core.Draft = buf.String()
 	next, changed := b.core.CommitValidDraftForStep(b.sig.Peek(), a.showEditor.Peek())
-	b.apply(next, changed)
-	ui.Flush()
+	b.applyBeforeFocusCheck(next, changed)
 
 	// OnChange may redirect focus to the display by replacing the value.
 	if !a.active() || !frame.Valid() || !ui.Untrack(frame.FocusWithin) || a.availSession != startSession {

@@ -345,7 +345,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					}
 					return s.Transform{Scale: 1 + 0.10*v}
 				}))
-				actions.bindStepper(btn, direction)
+				actions.bindStepper(btn, direction, &primaryEl)
 				return btn
 			}
 			var buttons [2]ui.Element

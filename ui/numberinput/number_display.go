@@ -98,7 +98,7 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 	})
 }
 
-func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
+func (a *numberActions) bindStepper(btn ui.Element, direction int64, primary *ui.Element) {
 	b := a.binding
 	btn.OnClick(func() {
 		if !a.active() {
@@ -106,6 +106,8 @@ func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
 		}
 		a.feedback[stepIndex(direction)]()
 		next, changed := b.core.StepButton(b.sig.Peek(), direction)
-		b.apply(next, changed)
+		if b.applyStep(btn, direction, next, changed) && a.active() {
+			primary.Focus()
+		}
 	})
 }
