@@ -172,7 +172,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					return horizontalKeys(k)
 				},
 				step: func(e plotEvent) (string, bool) {
-					if e.key != chartcore.KeyNone {
+					if e.key != chartcore.KeyNone && !e.blur {
 						keyboard.Set(true)
 					} else if e.moved {
 						keyboard.Set(false)

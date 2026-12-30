@@ -85,13 +85,14 @@ func (in plotInput) bind(area ui.Element) {
 		}
 	})
 	var (
-		held        bool
-		releaseGate plotRelease
-		last        plotEvent
-		layout      uint64
-		bounds      ui.Rect
-		pending     string
-		revision    uint64
+		held         bool
+		releaseGate  plotRelease
+		last         plotEvent
+		layout       uint64
+		bounds       ui.Rect
+		pending      string
+		keyInspected string
+		revision     uint64
 	)
 	releaseGate.bind(area)
 	ui.OnCleanup(func() {
@@ -126,6 +127,12 @@ func (in plotInput) bind(area ui.Element) {
 		id, announce := in.step(ev)
 		data := in.updates.data.Peek()
 		after := in.owner.InspectedID()
+		switch {
+		case ev.key != chartcore.KeyNone && ev.key != chartcore.KeyEscape:
+			keyInspected = after
+		case ev.key == chartcore.KeyEscape || ev.pointerHit() || ev.off || ev.blur || after != keyInspected:
+			keyInspected = ""
+		}
 		if ev.press {
 			layout, bounds = in.owner.layoutRevision(), area.Bounds()
 		}
@@ -172,8 +179,16 @@ func (in plotInput) bind(area ui.Element) {
 		}
 	})
 	area.OnFocus(func(focus bool) {
-		if !focus && (held || in.spark) {
+		if focus {
+			return
+		}
+		if held || in.spark {
 			cancel(!available(), true)
+			return
+		}
+		if keyInspected != "" && in.owner.InspectedID() == keyInspected {
+			// Clear keyboard inspection on blur while keeping host Inspect calls.
+			dispatch(plotEvent{blur: true, key: chartcore.KeyEscape})
 		}
 	})
 	area.OnHover(func(over bool) {
