@@ -204,8 +204,9 @@ type CreateResult struct {
 	ErrorMessage string
 }
 
-// ConfirmEvent reports an explicit user confirmation from Enter, file
-// double-click, or the primary confirmation button.
+// ConfirmEvent reports confirmation by Enter, the primary confirmation
+// button, a file double-click in the browser, or a single click on a
+// [PathInput] completion that matches the selection mode.
 type ConfirmEvent struct {
 	// Path is the normalized selected path.
 	Path string

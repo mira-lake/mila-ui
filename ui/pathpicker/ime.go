@@ -158,6 +158,9 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 				return true
 			}
 		}
+		if mount.RepeatEscape(k) && h.popup.Peek() {
+			return true
+		}
 		if ed == h.editor && k.Key == ui.KeyF1 && k.Mods == 0 {
 			if h.value != nil && !h.popup.Peek() {
 				h.state.popupDismissed = false

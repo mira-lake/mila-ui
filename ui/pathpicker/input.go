@@ -35,6 +35,7 @@ func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Elemen
 	frame := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(controlH), s.Align(s.Center)).DimDisabled(false)
 	g := mountGate(frame)
 	h := bind(g, state, value, nil, nil, o)
+	h.escape.Bind(frame)
 	h.control(frame)
 	h.mountField(frame, controlH)
 	return frame
@@ -221,6 +222,6 @@ func (h *binding) attached() {
 		guard := func() bool {
 			return h.alive && !state.closed && !readers.PeekBool(h.opts.ReadOnly) && state.dialogOpen && state.dialogGen == gen && state.dialogDraft == draft && h.value.Peek() == state.externalValue
 		}
-		mountDialog(h.gate, draft, dlgOpen, guard, DialogOptions{Options: opts})
+		mountPickerDialog(h.gate, draft, dlgOpen, guard, DialogOptions{Options: opts}, &h.escape, renderInputDialog)
 	})
 }

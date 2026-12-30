@@ -1575,7 +1575,9 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if !tt.HasText("Move selection") {
 		t.Fatal("F1 must open HelpTip from omnibar")
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	tt.Frame()
 	if tt.HasText("Move selection") || !open.Peek() || cancels != 0 {
 		t.Fatalf("Escape after F1 must close only HelpTip: open=%v cancels=%d", open, cancels)

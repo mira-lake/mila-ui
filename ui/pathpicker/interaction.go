@@ -35,6 +35,7 @@ type binding struct {
 	help, popup, browse *ui.Signal[bool]
 	browseGen           *ui.Signal[uint64]
 	editor              *ui.TextInputElement
+	escape              mount.EscapePress
 	undoText, undoBase  string
 	undoJump            string
 	crumbs, places      *ui.ScrollState

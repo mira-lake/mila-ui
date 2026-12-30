@@ -378,7 +378,18 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 			return s.Attr{}
 		}),
 	)
-	h.click(btn, func() {
+	h.clickTarget(btn, func() func() bool {
+		before, ok := peekItem()
+		if !ok {
+			return readers.False
+		}
+		path, favorite := before.Entry.Path, before.Favorite
+		return func() bool {
+			v := h.syncView()
+			item, ok := peekItem()
+			return ok && item.Favorite == favorite && pathcore.EqualPath(item.Entry.Path, path, v.sess.style)
+		}
+	}, func() {
 		if act.available != nil && !act.available() {
 			return
 		}

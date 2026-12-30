@@ -98,6 +98,7 @@ func (sess *pickerSession) handleTextKey(
 		}
 		if isInlineInput {
 			if state.popupOpen {
+				h.escape.Take()
 				state.popupOpen = false
 				state.popupDismissed = true
 				state.dismissedText = k.Text()
@@ -105,7 +106,7 @@ func (sess *pickerSession) handleTextKey(
 			}
 			return false
 		}
-		if state.create.Open && (h.open == nil || !state.create.Pending) {
+		if h.open == nil && state.create.Open {
 			state.CancelCreateFolder()
 			return true
 		}

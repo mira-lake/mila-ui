@@ -21,17 +21,12 @@ func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.E
 	host := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.InsetStart(0), s.Size(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 	g := mountGate(host)
 	host.Children(func() {
-		mountPickerDialog(g, state, open, nil, o, renderBrowserSurface)
+		mountPickerDialog(g, state, open, nil, o, nil, renderBrowserSurface)
 	})
 	return host
 }
 
-// PathInput owns its draft and keeps its completion-style presentation.
-func mountDialog(g *gate, state *State, open *ui.Signal[bool], guard func() bool, o DialogOptions) {
-	mountPickerDialog(g, state, open, guard, o, renderInputDialog)
-}
-
-func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func() bool, o DialogOptions, content func(*binding, func())) {
+func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func() bool, o DialogOptions, escape *mount.EscapePress, content func(*binding, func())) {
 	c := g.c
 	alive := true
 	shown := ui.NewSignal(false)
@@ -98,6 +93,23 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			}
 		}
 		h := bind(g, state, nil, open, guard, InputOptions{Options: opts})
+		// Route Escape from every dialog control through the same layer order.
+		panel.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || k.Key != ui.KeyEscape || state.helpOpen || !state.create.Open || state.create.Pending || !h.editable() {
+				return false
+			}
+			state.CancelCreateFolder()
+			h.focus()
+			return true
+		})
+		panel.OnKey(mount.RepeatEscape)
+		if escape != nil {
+			// Only the topmost overlay gets this shortcut, after editor and draft handling.
+			panel.OverlayShortcut(0, ui.KeyEscape, func() {
+				escape.Take()
+				shown.Set(false)
+			})
+		}
 		mount.MirrorDirection(panel, g.dir)
 		tokens := g.tokens
 		back.Style(s.Background(func() s.Color { return tokens.Get().Surface.Scrim }))

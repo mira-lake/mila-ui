@@ -210,3 +210,23 @@ func testEnterAfterCandidateConfirmation(t *testing.T, rebuildBeforeEnter bool) 
 		})
 	}
 }
+
+func TestDialogDraftEscapeDuringComposition(t *testing.T) {
+	f := newCompositionField(t, "dialog")
+	if err := f.Click("New Folder"); err != nil {
+		t.Fatal(err)
+	}
+	f.Type("archive")
+	f.Compose("e", 1)
+	f.KeyPress(0, ui.KeyEscape)
+	f.Compose("", 0)
+	f.KeyRepeat(0, ui.KeyEscape)
+	f.KeyRelease(0, ui.KeyEscape)
+	if draft, ok := f.AccessByRole(ui.RoleTextField, "New Folder"); !ok || !draft.Focused || draft.Value != "archive" {
+		t.Fatal("composition cancellation lost the folder draft")
+	}
+	f.Key(0, ui.KeyEscape)
+	if _, ok := f.AccessByRole(ui.RoleTextField, "New Folder"); ok || !f.open.Peek() {
+		t.Fatal("fresh Escape should cancel only the folder draft")
+	}
+}

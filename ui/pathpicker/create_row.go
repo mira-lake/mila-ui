@@ -86,7 +86,7 @@ func renderInlineCreateRow(h *binding) {
 			})
 			h.keys(ed, func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					if state.helpOpen {
+					if h.open != nil || state.helpOpen {
 						return false
 					}
 					cancel()
