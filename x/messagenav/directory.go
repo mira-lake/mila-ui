@@ -600,6 +600,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if !alive || isDisabledNow() {
 				return false
 			}
+			if mount.RepeatEnter(ev) {
+				return true
+			}
 			if ev.Mods == 0 && ev.Key == ui.KeyEscape && o.Search {
 				if o.OnDismiss != nil {
 					o.OnDismiss()

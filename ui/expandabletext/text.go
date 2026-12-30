@@ -515,10 +515,10 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				}),
 			).Expanded(readOpen)
 
-			mount.BindGuardedClick(b, func() bool {
-				return expanded != nil && !disabled.Peek()
-			}, func() {
-				expanded.Set(!expanded.Peek())
+			mount.BindGuardedToggle(b, expanded.Peek, func() {
+				if !disabled.Peek() {
+					expanded.Set(!expanded.Peek())
+				}
 			})
 		})
 	})

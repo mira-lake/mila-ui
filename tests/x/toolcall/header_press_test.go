@@ -116,3 +116,30 @@ func TestHeaderPressDuringUpdates(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldEnterDoesNotRetryAfterCancel(t *testing.T) {
+	busy := ui.NewSignal(true)
+	retry := 0
+	h := testkit.New(t, func() {
+		toolcall.ToolCall(ui.NewSignal(false), toolcall.Options{
+			Name: prop.Str("Build"), Busy: busy.Get, Detail: func() { ui.Text("Log") },
+			TrailingAction: func() *toolcall.Action {
+				if busy.Get() {
+					return &toolcall.Action{Label: "Cancel", Icon: icons.X(), OnClick: func() { busy.Set(false) }}
+				}
+				return &toolcall.Action{Label: "Retry", Icon: icons.RefreshCw(), OnClick: func() { retry++ }}
+			},
+		})
+	}, testkit.WithReduceMotion(true))
+	h.MustFocus("Cancel")
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if busy.Peek() || retry != 0 {
+		t.Fatalf("busy=%v retries=%d", busy.Peek(), retry)
+	}
+	h.Key(0, ui.KeyEnter)
+	if retry != 1 {
+		t.Fatalf("fresh Enter retried %d times", retry)
+	}
+}

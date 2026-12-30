@@ -444,6 +444,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	})
 
 	if headerExpanded != nil {
+		var escape mount.EscapePress
 		root.OnKey(func(ev ui.KeyEvent) bool {
 			if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
@@ -454,12 +455,14 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			if !headerExpanded.Peek() {
 				return false
 			}
+			escape.Take()
 			headerExpanded.Set(false)
 			if headTrigger.Valid() {
 				headTrigger.Focus()
 			}
 			return true
 		})
+		escape.Bind(root)
 	}
 
 	mounted := false

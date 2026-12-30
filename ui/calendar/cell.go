@@ -351,6 +351,7 @@ func buildCalendarCell(
 ) ui.Element {
 	alive := mount.Alive()
 	b := ui.ButtonBase().
+		OnKey(mount.RepeatActivation).
 		BaseStyle(calendarCellBase).
 		DimDisabled(false).
 		FocusRing(false).

@@ -68,7 +68,7 @@ type turnRow struct {
 	trigger         ui.Element
 }
 
-func (t *turnCard) row(key string) {
+func (t *turnCard) row(key string, previewEscape *mount.EscapePress) {
 	r := &turnRow{turnCard: t, key: key}
 	rows := t.rows
 	ui.OnCleanup(func() { delete(rows, key) })
@@ -128,6 +128,7 @@ func (t *turnCard) row(key string) {
 				if k.Mods != 0 || k.Key != ui.KeyEscape {
 					return false
 				}
+				previewEscape.Take()
 				t.change(func(st *State) { diffviewercore.SetFileExpanded(&st.ExpandedFile, key, false) })
 				return true
 			})

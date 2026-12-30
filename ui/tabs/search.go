@@ -108,6 +108,7 @@ func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
 
 type tabSearchHost struct {
 	core          tabscore.SearchState
+	escape        mount.EscapePress
 	openView      tabItemList
 	recentView    recentEntryList
 	openSig       *ui.Signal[bool]
@@ -343,9 +344,8 @@ func renderTabSearchTrigger(st *tabsState) {
 		btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
 	}
 
-	st.bindButtonClick(btn, func() bool { return st.isDisabledPeek() }, func() {
-		st.search.toggle(st)
-	})
+	st.search.escape.Bind(btn)
+	st.bindButtonClick(btn, func() bool { return st.isDisabledPeek() }, func() { st.search.toggle(st) })
 
 	st.searchTriggerEl = btn
 	st.search.triggerInView = btn.InView(ui.InViewOptions{})
@@ -418,6 +418,9 @@ func mountTabSearchPopover(st *tabsState) {
 						if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
 							return true
 						}
+						if k.Repeat {
+							return true
+						}
 						st.search.syncCoreOpenQuery()
 						if st.search.core.HandleEscape() {
 							st.search.querySig.Set("")
@@ -426,14 +429,12 @@ func mountTabSearchPopover(st *tabsState) {
 							}
 							return true
 						}
+						st.search.escape.Take()
 						st.search.close(st, true)
 						return true
 					}
 					if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
-						if st.c.FocusTakesText() {
-							return false
-						}
-						if st.searchOpts != nil && st.searchOpts.EnableShortcut {
+						if !st.c.FocusTakesText() && st.searchOpts != nil && st.searchOpts.EnableShortcut {
 							st.search.close(st, true)
 							return true
 						}

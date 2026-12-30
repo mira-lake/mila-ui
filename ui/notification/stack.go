@@ -150,7 +150,7 @@ type viewportController struct {
 	pendingAnnounces         map[uint64]pendingTuckedAnnounce
 	recentHolds              map[string]recentHold
 	holdBatchGen             uint64
-	hoverMaxSpan             float32
+	hoverSlot                float32
 	gapHovered               bool
 	hoverFlushGen            uint64
 	pendingRemovalHoverFlush bool
@@ -336,6 +336,9 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		vp.shrinking.Set(false)
 	}
 	vp.cardsSig.Set(cur)
+	if !seen && vp.hoverSlot > 0 {
+		vp.trimHolds(cur, vp.hoverSlot)
+	}
 	if !seen && len(cur) > 1 && vp.followingTail() {
 		vp.scroll.ScrollTo(0, math.MaxFloat32)
 	}
@@ -400,8 +403,8 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 			delta += removedHeight + stackGap
 		}
 		if delta > 0 {
-			if deferReflow && vp.hoverMaxSpan <= 0 {
-				vp.hoverMaxSpan = vp.stackSpan(cur)
+			if deferReflow {
+				vp.hoverSlot = removedHeight + stackGap
 			}
 			if neighborIdx, ok := vp.reflowNeighborIndex(idx, len(cur)); ok {
 				if neighborIdx > idx {
@@ -413,9 +416,6 @@ func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 					prevHold := max(0, neighbor.holdSpace.Peek())
 					total := prevHold + delta
 					if deferReflow {
-						if limit := vp.maxNeighborHold(next, neighborIdx); total > limit {
-							total = limit
-						}
 						paintutil.Snap(neighbor.holdSpace, total)
 						neighbor.sliding.Set(false)
 						absorbed = total > 0
@@ -608,7 +608,7 @@ func (vp *viewportController) scheduleHoverFlush() {
 		if vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(false)
 		}
-		vp.hoverMaxSpan = 0
+		vp.hoverSlot = 0
 		vp.collapseHeldSpaces(vp.cardsSig.Peek())
 		if vp.state != nil {
 			vp.state.syncTimers()
@@ -767,6 +767,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 				return
 			}
 			cards := vp.cardsSig.Peek()
+			vp.fitHolds(cards)
 			if len(vp.pendingAnnounces) > 0 {
 				tuckedEligible := vp.stack == StackCollapsible && (vp.expanded == nil || !vp.expanded.Peek())
 				for i, card := range cards {
@@ -983,7 +984,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 		clear(vp.presentedSeq)
 		clear(vp.pendingAnnounces)
 		clear(vp.recentHolds)
-		vp.hoverMaxSpan = 0
+		vp.hoverSlot = 0
 		vp.holdBatchGen++
 		vp.hoveredSig.Set(false)
 		if vp.state != nil && vp.state.vp == vp {

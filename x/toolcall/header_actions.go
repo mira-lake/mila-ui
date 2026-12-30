@@ -53,10 +53,10 @@ func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCall
 			pt.FocusRing(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
 		})
 	}
-	mount.BindGuardedClick(head, func() bool {
-		return !env.syncDisabled() && !env.gate.Peek().Hidden
-	}, func() {
-		expanded.Set(!expanded.Peek())
+	mount.BindGuardedToggle(head, expanded.Peek, func() {
+		if !env.syncDisabled() && !env.gate.Peek().Hidden {
+			expanded.Set(!expanded.Peek())
+		}
 	})
 	ui.OnCleanup(func() {
 		box = ui.Element{}
@@ -159,7 +159,7 @@ func (a *toolHeaderActions) bindButton(
 		rev := generation()
 		return func() bool { return generation() == rev }
 	})
-	el.OnClick(func() {
+	el.OnKey(mount.RepeatActivation).OnClick(func() {
 		if blocked() || !alive || env.gate.Peek().Hidden || env.syncDisabled() {
 			return
 		}
