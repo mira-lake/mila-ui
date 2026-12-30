@@ -547,6 +547,7 @@ func dateField(
 			}
 
 			var preview ui.Reader[calendarcore.PreviewState]
+			var keyPick, focusApply bool
 			ui.ScrollView().
 				BaseStyle(dateCalendarScrollBase).
 				KeepScrollbars(true).
@@ -565,6 +566,8 @@ func dateField(
 							return false
 						}
 						if cfg.confirm {
+							focusApply = cfg.mode == Range && state.draft.End.IsZero() && !v.End.IsZero() && keyPick
+							keyPick = false
 							state.setDraftWithAnchor(v, pickedDay)
 							return sameSession()
 						}
@@ -583,10 +586,19 @@ func dateField(
 						return false
 					})
 					mount.BindLabel(cal, cfg.label)
+					if cfg.confirm && cfg.mode == Range {
+						clearKeyPick := func() { keyPick = false }
+						mount.ObserveInput(cal, func(ev ui.InputEvent) {
+							keyPick = ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 && !ev.Repeat || ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace
+							if cur := ctx.Value(); keyPick && cur != nil {
+								cur.Post(clearKeyPick)
+							}
+						})
+					}
 				})
 
 			if cfg.confirm {
-				mountDateFieldFooter(ctx, trig.tokens, state, preview, panelLayoutMemo, cfg, sameSession, edit, resolveDraft, peekResolvedDraft, commitClose)
+				mountDateFieldFooter(ctx, trig.tokens, state, preview, panelLayoutMemo, cfg, sameSession, edit, resolveDraft, peekResolvedDraft, commitClose, &focusApply)
 			}
 		})
 	}, ui.Placement{
@@ -788,6 +800,7 @@ func mountDateFieldFooter(
 	resolveDraft func() CalendarValue,
 	peekResolvedDraft func() CalendarValue,
 	commitClose func(func() (CalendarValue, bool)),
+	focusApply *bool,
 ) {
 	summaryMemo := ui.NewMemo(func() string {
 		if cfg.mode != Range {
@@ -821,6 +834,12 @@ func mountDateFieldFooter(
 				},
 			).Disabled(func() bool {
 				return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(resolveDraft().DateRange)
+			}).OnKey(mount.RepeatActivation)
+			ui.Effect(func() {
+				if state.draftGet(); *focusApply && sameSession() && applyBtn.Valid() {
+					applyBtn.Focus(ui.FocusOptions{FocusVisible: true})
+				}
+				*focusApply = false
 			})
 			applyBlocked := mount.GuardTargetRelease(applyBtn, func() func() bool {
 				if !edit() {
