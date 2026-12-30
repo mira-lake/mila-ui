@@ -147,13 +147,17 @@ func (r *review) markers(c *ui.Context, b *block, editing func() *draft) {
 		if !found {
 			return
 		}
-		ui.Row().Style(s.Gap(theme.SpaceHairline), s.MaxWidth(s.Percent(36)), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Gap(theme.SpaceHairline), s.Width(s.Fill), s.Wrap(true), s.Justify(s.End)).Children(func() {
 			for i, n := range r.notes.Peek() {
 				if n.block != b {
 					continue
 				}
 				tip := func() string { return n.state.Notes()[0].Comment }
-				marker := button.Button(fmt.Sprintf("#%d", i+1), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}).Tooltip(tip).OnClick(func() { focus(n.view) })
+				marker := button.Button(fmt.Sprintf("#%d", i+1), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}).Tooltip(tip).OnClick(func() {
+					if n.locate != nil {
+						n.locate()
+					}
+				})
 				n.marker = marker
 				ui.OnCleanup(func() {
 					if n.marker == marker {

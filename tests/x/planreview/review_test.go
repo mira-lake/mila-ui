@@ -123,7 +123,14 @@ func TestSelectionAndRemount(t *testing.T) {
 	}, testkit.WithSize(800, 620), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(4)
-	h.DragBetween(491, 127, 560, 127, 6)
+	var paragraph ui.Rect
+	for _, node := range h.AccessAll() {
+		if node.Name == "echo echo" && node.Bounds.X > 440 && node.Bounds.Y > paragraph.Y {
+			paragraph = node.Bounds
+		}
+	}
+	y := paragraph.Center().Y
+	h.DragBetween(paragraph.X+39, y, paragraph.X+108, y, 6)
 	h.SettleFrames(5)
 	if !h.HasExactText("Comment") {
 		t.Fatalf("selection: %v", h.AccessAll())
@@ -141,7 +148,7 @@ func TestSelectionAndRemount(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	edit := func(value string) {
-		h.DragBetween(455, 127, 485, 127, 6)
+		h.DragBetween(paragraph.X+3, y, paragraph.X+33, y, 6)
 		h.SettleFrames(4)
 		h.MustClick("Edit block")
 		h.SettleFrames(3)
@@ -219,7 +226,13 @@ func TestLongPlanReadingPosition(t *testing.T) {
 	if after := first(); before != after || after >= 0 {
 		t.Fatalf("reopen moved from %g to %g", before, after)
 	}
-	h.DragBetween(20, 133, 100, 133, 5)
+	for _, node := range h.AccessAll() {
+		if node.Name == "Step in the plan." && node.Bounds.Y > 100 && !node.Offscreen {
+			line := node.Bounds
+			h.DragBetween(line.X+8, line.Center().Y, line.X+88, line.Center().Y, 5)
+			break
+		}
+	}
 	h.SettleFrames(4)
 	if !h.HasText("Edit block") {
 		t.Fatal("selection missing after scrolling")

@@ -10,11 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -74,67 +76,110 @@ func Card(st *State, o CardOptions) ui.Element {
 					return
 				}
 				r := st.bind(p)
-				surface.InfoCard().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-						ui.Icon(icons.FileText()).Style(s.Width(16), s.Height(16))
-						if p.Phase == Replaced {
-							ui.Text(func() string { return strings.Trim(strings.Join([]string{p.Result, r.counts(l)}, " · "), " ·") }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-						} else {
-							ui.Text(p.Title).Style(theme.TextRoleStyle(theme.TextSubheading), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-						}
-						if o.OnOpen != nil {
-							r.openButton = action(l.t("Open plan", "打开计划"), button.Quiet, o.OnOpen).Key("plan-open")
-							el := r.openButton
-							ui.OnCleanup(func() {
-								if r.openButton == el {
-									r.openButton = ui.Element{}
-								}
-							})
-						}
-					})
+				surface.InfoCard().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0), s.Gap(0), s.Overflow(s.Clip)).Children(func() {
+					r.header(p, l, o.OnOpen)
 					if p.Phase == Replaced {
 						return
 					}
-					ui.Text(func() string {
-						if p.Phase == Writing {
-							for line := range strings.SplitSeq(p.Markdown, "\n") {
-								if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-									return line
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceControl), s.Gap(theme.SpaceTight)).Children(func() {
+						ui.Text(func() string {
+							if p.Phase == Writing {
+								for line := range strings.SplitSeq(p.Markdown, "\n") {
+									if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+										return line
+									}
 								}
 							}
-						}
-						for _, b := range r.blocks {
-							if text := strings.TrimSpace(b.text.Get()); text != "" && !strings.HasPrefix(text, "#") {
-								return text
+							for _, b := range r.blocks {
+								if text := strings.TrimSpace(b.text.Get()); text != "" && !strings.HasPrefix(text, "#") {
+									return text
+								}
 							}
+							return ""
+						}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
+						if p.Phase == Writing {
+							return
 						}
-						return ""
-					}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
-					if p.Phase == Writing {
-						ui.Text(l.t("Writing plan…", "正在写计划…")).Style(muted())
-						return
-					}
-					ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
-					r.feedback(l, p, o.OnOpen)
-					if p.Phase == Decided {
-						icon := icons.CircleCheck()
-						if r.pending == Reject {
-							icon = icons.CircleX()
+						ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
+						r.feedback(l, p, o.OnOpen)
+						if p.Phase == Ready && p.Error != "" {
+							failureMessage(p.Error)
 						}
-						status(icon, p.Result, false)
-						return
-					}
-					if p.Error != "" {
-						status(icons.CircleAlert(), p.Error, true)
-					}
-					if o.OnDecide != nil || p.Phase == Submitting {
-						r.decisions(o, p, l)
+					})
+					if p.Phase == Submitting || p.Phase == Ready && o.OnDecide != nil {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline), s.Padding(theme.SpaceTight, theme.SpaceControl),
+							sectionBand(), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+							r.decisions(o, p, l)
+						})
 					}
 				})
 			})
 		})
 	})
 	return root
+}
+
+func sectionBand() s.Attr {
+	return theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.Background(t.Surface.Subtle), s.BorderColor(t.PanelBorder()))
+	})
+}
+
+func (r *review) header(p *Plan, l language, open func()) {
+	label := l.t("Your decision", "待你决定")
+	badge := tag.Options{Size: tag.Micro, Tone: func() tag.Tone { return tag.Processing }}
+	switch p.Phase {
+	case Writing:
+		label = l.t("Writing", "正在写")
+	case Submitting:
+		label = l.t("Submitting", "提交中")
+	case Decided:
+		label = p.Result
+		if label == "" {
+			label = l.t("Execution started", "已开始执行")
+		}
+		badge.Tone = func() tag.Tone { return tag.Success }
+		badge.Icon = icons.CircleCheck
+		if r.pending == Reject {
+			if p.Result == "" {
+				label = l.t("Rejected", "已拒绝")
+			}
+			badge.Tone = nil
+			badge.Icon = icons.CircleX
+		}
+	case Replaced:
+		label = p.Result
+		if label == "" {
+			label = l.t("Revision requested", "已要求修改")
+		}
+		badge.Tone = nil
+	}
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Padding(0, theme.SpaceTight, 0, theme.SpaceControl), s.Gap(theme.SpaceInline), sectionBand())
+	if p.Phase != Replaced {
+		row.Style(s.BorderWidth(0, 0, 1, 0))
+	}
+	row.Children(func() {
+		ui.Icon(icons.FileText()).Style(s.Size(16), s.NoShrink(true), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })))
+		title := func() string {
+			if p.Phase == Replaced {
+				if count := r.counts(l); count != "" {
+					return p.Title + " · " + count
+				}
+			}
+			return p.Title
+		}
+		ui.Text(title).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).TooltipTruncated()
+		tag.Tag(label, badge).Style(s.MaxWidth(s.Percent(42)), s.MinWidth(0)).TooltipTruncated()
+		if open != nil {
+			el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.NoShrink(true))
+			r.openButton = el
+			ui.OnCleanup(func() {
+				if r.openButton == el {
+					r.openButton = ui.Element{}
+				}
+			})
+		}
+	})
 }
 
 func (r *review) counts(l language) string {
@@ -169,11 +214,7 @@ func (r *review) feedback(l language, p *Plan, open func()) {
 				ui.For(r.notes.Get, func(n *note) int { return n.id }, func(n *note) {
 					n.view = ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Focusable()
 					view := n.view
-					ui.OnCleanup(func() {
-						if n.view == view {
-							n.view = ui.Element{}
-						}
-					})
+					bindFeedbackFlash(n, view)
 					n.view.Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Children(func() {
 							label := func() string { return fmt.Sprintf("#%d", slices.Index(r.notes.Get(), n)+1) }
@@ -212,19 +253,19 @@ func (r *review) feedback(l language, p *Plan, open func()) {
 	})
 	if p.Phase == Ready || p.Phase == Submitting {
 		msg := l.t("Overall feedback", "整体意见")
-		textarea.TextArea(r.overall, textarea.Options{ReadOnly: prop.Flag(p.Phase == Submitting), Label: prop.Str(msg), Placeholder: prop.Str(msg), MinLines: 1, MaxLines: 4, Size: theme.ControlSmall}).Key("plan-overall")
+		textarea.TextArea(r.overall, textarea.Options{Borderless: true, ReadOnly: prop.Flag(p.Phase == Submitting), Label: prop.Str(msg), Placeholder: prop.Str(msg), MinLines: 1, MaxLines: 4, Size: theme.ControlSmall}).Key("plan-overall").Style(s.Padding(theme.SpaceInline, theme.SpaceTight), s.MinHeight(32), theme.Style(func(t *theme.Tokens) s.Attr {
+			return s.Of(s.Background(t.Surface.Inset), s.Radius(t.Radius.Control), s.BorderWidth(1), s.BorderColor(t.Border.Subtle), s.Focused(s.BorderColor(t.Status.Info.Mark)))
+		}))
 	} else if r.overall.Peek() != "" {
 		ui.Text(r.overall.Get)
 	}
 }
 
-func status(icon *ui.SVG, text string, failed bool) {
+func failureMessage(text string) {
 	row := ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline), s.Align(s.Center))
-	if failed {
-		row.Style(s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Text })))
-	}
+	row.Style(s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Text })))
 	row.Children(func() {
-		ui.Icon(icon).Style(s.Size(16), s.NoShrink(true))
+		ui.Icon(icons.CircleAlert()).Style(s.Size(16), s.NoShrink(true))
 		ui.Text(text).Style(s.MinWidth(0), s.Grow(1), theme.TextRoleStyle(theme.TextBody))
 	})
 }
@@ -237,14 +278,19 @@ func editComment(n *note, l language) {
 	label := l.t("Edit comment", "修改意见")
 	ui.DynamicOn(edit.Get, func(on bool) {
 		if !on {
-			read = button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
+			read = button.Button(func() string {
+				if text := strings.TrimSpace(value.Get()); text != "" {
+					return label + " · " + text
+				}
+				return label
+			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
 				ui.Text(func() string {
 					if strings.TrimSpace(value.Get()) == "" {
 						return label
 					}
 					return value.Get()
 				}).Style(s.Width(s.Fill), theme.TextRoleStyle(theme.TextBody), s.LineHeight(1.5))
-			}}).Style(s.Width(s.Fill), s.Height(s.Auto), s.MinHeight(0), s.Padding(theme.SpaceMicro, 0), s.Justify(s.Start)).Description(value.Get).OnClick(func() { edit.Set(true) })
+			}}).Style(s.Width(s.Fill), s.Height(s.Auto), s.MinHeight(0), s.Padding(theme.SpaceMicro, 0), s.Justify(s.Start)).OnClick(func() { edit.Set(true) })
 			return
 		}
 		close := func() { edit.Set(false); overlay.AfterLayout(c, func() { focus(read) }) }
@@ -313,5 +359,34 @@ func (r *review) decisions(o CardOptions, p *Plan, l language) {
 			bind(main.Key("plan-run"), Execute)
 			menu.BuildPopup(parts, []menu.MenuGroup{{ID: "execution", Items: entries}}, menu.Options{Placement: menu.BelowEnd, Label: options, OnAction: func(id string) { send(Action(id)) }}, true)
 		})
+	})
+}
+
+func bindFeedbackFlash(n *note, view ui.Element) {
+	c := ui.Current()
+	active := ui.NewSignal(false)
+	var cancel func()
+	view.Style(theme.Style(func(t *theme.Tokens) s.Attr {
+		if active.Get() {
+			return s.Of(s.Background(t.InlineWash(t.Accent.Blue)), s.Radius(t.Radius.Control))
+		}
+		return s.Background(s.Transparent)
+	}))
+	n.locate = func() {
+		focus(view)
+		if cancel != nil {
+			cancel()
+		}
+		active.Set(true)
+		cancel = c.After(paintutil.RevealSweepDuration, func() { active.Set(false) })
+	}
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+		if n.view == view {
+			n.view = ui.Element{}
+			n.locate = nil
+		}
 	})
 }

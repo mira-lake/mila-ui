@@ -68,7 +68,7 @@ func TestReleaseOutsideAndCompleteDraft(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 	f.SettleFrames(3)
-	f.MustClick("Edit comment")
+	f.MustClick("Edit comment · Before")
 	f.SettleFrames(3)
 	f.Key(ui.Ctrl, ui.KeyA)
 	f.Type("Updated")
@@ -157,5 +157,24 @@ func TestDecisionWithDraftStillBoundToPress(t *testing.T) {
 	f.MustClick("Run plan")
 	if len(f.sent) != 1 || len(f.sent[0].Comments) != 0 {
 		t.Fatal("draft crossed versions")
+	}
+}
+
+func TestPanelKeepsReadingWidthWithMarkers(t *testing.T) {
+	f := mountReview(t)
+	if !f.HasExactText("Plan") || !f.HasExactText("Your decision") {
+		t.Fatal("missing panel or status")
+	}
+	before := f.MustFind("First paragraph")
+	f.selectBlock("First paragraph", false, "Comment")
+	f.Type("Check this step")
+	f.Key(0, ui.KeyEscape)
+	f.SettleFrames(4)
+	f.MustAccessByRole(ui.RoleButton, "Edit comment · Check this step")
+	if after := f.MustFind("First paragraph"); after.X != before.X || after.W != before.W {
+		t.Fatalf("marker changed the reading column: %v to %v", before, after)
+	}
+	if node, ok := f.AccessByRole(ui.RoleGroup, "Review"); !ok || node.Bounds.X < 440 {
+		t.Fatal("panel lost its accessible name")
 	}
 }

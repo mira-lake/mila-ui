@@ -38,7 +38,12 @@ func Panel(st *State, o PanelOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+	root := ui.Column().Role(ui.RoleGroup).Label(func() string {
+		if p := o.Plan(); p != nil {
+			return p.Title
+		}
+		return ""
+	}).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Base })))
 	closePanel := func() {
 		if o.OnClose != nil {
 			r := st.current
@@ -69,10 +74,10 @@ func Panel(st *State, o PanelOptions) ui.Element {
 				if o.OnClose != nil {
 					close = closePanel
 				}
-				surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str(p.Title), Status: prop.Str(p.Version), Narrow: true, OnClose: close})
+				surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str(l.t("Plan", "计划")), Status: prop.Str(p.Version), Narrow: true, OnClose: close})
 				scroll := ui.ScrollView().TrackScroll(r.scroll).Key("plan-scroll").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 				scroll.Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceControl), s.Padding(theme.SpaceControl)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup), s.Padding(theme.SpaceSection, theme.SpacePanel)).Children(func() {
 						if p.Phase == Writing {
 							opt := readingOptions()
 							opt.WrapCode = true
@@ -85,14 +90,14 @@ func Panel(st *State, o PanelOptions) ui.Element {
 							}, opt).Style(s.Width(s.Fill), s.MinWidth(0))
 							return
 						}
-						if p.Phase == Ready {
-							ui.Text(l.t("Select text to edit or comment", "选中文字即可修改或写意见")).Style(muted())
-						}
 						for _, b := range r.blocks {
 							r.renderBlock(c, p, b, o, l)
 						}
 					})
 				})
+				if p.Phase == Ready {
+					ui.Text(l.t("Select text to edit or comment", "选中文字即可修改或写意见")).Style(muted(), s.Padding(theme.SpaceTight, theme.SpacePanel), s.Width(s.Fill), s.NoShrink(true), sectionBand(), s.BorderWidth(1, 0, 0, 0))
+				}
 			}, func(a, b *Plan) bool {
 				return a == b || a != nil && b != nil && a.Phase == Writing && b.Phase == Writing && a.ID == b.ID && a.Version == b.Version && a.Title == b.Title
 			})
@@ -136,7 +141,7 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 			}
 			return nil
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Show(func() bool { d := editing(); return !expanded.Get() && (d == nil || d.selection != nil) }, func() {
 					reader = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Selectable().CopyData(md.CopyData)
@@ -168,7 +173,7 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 					})
 				})
 			})
-			r.markers(c, b, editing)
+			ui.Column().Style(s.Width(52), s.NoShrink(true)).Children(func() { r.markers(c, b, editing) })
 		})
 		r.detachedNotes(b, l)
 		ui.DynamicOn(editing, func(d *draft) {

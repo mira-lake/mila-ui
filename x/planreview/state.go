@@ -159,6 +159,7 @@ type note struct {
 	item                 annotation.Note
 	state                annotation.State
 	reader, view, marker ui.Element
+	locate               func()
 }
 
 type draft struct {
