@@ -370,9 +370,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), relayout func()) ui.Element {
+func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout}, nil, bindReplace)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout, replaceAll: replaceAll}, nil, bindReplace)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -444,9 +444,10 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 }
 
 type findLayout struct {
-	reader   bool
-	docked   func() bool
-	relayout func()
+	replaceAll func()
+	reader     bool
+	docked     func() bool
+	relayout   func()
 }
 
 func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
@@ -627,6 +628,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				})
 				el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
 				replaceKeys := p.bindPanelInput(el, hub, f.ReplacementInput, f.Close)
+				replaceAll := f.ReplaceAll
+				if layout.replaceAll != nil {
+					replaceAll = layout.replaceAll
+					replaceKeys.OnShortcut(el.Element, ui.Cmd, ui.KeyEnter, replaceAll)
+				}
 
 				if queryKeys != nil && queryEl != nil {
 					queryKeys.OnShortcut(queryEl.Element, 0, ui.KeyTab, func() {
@@ -648,7 +654,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 						}).KeepFocus(), action)
 					}
 					replaceButton("codeEditorReplaceOne", f.Replace)
-					replaceButton("codeEditorReplaceAll", f.ReplaceAll)
+					replaceButton("codeEditorReplaceAll", replaceAll)
 				})
 			}
 			ui.Show(func() bool {

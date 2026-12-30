@@ -122,6 +122,18 @@ func (v *viewer) live() bool {
 		cfg.layout == layout && cfg.editable == editable
 }
 
+func (v *viewer) toggleExpansion() {
+	d := v.d
+	if d.ExpandUnchanged {
+		d.CollapseAll()
+	} else {
+		d.ExpandAll()
+	}
+	v.scope.Reset()
+	v.expansion.Set(v.expansion.Peek() + 1)
+	v.publish()
+}
+
 func (v *viewer) toolbar() {
 	d, o := v.d, v.o
 	tool := func(key string, icon *ui.SVG, on func() bool, run func()) ui.Element {
@@ -186,16 +198,7 @@ func (v *viewer) toolbar() {
 			}).Disabled(o.Layout != nil && o.OnLayoutChange == nil)
 			tool("codeBlockWrap", icons.WrapText(), func() bool { return v.config.Get().wrap }, func() { d.Wrap = !d.Wrap; v.publish() })
 			tool("codeBlockNumbers", icons.ListOrdered(), func() bool { return !v.config.Get().noNumbers }, func() { d.NoLineNumbers = !d.NoLineNumbers; v.publish() })
-			tool("diffExpand", icons.UnfoldVertical(), func() bool { return v.config.Get().expanded }, func() {
-				if d.ExpandUnchanged {
-					d.CollapseAll()
-				} else {
-					d.ExpandAll()
-				}
-				v.scope.Reset()
-				v.expansion.Set(v.expansion.Peek() + 1)
-				v.publish()
-			})
+			tool("diffExpand", icons.UnfoldVertical(), func() bool { return v.config.Get().expanded }, func() { v.toggleExpansion() })
 			find := func() bool { return len(v.panels.find.Get()) > 0 }
 			line := func() bool { return len(v.panels.line.Get()) > 0 }
 			tool("codeBlockFind", icons.Search(), find, func() { v.togglePanel(editor.Find) }).Expanded(find)

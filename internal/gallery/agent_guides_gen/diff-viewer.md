@@ -39,6 +39,7 @@ Split and unified native diff viewer and isolated read-only diff preview around 
 
 ## Layout & Sizing
 
+- Find counts omit folded lines until Replace All expands the context and replaces matches in the new text within the search scope.
 - `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default; `ReadOnlyPreview` defaults to 220 DIP) unless `FitContent` is enabled on `*editor.DiffState`. Empty comparisons reserve the configured height for find and go-to-line panels. An open find bar follows New's editing permission.
 - In split view, `GutterMarks` reserve equal space on both sides and intraline highlights follow paired lines. With `Connectors`, each pane outlines its own changed rows and hunk actions follow the New pane. Collapsed rows have a single set of expansion controls. Native warning and connector colors take precedence over gutter tints. Empty-side line-zero notes render once.
 - Partial patches reserve overlay space for the largest file coordinate seen in mounted hunk headers. A later header can increase this width.

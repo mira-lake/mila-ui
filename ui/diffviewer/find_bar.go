@@ -30,12 +30,38 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		})
 	}
 
+	// The native finder sees newly revealed lines only after layout.
+	d := v.d
+	old, next := d.Old, d.New
+	var pending bool
+	replaceAll := func() {
+		if pending || !v.live() || !d.Editable || !f.CanReplace() {
+			return
+		}
+		last := d.New.LineCount() - 1
+		if v.shownEnd(editor.DiffNew, 0, last, d.LineTop(editor.DiffNew, 0)) == last {
+			f.ReplaceAll()
+			return
+		}
+		pending = true
+		v.toggleExpansion()
+	}
+	ui.AfterFrame(func() {
+		if !pending {
+			return
+		}
+		pending = false
+		if v.live() && d.Old == old && d.New == next && d.ExpandUnchanged &&
+			d.Editable && d.BarOpen() && f.Replacing().Peek() && f.CanReplace() {
+			f.ReplaceAll()
+		}
+	})
 	refocus := bar != slot && ui.Untrack(bar.FocusWithin)
 	v.panel(slot, "codeBlockFind", func() {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, bindReplace, func() {
+		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, bindReplace, replaceAll, func() {
 			// The native placer owns the strip's bounds.
 			bar.Relayout()
 			v.d.Refresh()
