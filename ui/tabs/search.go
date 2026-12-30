@@ -418,6 +418,9 @@ func mountTabSearchPopover(st *tabsState) {
 						if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
 							return true
 						}
+						if k.Repeat {
+							return true
+						}
 						st.search.syncCoreOpenQuery()
 						if st.search.core.HandleEscape() {
 							st.search.querySig.Set("")
@@ -426,21 +429,18 @@ func mountTabSearchPopover(st *tabsState) {
 							}
 							return true
 						}
+						st.search.escape.Take()
 						st.search.close(st, true)
 						return true
 					}
 					if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
-						if st.c.FocusTakesText() {
-							return false
-						}
-						if st.searchOpts != nil && st.searchOpts.EnableShortcut {
+						if !st.c.FocusTakesText() && st.searchOpts != nil && st.searchOpts.EnableShortcut {
 							st.search.close(st, true)
 							return true
 						}
 					}
 					return false
 				})
-				st.search.escape.Panel(panel)
 			},
 			OnDismiss: func() {
 				// Outside click / window dismiss closes the popover and clears

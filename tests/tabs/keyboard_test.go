@@ -14,10 +14,13 @@ func TestDeleteClosesOneTabPerPress(t *testing.T) {
 	rows := ui.NewSignalFunc(gestureItems(), nil)
 	selected := ui.NewSignal("a")
 	var closed string
+	accept := false
 	h := searchFromBefore(t, func() {
 		tabs.Tabs(selected, rows, tabs.Options{OnClose: func(id string) {
 			closed += id
-			rows.Set(rows.Peek()[1:])
+			if accept {
+				rows.Set(rows.Peek()[1:])
+			}
 		}})
 	})
 	h.KeyPress(0, ui.KeyRight)
@@ -26,6 +29,13 @@ func TestDeleteClosesOneTabPerPress(t *testing.T) {
 	if !h.Focused("Charlie") {
 		t.Fatal("held arrow did not advance twice")
 	}
+	h.KeyPress(0, ui.KeyDelete)
+	h.KeyRepeat(0, ui.KeyDelete)
+	h.KeyRelease(0, ui.KeyDelete)
+	if closed != "c" || !h.Focused("Charlie") {
+		t.Fatalf("declined close received %q, want one request for Charlie", closed)
+	}
+	accept, closed = true, ""
 	h.Key(0, ui.KeyHome)
 	h.KeyPress(0, ui.KeyDelete)
 	h.Advance(550 * time.Millisecond)
@@ -58,15 +68,48 @@ func TestHeldEscapeDismissesOnlyTabSearch(t *testing.T) {
 	if !h.MustAccessByRole(ui.RoleTextField, "Find").Focused {
 		t.Fatal("search did not open")
 	}
-	h.KeyPress(0, ui.KeyEscape)
-	h.Advance(550 * time.Millisecond)
-	h.KeyRepeat(0, ui.KeyEscape)
-	h.KeyRelease(0, ui.KeyEscape)
+	holdEscape := func() {
+		h.KeyPress(0, ui.KeyEscape)
+		h.Advance(550 * time.Millisecond)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.KeyRelease(0, ui.KeyEscape)
+	}
+	h.Type("al")
+	holdEscape()
+	if field := h.MustAccessByRole(ui.RoleTextField, "Find"); !field.Focused || field.Value != "" {
+		t.Fatal("first Escape should only clear the query")
+	}
+	holdEscape()
 	if !open.Peek() || !h.MustAccessByRole(ui.RoleButton, "Find").Focused {
 		t.Fatal("held Escape should return to the search trigger inside the dialog")
 	}
 	h.Key(0, ui.KeyEscape)
 	if open.Peek() {
 		t.Fatal("fresh Escape did not dismiss the dialog")
+	}
+}
+
+func TestClearingTabSearchLeavesHostEscapeAlone(t *testing.T) {
+	selected := ui.NewSignal("a")
+	calls := 0
+	h := searchFromBefore(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { calls++ })
+		tabs.Tabs(selected, gestureItems(), tabs.Options{Search: &tabs.TabSearchOptions{Label: prop.Str("Find")}})
+	})
+	h.MustClick("Find")
+	h.Type("al")
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("Alpha") {
+		t.Fatal("Enter did not select Alpha after clearing the query")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	if err := h.Focus("Find"); err != nil {
+		t.Fatal(err)
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if calls != 2 {
+		t.Fatalf("host received %d Escape events, want press and repeat", calls)
 	}
 }
