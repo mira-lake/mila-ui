@@ -96,9 +96,10 @@ func mountCopyButton(
 	}
 	var allow func() bool
 	if !readers.IsNil(srcReader) {
+		generation := mount.OwnerGeneration(srcReader.Get)
 		blocked := mount.GuardTargetRelease(b, func() func() bool {
-			source := srcReader.Peek()
-			return func() bool { return source == srcReader.Peek() }
+			source, owner := srcReader.Peek(), generation()
+			return func() bool { return owner == generation() && source == srcReader.Peek() }
 		})
 		allow = func() bool { return !blocked() }
 	}
