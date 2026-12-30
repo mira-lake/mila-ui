@@ -17,7 +17,6 @@ import (
 func (p *panel) initDrafts() {
 	f := &p.font
 	f.id, f.draft = ui.NewSignal("follow"), ui.NewSignal("")
-	p.tint = ui.NewSignal(p.value.Peek().Theme.Tint)
 	p.themeReset = ui.NewSignal(uint64(0)).OwnedWrite()
 	p.layoutReset = ui.NewSignal(uint64(0)).OwnedWrite()
 
@@ -65,7 +64,7 @@ func (p *panel) resetLayoutDrafts() {
 }
 
 func (p *panel) tintRow(sc *settings.Scope) {
-	var edit settings.SliderEdit
+	edit := &p.tint
 	type tintSnap struct {
 		key        themeKey
 		tint       theme.Tint
@@ -97,7 +96,6 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	)
 
 	emitPreview := func(next theme.Tint) {
-		p.tint.Set(next)
 		if cb := p.opts.OnTintPreview; cb != nil {
 			cb(next)
 		}
@@ -113,7 +111,6 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	syncTint := func(snap tintSnap) {
 		base = snap
 		source.Set(snap.tint)
-		p.tint.Set(snap.tint)
 	}
 	resetTint := func(now tintSnap, restorePreview bool) {
 		previewing = false
@@ -125,23 +122,18 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	}
 	cancel := func() {
 		if previewing {
-			now := peek()
-			resetTint(now, now.key == base.key)
+			previewing = false
+			if now := peek(); now.key == base.key {
+				emitPreview(now.tint)
+			}
 		}
 	}
 	ui.OnCleanup(cancel)
 	var next tintSnap
-	var initialized bool
 	readers.Watch(func() bool {
 		next = read()
-		return initialized && next == base
+		return next == base
 	}, func() {
-		initialized = true
-		if next == base {
-			// A new row can mount after the host changes tint in the same event.
-			p.tint.Set(next.tint)
-			return
-		}
 		if inCommit && next == commitExpected {
 			syncTint(next)
 			return
@@ -156,7 +148,10 @@ func (p *panel) tintRow(sc *settings.Scope) {
 
 	commit := func() {
 		if !valid() || !p.enabled() {
-			cancel()
+			if previewing {
+				now := peek()
+				resetTint(now, now.key == base.key)
+			}
 			return
 		}
 		wasPreviewing := previewing
@@ -190,7 +185,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		}
 	}
 
-	sc.TintRow(&edit, source, settings.TintRowOptions{
+	sc.TintRow(edit, source, settings.TintRowOptions{
 		Title:       p.label("appearanceTintTitle"),
 		Description: p.label("appearanceTintDesc"),
 		Global:      true,
@@ -324,31 +319,33 @@ func (d *readingSizeDraft) commitEdit(sig *ui.Signal[float64], isActive func() b
 	sig.Set(val)
 }
 
+// A reset retires the gesture, but only a different theme supersedes the preview.
+func (d *readingSizeDraft) restorePreview() bool {
+	if !d.editing {
+		return false
+	}
+	if _, now := d.peek(); now.key != d.last.key {
+		return false
+	}
+	d.editing = false
+	if cb := d.p.opts.OnThemeChange; cb != nil && d.last.key != d.base.key {
+		restore := d.baseRaw
+		restore.Mode = normalizeMode(restore.Mode)
+		cb(restore)
+	}
+	return true
+}
+
 func (d *readingSizeDraft) cancelEdit(isActive func() bool) {
 	if !isActive() {
 		return
 	}
 	d.dragging = false
-	if !d.editing {
+	if !d.restorePreview() || !*d.p.alive || !isActive() {
 		return
 	}
-	if _, now := d.peek(); now != d.last {
-		return
-	}
-	d.editing = false
-	d.displayVal.Set(readingSize(d.baseRaw))
-	if cb := d.p.opts.OnThemeChange; cb != nil && d.last != d.base {
-		restore := d.baseRaw
-		restore.Mode = normalizeMode(restore.Mode)
-		cb(restore)
-		if !*d.p.alive || !isActive() {
-			return
-		}
-		if nowRaw, now := d.peek(); now != d.base {
-			resetChanged := now.stateReset != d.base.stateReset || now.layoutReset != d.base.layoutReset
-			d.sync(nowRaw, now, resetChanged)
-		}
-	}
+	raw, now := d.peek()
+	d.sync(raw, now, now.stateReset != d.base.stateReset || now.layoutReset != d.base.layoutReset)
 }
 
 func (d *readingSizeDraft) mountSlider(title func() string) {
@@ -358,12 +355,6 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 		isActive := func() bool {
 			return d.activeSig == sig && gen == d.mountGen
 		}
-		ui.OnCleanup(func() {
-			if isActive() {
-				d.cancelEdit(isActive)
-				d.activeSig = nil
-			}
-		})
 		el := slider.ElasticSlider(sig, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
 			Label:    title,
 			Step:     1,
@@ -371,6 +362,14 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 			OnChange: func() { d.applyPreview(sig, isActive) },
 			OnCommit: func() { d.commitEdit(sig, isActive) },
 			OnCancel: func() { d.cancelEdit(isActive) },
+		})
+		// Retire before the slider's own cleanup can deliver OnCancel.
+		ui.OnCleanup(func() {
+			if isActive() {
+				d.activeSig = nil
+				d.dragging = false
+				d.restorePreview()
+			}
 		})
 		c := ui.Current()
 		el.OnPointer(func(ev ui.PointerEvent) {
@@ -425,8 +424,13 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		return initialized && next == target
 	}, func() {
 		initialized = true
-		if d.editing && next == d.last {
-			return
+		if d.editing {
+			if next == d.last {
+				return
+			}
+			if d.restorePreview() {
+				nextRaw, next = d.peek()
+			}
 		}
 		if d.editing || next != d.base {
 			resetChanged := next.stateReset != d.base.stateReset || next.layoutReset != d.base.layoutReset

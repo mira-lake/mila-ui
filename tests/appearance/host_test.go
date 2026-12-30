@@ -195,10 +195,14 @@ func TestTintRejectedPreview(t *testing.T) {
 			off.Set(false)
 			h.Frame()
 			want := float64(25)
+			wantCommits := 1
+			if step == "preview" {
+				wantCommits = 0
+			}
 			if step == "accept" {
 				want = 50
 			}
-			if app.Peek().Tint != model.Peek().Theme.Tint ||
+			if commits != wantCommits || app.Peek().Tint != model.Peek().Theme.Tint ||
 				slider().Now != want {
 				t.Fatalf("commits=%d app=%v model=%v slider=%v",
 					commits, app.Peek().Tint,
@@ -263,5 +267,43 @@ func TestReadingSizeUnmountAfterRejectedReturn(t *testing.T) {
 	h.ClickAt(r.Center())
 	if v.Peek().Theme.Typography.ReadingSize != 18 {
 		t.Fatal("fresh size edit failed")
+	}
+}
+
+func TestReadingSizeResetDuringDrag(t *testing.T) {
+	for _, unmount := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unmount=%t", unmount), func(t *testing.T) {
+			st := appearance.NewSettingsState()
+			model := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark}})
+			show := ui.NewSignal(true)
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Show(show, func() {
+					appearance.SettingsPanel(st, model, appearance.SettingsOptions{HidePreview: true, OnThemeChange: func(next theme.AppearanceOptions) {
+						calls++
+						acceptTheme(model)(next)
+					}})
+				})
+			}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			pt := h.MustAccessByRole(ui.RoleSlider, "Reading font size").Bounds.Center()
+			h.Press(pt, 0)
+			if model.Peek().Theme.Typography.ReadingSize != 18 {
+				t.Fatal("missing preview")
+			}
+			st.ResetDrafts()
+			show.Set(!unmount)
+			h.Frame()
+			h.Release(pt)
+			if size := model.Peek().Theme.Typography.ReadingSize; size != 0 || calls != 2 {
+				t.Fatalf("reset size=%v calls=%d", size, calls)
+			}
+			show.Set(true)
+			h.Frame()
+			h.ClickAt(pt)
+			if model.Peek().Theme.Typography.ReadingSize != 18 || calls != 3 {
+				t.Fatal("fresh edit failed")
+			}
+		})
 	}
 }

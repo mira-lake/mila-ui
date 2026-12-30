@@ -21,7 +21,7 @@ type panel struct {
 	state       *SettingsState
 	value       ui.Reader[SettingsValue]
 	opts        SettingsOptions
-	tint        *ui.Signal[theme.Tint]
+	tint        settings.SliderEdit
 	themeReset  *ui.Signal[uint64]
 	layoutReset *ui.Signal[uint64]
 	font        readingFont
@@ -135,7 +135,7 @@ func (p *panel) stage() {
 		ui.Show(st.PreviewExpanded, func() {
 			live := readers.Func[SettingsValue](func() SettingsValue {
 				v := p.value.Get()
-				v.Theme.Tint = p.tint.Get()
+				v.Theme.Tint = p.tint.PreviewTint(v.Theme.Tint)
 				return v
 			})
 			p.workbench(&st.Theme, live, o.AvailableWidth)
@@ -248,7 +248,7 @@ func (p *panel) stage() {
 
 func (p *panel) status() string {
 	t := p.value.Get().Theme
-	tint := p.tint.Get()
+	tint := p.tint.PreviewTint(t.Tint)
 	return i18n.TextFor(string(p.locale()), "appearanceStageStatus", map[string]any{
 		"size": int(math.Round(readingSize(t))),
 		"tint": int(math.Round(float64(tint.Percent(theme.DefaultTintAmount)))),

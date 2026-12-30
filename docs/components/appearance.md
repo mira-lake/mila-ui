@@ -71,7 +71,8 @@ scroll state.
 
 To switch profiles, wrap `ThemePicker` or `SettingsPanel` in `ui.DynamicOn`
 keyed by the active profile identity and pass the matching reader and retained
-state pointers for that profile.
+state pointers for that profile. In `OnTintPreview`, check that the profile
+is still active before applying a preview or restoring its original tint.
 
 Keep `SettingsValue.Theme.Tint` as the committed tint. Apply `OnTintPreview`
 to the window appearance and store the new tint only in `OnTintCommit`.
