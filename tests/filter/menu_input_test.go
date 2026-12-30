@@ -643,3 +643,18 @@ func TestFilterOpenMenuSuspendsPendingFields(t *testing.T) {
 		})
 	}
 }
+
+func TestNarrowMenuOverlapsAddButton(t *testing.T) {
+	var st filter.State
+	h := testkit.New(t, func() { filter.Editor(&st, projectConditions(), fields(), filter.Options{}) }, testkit.WithSize(432, 740), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for range 2 {
+		click(t, h.Tester, ui.RoleButton, "Add filter")
+		add := access(t, h.Tester, ui.RoleButton, "Add filter").Bounds
+		row := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds
+		if row.X >= add.X+add.W || row.X+row.W <= add.X {
+			t.Fatalf("menu row %v detached from Add %v", row, add)
+		}
+		h.Key(0, ui.KeyEscape)
+	}
+}

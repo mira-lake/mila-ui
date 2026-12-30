@@ -66,15 +66,12 @@ func clickRowRenderEqual(a, b clickRowItem) bool {
 		a.isValues == b.isValues
 }
 
-func packClickPlaceKey(narrow, rtl bool, align s.Alignment) uint64 {
+func packClickPlaceKey(rtl bool, align s.Alignment) uint64 {
 	k := uint64(1)
-	if narrow {
+	if rtl {
 		k |= 1 << 1
 	}
-	if rtl {
-		k |= 1 << 2
-	}
-	k |= uint64(align) << 3
+	k |= uint64(align) << 2
 	return k
 }
 
@@ -94,46 +91,26 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 		if !showMenu.Get() {
 			return 0
 		}
-		narrow := env.readNarrow()
 		rtl := env.rtl.Get()
 		sz := winSize.Get()
 		if env.rootSize != nil {
 			_ = env.rootSize.Get()
 		}
 		align := s.Start
-		if narrow {
+		width := filtercore.ClickMenuWidth(sz.Width)
+		aBounds, rBounds := add.Bounds(), env.root.Bounds()
+		if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
 			align = s.End
-		} else {
-			width := filtercore.ClickMenuWidth(sz.Width)
-			aBounds, rBounds := add.Bounds(), env.root.Bounds()
-			if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
-				align = s.End
-			}
 		}
-		return packClickPlaceKey(narrow, rtl, align)
+		return packClickPlaceKey(rtl, align)
 	})
 
 	mount.KeyedUint64(placeKey.Get, func(pk uint64) {
 		if pk == 0 {
 			return
 		}
-		narrow := pk&(1<<1) != 0
-		rtl := pk&(1<<2) != 0
-		align := s.Alignment(pk >> 3)
-		anchor := add
-		if narrow {
-			anchor = env.root
-			// AttachTo treats the whole anchor as inside, but only Add toggles the menu.
-			mount.ObserveInput(anchor, func(ev ui.InputEvent) {
-				if ev.Kind != ui.InputPointerDown || !env.openSig.Peek() {
-					return
-				}
-				r := anchor.Bounds()
-				if !add.Bounds().Contains(ui.Point{X: r.X + ev.X, Y: r.Y + ev.Y}) {
-					env.closeMenu(false, false)
-				}
-			})
-		}
+		rtl := pk&(1<<1) != 0
+		align := s.Alignment(pk >> 2)
 		place := ui.Placement{
 			Side:       ui.SideBottom,
 			Align:      align,
@@ -141,7 +118,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 			EdgeMargin: 12,
 		}
 
-		ui.AttachTo(anchor, place, func(panel ui.Element) {
+		ui.AttachTo(add, place, func(panel ui.Element) {
 			panelAlive := true
 			if env.clickPanel.Valid() && ui.Untrack(env.clickPanel.FocusWithin) {
 				// Re-anchoring an open focused menu: transfer focus to the new
