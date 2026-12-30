@@ -169,7 +169,8 @@ type WorkspaceSession struct {
 type RuntimeTagMode uint8
 
 const (
-	// RuntimeTagHover reveals the runtime tag only when its row is hovered or focused.
+	// RuntimeTagHover reveals the runtime tag only when its row is hovered or
+	// focused and the title leaves room; otherwise it is omitted.
 	RuntimeTagHover RuntimeTagMode = iota
 	// RuntimeTagAlways displays the runtime tag continuously on every session row.
 	RuntimeTagAlways
@@ -196,7 +197,7 @@ type WorkspaceTreeOptions struct {
 	// Session when true). Non-Git projects always render 2 levels.
 	ShowWorktrees bool
 	// RuntimeTagMode selects when session rows show their runtime tag.
-	// Zero value is [RuntimeTagHover] (reveal on hover/focus).
+	// Zero value is [RuntimeTagHover] (reveal on hover/focus when space allows).
 	RuntimeTagMode RuntimeTagMode
 	// HideWorkerBadges suppresses the purple active background worker count
 	// badge on session and worktree rows (zero value shows badges). When true,

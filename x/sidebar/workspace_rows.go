@@ -669,7 +669,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 	mount.KeyedAny(func() any {
 		d := r.data.Get()
 		b := badges{tint: v.o.BadgeTint, jump: d.mode == workspaceSpotlightJump}
-		if v.o.RuntimeTagMode == RuntimeTagAlways || v.o.RuntimeTagMode == RuntimeTagHover && r.showTail() {
+		if v.o.RuntimeTagMode == RuntimeTagAlways {
 			b.runtime = d.session.Runtime
 		}
 		if !v.o.HideWorkerBadges {
@@ -902,24 +902,54 @@ func (r *workspaceRow) sessionLeading() {
 			return 1
 		}))
 	})
-	ui.Text(func() string { return r.data.Get().session.Title }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
-		d, t := r.data.Get(), tok.Get()
-		ink, weight := t.Text.Primary, s.Weight(400)
-		if d.selected {
-			ink, weight = t.Selection.Text, 500
+	ui.Row().Style(
+		s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip),
+		s.Wrap(true), s.Justify(s.SpaceBetween), s.AlignContent(s.Start),
+		s.GapX(theme.SpaceInline), s.GapY(workspaceLayoutMetrics.SessionHeight),
+	).Children(func() {
+		ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.NoShrink(true), s.Height(s.Fill), s.Align(s.Center)).Children(func() {
+			ui.Text(func() string { return r.data.Get().session.Title }).Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
+				d, t := r.data.Get(), tok.Get()
+				ink, weight := t.Text.Primary, s.Weight(400)
+				if d.selected {
+					ink, weight = t.Selection.Text, 500
+				}
+				if d.unread && d.session.Status.Semantics == session.DotMinimal &&
+					(d.session.ProviderIcon == nil || d.session.Status.Saturation == session.DotMonochrome) {
+					weight = 600
+				}
+				if d.dim {
+					ink = t.Text.Secondary
+				}
+				if d.disabled {
+					ink = t.Disabled.Text
+				}
+				return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
+			}))
+		})
+		if r.v.o.RuntimeTagMode == RuntimeTagHover {
+			ui.Show(func() bool {
+				d := r.data.Get()
+				return r.showTail() && d.mode != workspaceSpotlightJump && session.RuntimeText(d.session.Runtime, "") != ""
+			}, func() {
+				ui.Row().HitTest(paintutil.NoHit).AccessHidden(true).Style(s.NoShrink(true), s.Height(s.Fill), s.Align(s.Center), s.PaddingEnd(func() float32 {
+					if !r.v.o.HideWorkerBadges && r.data.Get().session.ActiveWorkers == 0 {
+						return workspaceWorkerSlotWidth + theme.SpaceInline
+					}
+					return 0
+				})).Children(func() {
+					revealAction(session.RuntimeTag(func() session.RuntimeKind { return r.data.Get().session.Runtime }, session.RuntimeOptions{
+						Tint: func() theme.Tint {
+							if r.data.Get().dim {
+								return theme.TintPercent(0)
+							}
+							return r.v.o.BadgeTint
+						},
+					}), r.v.reduced)
+				})
+			})
 		}
-		if d.unread && d.session.Status.Semantics == session.DotMinimal &&
-			(d.session.ProviderIcon == nil || d.session.Status.Saturation == session.DotMonochrome) {
-			weight = 600
-		}
-		if d.dim {
-			ink = t.Text.Secondary
-		}
-		if d.disabled {
-			ink = t.Disabled.Text
-		}
-		return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
-	}))
+	})
 }
 
 func workspaceRevealPeakAlpha(tok theme.Tokens) float32 {
