@@ -263,6 +263,13 @@ has changed. Always check the destination again in the host callback.
 - **`StatusSubmitting`**. The primary button shows progress and ignores
   activation. Submit shortcuts stay inactive until the host changes status.
 
+Once the app accepts a submission, call `State.ClearDraft()` in `OnSubmit`
+before waiting for server confirmation. Deferring the clear with `Post` can
+lose the first characters of the next message. If delivery fails, use
+`State.ReplaceDraft(ev.Text)` only if the same draft is still empty. Wait for
+input method composition to finish before clearing or replacing a draft
+externally.
+
 Clicking Send or Queue calls `OnSubmit` immediately and leaves the editor
 ready for the next message unless the host moves focus. If that click would
 expose Stop in the same spot, the button shows progress for the remainder
