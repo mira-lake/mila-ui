@@ -180,6 +180,7 @@ func renderLineSelectionBar(
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
 	sel editor.DiffLineRange,
+	toggle ui.Element,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -190,8 +191,10 @@ func renderLineSelectionBar(
 	}
 	rangeLabel := formatLineRangeLabelLive(c, sel.Side, lo+1, hi+1)
 
-	ui.Row().Key("selection-bar").Style(
-		s.Width(s.Fill),
+	bar := ui.Row().Key("selection-bar").KeepFocus()
+	(&mount.HandoffOnRemoval{Target: toggle, PreventScroll: true}).WatchWithin(bar)
+	bar.Style(
+		s.NoShrink(true),
 		s.Height(changesSelectionBarHeight),
 		s.MinWidth(0),
 		s.Padding(0, theme.SpaceTight),
@@ -268,8 +271,6 @@ func renderLineSelectionBar(
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
-
-		ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
 		clearLabel := i18n.Live(c, "threadPanelChangesClearSelection")
 		panelchrome.BindClick(button.IconButton(clearLabel, icons.X(), button.Style{

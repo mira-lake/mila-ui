@@ -228,7 +228,7 @@ func renderNoiseGroupSection(
 
 type diffLineSelection struct {
 	lines editor.DiffLineRange
-	ok    bool
+	entry *changeDiffEntry
 }
 
 func renderChangeFileSection(
@@ -283,7 +283,8 @@ func renderChangeFileSection(
 	})
 
 	sec.Children(func() {
-		renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo)
+		selection := ui.NewSignal(diffLineSelection{}).OwnedWrite()
+		renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo, selection)
 
 		ui.Show(expandedMemo, func() {
 			bodyKind := ui.NewMemo(func() int {
@@ -370,19 +371,16 @@ func renderChangeFileSection(
 				var syncSelection func()
 				if o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil {
 					// Native programmatic clears do not fire OnLineSelection.
-					selectionRev := ui.NewSignal(uint64(0))
-					syncSelection = func() { selectionRev.Set(selectionRev.Peek() + 1) }
-					entry.state.OnLineSelection = func(editor.DiffLineRange) { syncSelection() }
-					mount.KeyedAny(func() any {
-						_ = selectionRev.Get()
-						lines, ok := entry.state.SelectedLines()
-						return diffLineSelection{lines, ok}
-					}, func(value any) {
-						sel := value.(diffLineSelection)
-						if item := entryData.Peek(); sel.ok && item != nil {
-							renderLineSelectionBar(state, model, o, item.file, item.identity, item.fileKey, entry, sel.lines)
+					syncSelection = func() {
+						if lines, ok := entry.state.SelectedLines(); ok {
+							selection.Set(diffLineSelection{lines, entry})
+						} else {
+							selection.Set(diffLineSelection{})
 						}
-					})
+					}
+					entry.state.OnLineSelection = func(editor.DiffLineRange) { syncSelection() }
+					syncSelection()
+					ui.OnCleanup(func() { selection.Set(diffLineSelection{}) })
 				} else {
 					entry.state.OnLineSelection = nil
 				}
@@ -508,6 +506,7 @@ func renderStickyFileHeader(
 	o Options,
 	fileKey threadcore.ChangeEntryKey,
 	expandedMemo ui.Reader[bool],
+	selection ui.Reader[diffLineSelection],
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -652,7 +651,7 @@ func renderStickyFileHeader(
 		changeFileMenuAction(state, m.snap.data.RootPath, o, cur.file, m.snap.data.AllowStaging, allowRevert, toggleViewed)(id)
 	}
 	headerRow.Children(func() {
-		panelchrome.BindClick(button.Button(filePath, button.Options{
+		toggle := panelchrome.BindClick(button.Button(filePath, button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
 				Size:    button.Compact,
@@ -686,38 +685,47 @@ func renderStickyFileHeader(
 			}
 		})
 
-		ui.Row().Key("controls").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
-			ui.Show(rowActionsRevealed, func() {
-				ui.Row().Key("row-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
-					if onOpen := changesOpenFileCallback(o); onOpen != nil {
-						openTip := i18n.Live(c, "threadPanelOpenInWorkspace")
-						mount.KeyedBool(func() bool {
-							m, cur := model.Get(), entryData.Get()
-							return cur != nil && state.selected(cur.file, m.snap.data.AllowStaging)
-						}, func(isSelectedFile bool) {
-							btn := panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, nil)
-							bindAction(btn, func() {
-								onOpen(filePath)
+		renderControls := func() {
+			ui.Row().Key("controls").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
+				ui.Show(rowActionsRevealed, func() {
+					ui.Row().Key("row-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
+						if onOpen := changesOpenFileCallback(o); onOpen != nil {
+							openTip := i18n.Live(c, "threadPanelOpenInWorkspace")
+							mount.KeyedBool(func() bool {
+								m, cur := model.Get(), entryData.Get()
+								return cur != nil && state.selected(cur.file, m.snap.data.AllowStaging)
+							}, func(isSelectedFile bool) {
+								btn := panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, nil)
+								bindAction(btn, func() {
+									onOpen(filePath)
+								})
 							})
-						})
-					}
+						}
 
-					renderFileActionsMenu(fileMenuOpen, filePath, fileMenuGroups, fileMenuAction)
+						renderFileActionsMenu(fileMenuOpen, filePath, fileMenuGroups, fileMenuAction)
+					})
+				})
+
+				ui.Row().Key("stats-slot").Style(s.MinWidth(statsColWidth.Get), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+					diffviewer.DiffStats(func() diffviewer.DiffCounts {
+						if cur := entryData.Get(); cur != nil {
+							return changeFileDiffCounts(cur.file)
+						}
+						return diffviewer.DiffCounts{}
+					}, changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
+				})
+
+				mount.KeyedBool(viewedMemo.Get, func(viewed bool) {
+					bindAction(renderChangeViewedButton(filePath, viewedTip, viewed), toggleViewed)
 				})
 			})
-
-			ui.Row().Key("stats-slot").Style(s.MinWidth(statsColWidth.Get), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-				diffviewer.DiffStats(func() diffviewer.DiffCounts {
-					if cur := entryData.Get(); cur != nil {
-						return changeFileDiffCounts(cur.file)
-					}
-					return diffviewer.DiffCounts{}
-				}, changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
-			})
-
-			mount.KeyedBool(viewedMemo.Get, func(viewed bool) {
-				bindAction(renderChangeViewedButton(filePath, viewedTip, viewed), toggleViewed)
-			})
+		}
+		ui.DynamicOn(selection.Get, func(sel diffLineSelection) {
+			if item := entryData.Peek(); sel.entry != nil && item != nil {
+				renderLineSelectionBar(state, model, o, item.file, item.identity, fileKey, sel.entry, sel.lines, toggle)
+				return
+			}
+			renderControls()
 		})
 	})
 
