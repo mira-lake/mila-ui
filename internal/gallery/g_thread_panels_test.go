@@ -1889,3 +1889,56 @@ func TestThreadInfoDiscardDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestThreadInfoStageFilesCloseSelectsRightThenLeftNeighbor(t *testing.T) {
+	var m threadInfoFilesModel
+	tt, _ := threadInfoStageTester(t, m.detail("en"))
+
+	// Open README.md, docs/matrix.md, assets/diagram.svg, preview/summary.html.
+	mustClick(t, tt, "matrix.md")
+	mustClick(t, tt, "diagram.svg")
+	mustClick(t, tt, "summary.html")
+	tt.Frame()
+
+	// Return to leftmost README.md and close it -> must activate right neighbor docs/matrix.md and focus its tab.
+	readmeTab, ok := tt.AccessByRole(ui.RoleTab, "README.md")
+	if !ok {
+		t.Fatal("missing README.md tab")
+	}
+	tt.ClickAt(readmeTab.Bounds.Center())
+	tt.Frame()
+	mustClick(t, tt, "Close: README.md")
+	tt.Frame()
+	if m.ActivePath != "docs/matrix.md" {
+		t.Fatalf("closing README.md activated %q, want docs/matrix.md", m.ActivePath)
+	}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "matrix.md"); !ok || !tab.Focused {
+		t.Fatalf("matrix.md tab not focused after closing README.md: ok=%v focused=%v", ok, tab.Focused)
+	}
+
+	// Close middle matrix.md -> must activate right neighbor assets/diagram.svg and focus its tab.
+	mustClick(t, tt, "Close: matrix.md")
+	tt.Frame()
+	if m.ActivePath != "assets/diagram.svg" {
+		t.Fatalf("closing matrix.md activated %q, want assets/diagram.svg", m.ActivePath)
+	}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); !ok || !tab.Focused {
+		t.Fatalf("diagram.svg tab not focused after closing matrix.md: ok=%v focused=%v", ok, tab.Focused)
+	}
+
+	// Switch to rightmost summary.html and close it -> no right neighbor, falls back to left neighbor diagram.svg.
+	summaryTab, ok := tt.AccessByRole(ui.RoleTab, "summary.html")
+	if !ok {
+		t.Fatal("missing summary.html tab")
+	}
+	tt.ClickAt(summaryTab.Bounds.Center())
+	tt.Frame()
+	mustClick(t, tt, "Close: summary.html")
+	tt.Frame()
+	if m.ActivePath != "assets/diagram.svg" {
+		t.Fatalf("closing rightmost summary.html activated %q, want assets/diagram.svg", m.ActivePath)
+	}
+	if tab, ok := tt.AccessByRole(ui.RoleTab, "diagram.svg"); !ok || !tab.Focused {
+		t.Fatalf("diagram.svg tab not focused after closing summary.html: ok=%v focused=%v", ok, tab.Focused)
+	}
+}

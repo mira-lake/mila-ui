@@ -282,6 +282,7 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 }
 
 func (m *threadInfoFilesModel) closeFiles(paths []string) {
+	nextActive := nextActiveAfterClose(m.openFiles, m.ActivePath, paths)
 	kept := m.openFiles[:0]
 	for _, fp := range m.openFiles {
 		if !stringContains(paths, fp) {
@@ -291,11 +292,10 @@ func (m *threadInfoFilesModel) closeFiles(paths []string) {
 	clear(m.openFiles[len(kept):])
 	m.openFiles = kept
 	if !stringContains(m.openFiles, m.ActivePath) {
-		m.ActivePath = ""
-		m.document = nil
+		m.ActivePath, m.document = "", nil
 		m.State.SelectedPath = ""
-		if len(m.openFiles) > 0 {
-			m.selectFile(m.openFiles[len(m.openFiles)-1])
+		if nextActive != "" {
+			m.selectFile(nextActive)
 			return
 		}
 	}
@@ -745,4 +745,27 @@ func threadInfoFilesCatalogEntry() CatalogEntry {
 		sourceFile: "threadinfo_files.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoFilesDetail() },
 	}
+}
+
+func nextActiveAfterClose(openFiles []string, active string, closing []string) string {
+	activeIdx := slices.Index(openFiles, active)
+	if activeIdx >= 0 && stringContains(closing, active) {
+		for _, fp := range openFiles[activeIdx+1:] {
+			if !stringContains(closing, fp) {
+				return fp
+			}
+		}
+		for i := activeIdx - 1; i >= 0; i-- {
+			if !stringContains(closing, openFiles[i]) {
+				return openFiles[i]
+			}
+		}
+		return ""
+	}
+	for i := len(openFiles) - 1; i >= 0; i-- {
+		if !stringContains(closing, openFiles[i]) {
+			return openFiles[i]
+		}
+	}
+	return ""
 }

@@ -143,8 +143,31 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	}
 
 	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
+	tabButtons := make(map[string]ui.Element)
+	activeTabButton := func() ui.Element {
+		if a := gate.Peek(); a.Hidden || a.Disabled {
+			return ui.Element{}
+		}
+		if snap := snapMemo.Peek(); snap != nil && snap.data.Document != nil {
+			if el := tabButtons[snap.data.Document.Path]; el.Valid() {
+				return el
+			}
+		}
+		return ui.Element{}
+	}
+	tabHandoff := &mount.HandoffOnRemoval{
+		PreventScroll: true,
+		Candidates: func() []ui.Element {
+			if el := activeTabButton(); el.Valid() {
+				return []ui.Element{el}
+			}
+			return nil
+		},
+	}
 	buildSnap := func(d Data, roOpt bool, pw float32, hidden, disabled bool, prior *filesViewSnap) *filesViewSnap {
 		previous := snapMemo.Peek()
+		// Capture viewer focus before prepareFiles/leaveEditor clears it on close.
+		viewerHadFocus := !hidden && !disabled && state.viewerHandle.Valid() && ui.Untrack(state.viewerHandle.FocusWithin)
 		// Reset can rebuild the same mounted snapshot without a new
 		// publication. That refresh must not start a second write.
 		rebind := state.save.queue == nil && previous != nil && previous.data.Document == d.Document
@@ -229,6 +252,19 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		showRow2 := d.Document != nil && !narrowTreeSwap
 		if !showRow2 {
 			state.pathMenuOpen = false
+		}
+		if viewerHadFocus && !narrowTreeSwap && previous != nil && previous.data.Document != nil &&
+			d.RootPath == previous.data.RootPath &&
+			d.Document != nil && d.Document.Path != "" && d.Document.Path != previous.data.Document.Path &&
+			!slices.Contains(openFiles, previous.data.Document.Path) {
+			c.Post(func() {
+				if !c.WindowActive().Peek() || c.WindowHidden().Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+					return
+				}
+				if el := activeTabButton(); el.Valid() {
+					el.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			})
 		}
 
 		if treeVisible && (prior == nil || !prior.treeVisible || prior.narrowTreeSwap != narrowTreeSwap) {
@@ -446,7 +482,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		return owner.Owner() == state && state.save.gate == gate && current != nil && current.RootPath == rootPath
 	}
 	return root.Children(func() {
-		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o, currentRoot)
+		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o, currentRoot, tabButtons, tabHandoff)
 		ui.Show(func() bool { return snapMemo.Get().showRow2 }, func() {
 			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, gate, o)
 		})

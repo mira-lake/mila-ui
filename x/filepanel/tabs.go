@@ -170,6 +170,8 @@ func renderFilesRow1Header(
 	gate *overlay.AvailabilityGate,
 	o Options,
 	currentRoot func(string) bool,
+	tabButtons map[string]ui.Element,
+	tabHandoff *mount.HandoffOnRemoval,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -341,7 +343,7 @@ func renderFilesRow1Header(
 					})
 					tabsRow.Children(func() {
 						ui.For(visiblePathsMemo.Get, func(p string) string { return p }, func(tabPath string) {
-							renderFilesTabItem(state, o, stripSnap, tabPath, closable, midPress, currentRoot)
+							renderFilesTabItem(state, o, stripSnap, tabPath, closable, midPress, currentRoot, tabButtons, tabHandoff)
 						})
 					})
 
@@ -385,6 +387,8 @@ func renderFilesTabItem(
 	closable bool,
 	midPress *tabMiddlePress,
 	currentRoot func(string) bool,
+	tabButtons map[string]ui.Element,
+	tabHandoff *mount.HandoffOnRemoval,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -526,6 +530,15 @@ func renderFilesTabItem(
 				o.OnSelectFile(tabPath)
 			}
 		})
+		if tabButtons != nil {
+			tabButtons[tabPath] = tabBtn
+			ui.OnCleanup(func() {
+				if tabButtons[tabPath] == tabBtn {
+					delete(tabButtons, tabPath)
+				}
+			})
+		}
+		mount.IgnoreInheritedRepeat(tabBtn)
 		if midPress != nil {
 			tabBtn.OnPointer(func(ev ui.PointerEvent) {
 				switch ev.Kind {
@@ -556,10 +569,13 @@ func renderFilesTabItem(
 			panelchrome.BindClick(button.IconButton(func() string { return closeLabel() + ": " + name }, icons.X(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Mini,
-			}).Key("close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
+			}).Key("close").Tooltip(closeLabel).Style(s.NoShrink(true)).OnKey(mount.RepeatActivation), func() {
 				defer state.Refresh()
 				closeFile(state, o, tabPath)
 			})
+		}
+		if tabHandoff != nil {
+			tabHandoff.WatchWithin(tabBox)
 		}
 	})
 

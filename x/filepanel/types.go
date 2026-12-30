@@ -335,7 +335,10 @@ type Options struct {
 	OnSelectFile func(path string)
 	// OnCloseFile reports when the user closes a single open file tab (via its
 	// close button, middle-click, Ctrl/Cmd+W, tab context menu, or preview-slot
-	// replacement).
+	// replacement). When closing the active tab, hosts should activate the next
+	// remaining tab to its right, falling back to the nearest tab on the left;
+	// Panel moves focus to the newly active tab on direct close when the closing
+	// tab or active document held focus.
 	OnCloseFile func(path string)
 	// OnCloseFiles optionally handles batch tab close actions (Close Others,
 	// Close to Right, Close All). When nil, Panel falls back to looping
