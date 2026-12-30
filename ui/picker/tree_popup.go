@@ -452,6 +452,7 @@ func mountTreeSelect(
 			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
 		})
 
+		register := overlay.CardPanelRegistration()
 		ui.Show(openSig, func() {
 			popupSnapMemo := ui.NewMemo(func() *treePopupSnap {
 				catalog := catalogMemo.Get()
@@ -479,6 +480,9 @@ func mountTreeSelect(
 				Offset:     selectPopupGap,
 				EdgeMargin: treePopupEdge,
 			}, func(panel ui.Element) {
+				if register != nil {
+					register(panel)
+				}
 				panelEl = panel
 				rowEls = make(map[string]ui.Element)
 				trackRowTabStop(activeIDSig, rowEls)
