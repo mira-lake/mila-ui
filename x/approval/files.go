@@ -188,7 +188,24 @@ func mountFileDetail(c *ui.Context, st *State, f File, idx, total int, style cod
 				ui.Box().Style(s.Grow(1), s.MinWidth(0))
 				fileTools(c, st, f, showingRaw)
 			})
-			ui.Text(displayName).Selectable().Key("approval-file-path").Style(pathStyle(tokens))
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+				path := ui.Text(displayName).Selectable().Key("approval-file-path").Style(
+					pathStyle(tokens), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1),
+				)
+				if f.Name != "" {
+					cut := path.Truncated()
+					path.Tooltip(func() string {
+						if cut.Get() {
+							return f.Name
+						}
+						return ""
+					})
+					// Use the gap above and padding below for the compact hit target
+					// without moving the path baseline or the diff below it.
+					button.CopyButton(func() string { return sharedText(c, "fileTreeCopyPath") }, f.Name, copyOptions()).
+						Key("approval-file-copy-path").Style(s.AlignSelf(s.Center), s.NoShrink(true), s.Margin(-theme.SpaceMicro, 0))
+				}
+			})
 		})
 		if binary {
 			mountBinaryFileNotice(c, tokens)
@@ -264,9 +281,6 @@ func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 			}).Key("approval-file-wrap")
 			button.BindClick(wrap, nil, func() { st.wrap.Set(!st.wrap.Peek()) })
 		}
-		if f.Name != "" {
-			button.CopyButton(func() string { return sharedText(c, "fileTreeCopyPath") }, f.Name, copyOptions()).Key("approval-file-copy-path")
-		}
 		if !hasDiff && f.Text == "" {
 			return
 		}
@@ -289,7 +303,7 @@ func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 			}
 			return 0
 		}
-		button.CopyButton(label, body, opts).Key("approval-file-copy-body")
+		button.CopyButton(label, body, opts).Key("approval-file-copy-body").Style(s.AlignSelf(s.Center), s.NoShrink(true))
 	})
 }
 

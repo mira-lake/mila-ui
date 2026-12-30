@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/approval"
 )
 
@@ -1320,5 +1321,50 @@ func TestHeldEnterOpensApprovalOnce(t *testing.T) {
 	h.Key(0, ui.KeyEnter)
 	if st.Open() {
 		t.Fatal("fresh Enter did not fold the card")
+	}
+}
+
+func TestApprovalFileCopyAlignment(t *testing.T) {
+	for _, name := range []string{"a.go", strings.Repeat("longname", 24) + ".go"} {
+		var state approval.State
+		state.SetOpen(true)
+		patch := parseSinglePatch(t, "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-a\n+b\n")
+		h := testkit.New(t, func() {
+			approval.Card(&state, approval.Options{Name: prop.Str("Review"), Summary: prop.Str("Selected file"), Files: []approval.File{{Name: name, Patch: patch, Text: "b"}}})
+		}, testkit.WithSize(380, 420), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+		path, copyPath := h.MustFind(name), h.MustFind("Copy path")
+		copyBody, wrap := h.MustFind("Copy diff"), h.MustFind("Soft wrap")
+		if copyBody.Center().Y != wrap.Center().Y || copyPath.Center().Y != path.Center().Y ||
+			copyPath.X < path.X+path.W || copyPath.X+copyPath.W > 380 || copyPath.W != wrap.W || path.H > copyPath.H {
+			t.Errorf("path=%v copy path=%v wrap=%v copy diff=%v", path, copyPath, wrap, copyBody)
+		}
+		h.MustClick("Copy path")
+		if h.Clipboard() != name {
+			t.Fatal("copy lost part of the path")
+		}
+	}
+}
+
+func TestApprovalWorkingDirectorySurface(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		var state approval.State
+		state.SetOpen(true)
+		pending := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			approval.Card(&state, approval.Options{Name: prop.Str("Review"), Attention: pending.Get, Command: &approval.Command{CWD: "/project", Text: "pwd"}})
+		}, testkit.WithSize(480, 350), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		for _, attention := range []bool{true, false} {
+			pending.Set(attention)
+			h.Frame()
+			cwd, cmd := h.MustFind("Working directory"), h.MustFind("Command")
+			img := h.Image()
+			x := int(cwd.Center().X)
+			if got, want := img.RGBAAt(x, int(cwd.Center().Y)), img.RGBAAt(x, int(cmd.Center().Y)); got != want {
+				t.Errorf("%v attention=%t: directory fill %v, command fill %v", mode, attention, got, want)
+			}
+		}
 	}
 }

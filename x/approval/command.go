@@ -15,10 +15,8 @@ import (
 
 const commandMaxHeight float32 = 240
 
-// A file path and a command's working directory must remain readable and
-// selectable in full, even without natural line break opportunities.
 func pathStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(s.Width(s.Fill), s.MinWidth(0), s.BreakAll(true), s.LineHeight(1.4),
+	return s.Of(s.MinWidth(0), s.LineHeight(1.4),
 		paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens),
 		s.Font(func() string { return tokens.Get().Typography.MonoFont }))
 }
@@ -29,9 +27,9 @@ func copyOptions() button.CopyButtonOptions {
 	}
 }
 
-func mountCommandSection(c *ui.Context, st *State, cmd *Command, style codeblock.CodeStyle, tokens ui.Reader[*theme.Tokens], attention, failed func() bool) {
+func mountCommandSection(c *ui.Context, st *State, cmd *Command, style codeblock.CodeStyle, tokens ui.Reader[*theme.Tokens], failed func() bool) {
 	ui.Column().Key("approval-command").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
-		workingDirectory(c, cmd.CWD, tokens, attention, failed)
+		workingDirectory(c, cmd.CWD, tokens, failed)
 		if strings.TrimSpace(cmd.Text) == "" {
 			mountAlertBanner(func() string { return copyCommandMissing(c) }, failed)
 			return
@@ -48,17 +46,17 @@ func mountCommandSection(c *ui.Context, st *State, cmd *Command, style codeblock
 	})
 }
 
-func workingDirectory(c *ui.Context, cwd string, tokens ui.Reader[*theme.Tokens], attention, failed func() bool) {
+func workingDirectory(c *ui.Context, cwd string, tokens ui.Reader[*theme.Tokens], failed func() bool) {
 	missing := strings.TrimSpace(cwd) == ""
 	tone := func() theme.Tone {
 		t := tokens.Get()
 		if failed() {
 			return t.Status.Danger
 		}
-		if missing || attention() {
+		if missing {
 			return t.Status.Warning
 		}
-		return theme.Tone{Surface: t.Surface.Subtle, Border: t.Border.Subtle, Mark: t.Text.Tertiary, Text: t.Text.Secondary}
+		return theme.Tone{Surface: t.Surface.Inset, Border: t.Border.Hairline, Mark: t.Text.Muted, Text: t.Text.Muted}
 	}
 	textColor := s.TextColor(func() s.Color { return tone().Text })
 	ui.Column().Key("approval-command-cwd").Style(
@@ -67,7 +65,7 @@ func workingDirectory(c *ui.Context, cwd string, tokens ui.Reader[*theme.Tokens]
 		s.Dynamic(func() s.Attr {
 			t, ink := tokens.Get(), tone()
 			fill := ink.Surface
-			if missing || attention() || failed() {
+			if missing || failed() {
 				fill = t.RestingSurface(theme.Composite(fill, t.Surface.Inset))
 			}
 			return s.Of(s.Background(fill), s.BorderColor(ink.Border), s.Radius(t.Radius.Control))
@@ -93,6 +91,6 @@ func workingDirectory(c *ui.Context, cwd string, tokens ui.Reader[*theme.Tokens]
 			)
 			return
 		}
-		ui.Text(cwd).Selectable().Key("approval-command-cwd-value").Style(pathStyle(tokens))
+		ui.Text(cwd).Selectable().Key("approval-command-cwd-value").Style(pathStyle(tokens), s.Width(s.Fill), s.BreakAll(true))
 	})
 }

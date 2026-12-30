@@ -131,7 +131,7 @@ func Card(state *State, options Options) ui.Element {
 		Succeeded:       options.Succeeded,
 		Style:           toolcall.Outlined,
 		Detail: func() {
-			mountCardDetail(c, state, options, tokens, ime, readOnly, isAttention, isFailed, missingDetail, navigation != nil)
+			mountCardDetail(c, state, options, tokens, ime, readOnly, isFailed, missingDetail, navigation != nil)
 		},
 	}
 
@@ -282,7 +282,6 @@ func mountCardDetail(
 	tokens ui.Reader[*theme.Tokens],
 	ime *imeTracker,
 	readOnly func() bool,
-	isAttention func() bool,
 	isFailed func() bool,
 	missingDetail func() bool,
 	headerNavigation bool,
@@ -333,7 +332,7 @@ func mountCardDetail(
 	}
 
 	if options.Command != nil {
-		mountCommandSection(c, st, options.Command, options.CodeStyle, tokens, isAttention, isFailed)
+		mountCommandSection(c, st, options.Command, options.CodeStyle, tokens, isFailed)
 	}
 	if len(options.Files) > 0 {
 		mountFilesSection(c, st, options.Files, options.CodeStyle, tokens, isFailed, headerNavigation)

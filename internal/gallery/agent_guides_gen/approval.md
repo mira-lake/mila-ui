@@ -39,7 +39,7 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - Confirm by click unless the host supplies `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`) for a modified Enter shortcut. Keep unmodified Enter, Space, Escape, key repeats, and active IME composition out of consent decisions regardless of `OnConfirmKey`.
 - Leave `Options.Summary` unset to show a single file path or the localized file count in the header. The footer shows the count for editable multi-file requests without commands, questions, warnings or missing details. For wider grants such as a directory or session, describe the actual scope in `approval.Options.Scope` or hide it with `Scope: func() string { return "" }`. `prop.Str("")` returns nil and selects the default.
 - Set `File.Navigation` to an `approval.FileNavigation` with `OnOpen` for source and `OnOpenDiff` for the change snapshot. Omit unavailable callbacks. A single named file with default summaries uses the header. Custom summaries and multi-file reviews put the actions beside the selected file’s controls. Navigation remains available in read-only cards and never confirms a decision.
-- Provide the raw source along with any validated patch. Keep command text and paths intact. Allow room for wrapping, file selection, and scrolling.
+- Provide the raw source along with any validated patch. Keep command text and paths intact. Long file names shorten visually beside the path copy button, which always copies the full path. The toolbar copies the visible diff or source.
 - A choice, delivery receipt, and execution result are independent observations.
 
 ## Related & Next Hop
