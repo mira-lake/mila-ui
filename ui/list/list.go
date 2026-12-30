@@ -16,11 +16,11 @@ import (
 )
 
 // Options separates inspection selection, activation and local expansion.
-// SelectedID is caller-controlled. Native row clicks and keyboard navigation
-// request OnSelect; title clicks, Enter and native double-click submission
-// request OnActivate. In Timeline mode, clicking a row title also requests
-// OnSelect so the clicked timeline entry shows selection state. Merely focusing
-// a list never activates an object.
+// SelectedID is caller-controlled. Arrow keys and row clicks request OnSelect.
+// Title clicks, Enter and native double-clicks request OnActivate. Timeline
+// titles request selection first. With ActivateOnClick, a single click on a
+// row or title in any layout requests selection first if the ID changed,
+// then activation unless the item is disabled.
 // An absent SelectedID renders no selection without rewriting caller data.
 // Limit <= 0 (or nil) shows all supplied items; a positive Limit shows a finite
 // window while Expanded is false. Empty MoreLabel and LessLabel use localized
@@ -65,10 +65,11 @@ type Options struct {
 	ActionsWidth float32
 	// OnSelect reports an item ID selected via row click or keyboard navigation.
 	OnSelect func(string)
-	// ActivateOnClick extends title activation to the rest of the row.
+	// ActivateOnClick selects before activating a row or title on a single click.
 	// Embedded buttons keep their own actions. Arrow keys still only select.
 	ActivateOnClick bool
-	// OnActivate reports an item activated by title or row, Enter, or double-click.
+	// OnActivate runs on title click, Enter, double-click, or a single row
+	// click when ActivateOnClick is set.
 	OnActivate func(string)
 	// OnExpandedChange reports user intent to toggle the collapsed Limit window.
 	OnExpandedChange func(bool)
@@ -477,7 +478,6 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return Item{ID: id}
 					}
 					var activate func()
-					var repeated bool
 					if o.OnActivate != nil {
 						eligible := func() bool {
 							if !canActivate() || activeNative != native {
@@ -487,10 +487,10 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 							return ok && !it.Disabled
 						}
 						activate = func() {
-							if repeated || !eligible() {
+							if !eligible() {
 								return
 							}
-							if o.Timeline && o.OnSelect != nil && ui.Untrack(readSelectedID) != id {
+							if (o.ActivateOnClick || o.Timeline) && o.OnSelect != nil && ui.Untrack(readSelectedID) != id {
 								o.OnSelect(id)
 								if !eligible() {
 									return
@@ -517,11 +517,8 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						OnActivate:     activate,
 					}, true, shared)
 					if o.ActivateOnClick && activate != nil {
-						mount.ObserveInput(row, func(ev ui.InputEvent) {
-							if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-								repeated = ev.Kind == ui.InputPointerDown && ev.Clicks > 1
-							}
-						})
+						// Let the native list inspect disabled items without activating them.
+						row.IgnoreInput(func() bool { return readRowItem().Disabled })
 						blocked := mount.GuardPassiveRelease(row)
 						row.OnClick(func() {
 							if !blocked() {
