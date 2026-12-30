@@ -40,7 +40,9 @@ type SearchFindBarOptions struct {
 	OnNext func()
 	// OnPrev steps to the previous match (invoked on Shift+Enter or previous button).
 	OnPrev func()
-	// OnClose dismisses the search bar (invoked on Escape or the close button).
+	// OnEscape overrides OnClose for a fresh Escape press.
+	OnEscape func()
+	// OnClose dismisses the search bar on Escape or a close button click.
 	OnClose func()
 	// OnFieldMount optionally receives the mounted text input element.
 	OnFieldMount func(*ui.TextInputElement)
@@ -126,10 +128,12 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					}
 					composing := preedit.Marked() || ui.Untrack(field.Composing)
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
-						if composing {
+						if composing || k.Repeat {
 							return true
 						}
-						if o.OnClose != nil {
+						if o.OnEscape != nil {
+							o.OnEscape()
+						} else if o.OnClose != nil {
 							o.OnClose()
 						}
 						return true

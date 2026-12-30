@@ -714,6 +714,12 @@ func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerAction
 					find.move(-1)
 				}
 			},
+			OnEscape: func() {
+				if allowAction() && find.active() {
+					find.escape.Take()
+					find.close(true)
+				}
+			},
 			OnClose: func() {
 				if allowAction() {
 					find.close(true)
@@ -724,7 +730,6 @@ func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerAction
 				find.field = f
 			},
 		})
-		find.escape.Panel(field.Element)
 	})
 	return slot
 }

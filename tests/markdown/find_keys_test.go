@@ -10,7 +10,14 @@ import (
 )
 
 func TestFindHeldEscape(t *testing.T) {
+	for _, target := range []string{"Find text", "Next match", "Close find", "document", "shared selection"} {
+		t.Run(target, func(t *testing.T) { testFindHeldEscape(t, target) })
+	}
+}
+
+func testFindHeldEscape(t *testing.T, target string) {
 	var st md.State
+	st.Native.ShareSelection = target == "shared selection"
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Button("Open").OnClick(func() { open.Set(true) })
@@ -34,6 +41,21 @@ func TestFindHeldEscape(t *testing.T) {
 		t.Fatal("expected focus on Find text field")
 	}
 
+	switch target {
+	case "Next match", "Close find":
+		h.Type("hit")
+		h.MustFocus(target)
+	case "document":
+		st.View().Element.Focus()
+		h.Frame()
+		if !st.View().Focused() {
+			t.Fatal("document did not receive focus")
+		}
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	if !st.FindOpen() {
+		t.Fatal("inherited Escape closed find")
+	}
 	h.KeyPress(0, ui.KeyEscape)
 	h.SettleFrames(24)
 	if st.FindOpen() || !open.Peek() {
@@ -52,7 +74,13 @@ func TestFindHeldEscape(t *testing.T) {
 }
 
 func TestFindHeldEnter(t *testing.T) {
+	t.Run("local selection", func(t *testing.T) { testFindHeldEnter(t, false) })
+	t.Run("shared selection", func(t *testing.T) { testFindHeldEnter(t, true) })
+}
+
+func testFindHeldEnter(t *testing.T, shared bool) {
 	var st md.State
+	st.Native.ShareSelection = shared
 	var leaked bool
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEnter, func() { leaked = true })
@@ -82,5 +110,36 @@ func TestFindHeldEnter(t *testing.T) {
 	h.KeyRelease(0, ui.KeyEnter)
 	if leaked {
 		t.Fatal("inherited Enter reached host")
+	}
+}
+
+func TestClosedFindLeavesEscapeToHost(t *testing.T) {
+	var st md.State
+	var count int
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { count++ })
+		md.Reader(&st, "text", md.ReaderOptions{Find: true, Height: 140})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Compose("a", 1)
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if !st.FindOpen() {
+		t.Fatal("Escape closed find during composition")
+	}
+	h.Compose("", 0)
+	h.MustClick("Close find")
+	if !st.View().Focused() {
+		t.Fatal("expected document focus")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if count != 3 {
+		t.Errorf("host received %d Escape events, want 3", count)
 	}
 }

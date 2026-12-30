@@ -58,6 +58,27 @@ func TestFindStepAfterReplacement(t *testing.T) {
 	if st.FindCurrent() != 2 {
 		t.Errorf("click after typing ended at %d", st.FindCurrent())
 	}
+	h.Press(p, 0)
+	h.Type("t")
+	if st.FindQuery() != "hit" || st.FindCurrent() != 1 {
+		t.Fatal("query did not update during press")
+	}
+	h.Release(p)
+	if st.FindCurrent() != 1 {
+		t.Error("release advanced a different query")
+	}
+	h.MustFocus("Next match")
+	h.KeyPress(0, ui.KeySpace)
+	src.Set("hit once, hit again")
+	h.SettleFrames(3)
+	h.KeyRelease(0, ui.KeySpace)
+	if st.FindCurrent() != 1 {
+		t.Error("Space release advanced a new document")
+	}
+	h.Key(0, ui.KeySpace)
+	if st.FindCurrent() != 2 {
+		t.Error("fresh Space did not advance")
+	}
 }
 
 func TestFindNavigationFocus(t *testing.T) {
