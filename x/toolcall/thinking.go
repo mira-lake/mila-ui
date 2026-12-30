@@ -218,7 +218,8 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 						toggle := button.Button(toggleLabel, button.Options{
 							Icon:  icons.Languages,
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Tooltip(toggleLabel).Key("thinking-translation-toggle").OnClick(toggleView)
+						}).Tooltip(toggleLabel).Key("thinking-translation-toggle")
+						bindCardToggle(toggle, showingTranslated, toggleView)
 						buttonface.BindToggle(toggle, showingTranslated)
 						toggle.Style(s.Dynamic(func() s.Attr {
 							if showingTranslated() {

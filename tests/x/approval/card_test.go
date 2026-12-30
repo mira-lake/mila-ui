@@ -1304,3 +1304,21 @@ func TestEmptyMultiSelectRestorationScope(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldEnterOpensApprovalOnce(t *testing.T) {
+	var st approval.State
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Questions: []approval.Question{{Header: "Note"}}})
+	}, testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if !st.Open() {
+		t.Fatal("held Enter folded the card")
+	}
+	h.Key(0, ui.KeyEnter)
+	if st.Open() {
+		t.Fatal("fresh Enter did not fold the card")
+	}
+}

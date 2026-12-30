@@ -53,15 +53,28 @@ func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCall
 			pt.FocusRing(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
 		})
 	}
-	mount.BindGuardedClick(head, func() bool {
-		return !env.syncDisabled() && !env.gate.Peek().Hidden
-	}, func() {
-		expanded.Set(!expanded.Peek())
+	bindCardToggle(head, expanded.Peek, func() {
+		if !env.syncDisabled() && !env.gate.Peek().Hidden {
+			expanded.Set(!expanded.Peek())
+		}
 	})
 	ui.OnCleanup(func() {
 		box = ui.Element{}
 		head = ui.Element{}
 		ringTarget = ui.Element{}
+	})
+}
+
+// A reveal or dismissal during the press may already have applied the toggle.
+func bindCardToggle(b ui.Element, current func() bool, toggle func()) {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		before := current()
+		return func() bool { return current() == before }
+	})
+	b.OnKey(mount.RepeatActivation).OnClick(func() {
+		if !blocked() {
+			toggle()
+		}
 	})
 }
 
