@@ -31,6 +31,13 @@ func TestPlanReviewWorkflow(t *testing.T) {
 	if !tt.HasText("Which fields should we save?") || !tt.HasText("Edited · Compare") {
 		t.Fatal("missing sample review")
 	}
+	if !tt.HasText("export.go") || tt.HasText("lastOffset") {
+		t.Fatal("expected the first read before the search")
+	}
+	wait()
+	if !tt.HasText("progress.go") || !tt.HasText("lastOffset") {
+		t.Fatal("missing inspection tools")
+	}
 	click("Open plan")
 	wait()
 	if !tt.HasText("Record progress") {
@@ -46,8 +53,26 @@ func TestPlanReviewWorkflow(t *testing.T) {
 	}
 	click("Run plan")
 	wait()
-	if !tt.HasText("Execution started") {
-		t.Fatal("missing decision")
+	if head, ok := tt.AccessByRole(ui.RoleDisclosure, "Plan Resume interrupted exports Execution started"); !ok || head.Expanded {
+		t.Fatal("missing collapsed result")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Edit export.go Done"); !ok {
+		t.Fatal("missing completed edit")
+	}
+	click("Allow")
+	if !tt.HasText("Both reconnect tests passed.") {
+		t.Fatal("missing command result")
+	}
+	click("Replay")
+	if tt.HasText("Both reconnect tests passed.") || st.planReview.step.Peek() != readExport || st.planReview.open.Peek() != nil {
+		t.Fatal("replay retained the prior execution")
+	}
+	discarded := st.planReview
+	click("Replay")
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if discarded.step.Peek() != readExport || st.planReview.step.Peek() != readProgress {
+		t.Fatal("only the mounted conversation should advance")
 	}
 }
 
@@ -73,6 +98,10 @@ func TestPlanReviewWorkbench(t *testing.T) {
 	settle()
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider"); !ok {
 		t.Fatal("missing conversation list")
+	}
+	for range 4 {
+		tt.Advance(400 * time.Millisecond)
+		tt.Frame()
 	}
 	click("Open plan")
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider"); !ok {

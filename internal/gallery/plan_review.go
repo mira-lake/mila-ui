@@ -13,13 +13,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/approval"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/planreview"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 	"github.com/mira-lake/mila-ui/x/shell"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
-
-	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/planreview"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func planReviewEntry() CatalogEntry {
@@ -82,11 +83,173 @@ func (st *State) planReviewOriginalSize() {
 	})
 }
 
+type planStep int
+
+const (
+	readExport planStep = iota
+	readProgress
+	searchOffsets
+	reviewProposal
+	editExport
+	checkExport
+	checkedExport
+)
+
 type planReviewDemo struct {
-	lang   planLanguage
-	turns  *ui.Signal[[]*planTurn]
-	open   *ui.Signal[*planTurn]
-	cancel func()
+	lang     planLanguage
+	turns    *ui.Signal[[]*planTurn]
+	open     *ui.Signal[*planTurn]
+	step     *ui.Signal[planStep]
+	approval approval.State
+	timer    *ui.Signal[*planTimer]
+}
+
+type planTimer struct {
+	delay time.Duration
+	run   func()
+}
+
+func (d *planReviewDemo) after(delay time.Duration, run func()) {
+	d.timer.Set(&planTimer{delay, run})
+}
+
+func newPlanDemo(l planLanguage) *planReviewDemo {
+	d := &planReviewDemo{
+		lang: l, open: ui.NewSignal[*planTurn](nil), turns: ui.NewSignalFunc([]*planTurn(nil), nil),
+		step: ui.NewSignal(readExport),
+	}
+	d.approval.SetOpen(true)
+	var inspect func()
+	inspect = func() {
+		d.step.Set(d.step.Peek() + 1)
+		if d.step.Peek() == reviewProposal {
+			d.write(l.sample())
+		} else {
+			d.after(360*time.Millisecond, inspect)
+		}
+	}
+	d.timer = ui.NewSignal(&planTimer{360 * time.Millisecond, inspect})
+	return d
+}
+
+func (d *planReviewDemo) write(p planreview.Plan) *planTurn {
+	parts := strings.Split(p.Markdown, "\n\n")
+	p.Phase = planreview.Writing
+	p.Markdown = strings.Join(parts[:min(2, len(parts))], "\n\n")
+	t := &planTurn{plan: ui.NewSignal(&p)}
+	d.turns.Set(append(d.turns.Peek(), t))
+	i := 2
+	var next func()
+	next = func() {
+		i++
+		update := p
+		update.Markdown = strings.Join(parts[:min(i, len(parts))], "\n\n")
+		if i >= len(parts) {
+			update.Phase = planreview.Ready
+		} else {
+			d.after(240*time.Millisecond, next)
+		}
+		t.plan.Set(&update)
+	}
+	d.after(320*time.Millisecond, next)
+	return t
+}
+
+func (d *planReviewDemo) decide(t *planTurn, choice planreview.Decision) {
+	l := d.lang
+	p := *t.plan.Peek()
+	p.Phase = planreview.Submitting
+	t.plan.Set(&p)
+	d.after(720*time.Millisecond, func() {
+		result := p
+		result.Phase = planreview.Decided
+		result.Result = l.t("Execution started", "已开始执行")
+		switch choice.Action {
+		case planreview.Reject:
+			result.Result = l.t("Rejected", "已拒绝")
+		case planreview.NewSession:
+			result.Result = l.t("Started in a new session", "已在新会话中开始执行")
+		case planreview.Revise:
+			result.Phase = planreview.Replaced
+			result.Result = l.t("Revision requested", "已要求修改")
+		}
+		t.plan.Set(&result)
+		switch choice.Action {
+		case planreview.Revise:
+			fresh := l.sample()
+			fresh.Version = fmt.Sprintf("v%d", len(d.turns.Peek())+1)
+			fresh.Markdown = choice.Markdown + "\n\n" + l.t("## Recovery drill\n\nSimulate two consecutive disconnects. Verify that no bytes are written twice.", "## 断网演练\n\n模拟两次连续断网，确认恢复后不会重复写入。")
+			latest := d.write(fresh)
+			if d.open.Peek() == t {
+				d.open.Set(latest)
+			}
+		case planreview.Execute:
+			d.step.Set(editExport)
+			d.after(1100*time.Millisecond, func() { d.step.Set(checkExport) })
+		}
+	})
+}
+
+func (d *planReviewDemo) tool(step planStep, name, summary, detail string, icon *ui.SVG, tone toolcall.IconTone) {
+	ui.Show(func() bool { return d.step.Get() >= step }, func() {
+		running := func() bool { return d.step.Get() == step }
+		toolcall.ToolCall(ui.NewSignal(false), toolcall.Options{
+			Name: prop.Str(name), Summary: prop.Str(summary), Icon: icon, IconTone: tone, Style: toolcall.Outlined,
+			Busy: running, Succeeded: func() bool { return !running() },
+			Status: func() string {
+				if running() {
+					return d.lang.t("Running", "进行中")
+				}
+				return d.lang.t("Done", "已完成")
+			},
+			Detail: func() { ui.Text(detail).Style(s.Width(s.Fill)) },
+		})
+	})
+}
+
+func (d *planReviewDemo) conversation() {
+	l := d.lang
+	ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight)).Children(func() {
+		speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Can we resume a large export after a network outage?", "大文件导出时如果断网，能接着下载吗？")), MaxWidth: 348})
+		read := l.t("Read", "读取文件")
+		d.tool(readExport, read, "export.go", l.t("Downloads restart at byte zero.", "下载中断后会从文件开头重试。"), icons.FileText(), toolcall.IconInspect)
+		d.tool(readProgress, read, "progress.go", l.t("Each chunk has a checksum.", "每个分块都有校验值。"), icons.FileText(), toolcall.IconInspect)
+		d.tool(searchOffsets, l.t("Search", "搜索"), "lastOffset", l.t("The queue stores the last verified offset.", "队列保存了上一次校验通过的位置。"), icons.Search(), toolcall.IconInspect)
+		ui.Show(func() bool { return d.step.Get() >= reviewProposal }, func() {
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Yes. We can resume from a saved checkpoint.", "可以。网络恢复后，从上次保存的位置接着下载。")), Alignment: speechbubble.Start, Unframed: true})
+		})
+		ui.For(d.turns.Get, func(t *planTurn) string { return t.plan.Peek().Version }, func(t *planTurn) {
+			planreview.Card(&t.state, planreview.CardOptions{
+				Plan: t.plan.Get, OnOpen: func() { d.open.Set(t) },
+				OnDecide: func(choice planreview.Decision) { d.decide(t, choice) },
+			})
+		})
+		d.tool(editExport, l.t("Edit", "修改文件"), "export.go", l.t("Resume from the last verified offset.", "从上次校验通过的位置继续下载。"), icons.FilePen(), toolcall.IconMutate)
+		ui.Show(func() bool { return d.step.Get() >= checkExport }, d.check)
+	})
+}
+
+func (d *planReviewDemo) check() {
+	l := d.lang
+	ui.DynamicOn(d.step.Get, func(step planStep) {
+		o := approval.Options{
+			Name: prop.Str(l.t("Command", "运行命令")), Summary: prop.Str(l.t("Test resuming downloads", "验证断网续传")),
+			Icon: icons.Terminal(), IconTone: toolcall.IconExecute, Command: &approval.Command{CWD: "transfer-service", Text: "go test ./export -run TestResume"},
+		}
+		if step == checkExport {
+			o.Attention = prop.Flag(true)
+			o.Status = prop.Str(l.t("Needs approval", "等待审批"))
+			o.Actions = []approval.Action{{Key: "plan-allow", Label: l.t("Allow", "允许"), Primary: true, OnClick: func() {
+				d.approval.SetOpen(true)
+				d.step.Set(checkedExport)
+			}}}
+		} else {
+			o.Succeeded = prop.Flag(true)
+			o.Status = prop.Str(l.t("Passed", "已通过"))
+			o.Note = prop.Str(l.t("Both reconnect tests passed.", "两次断网后都成功续传，测试通过。"))
+		}
+		approval.Card(&d.approval, o)
+	})
 }
 
 func (l planLanguage) workflow(st *State, w float32, full bool) {
@@ -101,7 +264,7 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 		// The gallery remounts a detail when it moves into the full window.
 		demo := st.planReview
 		if demo == nil || demo.lang != l || st.Browser.ModuleStageOnly {
-			demo = &planReviewDemo{lang: l, open: ui.NewSignal[*planTurn](nil)}
+			demo = newPlanDemo(l)
 			if !st.Browser.ModuleStageOnly {
 				st.planReview = demo
 			}
@@ -114,41 +277,16 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 				}
 				st.planReview = nil
 			}
-			if demo.cancel != nil {
-				demo.cancel()
+		})
+		// Retain the next step across preview switches, but only run its timer while mounted.
+		ui.Watch(demo.timer.Get, func(timer, _ *planTimer) {
+			if timer != nil {
+				ui.OnCleanup(c.After(timer.delay, func() {
+					demo.timer.Set(nil)
+					timer.run()
+				}))
 			}
 		})
-		write := func(p planreview.Plan) *planTurn {
-			full := p.Markdown
-			parts := strings.Split(full, "\n\n")
-			p.Phase = planreview.Writing
-			p.Markdown = strings.Join(parts[:min(2, len(parts))], "\n\n")
-			t := &planTurn{plan: ui.NewSignal(&p)}
-			if demo.turns == nil {
-				demo.turns = ui.NewSignalFunc([]*planTurn{t}, nil)
-			} else {
-				demo.turns.Set(append(demo.turns.Peek(), t))
-			}
-			i := 2
-			var next func()
-			next = func() {
-				i++
-				update := p
-				update.Markdown = strings.Join(parts[:min(i, len(parts))], "\n\n")
-				if i >= len(parts) {
-					update.Phase = planreview.Ready
-				} else {
-					demo.cancel = c.After(240*time.Millisecond, next)
-				}
-				t.plan.Set(&update)
-			}
-			demo.cancel = c.After(320*time.Millisecond, next)
-			return t
-		}
-		if demo.turns == nil {
-			write(l.sample())
-		}
-		turns := demo.turns
 		stage := ui.Column().Key("plan-window").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 		if full {
 			stage.Style(s.Grow(1))
@@ -194,43 +332,6 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 				}
 			})
 		}
-		body := func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup)).Children(func() {
-				speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Can we resume a large export after a network outage?", "大文件导出时如果断网，能接着下载吗？")), MaxWidth: 348})
-				speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Yes. We can resume from a saved checkpoint.", "可以。网络恢复后，从上次保存的位置接着下载。")), Alignment: speechbubble.Start, Unframed: true})
-				ui.For(turns.Get, func(t *planTurn) string { return t.plan.Peek().Version }, func(t *planTurn) {
-					planreview.Card(&t.state, planreview.CardOptions{Plan: t.plan.Get, OnOpen: func() { open.Set(t) }, OnDecide: func(d planreview.Decision) {
-						p := *t.plan.Peek()
-						p.Phase = planreview.Submitting
-						t.plan.Set(&p)
-						demo.cancel = c.After(720*time.Millisecond, func() {
-							result := p
-							result.Phase = planreview.Decided
-							result.Result = l.t("Execution started", "已开始执行")
-							switch d.Action {
-							case planreview.Reject:
-								result.Result = l.t("Rejected", "已拒绝")
-							case planreview.NewSession:
-								result.Result = l.t("Started in a new session", "已在新会话中开始执行")
-							case planreview.Revise:
-								result.Phase = planreview.Replaced
-								result.Result = l.t("Revision requested", "已要求修改")
-							}
-							t.plan.Set(&result)
-							if d.Action == planreview.Revise {
-								fresh := l.sample()
-								fresh.Version = fmt.Sprintf("v%d", len(turns.Peek())+1)
-								fresh.Markdown = d.Markdown + "\n\n" + l.t("## Recovery drill\n\nSimulate two consecutive disconnects. Verify that no bytes are written twice.", "## 断网演练\n\n模拟两次连续断网，确认恢复后不会重复写入。")
-								latest := write(fresh)
-								if open.Peek() == t {
-									open.Set(latest)
-								}
-							}
-						})
-					}})
-				})
-			})
-		}
 		stage.Children(func() {
 			shell.Layout(shell.Options{
 				RailWidth: theme.BorderWidthBase, TitleBarHeight: 40, NavigationWidth: sidebar, NavigationReset: 176, NavigationMin: 146, NavigationMax: 240, NavigationClosed: navClosed,
@@ -251,7 +352,7 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 						var canvas sessioncanvas.State
 						canvas.FollowLatest()
 						sessioncanvas.Canvas(&canvas, sessioncanvas.Options{
-							MaxWidth: 600, BodyPaddingX: theme.SpaceGroup, BodyPaddingTop: theme.SpaceSection, Body: body,
+							MaxWidth: 600, BodyPaddingX: theme.SpaceGroup, BodyPaddingTop: theme.SpaceSection, Body: demo.conversation,
 							BottomDock: func() {
 								input := composer.NewState()
 								ui.OnCleanup(func() { input.Close() })
