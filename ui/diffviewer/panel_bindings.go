@@ -402,6 +402,12 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 	})
 	ui.OnCleanup(func() { v.composing = false })
 	input.OnFocusLeave(func() { v.composing = false })
+	input.OnPointerMove(func(_, _ float32) {
+		if cursor := v.d.Cursor(); cursor != v.hunk.pointerCursor {
+			v.hunk.pointerCursor = cursor
+			v.syncBar()
+		}
+	})
 	mount.ObserveInput(input, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputCompose:

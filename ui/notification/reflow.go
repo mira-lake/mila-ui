@@ -1,7 +1,6 @@
 package notification
 
 import (
-	"math"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -73,35 +72,26 @@ func (vp *viewportController) cardHeight(card mountedCard) float32 {
 	return 0
 }
 
-func (vp *viewportController) stackSpan(cards []mountedCard) float32 {
-	var total float32
-	for i, card := range cards {
-		total += vp.cardHeight(card)
-		if card.holdSpace != nil {
-			total += max(0, card.holdSpace.Peek())
-		}
-		if i > 0 {
-			total += stackGap
-		}
+func (vp *viewportController) fitHolds(cards []mountedCard) {
+	if vp.hoverSlot <= 0 {
+		return
 	}
-	return total
+	room := viewportMaxHeight(vp.c.Size().Peek().Height, vp.margin) - 2*scrollShadowPadding
+	for _, card := range cards {
+		room -= vp.cardHeight(card)
+	}
+	vp.trimHolds(cards, max(0, room-float32(len(cards)-1)*stackGap))
 }
 
-func (vp *viewportController) maxNeighborHold(next []mountedCard, neighborIdx int) float32 {
-	if vp.hoverMaxSpan <= 0 {
-		return math.MaxFloat32
-	}
-	var used float32
-	for i, card := range next {
-		used += vp.cardHeight(card)
-		if i != neighborIdx && card.holdSpace != nil {
-			used += max(0, card.holdSpace.Peek())
+// Keep successive click targets stationary until a refill needs the space.
+func (vp *viewportController) trimHolds(cards []mountedCard, room float32) {
+	for _, card := range cards {
+		hold := card.holdSpace.Peek()
+		if hold > room {
+			paintutil.Snap(card.holdSpace, room)
 		}
-		if i > 0 {
-			used += stackGap
-		}
+		room = max(0, room-hold)
 	}
-	return max(0, vp.hoverMaxSpan-used)
 }
 
 // reflowNeighborIndex returns the index in cur (ordered oldest -> newest) of the
@@ -299,7 +289,7 @@ func (vp *viewportController) clearEmptyViewport(next []mountedCard) {
 	clear(vp.firstSeen)
 	clear(vp.presentedSeq)
 	clear(vp.recentHolds)
-	vp.hoverMaxSpan = 0
+	vp.hoverSlot = 0
 	vp.pendingRemovalHoverFlush = false
 	vp.hoverFlushGen++
 	if vp.shrinking != nil {

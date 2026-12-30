@@ -324,6 +324,7 @@ type cardController struct {
 	suppressNextFocusPreview bool
 	dismissByEscape          func()
 
+	openPoint  ui.Point
 	openAnchor ui.Rect
 	openWin    ui.Size
 
@@ -538,6 +539,15 @@ func (st *cardController) tryOpen(byFocus bool) {
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return
 	}
+	win := st.winSizeReader.Peek()
+	if byFocus {
+		st.openPoint = ui.Point{}
+	}
+	layout := resolveHoverCardPlacement(st.opts, bounds, win.Width, win.Height, st.dirSig.Peek() == ui.RightToLeft)
+	if layout.overlap && st.overlapHeight(&layout, win) <= 0 {
+		st.scope.clearPending(st.token)
+		return
+	}
 	st.hoverDwell.Reset()
 	st.leaveGrace.Reset()
 	st.killExit()
@@ -579,7 +589,7 @@ func (st *cardController) tryOpen(byFocus bool) {
 	st.openedByFocus = byFocus
 	st.openAnchor = bounds
 	st.anchorBoundsSig.Set(bounds)
-	st.openWin = st.winSizeReader.Peek()
+	st.openWin = win
 	if !warm {
 		st.scroll.ScrollTo(0, 0)
 	}
