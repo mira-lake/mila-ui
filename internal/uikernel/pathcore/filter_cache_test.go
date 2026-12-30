@@ -540,3 +540,21 @@ func TestAutoLookupWithWindowsTarget(t *testing.T) {
 		t.Errorf("incompatible index returned %d, %t", idx, ok)
 	}
 }
+
+func TestFavoriteChangeReusesRankedRows(t *testing.T) {
+	var c FilterCache
+	reads := 0
+	read := func(i int) EntryDescriptor {
+		reads++
+		name := fmt.Sprintf("dir-%04d", i)
+		return EntryDescriptor{Name: name, Path: "/work/" + name, IsDir: true}
+	}
+	c.SetEntries(10000, StylePOSIX, read)
+	rows, _ := c.Filter("/work", FilterOptions{}, StylePOSIX, 0, nil, read)
+	version := c.FilterVersion()
+	reads = 0
+	next, _ := c.Filter("/work", FilterOptions{}, StylePOSIX, 1, func(int) string { return "/work/dir-9999" }, read)
+	if reads != 0 || c.FilterVersion() != version || &rows[0] != &next[0] {
+		t.Fatalf("favorite update refiltered listing: reads=%d", reads)
+	}
+}

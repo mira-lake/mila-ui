@@ -688,7 +688,7 @@ func filterIndex(
 	loadedDir string,
 	opts FilterOptions,
 	style Style,
-	favs *FavoriteSet,
+	favoriteOrder []bool,
 	read func(int) EntryDescriptor,
 ) ([]CachedRow, int, map[string]int) {
 	meta := idx.meta
@@ -717,7 +717,6 @@ func filterIndex(
 		_, key := resolveEntryPath(desc, meta[i].pathKey, loadedDir, style, sameStyle)
 		return key != revealKey
 	}
-	needPreSortFav := !hasQuery && favs != nil && len(favs.set) > 0
 
 	var rows []matchRow
 	if !hasQuery && exts.allowAll {
@@ -745,7 +744,6 @@ func filterIndex(
 
 	var (
 		spanBuf     []MatchSpan
-		synthPaths  []string
 		hiddenCount int
 	)
 	for i := range n {
@@ -777,15 +775,8 @@ func filterIndex(
 		spanBuf = spans
 
 		fav := desc.Favorite
-		if !fav && needPreSortFav {
-			resolvedPath, pKey := resolveEntryPath(desc, meta[i].pathKey, loadedDir, style, sameStyle)
-			if resolvedPath != "" {
-				if synthPaths == nil {
-					synthPaths = make([]string, n)
-				}
-				synthPaths[i] = resolvedPath
-			}
-			fav = favs.Contains(pKey, false)
+		if favoriteOrder != nil {
+			fav = favoriteOrder[i]
 		}
 		if rows == nil {
 			rows = make([]matchRow, 0, min(n-i, 64))
@@ -820,10 +811,7 @@ func filterIndex(
 	for i, r := range rows {
 		var resolvedPath, pKey string
 		if r.missingPath {
-			if synthPaths != nil && synthPaths[r.index] != "" {
-				resolvedPath = synthPaths[r.index]
-				pKey = CanonicalPathKey(resolvedPath, style)
-			} else if loadedDir != "" {
+			if loadedDir != "" {
 				resolvedPath = Join(loadedDir, names[r.index], style)
 				pKey = CanonicalPathKey(resolvedPath, style)
 			}
@@ -831,10 +819,6 @@ func filterIndex(
 			pKey = meta[r.index].pathKey
 		} else {
 			pKey = CanonicalPathKey(read(r.index).Path, style)
-		}
-		fav := r.favorite
-		if hasQuery && !fav {
-			fav = favs.Contains(pKey, false)
 		}
 		var spans []MatchSpan
 		if r.spanEnd > r.spanStart {
@@ -846,7 +830,7 @@ func filterIndex(
 			Spans:        spans,
 			Selectable:   r.selectable,
 			ContextRow:   r.contextRow,
-			Favorite:     fav,
+			Favorite:     r.favorite,
 		}
 		if pKey != "" {
 			if indexByPath == nil {

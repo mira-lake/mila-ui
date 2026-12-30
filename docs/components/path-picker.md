@@ -36,6 +36,13 @@ path must normalize to the requested directory. A create reply without an
 ID cannot close or change an unsubmitted folder draft. A successful reply
 must identify a child folder. Unresolved parent steps such as `../..` do
 not consume a pending creation request.
+
+When handling `Options.OnToggleFavorite`, update `Options.Favorites` to
+reflect accepted changes. A folder also stays starred while its
+`Entry.Favorite` flag is set. Stars and shortcuts update immediately.
+The list keeps its order through filtering and same-directory updates.
+Refresh, revisit the directory or reopen the picker to sort favorites first.
+
 Call the model’s `Close()` method to retire its picker with `State.Close()`.
 
 Create the model once with `NewModel`. The dialog follows `Open` and resets it

@@ -42,8 +42,8 @@ func newPathDemoTree(windows bool) *pathDemoTree {
 					{Name: "SystemLocked", IsDir: true},
 				},
 				`C:\Workspaces`: {
-					{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main", Favorite: true},
-					{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync", Favorite: true},
+					{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main"},
+					{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync"},
 					{Name: "orbit-web", IsDir: true, GitRepo: true, GitBranch: "release/2.4"},
 					{Name: "empty-sandbox", IsDir: true},
 					{Name: ".cache", IsDir: true, Hidden: true},
@@ -115,8 +115,8 @@ func newPathDemoTree(windows bool) *pathDemoTree {
 				{Name: ".zshrc", IsDir: false, Hidden: true, Size: 1240},
 			},
 			"~/workspaces": {
-				{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main", Favorite: true},
-				{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync", Favorite: true},
+				{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main"},
+				{Name: "atlas-api", IsDir: true, GitRepo: true, GitBranch: "feat/sync"},
 				{Name: "orbit-web", IsDir: true, GitRepo: true, GitBranch: "release/2.4"},
 				{Name: "data-pipeline", IsDir: true, GitRepo: true, GitBranch: "main"},
 				{Name: "empty-sandbox", IsDir: true},
@@ -263,25 +263,6 @@ func (t *pathDemoTree) toggleFavorite(path string, fav bool) {
 		t.favorites = append(t.favorites, pathpicker.Place{Label: label, Path: path})
 	} else {
 		t.favorites = deletePlaceByPath(t.favorites, path)
-	}
-	for dir, entries := range t.dirs {
-		for i := range entries {
-			full := entries[i].Path
-			if full == "" {
-				sep := "/"
-				if t.style == pathpicker.PathStyleWindows {
-					sep = `\`
-				}
-				if strings.HasSuffix(dir, sep) {
-					full = dir + entries[i].Name
-				} else {
-					full = dir + sep + entries[i].Name
-				}
-			}
-			if full == path {
-				entries[i].Favorite = fav
-			}
-		}
 	}
 }
 

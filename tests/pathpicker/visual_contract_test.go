@@ -148,7 +148,9 @@ func TestPathInputFavoriteButtonMatchesBrowserAmberTransparentStyle(t *testing.T
 			tok := h.Tokens().Peek()
 
 			// Favorited star glyph must use Accent.Amber.Text (matching Browser rows).
-			if !testkit.AreaHasColor(img, h.PixelRect(star.Bounds), tok.Accent.Amber.Text, 24) {
+			area := h.PixelRect(star.Bounds)
+			center := area.Center()
+			if !testkit.AreaHasColor(img, ui.Rect{X: center.X - 1, Y: center.Y - 1, W: 2, H: 2}, tok.Accent.Amber.Text, 24) {
 				t.Fatalf("%s PathInput favorite star missing amber glyph ink %v inside %+v", ac.Name, tok.Accent.Amber.Text, star.Bounds)
 			}
 

@@ -424,7 +424,6 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 
 func directoryRowActions(h *binding, kind listingKind, popupAvailable func() bool) rowActions {
 	state := h.state
-	o := h.opts.Options
 	compact := kind == completionList
 	avail := popupAvailable
 	if !compact {
@@ -442,7 +441,7 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 				// commits directories (in ModeDirectory) or files (in ModeFile),
 				// and drills into folders in ModeFile; Tab or the trailing
 				// chevron drills into folders while keeping completion open.
-				if o.Mode == ModeFile && item.Entry.IsDir {
+				if h.opts.Mode == ModeFile && item.Entry.IsDir {
 					h.jump(item.Entry.Path, sess.style)
 					h.focus()
 					return
@@ -465,11 +464,6 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 		onConfirm: func(item rankedItem) {
 			sess := &h.view.Peek().sess
 			confirmItem(h, sess.style, item.Entry.Path, item.Entry.IsDir, false, compact)
-		},
-		onFavorite: func(item rankedItem) {
-			if o.OnToggleFavorite != nil {
-				o.OnToggleFavorite(item.Entry.Path, !item.Favorite)
-			}
 		},
 	}
 }

@@ -21,11 +21,10 @@ import (
 )
 
 type rowActions struct {
-	onSelect   func(item rankedItem, rowKey string)
-	onDrill    func(item rankedItem)
-	onConfirm  func(item rankedItem)
-	onFavorite func(item rankedItem)
-	available  func() bool
+	onSelect  func(item rankedItem, rowKey string)
+	onDrill   func(item rankedItem)
+	onConfirm func(item rankedItem)
+	available func() bool
 }
 
 func captureEntry(peekItem func() (rankedItem, bool)) func() func() bool {
@@ -155,20 +154,32 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 			})
 		}
 
+		var fav ui.Reader[bool]
+		if h.opts.OnToggleFavorite != nil {
+			fav = ui.NewMemo(func() bool {
+				sess := h.view.Get().sess
+				_, i, ok := sess.itemByKey(rowKey)
+				if !ok || sess.listing != state.listing {
+					return false
+				}
+				idx := sess.items[i].Index
+				return state.cache.IsFavorite(sess.index.EntryKey(idx), state.entries[idx].Favorite)
+			})
+		}
 		if browser {
 			ui.Show(func() bool { return curItem().Entry.IsDir && !rowDisabled.Get() }, func() {
-				renderBrowserActions(h, curItem, peekItem, active, hover, act)
+				renderBrowserActions(h, curItem, peekItem, active, hover, fav, act)
 			})
 			return
 		}
 
-		if h.opts.OnToggleFavorite != nil {
+		if fav != nil {
 			ui.Show(func() bool {
 				v := h.view.Get()
 				it, _, ok := v.sess.itemByKey(rowKey)
-				return ok && it.Entry.IsDir && !v.disabled && (hover.Get() || it.Favorite || active.Get())
+				return ok && it.Entry.IsDir && !v.disabled && (hover.Get() || fav.Get() || active.Get())
 			}, func() {
-				renderFavoriteButton(h, curItem, peekItem, act, ui.NewMemo(func() bool { return curItem().Favorite }))
+				renderFavoriteButton(h, curItem, peekItem, act, fav)
 			})
 		}
 
@@ -367,8 +378,14 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 	label := func() string {
 		return tip() + " " + curItem().Entry.Name
 	}
-	btn := button.IconButton(label, icons.Star(), button.Style{
-		Variant: button.Quiet, Size: button.Compact, Selected: fav.Get, NoTabStop: true,
+	btn := button.Button(label, button.Options{
+		Icon: func() *ui.SVG {
+			if fav.Get() {
+				return icons.StarFilled()
+			}
+			return icons.Star()
+		},
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: fav.Get, NoTabStop: true},
 	}).AccessSelected(fav.Get).Tooltip(tip).KeepFocus().Style(
 		s.Background(s.Transparent),
 		s.Dynamic(func() s.Attr {
@@ -378,23 +395,42 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 			return s.Attr{}
 		}),
 	)
+	// A press dismisses the native tooltip until the pointer leaves. Keep
+	// the next action visible while the pointer rests on this same star.
+	hovered := false
+	showTip := ui.NewSignal(false)
+	hideTip := func() { showTip.Set(false) }
+	btn.OnHover(func(in bool) {
+		hovered = in
+		if !in {
+			hideTip()
+		}
+	})
+	ui.Show(showTip, func() {
+		ui.AttachTo(btn, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6}, func(panel ui.Element) {
+			panel.Role(ui.RoleTooltip).Label(tip).IgnoreInput(true).Style(paintutil.LabelTipStyle(tokens))
+			panel.OverlayShortcut(0, ui.KeyEscape, hideTip)
+			ui.Text(tip)
+		})
+	})
 	h.clickTarget(btn, func() func() bool {
 		before, ok := peekItem()
 		if !ok {
 			return readers.False
 		}
-		path, favorite := before.Entry.Path, before.Favorite
+		path, favorite := before.Entry.Path, fav.Peek()
 		return func() bool {
 			v := h.syncView()
 			item, ok := peekItem()
-			return ok && item.Favorite == favorite && pathcore.EqualPath(item.Entry.Path, path, v.sess.style)
+			return ok && fav.Peek() == favorite && pathcore.EqualPath(item.Entry.Path, path, v.sess.style)
 		}
 	}, func() {
 		if act.available != nil && !act.available() {
 			return
 		}
-		if item, ok := peekItem(); ok && act.onFavorite != nil {
-			act.onFavorite(item)
+		if item, ok := peekItem(); ok {
+			showTip.Set(hovered)
+			h.opts.OnToggleFavorite(item.Entry.Path, !fav.Peek())
 		}
 	})
 	return btn

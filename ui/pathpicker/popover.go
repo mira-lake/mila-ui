@@ -35,7 +35,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	// disappears. The list caps its own height while filtering.
 	hasQuickPlaces := ui.NewMemo(func() bool {
 		v := h.view.Get()
-		return len(v.favorites) > 0 || len(v.recent) > 0
+		return h.opts.OnToggleFavorite != nil && h.opts.Favorites != nil || len(v.favorites) > 0 || len(v.recent) > 0
 	})
 
 	var (
@@ -141,7 +141,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 				})
 				quickKey := func() popoverQuickKey {
 					v := h.view.Get()
-					if curH < headerAndPadding+rowHeight+quickHeight || v.sess.parts.Query != "" || (len(v.favorites) == 0 && len(v.recent) == 0) {
+					if curH < headerAndPadding+rowHeight+quickHeight || v.sess.parts.Query != "" || !hasQuickPlaces.Get() {
 						return popoverQuickKey{}
 					}
 					k := popoverQuickKey{visible: true, style: v.sess.style}
@@ -167,9 +167,6 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 							k.items[k.count] = quickPlaceKey{label: r.Label, branch: r.GitBranch, path: r.Path, icon: r.Icon, isFav: false}
 							k.count++
 						}
-					}
-					if k.count == 0 {
-						return popoverQuickKey{}
 					}
 					return k
 				}
@@ -210,9 +207,6 @@ type popoverQuickKey struct {
 }
 
 func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func() bool) {
-	if k.count == 0 {
-		return
-	}
 	tokens := h.gate.tokens
 	style := k.style
 
@@ -222,6 +216,9 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 		s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+			if k.count == 0 {
+				renderEmptyFavorites(h)
+			}
 			for _, q := range k.items[:k.count] {
 				targetPath := q.path
 				label := q.label
@@ -233,7 +230,7 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 				if glyph == nil {
 					glyph = icons.Clock()
 					if q.isFav {
-						glyph = icons.Star()
+						glyph = icons.StarFilled()
 					}
 				}
 				chip := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{

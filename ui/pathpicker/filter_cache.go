@@ -11,7 +11,6 @@ type rankedItem struct {
 	Spans      []pathcore.MatchSpan
 	Selectable bool
 	ContextRow bool
-	Favorite   bool
 }
 
 func describeEntry(e Entry) pathcore.EntryDescriptor {
@@ -121,7 +120,7 @@ func (l *listing) itemAt(i int) rankedItem {
 	if r.ResolvedPath != "" {
 		e.Path = r.ResolvedPath
 	}
-	return rankedItem{Entry: e, Spans: r.Spans, Selectable: r.Selectable, ContextRow: r.ContextRow, Favorite: r.Favorite}
+	return rankedItem{Entry: e, Spans: r.Spans, Selectable: r.Selectable, ContextRow: r.ContextRow}
 }
 
 func (l *listing) itemByKey(key string) (rankedItem, int, bool) {

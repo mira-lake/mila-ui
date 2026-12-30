@@ -2393,7 +2393,7 @@
   "pathPickerGoParent": "返回上一级",
   "pathPickerOpenFolder": "进入目录",
   "pathPickerAddFavorite": "添加到收藏夹",
-  "pathPickerRemoveFavorite": "取消收藏",
+  "pathPickerRemoveFavorite": "从收藏夹移除",
   "pathPickerTargetLabel": "目标路径",
   "pathPickerContextFileHint": "参照",
   "pathPickerNameEmpty": "文件夹名称不能为空",

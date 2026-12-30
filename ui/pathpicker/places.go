@@ -31,14 +31,15 @@ type placeSlot struct {
 }
 
 type placesSnapshot struct {
-	style     pathcore.Style
-	shortcuts []placeSlot
-	favorites []placeSlot
-	recent    []placeSlot
+	reserveFavorites bool
+	style            pathcore.Style
+	shortcuts        []placeSlot
+	favorites        []placeSlot
+	recent           []placeSlot
 }
 
 func (p *placesSnapshot) hasPlaces() bool {
-	return p != nil && (len(p.shortcuts) > 0 || len(p.favorites) > 0 || len(p.recent) > 0)
+	return p != nil && (p.reserveFavorites || len(p.shortcuts) > 0 || len(p.favorites) > 0 || len(p.recent) > 0)
 }
 
 func placeSlotsOf(places []Place) []placeSlot {
@@ -101,10 +102,11 @@ func browserPlaces(h *binding) ui.Reader[*placesSnapshot] {
 			return previous
 		}
 		previous = &placesSnapshot{
-			style:     style,
-			shortcuts: shortcutSlotsOf(shortcuts, home),
-			favorites: placeSlotsOf(favorites),
-			recent:    placeSlotsOf(recent),
+			reserveFavorites: h.opts.OnToggleFavorite != nil && h.opts.Favorites != nil,
+			style:            style,
+			shortcuts:        shortcutSlotsOf(shortcuts, home),
+			favorites:        placeSlotsOf(favorites),
+			recent:           placeSlotsOf(recent),
 		}
 		return previous
 	})
@@ -165,8 +167,8 @@ func renderPlacesRail(h *binding, p *placesSnapshot, kind listingKind) {
 		if len(p.shortcuts) > 0 {
 			renderPlacesSection(h, p.style, kind, "pathPickerSectionQuick", placeShortcuts, p.shortcuts, icons.Home(), 0)
 		}
-		if len(p.favorites) > 0 {
-			renderPlacesSection(h, p.style, kind, "pathPickerSectionFavorites", placeFavorites, p.favorites, icons.Star(), 1)
+		if len(p.favorites) > 0 || p.reserveFavorites && len(p.shortcuts)+len(p.recent) == 0 {
+			renderPlacesSection(h, p.style, kind, "pathPickerSectionFavorites", placeFavorites, p.favorites, icons.StarFilled(), 1)
 		}
 		if len(p.recent) > 0 {
 			renderPlacesSection(h, p.style, kind, "pathPickerSectionRecent", placeRecent, p.recent, icons.Clock(), 2)
@@ -240,13 +242,10 @@ func renderPlacesStrip(h *binding, p *placesSnapshot) {
 		all = append(all, chipItem{placeShortcuts, i, s, icons.Home()})
 	}
 	for i, f := range p.favorites {
-		all = append(all, chipItem{placeFavorites, i, f, icons.Star()})
+		all = append(all, chipItem{placeFavorites, i, f, icons.StarFilled()})
 	}
 	for i, r := range p.recent {
 		all = append(all, chipItem{placeRecent, i, r, icons.Clock()})
-	}
-	if len(all) == 0 {
-		return
 	}
 
 	ui.ScrollView().Style(
@@ -256,6 +255,9 @@ func renderPlacesStrip(h *binding, p *placesSnapshot) {
 		s.Padding(6, 12),
 	).Scrollbars(false).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			if len(all) == 0 {
+				renderEmptyFavorites(h)
+			}
 			for _, entry := range all {
 				slot := entry.slot
 				src := h.placesOf(entry.section)
@@ -281,4 +283,9 @@ func renderPlacesStrip(h *binding, p *placesSnapshot) {
 			}
 		})
 	})
+}
+
+// Reserve a chip's height so adding the first favorite cannot move the list.
+func renderEmptyFavorites(h *binding) {
+	ui.Text(i18n.Live(h.c, "pathPickerSectionFavorites")).Style(s.Height(button.Compact.Height()), paintutil.MicroSize(h.gate.tokens), paintutil.MutedText(h.gate.tokens))
 }

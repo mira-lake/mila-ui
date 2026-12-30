@@ -144,7 +144,10 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 	}, func(open, _ bool) {
 		state.popupOpen = open
 		h.popup.Set(open)
-		if !open {
+		if open {
+			state.cache.ResetFavoriteOrder()
+			state.changed()
+		} else {
 			state.helpOpen = false
 			h.help.Set(false)
 		}

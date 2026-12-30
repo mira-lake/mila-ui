@@ -157,7 +157,7 @@ type CachedRow struct {
 	Spans        []MatchSpan
 	Selectable   bool
 	ContextRow   bool
-	Favorite     bool
+	Favorite     bool // Membership at directory entry, used only for ranking.
 	// DirectKey reports whether the source key indexes this exact row.
 	DirectKey bool
 }
@@ -170,7 +170,6 @@ type filterCacheKey struct {
 	revealPath               string
 	fileMode                 bool
 	showFilesInDirectoryMode bool
-	favVersion               uint64
 }
 
 type siblingLookup struct {
@@ -192,6 +191,8 @@ type nameValidationCache struct {
 type FilterCache struct {
 	index            EntryIndex
 	favorites        FavoriteSet
+	favoriteOrder    []bool
+	previousOrder    map[string]bool
 	sibling          siblingLookup
 	createValidation nameValidationCache
 
@@ -219,6 +220,22 @@ func (c *FilterCache) UseIndex(idx EntryIndex) {
 	if c == nil {
 		return
 	}
+	// Carry ranks across same-directory host replacements, even when the
+	// host changed the source order. Only new paths get a fresh rank.
+	if len(idx.meta) == 0 {
+		c.ResetFavoriteOrder()
+	} else if c.favoriteOrder != nil {
+		c.previousOrder = make(map[string]bool, len(c.favoriteOrder))
+		for i, fav := range c.favoriteOrder {
+			key := c.index.meta[i].pathKey
+			if key == "" {
+				old := c.cachedFilterKey
+				key = CanonicalPathKey(Join(old.loadedDir, c.index.names[i], old.style), old.style)
+			}
+			c.previousOrder[key] = fav
+		}
+		c.favoriteOrder = nil
+	}
 	c.index = idx
 	c.hasFilterCache = false
 	c.filterVersion++
@@ -226,7 +243,9 @@ func (c *FilterCache) UseIndex(idx EntryIndex) {
 	c.cachedHiddenCount = 0
 	c.cachedIndexByPath = nil
 	c.cachedExtensions = nil
-	c.cachedFilterKey = filterCacheKey{}
+	if c.previousOrder == nil {
+		c.cachedFilterKey = filterCacheKey{}
+	}
 	c.sibling = siblingLookup{}
 	c.createValidation = nameValidationCache{}
 }
@@ -338,8 +357,20 @@ func listingStyle(style, indexStyle Style, hint string) Style {
 	return DetectStyle(hint)
 }
 
+// ResetFavoriteOrder starts a new visit on refresh or reopen.
+func (c *FilterCache) ResetFavoriteOrder() {
+	c.favoriteOrder = nil
+	c.previousOrder = nil
+	c.hasFilterCache = false
+}
+
+// IsFavorite returns live membership for a normalized path key.
+func (c *FilterCache) IsFavorite(key string, entryFavorite bool) bool {
+	return c.favorites.Contains(key, entryFavorite)
+}
+
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
-// only when the index, filter key, extensions, or favorites set changes.
+// only when the index, filter key, extensions or visit changes.
 // read must refer to the indexed snapshot. Rows and their Spans are borrowed
 // read-only slices. Copy them before editing.
 func (c *FilterCache) Filter(
@@ -363,14 +394,30 @@ func (c *FilterCache) Filter(
 		revealPath:               opts.RevealPath,
 		fileMode:                 opts.FileMode,
 		showFilesInDirectoryMode: opts.ShowFilesInDirectoryMode,
-		favVersion:               c.favorites.Version(),
 	}
 	sameExtensions := kernelbase.StringsEqual(c.cachedExtensions, opts.AllowedExtensions)
 	if c.hasFilterCache && c.cachedFilterKey == key && sameExtensions {
 		return c.cachedItems, c.cachedHiddenCount
 	}
 
-	items, hiddenCount, indexByPath := filterIndex(c.index, loadedDir, opts, style, &c.favorites, read)
+	old := c.cachedFilterKey
+	if old.style != style || (old.loadedDir != loadedDir && !EqualPath(old.loadedDir, loadedDir, style)) {
+		c.ResetFavoriteOrder()
+	}
+	if c.favoriteOrder == nil {
+		c.favoriteOrder = make([]bool, len(c.index.meta))
+		for i, m := range c.index.meta {
+			desc := read(i)
+			_, path := resolveEntryPath(desc, m.pathKey, loadedDir, style, style == c.index.style)
+			fav, found := c.previousOrder[path]
+			if !found {
+				fav = c.IsFavorite(path, desc.Favorite)
+			}
+			c.favoriteOrder[i] = fav
+		}
+		c.previousOrder = nil
+	}
+	items, hiddenCount, indexByPath := filterIndex(c.index, loadedDir, opts, style, c.favoriteOrder, read)
 	if !sameExtensions {
 		c.cachedExtensions = kernelbase.StringsClone(opts.AllowedExtensions)
 	}

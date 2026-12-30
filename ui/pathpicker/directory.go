@@ -50,6 +50,9 @@ func (s *State) Refresh(load func(LoadRequest)) {
 }
 
 func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden, refresh bool, load func(LoadRequest)) {
+	if refresh && load != nil {
+		s.cache.ResetFavoriteOrder()
+	}
 	s.startDirectoryRequest(dir, style, includeHidden, refresh, false, load)
 }
 
@@ -184,7 +187,9 @@ func (s *State) applyLocalDirectoryResult(
 	}
 	if outcome.Status == pathcore.LoadReady {
 		if preReady && preStyle == outcome.Style {
-			s.useEntries(preEntries, preIndex)
+			if !s.reuseListing(preEntries, outcome.Style) {
+				s.useEntries(preEntries, preIndex)
+			}
 		} else {
 			s.indexDirectory(slices.Clone(res.Entries), outcome.Style)
 		}
@@ -209,5 +214,19 @@ func (s *State) indexDirectory(entries []Entry, style pathcore.Style) {
 	for i, e := range entries {
 		entries[i].Path = pathcore.NormalizeEntryPath(s.dir.LoadedDir, e.Name, e.Path, style)
 	}
-	s.setEntries(entries, style)
+	if !s.reuseListing(entries, style) {
+		s.setEntries(entries, style)
+	}
+}
+
+// A host echo of the star change needs no new index or list rows.
+func (s *State) reuseListing(entries []Entry, style pathcore.Style) bool {
+	if s.listing == nil || s.cache.EntryStyle() != style || !slices.EqualFunc(s.entries, entries, func(a, b Entry) bool {
+		a.Favorite = b.Favorite
+		return a == b
+	}) {
+		return false
+	}
+	s.entries = entries
+	return true
 }

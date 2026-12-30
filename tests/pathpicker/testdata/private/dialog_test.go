@@ -43,3 +43,30 @@ func TestDialogFileConfirmationDropsPreviousDirectoryError(t *testing.T) {
 		})
 	}
 }
+
+func TestFavoriteEchoReusesBothListings(t *testing.T) {
+	ui.TakeTurn(t)
+	st := NewState("/work")
+	defer st.Close()
+	result := DirectoryResult{Path: "/work", Entries: []Entry{{Name: "alpha", IsDir: true}, {Name: "omega", IsDir: true}}}
+	st.ApplyDirectoryResult(result)
+	value := ui.NewSignal("/work/")
+	tt := ui.NewTester(func() { PathInput(value, st, InputOptions{}) }, 780, 540)
+	defer tt.Close()
+	tt.Frame()
+	st.OpenDialog()
+	tt.Frame()
+	draft := st.dialogDraft
+	if draft == nil || draft.listing == nil || st.listing == nil {
+		t.Fatal("missing listings")
+	}
+	inputRows, dialogRows := st.listing, draft.listing
+	result.Entries[1].Favorite = true
+	if !st.ApplyDirectoryResult(result) {
+		t.Fatal("favorite update rejected")
+	}
+	tt.Frame()
+	if !st.entries[1].Favorite || !draft.entries[1].Favorite || st.listing != inputRows || draft.listing != dialogRows {
+		t.Fatalf("favorite update rebuilt input=%t dialog=%t", st.listing != inputRows, draft.listing != dialogRows)
+	}
+}

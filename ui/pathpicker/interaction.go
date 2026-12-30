@@ -133,6 +133,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	if state.mounted != nil {
 		state.retire()
 	}
+	state.cache.ResetFavoriteOrder()
 	state.generation++
 	generation := state.generation
 	if value != nil {

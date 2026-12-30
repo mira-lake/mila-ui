@@ -62,13 +62,12 @@ func bindBrowserRow(h *binding, rowKey string, btn ui.Element, pressed *ui.Signa
 	})
 }
 
-func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), active, hover ui.Reader[bool], act rowActions) {
+func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), active, hover, fav ui.Reader[bool], act rowActions) {
 	c := h.c
 	tokens := h.gate.tokens
 	// Reserve the same space on every row. Neither hover nor selecting a
 	// folder can then move a different action underneath the next press.
-	if h.opts.OnToggleFavorite != nil {
-		fav := ui.NewMemo(func() bool { return curItem().Favorite })
+	if fav != nil {
 		star := renderFavoriteButton(h, curItem, peekItem, act, fav).Style(
 			s.Size(button.Small.Height()),
 		)
