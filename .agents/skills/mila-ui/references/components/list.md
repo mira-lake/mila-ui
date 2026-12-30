@@ -28,7 +28,7 @@ Compact selectable information list and timeline rail built on native `ui.List` 
 
 ## Key Contracts & Pitfalls
 
-- `Options.OnSelect` tracks inspection by keyboard or row click. `Options.OnActivate` handles title clicks, Enter and double-clicks. In `Timeline` mode a title click requests selection first if the ID changed and `OnSelect` is set. Clicking the selected title only activates it. A nil `OnActivate` leaves titles as plain text.
+- `Options.OnSelect` tracks inspection by keyboard or row click. `Options.OnActivate` handles title clicks, Enter and double-clicks. Set `Options.ActivateOnClick` to treat a single click on the row like a title click. Embedded buttons keep their own actions and arrow keys only select. In `Timeline` mode a title click requests selection first if the ID changed and `OnSelect` is set. Clicking the selected title only activates it. A nil `OnActivate` leaves titles as plain text.
 - `Item.Disabled` disables title/action controls and row activation while keeping the row inspectable; disabling the returned list element disables the entire list and expansion button. An absent `Options.SelectedID` renders no selection without mutating caller state.
 - When adding custom buttons inside `Item.Actions`, bind Enter (`OnShortcut(0, ui.KeyEnter, ...)`) alongside `OnClick` because the native list owns an ancestor Enter binding.
 - `Item.Leading` accepts an optional synchronous `func()` builder for the leading 14 DIP slot (precedence: `Timeline` rail > `Item.Leading` > `Item.Icon` > `RowOptions.ReserveLeading`).

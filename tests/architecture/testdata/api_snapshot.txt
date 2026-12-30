@@ -4552,6 +4552,7 @@ pkg ui/list
     field TrailingWidth float32
     field ActionsWidth float32
     field OnSelect func(string)
+    field ActivateOnClick bool
     field OnActivate func(string)
     field OnExpandedChange func(bool)
   type RowOptions struct

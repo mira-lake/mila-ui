@@ -65,7 +65,10 @@ type Options struct {
 	ActionsWidth float32
 	// OnSelect reports an item ID selected via row click or keyboard navigation.
 	OnSelect func(string)
-	// OnActivate reports an item ID activated via title click, Enter, or double-click.
+	// ActivateOnClick extends title activation to the rest of the row.
+	// Embedded buttons keep their own actions. Arrow keys still only select.
+	ActivateOnClick bool
+	// OnActivate reports an item activated by title or row, Enter, or double-click.
 	OnActivate func(string)
 	// OnExpandedChange reports user intent to toggle the collapsed Limit window.
 	OnExpandedChange func(bool)
@@ -474,6 +477,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return Item{ID: id}
 					}
 					var activate func()
+					var repeated bool
 					if o.OnActivate != nil {
 						eligible := func() bool {
 							if !canActivate() || activeNative != native {
@@ -483,7 +487,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 							return ok && !it.Disabled
 						}
 						activate = func() {
-							if !eligible() {
+							if repeated || !eligible() {
 								return
 							}
 							if o.Timeline && o.OnSelect != nil && ui.Untrack(readSelectedID) != id {
@@ -495,7 +499,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 							o.OnActivate(id)
 						}
 					}
-					renderRow(readRowItem, RowOptions{
+					row := renderRow(readRowItem, RowOptions{
 						Timeline:       o.Timeline,
 						First:          func() bool { return outerStartSig.Get()+r.Index() == 0 },
 						Last:           func() bool { return outerStartSig.Get()+r.Index() == countSig.Get()-1 },
@@ -512,6 +516,19 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						ActionsWidth:   o.ActionsWidth,
 						OnActivate:     activate,
 					}, true, shared)
+					if o.ActivateOnClick && activate != nil {
+						mount.ObserveInput(row, func(ev ui.InputEvent) {
+							if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+								repeated = ev.Kind == ui.InputPointerDown && ev.Clicks > 1
+							}
+						})
+						blocked := mount.GuardPassiveRelease(row)
+						row.OnClick(func() {
+							if !blocked() {
+								activate()
+							}
+						})
+					}
 				}).
 					RowHeight(rowHeight).
 					MadeWhileShown(func(string) bool { return true }).
