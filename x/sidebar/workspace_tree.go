@@ -401,6 +401,7 @@ type workspaceView struct {
 	mode                *ui.Signal[workspaceSpotlightMode]
 	drag                workspaceDrag
 	awaitingRelease     bool
+	lastPressRow        sidebarcore.NodeID
 	sweep               paintutil.RevealSweep
 	sweepID             sidebarcore.NodeID
 	sweepStart          bool
@@ -503,6 +504,26 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 			}, nil)
 			v.bindModel()
 			v.tree.Children(func() {
+				// Absorb rapid repeat clicks when a removed row shifts another row under the pointer.
+				shield := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(30)).
+					AccessHidden(true).KeepFocus().OnClick(func() {}).PassThrough(true)
+				v.tree.OnPressOutside(func() { v.lastPressRow = sidebarcore.NodeID{} })
+				mount.ObserveInput(v.tree, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown || (ev.Kind == ui.InputPointerDown && (ev.Button != 0 || ev.Clicks == 1)) {
+						v.lastPressRow = sidebarcore.NodeID{}
+						return
+					}
+					if ev.Kind != ui.InputPointerDown || ev.Button != 0 || ev.Clicks < 2 || !v.lastPressRow.Valid() {
+						return
+					}
+					live := workspaceTreeAdapter(ui.Untrack(readProjects))
+					if resolved, ok := sidebarcore.ResolveFocusKey(live, false, v.o.ShowWorktrees, v.lastPressRow, 0); !ok || resolved != v.lastPressRow {
+						shield.PassThrough(false)
+						if c := v.ctx.Value(); c != nil {
+							c.Post(func() { shield.PassThrough(true) })
+						}
+					}
+				})
 				window := readers.MemoFunc(func() *windowSnap { return v.window() }, func(a, b *windowSnap) bool { return a == b })
 				mount.ForStrings(func() []string { return window.Get().keys }, func(k string) {
 					// During an exit animation the row still reads its last published slot.

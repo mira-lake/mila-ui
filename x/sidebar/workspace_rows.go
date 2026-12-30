@@ -199,6 +199,11 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		}
 		r.el = ui.Element{}
 	})
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 1 && !r.data.Peek().disabled {
+			v.lastPressRow = id
+		}
+	})
 	el.Label(func() string { return r.label() }).
 		Checked(func() bool { return r.data.Get().selected }).
 		Disabled(func() bool { return r.data.Get().disabled })
