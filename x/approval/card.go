@@ -149,7 +149,6 @@ func Card(state *State, options Options) ui.Element {
 
 	if len(options.Actions) > 0 {
 		actions := options.Actions
-		confirmKey := options.OnConfirmKey
 		heading.Actions = func() {
 			if scope != nil {
 				ui.Show(func() bool { return scope() != "" }, func() {
@@ -167,6 +166,7 @@ func Card(state *State, options Options) ui.Element {
 			} else {
 				group.Style(s.Width(s.Fill))
 			}
+			mount.IgnoreInheritedRepeat(group.TabStop(false))
 			group.Children(func() {
 				seen := make(keyutil.Occurrences, len(actions))
 				for i, act := range actions {
@@ -179,7 +179,7 @@ func Card(state *State, options Options) ui.Element {
 					if occ.Index == 0 && isExplicitActionKey(act.Key) {
 						actionKey = act.Key
 					}
-					mountActionButton(act, actionKey, readOnly, confirmKey, ime)
+					mountActionButton(group, act, actionKey, readOnly, state, &options, ime)
 				}
 			})
 		}
@@ -424,7 +424,7 @@ func approvalRestriction(read prop.Bool) func() bool {
 	}
 }
 
-func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker) {
+func mountActionButton(group ui.Element, act Action, key string, readOnly func() bool, state *State, options *Options, ime *imeTracker) {
 	variant := button.Neutral
 	if act.Primary {
 		variant = button.Primary
@@ -434,7 +434,18 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 	restricted := approvalRestriction(act.Disabled)
 	disabled := func() bool { return act.OnClick == nil || readOnly() || restricted() }
 	enabled := func(keyboard bool) bool { return !ime.blocked(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
-	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key).Disabled(disabled)
+	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key)
+	if act.OnClick == nil {
+		b.Disabled(true)
+	} else if act.Disabled != nil || options.ReadOnly != nil {
+		readers.WatchBool(disabled, func(off, _ bool) {
+			// Transfer focus before native disablement clears it.
+			if off && b.Focused() {
+				group.Focus()
+			}
+			b.Disabled(off)
+		})
+	}
 	// Only a primary press on this button can arm the following click.
 	// A native keyboard activation must never reuse a previous pointer press.
 	c := ui.Current()
@@ -471,12 +482,12 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		case ui.KeySpace:
 			return ev.Mods == 0 || ev.Mods == ui.Shift
 		case ui.KeyEscape:
-			return ev.Mods == 0
+			return ev.Mods == 0 && state.Open()
 		case ui.KeyEnter:
 			if ev.Mods == 0 {
 				return true
 			}
-			if confirmKey == nil || !confirmKey(ev) {
+			if options.OnConfirmKey == nil || !options.OnConfirmKey(ev) {
 				return false
 			}
 			// Apply any request switch from the host before checking the original button.

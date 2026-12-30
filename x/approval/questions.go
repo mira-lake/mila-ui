@@ -399,7 +399,7 @@ func mountQuestionItem(
 			return out
 		}
 
-		radiocard.RadioCards(a.selected, readOptions, radiocard.Options{
+		radios := radiocard.RadioCards(a.selected, readOptions, radiocard.Options{
 			Label:    groupLabel,
 			Layout:   radiocard.List,
 			Compact:  true,
@@ -413,12 +413,15 @@ func mountQuestionItem(
 			mountRecordedAnswer(c, a, tokens)
 		}
 		if q.Optional {
+			var handoff mount.HandoffOnRemoval
+			handoff.Bind(radios.TabStop(false))
 			ui.Show(func() bool {
 				return (a.selected.Get() != "" || a.text.Get() != "") && !readOnly()
 			}, func() {
 				clear := button.Button(func() string { return copyClearSelection(c) }, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 				}).Key("approval-q-clear").Style(s.AlignSelf(s.Start))
+				handoff.Watch(clear)
 				button.BindClick(clear, nil, func() {
 					if !readOnly() {
 						st.SetAnswer(index, "")
