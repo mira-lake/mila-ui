@@ -399,14 +399,14 @@ func TestNotificationCanceledPressDoesNotSwallowNextDirectActivation(t *testing.
 			})
 			h.Frame()
 
-			// Ensure button is focused and trigger direct activation without a new
-			// pointer/Space press (same engine activate() path as assistive tech Press).
+			// The button press guard tracks only pointer and Space presses, so
+			// Enter bypasses it and exercises direct activation without a new press.
 			if !h.Focused("Edit") {
 				if err := h.Focus("Edit"); err != nil {
 					t.Fatal(err)
 				}
 			}
-			h.KeyRepeat(0, ui.KeyEnter)
+			h.Key(0, ui.KeyEnter)
 			h.Frame()
 			if oldAct != 0 || newAct != 1 || h.HasText("Published") {
 				t.Fatalf("canceled press swallowed first direct activation: oldAct=%d newAct=%d texts=%v", oldAct, newAct, h.Texts())

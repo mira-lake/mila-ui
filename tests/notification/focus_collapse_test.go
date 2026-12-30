@@ -3,6 +3,7 @@ package notification_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -204,4 +205,159 @@ func TestNotificationPointerKeepsInputFocus(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestNotificationHeldEnterAndEscapeDoNotFireNextNotice(t *testing.T) {
+	const closeLabel = "Close notification"
+
+	t.Run("managed_held_enter_next_has_action", func(t *testing.T) {
+		var state notification.State
+		bActions, cActions := 0, 0
+		h := testkit.New(t, func() {
+			notification.Viewport(&state, notification.ViewportOptions{})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+
+		state.Show(notification.Notice{ID: "a", Title: "First", Duration: -1})
+		state.Show(notification.Notice{ID: "b", Title: "Second", Action: "Retry", Duration: -1, OnAction: func() { bActions++ }})
+		state.Show(notification.Notice{ID: "c", Title: "Third", Action: "Inspect", Duration: -1, OnAction: func() { cActions++ }})
+		h.Frame()
+		h.Advance(300 * time.Millisecond)
+
+		// Tab to First's close button and hold Enter.
+		h.Key(0, ui.KeyTab)
+		if !h.Focused(closeLabel) {
+			t.Fatal("failed to focus First close button")
+		}
+		h.KeyPress(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("First") {
+			t.Fatal("Enter did not dismiss First")
+		}
+		if !h.Focused("Retry") {
+			t.Fatal("managed handoff did not move focus to Second action button")
+		}
+
+		// Repeated Enter while still held (including after 500ms) must not invoke Second's action.
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		h.Advance(500 * time.Millisecond)
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if !h.HasText("Second") || bActions != 0 || cActions != 0 {
+			t.Fatalf("held Enter activated next notice action: hasSecond=%v bActions=%d cActions=%d", h.HasText("Second"), bActions, cActions)
+		}
+		if !h.Focused("Retry") {
+			t.Fatal("focus left Second action button during ignored repeat")
+		}
+
+		// Releasing and sending two independent Enter presses fires Second, then Third once each.
+		h.KeyRelease(0, ui.KeyEnter)
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("Second") || bActions != 1 || !h.HasText("Third") || cActions != 0 {
+			t.Fatalf("first fresh Enter did not fire Second only: hasSecond=%v bActions=%d hasThird=%v cActions=%d",
+				h.HasText("Second"), bActions, h.HasText("Third"), cActions)
+		}
+		if !h.Focused("Inspect") {
+			t.Fatal("handoff after Second did not move focus to Third action button")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("Third") || cActions != 1 {
+			t.Fatalf("second fresh Enter did not fire Third: hasThird=%v cActions=%d", h.HasText("Third"), cActions)
+		}
+	})
+
+	t.Run("managed_held_escape_next_stays_open", func(t *testing.T) {
+		var state notification.State
+		bActions := 0
+		h := testkit.New(t, func() {
+			notification.Viewport(&state, notification.ViewportOptions{})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		state.Show(notification.Notice{ID: "a", Title: "Alpha", Duration: -1})
+		state.Show(notification.Notice{ID: "b", Title: "Beta", Action: "Open", Duration: -1, OnAction: func() { bActions++ }})
+		h.Frame()
+
+		h.Key(0, ui.KeyTab)
+		h.KeyPress(0, ui.KeyEscape)
+		h.SettleFrames(2)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.SettleFrames(2)
+		h.KeyRelease(0, ui.KeyEscape)
+		h.Frame()
+		if h.HasText("Alpha") || !h.HasText("Beta") || bActions != 0 {
+			t.Fatalf("held Escape dismissed Beta too: hasAlpha=%v hasBeta=%v bActions=%d", h.HasText("Alpha"), h.HasText("Beta"), bActions)
+		}
+		if !h.Focused("Open") {
+			t.Fatal("Escape handoff did not keep focus on Beta action")
+		}
+
+		// Fresh Escape closes Beta cleanly without invoking its action.
+		h.Key(0, ui.KeyEscape)
+		h.SettleFrames(2)
+		if h.HasText("Beta") || bActions != 0 {
+			t.Fatalf("fresh Escape failed on Beta: hasBeta=%v bActions=%d", h.HasText("Beta"), bActions)
+		}
+	})
+
+	t.Run("native_held_enter_next_has_action", func(t *testing.T) {
+		var ctx *ui.Context
+		bActions, cActions := 0, 0
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			notification.Viewport(nil, notification.ViewportOptions{})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		ctx.AddToast(ui.Toast{ID: "n1", Title: "First", Timeout: -1})
+		ctx.AddToast(ui.Toast{ID: "n2", Title: "Second", Action: "Retry", Timeout: -1, OnAction: func() { bActions++ }})
+		ctx.AddToast(ui.Toast{ID: "n3", Title: "Third", Action: "Inspect", Timeout: -1, OnAction: func() { cActions++ }})
+		h.Frame()
+
+		// Focus First's close button and hold Enter; First closes.
+		h.Key(0, ui.KeyTab)
+		if !h.Focused(closeLabel) {
+			t.Fatal("failed to focus native First close button")
+		}
+		h.KeyPress(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("First") {
+			t.Fatal("Enter did not dismiss native First")
+		}
+
+		// While Enter is still held and focus reaches Second's action button, repeat must be ignored.
+		if err := h.Focus("Retry"); err != nil {
+			t.Fatal(err)
+		}
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRepeat(0, ui.KeySpace)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.SettleFrames(2)
+		if !h.HasText("Second") || bActions != 0 || cActions != 0 {
+			t.Fatalf("held repeat fired native Second: hasSecond=%v bActions=%d cActions=%d", h.HasText("Second"), bActions, cActions)
+		}
+
+		// Release and press independent Enter on Second, then independent Enter on Third.
+		h.KeyRelease(0, ui.KeyEnter)
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("Second") || bActions != 1 || !h.HasText("Third") || cActions != 0 {
+			t.Fatalf("first fresh Enter on native Second failed: hasSecond=%v bActions=%d hasThird=%v cActions=%d",
+				h.HasText("Second"), bActions, h.HasText("Third"), cActions)
+		}
+
+		if err := h.Focus("Inspect"); err != nil {
+			t.Fatal(err)
+		}
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if h.HasText("Third") || cActions != 1 {
+			t.Fatalf("second fresh Enter on native Third failed: hasThird=%v cActions=%d", h.HasText("Third"), cActions)
+		}
+	})
 }

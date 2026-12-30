@@ -155,16 +155,22 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		root.Label(func() string {
 			return clock.noticeSig.Get().Title
 		})
-	} else {
-		root.OnKey(func(k ui.KeyEvent) bool {
-			if k.Key == ui.KeyEscape && k.Mods == 0 {
-				vp.markKeyboardClose()
-				dismissNative()
+	}
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyEscape && k.Mods == 0 {
+			if mount.RepeatEscape(k) {
 				return true
 			}
-			return false
-		})
-	}
+			if clock == nil {
+				vp.markKeyboardClose()
+				dismissNative()
+			} else if clock.active && clock.cardSeq == cardSeq {
+				parts.Dismiss()
+			}
+			return true
+		}
+		return false
+	})
 
 	root.MaterialFunc(func() ui.Material {
 		tok := tokens.Get()
@@ -436,6 +442,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 			if clock != nil || parts.Action != "" {
 				b := parts.ActionButton()
+				b.OnKey(mount.RepeatActivation)
 				if clock != nil {
 					bindManagedNoticeButton(c, vp, b, clock, cardSeq, func() {
 						fn := clockNoticePeek(clock).OnAction
@@ -490,6 +497,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		})
 
 		cb := parts.CloseButton().KeepFocus()
+		cb.OnKey(mount.RepeatActivation)
 		if clock != nil {
 			bindManagedNoticeButton(c, vp, cb, clock, cardSeq, parts.Dismiss)
 		} else {
