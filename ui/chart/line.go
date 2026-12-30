@@ -238,7 +238,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 				})
 				advanceReadout := func() {
-					readoutTick.Set(readoutTick.Peek() + 1)
+					// A queued wake can run before the dismissal frame paints.
+					if s.core.SelectedIndex() >= 0 {
+						readoutTick.Set(readoutTick.Peek() + 1)
+					}
 				}
 				reading := func() string {
 					s.updates.cursor.Get()
@@ -345,6 +348,11 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					selected := s.core.SelectedIndex()
 					highlighted := ui.Untrack(highlight)
 					q := float32(1)
+					// Once a paused data transition has settled, let this paint
+					// recheck eligibility even without a new data revision.
+					if paint.core.Started.IsZero() && !start.pending {
+						guard.paused = false
+					}
 					if guard.active(p, r) {
 						start.align(&paint.core.Started, p.Now())
 						q = paint.core.Progress(p.Now(), lineMotionDuration)
@@ -392,17 +400,20 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if !paint.readout.started.IsZero() && guard.paused {
 						paint.readout.started = time.Time{}
 					}
+					guard.onWake = nil
 					if q < 1 || !paint.readout.started.IsZero() {
-						guard.onWake = nil
 						if animatingReadout {
 							guard.onWake = advanceReadout
 						}
 						guard.next(p)
-					} else if animatingReadout {
+						return
+					}
+					guard.clear()
+					if animatingReadout {
 						animatingReadout = false
 						c.Post(func() {
 							if area.Valid() {
-								readoutTick.Set(readoutTick.Peek() + 1)
+								advanceReadout()
 							}
 						})
 					}
@@ -424,7 +435,6 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					readoutCache.sync(s.core.TextStructRev())
 					selected := s.core.SelectedIndex()
 					if selected < 0 || d.status != "" {
-						paint.readout = lineReadoutMotion{}
 						return nil
 					}
 					areaGeometry := d.geometry
@@ -435,17 +445,16 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				// Stage 2: compute floating readout placement independently of content formatting/shaping.
 				readoutPos := ui.NewMemo(func() lineReadoutBox {
 					rm := readoutModel.Get()
+					animatingReadout = false
 					if rm == nil {
+						paint.readout = lineReadoutMotion{}
 						return lineReadoutBox{}
 					}
 					readoutTick.Get()
-					prepared.Get()
+					d := prepared.Get()
 					t := tokens.Get()
 					size := area.Size().Get()
 					plotBounds := ui.Rect{W: size.Width, H: size.Height}
-					if plotBounds.W <= 0 || plotBounds.H <= 0 {
-						return lineReadoutBox{}
-					}
 					strip := float32(0)
 					if placement != nil {
 						strip = placement.Get().strip
@@ -456,13 +465,20 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						W: max(0, plotBounds.W-2*trendReadoutInset-strip),
 						H: max(0, plotBounds.H-2*trendReadoutInset),
 					}
+					if avail.W <= 0 || avail.H <= 0 {
+						paint.readout = lineReadoutMotion{}
+						return lineReadoutBox{}
+					}
 					panelW := min(rm.readout.preferredWidth, avail.W)
 					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					now := c.Now()
 					q := effectiveProgress(now)
 					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
 					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
-					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorFrac*plotBounds.W, paint.sampledAnchors, q < 1 || guard.paused || guard.still())
+					// Without marks a data replacement snaps to its new layout.
+					// A shifted index may still refer to the same inspected point.
+					reindexed := !d.marks && paint.layout != s.layoutRevision()
+					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorFrac*plotBounds.W, paint.sampledAnchors, reindexed || q < 1 || guard.paused || guard.still())
 					animatingReadout = !paint.readout.started.IsZero() || q < 1 && paint.core.AnimatesSelected(rm.selected)
 					return lineReadoutBox{visible: true, pos: pos, maxHeight: avail.H}
 				})

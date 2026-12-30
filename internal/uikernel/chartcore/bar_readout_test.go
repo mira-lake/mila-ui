@@ -32,10 +32,15 @@ func TestTrendReadoutSideAndClearance(t *testing.T) {
 	plot := Rect{W: 800, H: 240}
 	// Keep the crosshair and its markers clear. Neighboring samples and
 	// breaks may sit under the panel so they never push it to a corner.
-	for i, x := range []float32{400, 593, 594, 593, 594, 207, 206} {
+	for i, x := range []float32{400, 593, 594, 593, 594, 207, 206, 207} {
 		box := p.Place(plot, 184, 112, x, []float32{10, 90, 200})
-		if p.Left != (i >= 2 && i <= 5) || box.Y != 0 {
-			t.Fatalf("at %v got %v", x, box)
+		wantLeft := i >= 2 && i <= 5
+		gap := box.X - x
+		if wantLeft {
+			gap = x - box.X - box.W
+		}
+		if p.Left != wantLeft || box.Y != 0 || box.X < plot.X || box.X+box.W > plot.X+plot.W || math.Abs(float64(gap-plot.W*.028)) > .001 {
+			t.Fatalf("step %d at %v got %v, gap %v", i, x, box, gap)
 		}
 	}
 }

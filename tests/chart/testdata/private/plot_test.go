@@ -209,9 +209,26 @@ func TestTrendDisplayFrameReadout(t *testing.T) {
 	if !found || box.Bounds.X <= x && x <= box.Bounds.X+box.Bounds.W {
 		t.Errorf("readout %v overlaps moving marker x=%g at q=%g", box.Bounds, x, progress)
 	}
+	s.Inspect("")
+	tt.Frame()
+	if !tt.FrameRequested() {
+		t.Fatal("dismissal stopped the data transition")
+	}
 	tt.Advance(time.Second)
 	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 		t.Error("settled readout kept scheduling frames")
+	}
+	s.Inspect("c")
+	tt.Frame()
+	s.Inspect("b")
+	tt.Frame()
+	if !tt.FrameRequested() {
+		t.Fatal("readout did not start")
+	}
+	s.Inspect("")
+	tt.Frame()
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatal("dismissed readout kept scheduling frames")
 	}
 }
 

@@ -70,8 +70,8 @@ func TestReadoutProjection(t *testing.T) {
 		t.Error(x)
 	}
 	var m TrendMotionState
-	if m.CollectSampledAnchors(nil, 0, .5, 100) == nil {
-		t.Error("missing empty animation override")
+	if a := m.CollectSampledAnchors(nil, 0, .5, 100); a != nil {
+		t.Error("empty sampling replaced the nil buffer")
 	}
 	var s TrendState
 	_, err := s.Replace(TrendSnapshot{Points: []TrendPoint{{ID: "a"}}, Series: []TrendSeries{{ID: "b", Values: []float64{2}}}}, false)

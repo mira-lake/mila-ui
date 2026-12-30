@@ -259,9 +259,6 @@ func (m *TrendMotionState) AnimatesSelected(selected int) bool {
 // CollectSampledAnchors populates dst[:0] with visible animated Y coordinates
 // (in plot-local pixels) at selected for progress q.
 func (m *TrendMotionState) CollectSampledAnchors(dst []float32, selected int, q, plotH float32) []float32 {
-	if dst == nil {
-		dst = []float32{}
-	}
 	dst = dst[:0]
 	if selected < 0 || plotH <= 0 {
 		return dst

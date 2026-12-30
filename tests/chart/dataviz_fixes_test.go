@@ -499,8 +499,7 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 
 	t.Run("line-chart-stays-beside-crosshair-over-neighboring-curves", func(t *testing.T) {
 		var s chart.LineChartState
-		// Preferred side for p2 (x≈0.4) is right, where two series span both top (95) and bottom (5),
-		// leaving the right side covered while the left side (p0, p1 at mid ~50) has clean top/bottom space.
+		// Both sides fit at p2. Only the right side has curves near the top and bottom.
 		if err := s.Replace(chart.LineChartSnapshot{
 			Points: []chart.LineChartPoint{
 				{ID: "p0", Label: "08:00", X: 0},
@@ -525,7 +524,6 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 			})
 		}, 680, 360)
 		tt.Frame()
-		// Inspect p2 (x = 0.025 + 0.95*2/5 = 0.405 < 0.5, so default preferred side is right).
 		s.Inspect("p2")
 		tt.Frame()
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Flip Line")

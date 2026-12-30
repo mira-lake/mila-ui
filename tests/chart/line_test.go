@@ -679,7 +679,6 @@ func TestTrendReadoutKeyboardRetarget(t *testing.T) {
 		t.Fatalf("flipped back at the boundary: %v", b)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Advance(time.Second)
 	if pending(tt) {
 		t.Fatal("hidden readout still animating")
 	}
@@ -687,5 +686,102 @@ func TestTrendReadoutKeyboardRetarget(t *testing.T) {
 	tt.Frame()
 	if b := read(17); math.Abs(float64(b.X-x(17)-gap)) > 1 {
 		t.Fatalf("reopened on the wrong side: %v", b)
+	}
+}
+
+func TestTrendReadoutResume(t *testing.T) {
+	for _, mode := range []string{"offscreen", "disabled ancestor"} {
+		t.Run(mode, func(t *testing.T) {
+			offscreen := mode == "offscreen"
+			var s chart.LineChartState
+			if err := s.Replace(lineData()); err != nil {
+				t.Fatal(err)
+			}
+			scroll := ui.NewScrollState()
+			disabled := ui.NewSignal(false)
+			tt := newPlotTester(t, func() {
+				ui.ScrollView().Style(style.Size(style.Fill, 260)).Scrollbars(false).TrackScroll(scroll).Children(func() {
+					if offscreen {
+						ui.Box().Style(style.Height(260))
+					}
+					ui.Column().Style(style.Width(style.Fill)).Disabled(disabled).Children(func() {
+						chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true, Height: 180})
+					})
+				})
+			}, 820, 300)
+			tt.Advance(time.Second)
+			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+			if !ok || plot.Offscreen != offscreen {
+				t.Fatalf("initial plot %+v", plot)
+			}
+			if offscreen {
+				scroll.ScrollTo(0, scroll.MaxY())
+			} else {
+				disabled.Set(true)
+				tt.Frame()
+				tt.Frame()
+				disabled.Set(false)
+			}
+			tt.Frame()
+			tt.Frame()
+			s.Inspect("a")
+			tt.Frame()
+			s.Inspect("b")
+			tt.Frame()
+			first, ok := tt.Find("Output")
+			tt.Advance(theme.DurationPress / 3)
+			mid, _ := tt.Find("Output")
+			tt.Advance(theme.DurationPress)
+			last, _ := tt.Find("Output")
+			if !ok || first.X >= mid.X || mid.X >= last.X || pending(tt) {
+				t.Fatalf("resumed positions %v -> %v -> %v", first, mid, last)
+			}
+		})
+	}
+}
+
+func TestTrendReadoutMissingReindex(t *testing.T) {
+	var s chart.LineChartState
+	data := lineData()
+	data.Series[0].Values = []float64{math.NaN(), math.NaN(), math.NaN()}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	s.Inspect("b")
+	tt := newPlotTester(t, func() { chart.LineChart(&s, chart.LineChartOptions{HideLegend: true}) }, 820, 400)
+	tt.Advance(time.Second)
+	data.Points = append([]chart.LineChartPoint{{ID: "first", X: -5}}, data.Points...)
+	data.Series[0].Values = append(data.Series[0].Values, math.NaN())
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleScroll, ""); !ok || s.InspectedID() != "b" || pending(tt) {
+		t.Fatalf("reindexed selection %q visible %v pending %v", s.InspectedID(), ok, pending(tt))
+	}
+}
+
+func TestTrendReadoutNoAvailableWidth(t *testing.T) {
+	var s chart.LineChartState
+	if err := s.Replace(lineData()); err != nil {
+		t.Fatal(err)
+	}
+	s.Inspect("b")
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true})
+	}, 600, 400)
+	// Leave four pixels after accounting for the measured axis and padding.
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+	if !ok || plot.Bounds.W <= 8 {
+		t.Fatalf("missing initial plot: %v", plot.Bounds)
+	}
+	tt.Resize(600-plot.Bounds.W+4, 400)
+	tt.Frame()
+	plot, ok = tt.AccessByRole(ui.RoleGroup, "Trend")
+	if !ok || plot.Bounds.W <= 0 || plot.Bounds.W > 8 {
+		t.Fatalf("expected narrow plot, got %v", plot.Bounds)
+	}
+	if panel, visible := tt.AccessByRole(ui.RoleScroll, ""); visible {
+		t.Fatalf("empty space mounted panel %v", panel.Bounds)
 	}
 }
