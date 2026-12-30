@@ -432,42 +432,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 
 							attachStrongHighlightBorder(item, tokens, readHighlighted, readers.False)
 
-							var (
-								primaryPressed bool
-								blockClick     bool
-							)
-							rowAlive := mount.Alive()
-							item.OnPointer(func(ev ui.PointerEvent) {
-								switch ev.Kind {
-								case ui.PointerPress:
-									if ev.Button == 0 {
-										primaryPressed = true
-										blockClick = false
-									}
-								case ui.PointerRelease:
-									if ev.Button == 0 {
-										if !primaryPressed {
-											blockClick = true
-											c.Post(func() {
-												if *rowAlive {
-													blockClick = false
-												}
-											})
-										}
-										primaryPressed = false
-									}
-								case ui.PointerCancel:
-									primaryPressed = false
-									blockClick = false
-								}
-							})
-
+							blockClick := mount.GuardPassiveRelease(item)
 							item.OnClick(func() {
-								if !nav.alive {
-									return
-								}
-								if blockClick {
-									blockClick = false
+								if !nav.alive || blockClick() {
 									return
 								}
 								if dis.syncNow() {

@@ -618,8 +618,6 @@ func styleSelectOptionRow(
 	visuals optionVisuals,
 	prefix, suffix func(),
 ) func() bool {
-	c := ui.Current()
-	alive := mount.Alive()
 	tokens := visuals.Reader
 	item.Label(func() string { return readChoice().Label }).
 		Description(func() string {
@@ -630,38 +628,9 @@ func styleSelectOptionRow(
 		DimDisabled(false)
 
 	pressedSig := ui.NewSignal(false).OwnedWrite()
-	var (
-		primaryPressed bool
-		blockClick     bool
-	)
-	item.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				ok := !readers.UntrackValue(readChoice).Disabled
-				primaryPressed = ok
-				blockClick = false
-				pressedSig.Set(ok)
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if !primaryPressed {
-					blockClick = true
-					c.Post(func() {
-						if *alive {
-							blockClick = false
-						}
-					})
-				}
-				primaryPressed = false
-				pressedSig.Set(false)
-			}
-		case ui.PointerCancel:
-			primaryPressed = false
-			blockClick = false
-			pressedSig.Set(false)
-		}
-	})
+	// Keep touch drags available to the popup even on tall, wrapped rows.
+	blocked := mount.GuardPassiveRelease(item)
+	mount.ObservePress(item, func(down bool) { pressedSig.Set(down) })
 
 	padX := float32(12)
 	if minimal {
@@ -822,13 +791,7 @@ func styleSelectOptionRow(
 			})
 		}
 	})
-	return func() bool {
-		if blockClick {
-			blockClick = false
-			return false
-		}
-		return true
-	}
+	return func() bool { return !blocked() }
 }
 
 type popupDisplayRow struct {
