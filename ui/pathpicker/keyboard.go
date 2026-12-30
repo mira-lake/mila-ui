@@ -98,6 +98,7 @@ func (sess *pickerSession) handleTextKey(
 		}
 		if isInlineInput {
 			if state.popupOpen {
+				h.escape.Take()
 				state.popupOpen = false
 				state.popupDismissed = true
 				state.dismissedText = k.Text()
