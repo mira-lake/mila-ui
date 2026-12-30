@@ -181,3 +181,33 @@ func TestModifiedEnterRepeatReachesHost(t *testing.T) {
 		t.Fatalf("host activations=%d", hits)
 	}
 }
+
+func TestEscapeFromCreateButton(t *testing.T) {
+	st := loadedWork(t)
+	open := ui.NewSignal(true)
+	cancels := 0
+	h := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{
+			OnCreateDirectory: func(pathpicker.CreateRequest) {},
+			OnCancel:          func() { cancels++ },
+		}})
+	}, 840, 620)
+	if err := h.Click("New Folder"); err != nil {
+		t.Fatal(err)
+	}
+	h.Type("docs")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Create") {
+		t.Fatal("expected focus on Create")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if _, draft := h.AccessByRole(ui.RoleTextField, "New Folder"); draft || !open.Peek() || cancels != 0 {
+		t.Fatalf("draft=%t open=%t cancels=%d", draft, open.Peek(), cancels)
+	}
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() || cancels != 1 {
+		t.Fatalf("fresh Escape: open=%t cancels=%d", open.Peek(), cancels)
+	}
+}

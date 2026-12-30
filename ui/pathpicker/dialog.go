@@ -98,6 +98,17 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			}
 		}
 		h := bind(g, state, nil, open, guard, InputOptions{Options: opts})
+		// Route Escape from every dialog control through the same layer order.
+		panel.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || k.Key != ui.KeyEscape || state.helpOpen || !state.create.Open || state.create.Pending || !h.editable() {
+				return false
+			}
+			state.CancelCreateFolder()
+			h.focus()
+			return true
+		})
+		var escape mount.EscapePress
+		escape.Panel(panel)
 		mount.MirrorDirection(panel, g.dir)
 		tokens := g.tokens
 		back.Style(s.Background(func() s.Color { return tokens.Get().Surface.Scrim }))
