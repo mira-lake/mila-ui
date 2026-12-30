@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -178,7 +179,6 @@ func renderFilterChips(env *filterEnv) {
 				s.Align(s.Center),
 				s.Gap(1),
 				s.Padding(1, 4),
-				s.BorderWidth(theme.BorderWidthBase),
 				s.Dynamic(func() s.Attr {
 					tok := env.tokens.Get()
 					cd := readChip()
@@ -190,24 +190,18 @@ func renderFilterChips(env *filterEnv) {
 					if editable() {
 						padStart = 1
 					}
-					attrs := []s.Attr{
-						s.PaddingStart(padStart),
-						s.Radius(tok.Radius.Small),
-					}
-					if expanded() {
-						attrs = append(attrs, s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border))
-					} else if invalid {
-						attrs = append(attrs,
-							s.Background(tok.Status.Danger.Surface),
-							s.BorderColor(tok.Status.Danger.Border),
-						)
+					var frame s.Attr
+					if open := expanded(); open || invalid {
+						face, edge := tok.Status.Danger.Surface, tok.Status.Danger.Border
+						if open {
+							face, edge = tok.Selection.Surface, tok.Selection.Border
+						}
+						frame = s.Of(s.BorderWidth(theme.BorderWidthBase), s.Radius(tok.Radius.Small),
+							s.Background(face), s.BorderColor(edge))
 					} else {
-						attrs = append(attrs,
-							s.Background(tok.Surface.Raised),
-							s.BorderColor(tok.Border.Subtle),
-							tok.Shadow.Subtle.Attr(),
-						)
+						frame = themerecipe.Chip(tok)
 					}
+					attrs := []s.Attr{s.PaddingStart(padStart), frame}
 					if !env.reduced.Get() {
 						attrs = append(attrs,
 							ui.Animate(chipTransition),
