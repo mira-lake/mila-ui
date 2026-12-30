@@ -36,11 +36,17 @@ func renderChangesJumpPopover(
 ) {
 	c := ui.Current()
 	// The next press of a double-click can land on the newly revealed diff.
+	var afterClick bool
 	state.rootHandle.Children(func() {
 		shield := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(2)).
 			AccessHidden(true).KeepFocus().OnClick(func() {}).PassThrough(true)
+		shield.OnPressOutside(func() { afterClick = false })
 		mount.ObserveInput(state.rootHandle, func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown && ev.Pointer == ui.PointerMouse && ev.Button == 0 && ev.Clicks > 1 && anchor.Focused() {
+			if !afterClick || (ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputKeyDown) {
+				return
+			}
+			afterClick = false
+			if ev.Kind == ui.InputPointerDown && ev.Pointer == ui.PointerMouse && ev.Button == 0 && ev.Clicks == 2 {
 				shield.PassThrough(false)
 				c.Post(func() { shield.PassThrough(true) })
 			}
@@ -111,17 +117,19 @@ func renderChangesJumpPopover(
 				state.jumpList.Reveal(id)
 			}
 		})
+		var mouseRelease bool
 		jumpTo := func(id string) {
 			res := results.Peek()
 			if file, ok := res.files[id]; ok {
 				defer state.Refresh()
+				afterClick = mouseRelease
 				jumpOpen.Set(false)
 				state.jumpOpen = false
 				jumpToChangeFile(state, prefs, file, res.snap.data.AllowStaging, res.snap.dupPaths, o.OnSelectFile)
 			}
 		}
 		submit = func() { jumpTo(selected.Peek()) }
-		list.List(&state.jumpList, func() []list.Item { return results.Get().items }, list.Options{
+		resultsList := list.List(&state.jumpList, func() []list.Item { return results.Get().items }, list.Options{
 			Label:           panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
 			SelectedID:      selected.Get,
 			EmptyMessage:    panelchrome.TextLive("threadPanelChangesEmpty", nil),
@@ -130,6 +138,12 @@ func renderChangesJumpPopover(
 			OnSelect:        selected.Set,
 			OnActivate:      jumpTo,
 		}).Key("jump-list").Style(s.MaxHeight(changesJumpListMaxHeight))
+		mount.ObserveInput(resultsList, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp && ev.Pointer == ui.PointerMouse && ev.Button == 0 && !ev.Canceled {
+				mouseRelease = true
+				c.Post(func() { mouseRelease = false })
+			}
+		})
 	})
 }
 

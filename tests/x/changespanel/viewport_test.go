@@ -3,6 +3,7 @@ package changespanel_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -80,20 +81,9 @@ func TestQuickJumpStaysInStream(t *testing.T) {
 					t.Fatal("second click reached the diff")
 				}
 				if mode == "click" {
-					line := gutterPoint(t, tt, "destination")
-					tt.ClickCount(line, 2)
-					if tt.HasExactText("L1") {
-						t.Fatal("repeat selected a line")
-					}
-					for _, name := range []string{"store.go", "Mark as viewed: store.go"} {
-						r, ok := tt.AccessNamed(name)
-						if !ok || r.Bounds.H == 0 {
-							t.Fatalf("missing %s", name)
-						}
-						tt.ClickCount(r.Bounds.Center(), 2)
-						if !st.IsExpanded("store.go") || !tt.Focused("Jump to file") {
-							t.Fatalf("repeat reached %s", name)
-						}
+					tt.ClickCount(p, 3)
+					if !tt.Focused("New text") {
+						t.Fatal("third click missed the diff")
 					}
 				}
 				if mode == "second" {
@@ -153,6 +143,85 @@ func TestDraftStaysInStream(t *testing.T) {
 				if page.Y() != 0 || !field.Focused || field.Value != "quick typing" {
 					t.Fatalf("page=%v focused=%v text=%q", page.Y(), field.Focused, field.Value)
 				}
+			}
+		})
+	}
+}
+
+func TestJumpRepeatOnlyAfterMouseSelection(t *testing.T) {
+	for _, mode := range []string{"file", "viewed", "reopen", "pause", "shortcut", "enter"} {
+		t.Run(mode, func(t *testing.T) {
+			tt, st, _ := nestedChanges(t)
+			point := func(role ui.AccessRole, name string) ui.Point {
+				t.Helper()
+				el, ok := tt.AccessByRole(role, name)
+				if !ok || el.Bounds.H == 0 {
+					t.Fatalf("missing %s", name)
+				}
+				return el.Bounds.Center()
+			}
+			const jump = "Jump to file"
+			if err := tt.Focus(jump); err != nil {
+				t.Fatal(err)
+			}
+			path := "a.go"
+			switch mode {
+			case "reopen":
+				p := point(ui.RoleButton, jump)
+				tt.ClickAt(p)
+				tt.ClickAt(p)
+				if _, ok := tt.AccessByRole(ui.RoleTextField, jump); ok {
+					t.Fatal("jump did not close")
+				}
+				tt.ClickCount(p, 2)
+				if _, ok := tt.AccessByRole(ui.RoleTextField, jump); !ok {
+					t.Fatal("jump did not reopen")
+				}
+				return
+			case "shortcut", "pause", "enter":
+				if mode == "shortcut" {
+					if err := tt.Focus("a.go"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(ui.Ctrl, ui.KeyP)
+				} else {
+					tt.ClickAt(point(ui.RoleButton, jump))
+				}
+				tt.Frame()
+				if mode != "pause" {
+					path = "store.go"
+					tt.Type("sto")
+				}
+				tt.Frame()
+				if mode == "enter" {
+					tt.Key(0, ui.KeyEnter)
+				} else {
+					tt.ClickAt(point(ui.RoleListItem, path))
+				}
+				tt.Frame()
+				if st.SelectedPath != path {
+					t.Fatal("jump did not activate")
+				}
+				if mode == "shortcut" || mode == "enter" {
+					tt.ClickCount(gutterPoint(t, tt, "destination"), 2)
+					if tt.HasExactText("L1") != (mode == "enter") {
+						t.Fatal("wrong repeat handling after jump")
+					}
+					return
+				}
+				tt.Advance(5 * time.Second)
+			}
+			p := point(ui.RoleButton, path)
+			if mode == "viewed" {
+				p = point(ui.RoleToggleButton, "Mark as viewed: "+path)
+			}
+			tt.ClickAt(p)
+			if st.IsExpanded(path) {
+				t.Fatal("first click did not collapse file")
+			}
+			tt.ClickCount(p, 2)
+			if !st.IsExpanded(path) || st.IsViewed(path, "") {
+				t.Fatal("second click did not restore file")
 			}
 		})
 	}
