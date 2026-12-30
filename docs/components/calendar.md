@@ -89,8 +89,10 @@ fill a complete candidate belong to host-supplied `Presets` instead.
 
 ## Keyboard and availability
 
-Navigation does not select: in the day grid, arrows move a day/week; Home/End the week's edges;
-PageUp/Down a month, Shift+PageUp/Down a year, clamping month-end. Enter/Space
+Navigation leaves the selection unchanged. In the day grid, arrows move a day or a week.
+Home and End move to the first and last selectable days of the current week.
+If the week has no selectable day, focus stays put. PageUp/Down move a month
+and Shift+PageUp/Down move a year, clamping at month-end. Enter/Space
 select with native button activation. Month/quarter/year grids use arrows to move by cell/row and PageUp/Down to change the displayed year block. Tab leaves the date grid after its current
 keyboard stop; headers, unit buttons, presets and footer remain native controls.
 Day and unit cells disable the default native focus ring and paint a custom

@@ -109,6 +109,9 @@ func BuildDayGrid(month time.Time, months int, mode Mode, val Value, cons Constr
 // SlotAllowed looks up whether day is allowed, reusing cached grid flags when
 // day appears in a visible slot and falling back to AllowsDay otherwise.
 func (g *DayGrid) SlotAllowed(day time.Time, mode Mode, val Value, cons Constraints, first time.Weekday) bool {
+	if g == nil {
+		return AllowsDay(mode, val, cons, first, day)
+	}
 	total := min(max(0, g.Months)*SlotsPerMonth, MaxDaySlots)
 	for slot := range total {
 		if !g.Hidden[slot] && SameDate(g.Days[slot], day) {

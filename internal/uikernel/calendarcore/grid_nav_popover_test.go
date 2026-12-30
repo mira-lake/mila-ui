@@ -781,3 +781,16 @@ func TestPopoverGeometryGuardsNaNAndClampsViewportRoom(t *testing.T) {
 		}
 	}
 }
+
+func TestWeekEdgesStayWithinDisabledWeek(t *testing.T) {
+	day := utcDay(2026, time.May, 13)
+	blocked := Constraints{DisabledDate: func(d time.Time) bool {
+		return d.Day() >= 10 && d.Day() <= 16
+	}}
+	for _, key := range []DayNavKey{NavHome, NavEnd} {
+		nav := CalendarNav{Cursor: day}
+		if nav.StepDayKey(day, key, time.Sunday, false, ModeDay, Value{}, blocked, nil) || nav.Cursor != day {
+			t.Errorf("key %v moved to %v", key, nav.Cursor)
+		}
+	}
+}
