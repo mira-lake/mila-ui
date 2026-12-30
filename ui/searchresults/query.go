@@ -62,6 +62,9 @@ func (v *panelView) searchBar() {
 			})
 		})
 		st.input = field.Element
+		field.Element.OnKey(mount.RepeatEnter)
+		handoff := mount.HandoffOnRemoval{Target: field.Element}
+		disabled := ui.NewMemo(func() bool { return v.searchDisabled() })
 		ui.OnCleanup(func() {
 			if st.input == field.Element {
 				st.input = ui.Element{}
@@ -84,21 +87,29 @@ func (v *panelView) searchBar() {
 			return false
 		}).OnSubmit(func() { v.submit() })
 		ui.DynamicOn(func() button.Variant {
-			if st.Query() != st.RanQuery() && !v.searchDisabled() {
+			if st.Query() != st.RanQuery() && !disabled.Get() {
 				return button.Primary
 			}
 			return button.Quiet
 		}, func(variant button.Variant) {
 			search := button.Button(v.label("Search"), button.Options{
 				Style: v.buttonStyle(variant),
-			}).Disabled(func() bool { return v.searchDisabled() }).KeepFocus()
+			}).KeepFocus()
+			// A changed query replaces the button. A retry only disables it.
+			handoff.Watch(search)
+			ui.Watch(disabled.Get, func(locked, _ bool) {
+				if locked && search.Focused() {
+					field.Focus()
+				}
+			})
+			search.Disabled(disabled)
 			// Keep the IME target through the entire gesture, including a commit
 			// between press and release.
 			v.action(search, func() activation {
 				return activation{serial: st.inputEpoch, blocked: keys.Marked() || v.searchDisabled()}
 			}, func(clicks int) {
 				if clicks > 0 {
-					search.Focus()
+					search.Focus(ui.FocusOptions{NoRing: true})
 				}
 				v.submit()
 			})
