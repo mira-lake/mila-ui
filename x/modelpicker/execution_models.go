@@ -375,7 +375,7 @@ func renderExecutionModelList(
 			selected := id != "" && id == selectedModelID
 			disabled := hostDisabled || id == "" || model.Disabled
 
-			rowWrap := ui.Row().Key("model-"+keyutil.KeyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), paintutil.ControlRadius(tokens), style.Align(style.Center))
+			rowWrap := ui.Row().Key("model-"+keyutil.KeyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.ControlRadius(tokens), style.Align(style.Center))
 			if state.revealHighlight && id != "" && id == state.highlightID {
 				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: eb.picker})
 				state.revealHighlight = false
@@ -441,10 +441,17 @@ func renderExecutionModelList(
 			}
 			targetEnabled := func() func() bool { return func() bool { return modelEnabled(id) } }
 
+			allowWrap := scope.Query != "" && meta != ""
+			rowSize := style.Height(style.Fill)
+			if allowWrap {
+				rowSize = style.Of(style.MinHeight(execModelRowHeight), style.Padding(theme.SpaceMicro, 0))
+			} else {
+				rowWrap.Style(style.Height(execModelRowHeight))
+			}
 			rowWrap.Children(func() {
 				// The model row groups metadata alongside the independent favorite action.
 				row := ui.ButtonBase().
-					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(execModelRowGap), paintutil.ControlRadius(tokens), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
+					Style(style.Grow(1), style.MinWidth(0), rowSize, style.Gap(execModelRowGap), paintutil.ControlRadius(tokens), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
 					Disabled(disabled).
 					Role(ui.RoleOption).
 					AccessSelected(selected).
@@ -518,7 +525,13 @@ func renderExecutionModelList(
 					}
 					nameStyle := modelLabelStyle(tokens, disabled)
 					renderName := func(minW style.Length) {
-						ui.Row().Style(style.Grow(1), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
+						// A growing flex item has a zero basis. Use its intrinsic name
+						// width when deciding whether the metadata fits on this line.
+						var grow float32 = 1
+						if allowWrap {
+							grow = 0
+						}
+						ui.Row().Style(style.Grow(grow), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
 							name := ui.Text(model.Label).
 								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
 								AccessHidden(true)
@@ -543,7 +556,13 @@ func renderExecutionModelList(
 						if ambiguous {
 							nameFloor = style.Percent(38)
 						}
-						ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(execModelRowGap)).Children(func() {
+						line := ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.GapX(execModelRowGap))
+						if allowWrap {
+							// Let layout move the metadata as a unit, before truncating the name.
+							nameFloor = 0
+							line.Style(style.Wrap(true), style.Justify(style.SpaceBetween))
+						}
+						line.Children(func() {
 							renderName(nameFloor)
 							metaColor := func() style.Color {
 								tok := tokens.Get()

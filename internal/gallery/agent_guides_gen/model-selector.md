@@ -30,6 +30,7 @@ Unified AI model, provider, reasoning effort, execution speed, and permission po
 
 ## Key Contracts & Pitfalls
 
+- Search results keep the name, source and capacity on one line when they fit. On crowded rows the source and capacity move below the name. The list keeps its height during filtering.
 - `Options.ProviderID` takes precedence over `State.ActiveProvider`, falling back to the selected model's provider and rail defaults.
 - `modelpicker.ReasoningSliderOptions.Speed` (`func() modelpicker.Speed` returning `SpeedStandard`, `SpeedFast`, or `SpeedUltrafast`) is independent of the selected reasoning effort stop; in `modelpicker.Options`, a true `Fast` (`prop.Bool`) with `SpeedStandard` promotes effective speed to `SpeedFast`.
 - Both bars accept `DefaultID` to mark the default when another valid stop is selected. The compact readout omits this marker. Both bars return `ui.Element{}` for static empty levels and hide on dynamic empty lists, preserving sibling identity and focus. They share `modelpicker.BarTotalHeight` (60 DIP) with the automatic-reasoning card.

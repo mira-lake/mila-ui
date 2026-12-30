@@ -1022,8 +1022,14 @@ func TestExecutionModelRowNarrowStyleKeyboardAndPerf(t *testing.T) {
 					t.Helper()
 					listBox, row := testkit.Bounds(t, tt, ui.RoleList, "Model"), testkit.Bounds(t, tt, ui.RoleListItem, "Same Name Model")
 					m1, m2 := tt.MustFind("GroupSet · 1M"), tt.MustFind("GP · 400k")
-					if nameRoom := m1.X - (row.X + 29) - 7; m1.W < tc.minMetaW || m2.W < 24 || m1.X+m1.W > listBox.X+listBox.W+1 || m2.X+m2.W > listBox.X+listBox.W+1 || nameRoom < 24 {
-						t.Fatalf("%s (%s): nameRoom=%.1f m1=%+v m2=%+v list=%+v", tc.name, stage, nameRoom, m1, m2, listBox)
+					// Check actual name ink above the metadata. The option has the
+					// same accessible label as its hidden text node.
+					firstLine := ui.Rect{X: m1.X, Y: row.Y + 2, W: row.X + row.W - 26 - m1.X, H: m1.Y - row.Y - 2}
+					bg := tt.Image().RGBAAt(int(m1.X), int(row.Y+2))
+					name, ok := testkit.PaintedBoundsIn(tt.Image(), firstLine, style.RGB(bg.R, bg.G, bg.B), 12)
+					if m1.W < tc.minMetaW || m2.W < 24 || m1.X+m1.W > listBox.X+listBox.W+1 || m2.X+m2.W > listBox.X+listBox.W+1 ||
+						!ok || name.Dx() < 24 || m1.X != row.X+29 || m1.Y+m1.H > row.Y+row.H {
+						t.Fatalf("%s (%s): name=%+v m1=%+v m2=%+v list=%+v", tc.name, stage, name, m1, m2, listBox)
 					}
 					return listBox, row
 				}

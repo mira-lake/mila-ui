@@ -1,6 +1,7 @@
 package modelpicker_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -368,4 +369,37 @@ func TestExecutionSearchTruncatedModelHint(t *testing.T) {
 	f.MoveTo(ui.Point{X: r.X + 32, Y: r.Center().Y})
 	f.Advance(time.Second)
 	f.MustAccessByRole(ui.RoleTooltip, label+" · Channel")
+}
+
+func TestExecutionSearchStacksOnlyCrowdedMetadata(t *testing.T) {
+	f := newExecutionSearchTest(t, true)
+	const long = "Beta Extended Edition"
+	f.models = []modelpicker.Model{{ID: "alpha", Label: "Alpha"}, {ID: "short", Label: "Beta", Meta: "1M"}}
+	for i := 0; i < 10; i++ {
+		id := fmt.Sprintf("m%d", i)
+		f.models = append(f.models, modelpicker.Model{ID: id, Label: fmt.Sprintf("%s %d", long, i), Meta: "1000000 tokens"})
+	}
+
+	f.settings.Set(1)
+	f.Frame()
+	first := long + " 0"
+	row := func(name string) ui.Rect { return f.MustAccessByRole(ui.RoleListItem, name).Bounds }
+	idle := row(first)
+	f.MustClick("Filter models")
+	f.Type("Beta")
+	f.Frame()
+	search := row(first)
+	if search.H <= idle.H || row("Beta").H != idle.H {
+		t.Errorf("idle=%v search=%v short=%v", idle, search, row("Beta"))
+	}
+	for i := 0; i < 10; i++ {
+		f.Key(0, ui.KeyDown)
+	}
+	f.Advance(time.Second)
+	viewport := f.MustAccessByRole(ui.RoleList, "Model").Bounds
+	if last := row(long + " 9"); last.H != search.H || last.Y < viewport.Y || last.Y+last.H > viewport.Y+viewport.H+.5 {
+		t.Fatalf("last hit not revealed: %v", last)
+	}
+	f.Key(0, ui.KeyEnter)
+	f.check(t, "Beta", "m9")
 }
