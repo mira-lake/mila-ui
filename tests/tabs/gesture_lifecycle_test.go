@@ -393,56 +393,70 @@ func TestDragNeedsTwoLiveItems(t *testing.T) {
 }
 
 func TestClosePreservesPendingSelection(t *testing.T) {
-	sel, swap := ui.NewSignal("b"), ui.NewSignal(false)
-	items := ui.NewSignalFunc(gestureItems()[:2], nil)
-	var src *ui.AsyncSource[[]tabs.Item]
+	for _, refresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("refresh=%t", refresh), func(t *testing.T) {
+			sel, swap := ui.NewSignal("b"), ui.NewSignal(false)
+			items := ui.NewSignalFunc(gestureItems()[:2], nil)
+			var src *ui.AsyncSource[[]tabs.Item]
 
-	h := testkit.New(t, func() {
-		incoming, s := ui.NewAsyncSource[[]tabs.Item]()
-		src = s
-		ctx := ui.Current()
+			h := testkit.New(t, func() {
+				incoming, s := ui.NewAsyncSource[[]tabs.Item]()
+				src = s
+				ctx := ui.Current()
+				if refresh {
+					src.Resolve(gestureItems()[:2])
+				}
 
-		tabs.Tabs(sel, func() []tabs.Item {
-			if swap.Get() {
-				return incoming.Get()
+				tabs.Tabs(sel, func() []tabs.Item {
+					if refresh || swap.Get() {
+						return incoming.Get()
+					}
+					return items.Get()
+				}, tabs.Options{OnClose: func(id string) {
+					if id != "b" {
+						t.Fatal(id)
+					}
+					if refresh {
+						src.Resolve(gestureItems()[:1])
+					} else {
+						items.Set(gestureItems()[:1])
+					}
+					ctx.Post(func() {
+						if refresh {
+							src.SetPending()
+						}
+						swap.Set(true)
+						sel.Set("z")
+					})
+				}})
+			}, testkit.WithSize(600, 200))
+
+			h.SettleFrames(3)
+			h.MustClick("Alpha")
+			if sel.Peek() != "a" {
+				t.Fatal("click did not select Alpha")
 			}
-			return items.Get()
-		}, tabs.Options{OnClose: func(id string) {
-			if id != "b" {
-				t.Fatal(id)
+			h.MustClick("Bravo")
+			h.Key(0, ui.KeyDelete)
+			h.SettleFrames(3)
+
+			if !swap.Peek() {
+				t.Fatal("no switch")
 			}
-			items.Set(gestureItems()[:1])
-			ctx.Post(func() {
-				swap.Set(true)
-				sel.Set("z")
+			pending := sel.Peek()
+
+			src.Resolve([]tabs.Item{
+				{ID: "y", Label: "Y"},
+				{ID: "z", Label: "Z"},
 			})
-		}})
-	}, testkit.WithSize(600, 200))
+			h.SettleFrames(3)
 
-	h.SettleFrames(3)
-	h.MustClick("Alpha")
-	if sel.Peek() != "a" {
-		t.Fatal("click did not select Alpha")
-	}
-	h.MustClick("Bravo")
-	h.Key(0, ui.KeyDelete)
-	h.SettleFrames(3)
-
-	if !swap.Peek() {
-		t.Fatal("no switch")
-	}
-	pending := sel.Peek()
-
-	src.Resolve([]tabs.Item{
-		{ID: "y", Label: "Y"},
-		{ID: "z", Label: "Z"},
-	})
-	h.SettleFrames(3)
-
-	if pending != "z" || sel.Peek() != "z" {
-		t.Fatalf("pending=%q final=%q Y.selected=%v",
-			pending, sel.Peek(),
-			h.MustAccessByRole(ui.RoleTab, "Y").Selected)
+			if pending != "z" || sel.Peek() != "z" {
+				t.Fatalf("pending=%q final=%q Y.selected=%v",
+					pending, sel.Peek(),
+					h.MustAccessByRole(ui.RoleTab, "Y").Selected)
+			}
+		})
 	}
 }
 
