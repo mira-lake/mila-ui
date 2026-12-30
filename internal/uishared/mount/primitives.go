@@ -31,6 +31,12 @@ func CancelPress(el, probe ui.Element) {
 // are installed. Pass a tabStop policy to restore keyboard traversal
 // on unlock. A nil policy leaves Tab disabled after a lock.
 func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key) {
+	BindLockoutWithFocus(el, locked, busy, tabStop, nil, keys...)
+}
+
+// BindLockoutWithFocus keeps the current focus while retain is true.
+// The lock still suppresses Tab stops, presses and activation keys.
+func BindLockoutWithFocus(el ui.Element, locked, busy, tabStop, retain prop.Bool, keys ...ui.Key) {
 	if !el.Valid() {
 		return
 	}
@@ -94,7 +100,7 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 		state := 0
 		if isLocked {
 			state |= 1
-			if el.Valid() && el.FocusWithin() {
+			if el.Valid() && el.FocusWithin() && !prop.ReadBool(retain) {
 				state |= 2
 			}
 			// A hit-slop press can miss the shield. Cancel after all pointer
