@@ -86,3 +86,41 @@ func TestHeldEnterAcrossExternalLinks(t *testing.T) {
 		t.Fatalf("fresh Enter opened %v", urls)
 	}
 }
+
+func TestOverflowHeldEnter(t *testing.T) {
+	r := ui.NewRouter("/")
+	r.Transition = ui.PageNone
+
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb([]breadcrumb.Item{
+			{ID: "r", Label: "Root"},
+			{ID: "a", Label: "Alpha", URL: "/a"},
+			{ID: "b", Label: "Beta", URL: "/b"},
+			{ID: "n", Label: "Now"},
+		}, breadcrumb.Options{
+			MaxItems: 3,
+			Router:   r,
+		})
+	})
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("Alpha") {
+		t.Fatal("item")
+	}
+
+	h.KeyPress(0, ui.KeyEnter)
+	if h.HasText("Alpha") || r.Location() != "/a" {
+		t.Fatal("first enter")
+	}
+
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if h.HasText("Alpha") {
+		t.Fatal("menu reopened", r.Location())
+	}
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("Alpha") {
+		t.Fatal("fresh Enter did not reopen menu")
+	}
+}

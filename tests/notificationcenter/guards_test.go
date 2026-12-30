@@ -251,3 +251,36 @@ func TestNotificationCenterDisabledContract(t *testing.T) {
 		})
 	})
 }
+
+func TestBellDismissDuringPress(t *testing.T) {
+	st := notificationcenter.NewState()
+	var bell ui.Element
+	h := testkit.New(t, func() {
+		bell = notificationcenter.Center(st, notificationcenter.Options{})
+	}, testkit.WithSize(640, 720), testkit.WithReduceMotion(true))
+
+	pt := bell.Bounds().Center()
+	h.ClickAt(pt)
+	h.Press(pt, 0)
+	if !st.Open.Peek() {
+		t.Fatal("setup")
+	}
+
+	h.Key(0, ui.KeyEscape)
+	if st.Open.Peek() {
+		t.Fatal("Escape")
+	}
+
+	h.Release(pt)
+	if st.Open.Peek() {
+		t.Fatal("release reopened popup")
+	}
+	h.ClickAt(pt)
+	if !st.Open.Peek() {
+		t.Fatal("fresh click did not open popup")
+	}
+	h.ClickAt(pt)
+	if st.Open.Peek() {
+		t.Fatal("second click did not close popup")
+	}
+}

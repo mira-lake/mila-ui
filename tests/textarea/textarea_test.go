@@ -875,3 +875,41 @@ func TestTextAreaReadOnlyPreservesHostInputMethod(t *testing.T) {
 		t.Fatalf("read-only cycle changed input method: active=%v disabled=%v", active, off)
 	}
 }
+
+func TestTextAreaHostPolicyDuringComposition(t *testing.T) {
+	ro := ui.NewSignal(false)
+	im := ui.NewSignal(true)
+	v := ui.NewSignal("abc")
+
+	h := testkit.New(t, func() {
+		textarea.TextArea(v, textarea.Options{
+			Label:    prop.Str("D"),
+			ReadOnly: ro.Get,
+		}).InputMethod(im.Get)
+	}, testkit.WithSize(360, 140))
+
+	h.MustClick("D")
+	h.Key(0, ui.KeyEnd)
+	h.Compose("a", 1)
+
+	ro.Set(true)
+	h.Frame()
+
+	im.Set(false)
+	h.Frame()
+
+	ro.Set(false)
+	h.Frame()
+
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Fatalf("active=%v off=%v", active, off)
+	}
+	im.Set(true)
+	h.Frame()
+	h.Compose("wen", 3)
+	h.Type("文")
+	h.Type("abc")
+	if v.Peek() != "abc文abc" {
+		t.Fatalf("typed %q", v.Peek())
+	}
+}

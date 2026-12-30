@@ -68,3 +68,51 @@ func TestPasswordRevealSpaceOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestPasswordRevealRetainsIntent(t *testing.T) {
+	for _, action := range []string{"Enter", "pointer", "blur"} {
+		t.Run(action, func(t *testing.T) {
+			visible := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ed := input.PasswordInput(ui.NewSignal("secret"), input.Options{Label: prop.Str("Secret"), Reveal: visible})
+				if action == "blur" {
+					ed.Element.OnFocus(func(on bool) {
+						if !on {
+							visible.Set(false)
+						}
+					})
+				}
+			}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus("Secret")
+			pt := h.MustAccessByRole(ui.RoleButton, "Hide password").Bounds.Center()
+			switch action {
+			case "Enter":
+				h.Key(0, ui.KeyTab)
+				h.KeyPress(0, ui.KeyEnter)
+				if visible.Peek() {
+					t.Fatal("initial Enter did not hide password")
+				}
+				h.KeyRepeat(0, ui.KeyEnter)
+				h.KeyRelease(0, ui.KeyEnter)
+			case "pointer":
+				h.Press(pt, 0)
+				visible.Set(false)
+				h.Release(pt)
+			case "blur":
+				h.ClickAt(pt)
+			}
+			if visible.Peek() {
+				t.Fatal("hide action exposed password")
+			}
+			h.ClickAt(pt)
+			if !visible.Peek() {
+				t.Fatal("fresh click did not show password")
+			}
+			h.ClickAt(pt)
+			if visible.Peek() {
+				t.Fatal("second click did not hide password")
+			}
+		})
+	}
+}
