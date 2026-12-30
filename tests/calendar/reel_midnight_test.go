@@ -82,3 +82,40 @@ func TestDateReelMidnightConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestDateReelTimeDragAfterMidnight(t *testing.T) {
+	start := time.Date(2026, 11, 12, 23, 59, 59, 0, time.UTC)
+	v := ui.NewSignal(time.Date(
+		2026, 11, 18, 9, 0, 0, 0, time.UTC,
+	))
+	var st calendar.DateReelState
+
+	h := testkit.New(t, func() {
+		calendar.DateReel(&st, v, calendar.DateReelOptions{
+			Layout: calendar.DateReelTime,
+			Clock:  calendar.DateReelClock24,
+		})
+	}, testkit.WithSize(520, 500), testkit.WithNow(start),
+		testkit.WithReduceMotion(true))
+
+	h.SetLocale("en")
+	h.Advance(2 * time.Second)
+
+	p := h.MustAccessByRole(ui.RoleStepper, "Hour").Bounds.Center()
+	h.Press(p, 0)
+	p.Y -= 42
+	h.MoveTo(p)
+	h.Frame()
+	preview := st.Draft()
+	h.Release(p)
+	h.Frame()
+
+	if preview.Hour() != 10 || st.Draft().Hour() != 10 {
+		t.Fatalf("preview=%v released=%v", preview, st.Draft())
+	}
+
+	h.Key(0, ui.KeyEnter)
+	if v.Peek().Hour() != 10 || v.Peek().Day() != 18 {
+		t.Fatal("committed time", v.Peek())
+	}
+}

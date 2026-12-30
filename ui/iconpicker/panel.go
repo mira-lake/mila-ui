@@ -286,6 +286,7 @@ func (p *popup) act() bool {
 
 func (p *popup) cancel() {
 	if p.act() {
+		p.escape.Take()
 		p.state.dismiss()
 		p.trigger.Focus()
 	}

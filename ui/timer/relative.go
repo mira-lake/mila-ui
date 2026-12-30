@@ -322,8 +322,13 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 	}, func() {
 		open.Set(!open.Peek())
 	})
+	var escape mount.EscapePress
 	root.OnKey(func(ev ui.KeyEvent) bool {
+		if escape.Handle(ev) {
+			return true
+		}
 		if ev.Mods == 0 && ev.Key == ui.KeyEscape && open.Peek() {
+			escape.Take()
 			open.Set(false)
 			return true
 		}
@@ -340,6 +345,7 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 			// Focused details take Escape before another open overlay can claim it.
 			panel.OnKey(func(ev ui.KeyEvent) bool {
 				if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+					escape.Take()
 					open.Set(false)
 					if root.Valid() {
 						root.Focus(ui.FocusOptions{PreventScroll: true})

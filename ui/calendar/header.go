@@ -156,6 +156,44 @@ func (h *calendarHeaderSlots) bindAction(el ui.Element, slot *handlepool.Slot) {
 	handoff.Watch(el)
 }
 
+func (g *calendarGridSnap) pageFallback() *handlepool.Slot {
+	switch {
+	case g.canStepPage(-1):
+		return &g.header.previous
+	case g.canStepPage(1):
+		return &g.header.next
+	default:
+		return &g.header.title
+	}
+}
+
+func (h *calendarHeaderSlots) bindNavigation(el ui.Element, slot *handlepool.Slot, disabled func() bool, view ui.Reader[calendarViewSnap]) {
+	h.bindAction(el, slot)
+	// Hand off before native disabling clears focus and its input modality.
+	readers.WatchBool(disabled, func(off, _ bool) {
+		if !off || !el.Focused() {
+			return
+		}
+		g := view.Peek().grid
+		if g.disabled || g.state.nav.Focus || g.state.nav.UnitFocus {
+			return
+		}
+		target := g.pageFallback()
+		if slot == &h.today && g.dayGrid {
+			target = &h.title
+		}
+		if target == &h.title && g.mode >= Month && g.unitGrid.Enabled[g.state.nav.UnitCursor] {
+			g.state.nav.UnitFocus = true
+			g.state.bumpNav()
+			return
+		}
+		if !target.Focus() {
+			target.RequestFocus()
+		}
+	})
+	el.Disabled(disabled)
+}
+
 func buildCalendarHeader(
 	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
@@ -202,7 +240,12 @@ func buildCalendarHeader(
 		}
 	}
 
-	ui.Row().BaseStyle(calendarHeaderRowBase).Children(func() {
+	row := ui.Row().BaseStyle(calendarHeaderRowBase)
+	row.OnKey(func(k ui.KeyEvent) bool {
+		// A fully blocked unit page has only the non-interactive title.
+		return k.Key == ui.KeyEnter && k.Mods == 0 && isUnitMode.Peek() && gridMemo.Peek().header.title.Focused()
+	})
+	row.Children(func() {
 		ui.Show(isUnitMode, func() {
 			title := ui.Text(titleText).Focusable().TabStop(false).HitTest(paintutil.NoHit)
 			gridMemo.Peek().header.title.Bind(title)
@@ -218,12 +261,12 @@ func buildCalendarHeader(
 					Variant: button.Quiet,
 					Size:    button.Small,
 				},
-			}).Disabled(headingDisabled)
+			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
 			header := gridMemo.Peek().header
 			if index == 0 {
 				header.title.Bind(heading)
 			} else {
-				header.bindAction(heading, nil)
+				header.bindAction(heading, &header.secondTitle)
 			}
 			styleCalendarHeaderText(heading, tokens, headingDisabled,
 				s.Shrink(1),
@@ -278,13 +321,14 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 				IconOnly: true,
 			},
 		},
-	).Disabled(arrowDis)
+	)
 	header := gridMemo.Peek().header
+	slot := &header.next
 	if back {
-		header.bindAction(arrowBtn, &header.previous)
-	} else {
-		header.bindAction(arrowBtn, &header.next)
+		slot = &header.previous
 	}
+	mount.IgnoreInheritedRepeat(arrowBtn)
+	header.bindNavigation(arrowBtn, slot, arrowDis, calMemo)
 	bindCalendarUnitKeys(arrowBtn, calMemo, -1, anchorPointer)
 	mount.BindGuardedClick(arrowBtn, nil, func() {
 		g := gridMemo.Peek()
@@ -375,9 +419,9 @@ func buildCalendarCurrentAction(
 				Size:    button.Small,
 			},
 		},
-	).Disabled(actionDisabled)
+	)
 	header := calMemo.Peek().grid.header
-	header.bindAction(action, &header.today)
+	header.bindNavigation(action, &header.today, actionDisabled.Get, calMemo)
 	styleCalendarHeaderText(action, tokens, actionDisabled,
 		paintutil.CaptionSize(tokens),
 		s.Padding(0, theme.SpaceMicro),

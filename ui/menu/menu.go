@@ -347,6 +347,14 @@ func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, 
 	mountPopup(m, readers.SplitList[MenuGroup](groups), o, isButton, navigate)
 }
 
+type popupNavigation struct {
+	escape     *mount.EscapePress
+	drag       *overlay.MenuDrag
+	isButton   bool
+	focusFirst bool
+	navigate   func(ui.Element, bool)
+}
+
 func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isButton bool, navigate func(ui.Element, bool)) {
 	if m == nil {
 		return
