@@ -1583,6 +1583,487 @@ func TestConversationReadingSize(t *testing.T) {
 	})
 }
 
+func selectedPlainText(list *ui.ListElement[string, string]) string {
+	parts := list.SelectedTexts()
+	if len(parts) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, part := range parts {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		runes := []rune(part.Text)
+		b.WriteString(string(runes[part.Start:part.End]))
+	}
+	return b.String()
+}
+
+func TestMarkdownStreamSelectionPausesFollow(t *testing.T) {
+	setup := func(t *testing.T) (*markdownReaderDemo, *ui.Tester) {
+		t.Helper()
+		d := newMarkdownReaderDemo(15)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(style.Width(500)).Children(func() { renderMarkdownReader(15, d, true) })
+		}, 560, 460)
+		tt.SetLocale("en")
+		tt.Frame()
+		return d, tt
+	}
+
+	t.Run("drag during overflow glide holds and stays paused after release", func(t *testing.T) {
+		d, tt := setup(t)
+		d.start()
+		tt.Frame()
+		for range 5 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		if d.StreamScroll.MaxY() <= 0 {
+			t.Fatalf("expected overflowing stream before drag, maxY=%g", d.StreamScroll.MaxY())
+		}
+		lineText := "Keep source first. Add native selection."
+		line, ok := tt.Find(lineText)
+		if !ok {
+			lineText = "File tree, editor, and diff are ready."
+			line, ok = tt.Find(lineText)
+		}
+		if !ok {
+			t.Fatalf("missing visible prose line for drag: texts=%v", tt.Texts())
+		}
+		start := ui.Point{X: line.X + 4, Y: line.Y + 8}
+		tt.Press(start, 0)
+		// Press alone does not pause follow; capture the baseline Y right before dragging out a selection.
+		pressedLine, ok := tt.Find(lineText)
+		if !ok {
+			t.Fatalf("line disappeared on press")
+		}
+		beforeY := pressedLine.Y
+		dragTo := ui.Point{X: start.X + 60, Y: pressedLine.Y + 8}
+		tt.MoveTo(dragTo)
+		heldLine, ok := tt.Find(lineText)
+		if !ok || math.Abs(float64(heldLine.Y-beforeY)) > 1 {
+			t.Fatalf("first drag frame drifted before holding: y %g -> %g", beforeY, heldLine.Y)
+		}
+		tt.Frame()
+		heldLine, ok = tt.Find(lineText)
+		if !ok || math.Abs(float64(heldLine.Y-beforeY)) > 1 {
+			t.Fatalf("next frame after drag drifted: y %g -> %g", beforeY, heldLine.Y)
+		}
+		selText := selectedPlainText(d.List)
+		if selText == "" {
+			t.Fatal("drag did not produce a non-empty selection")
+		}
+
+		for range 4 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		afterHold, ok := tt.Find(lineText)
+		if !ok || math.Abs(float64(afterHold.Y-beforeY)) > 1 {
+			t.Fatalf("selected text drifted during streaming drag: y %g -> %g (atEnd=%t scrollY=%g maxY=%g)", beforeY, afterHold.Y, d.List.AtEnd(), d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if got := selectedPlainText(d.List); got != selText {
+			t.Fatalf("selection changed while holding pointer still: %q -> %q", selText, got)
+		}
+		if d.List.AtEnd() {
+			t.Fatalf("expected follow to pause while dragging during growth: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+			t.Fatal("expected Latest output action once new content grew below paused selection")
+		}
+
+		// Nudging pointer by a few pixels must stay on the same line, not sweep multiple blocks.
+		nudge := ui.Point{X: dragTo.X + 6, Y: dragTo.Y}
+		tt.MoveTo(nudge)
+		tt.Release(nudge)
+		nudgedSel := selectedPlainText(d.List)
+		tt.Key(ui.Cmd, ui.KeyC)
+		copied := tt.Clipboard()
+		if nudgedSel == "" || copied != nudgedSel || !strings.HasPrefix(nudgedSel, selText) || strings.Contains(copied, "\n") || strings.Contains(copied, "Sample Code") {
+			t.Fatalf("nudged drag selection crossed paragraphs: sel=%q copied=%q initial=%q", nudgedSel, copied, selText)
+		}
+
+		// Releasing pointer must not auto-resume following while remaining chunks arrive.
+		for range 12 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		if !d.Done.Get() || !d.Reader.Revealed() {
+			t.Fatalf("stream did not finish: done=%t revealed=%t", d.Done.Get(), d.Reader.Revealed())
+		}
+		afterRelease, ok := tt.Find(lineText)
+		if !ok || math.Abs(float64(afterRelease.Y-beforeY)) > 1 || d.List.AtEnd() {
+			t.Fatalf("releasing selection resumed follow: y %g -> %g atEnd=%t", beforeY, afterRelease.Y, d.List.AtEnd())
+		}
+		if got := selectedPlainText(d.List); got != nudgedSel {
+			t.Fatalf("selection changed after release: %q -> %q", nudgedSel, got)
+		}
+		pill, shown := tt.AccessByRole(ui.RoleButton, "Latest output")
+		if !shown {
+			t.Fatal("Latest output disappeared after releasing selection")
+		}
+
+		// Clearing the selection after growth must actually empty it and keep follow paused.
+		tt.ClickAt(start)
+		tt.Frame()
+		if got := selectedPlainText(d.List); got != "" {
+			t.Fatalf("click did not clear selection: %q", got)
+		}
+		if d.List.AtEnd() {
+			t.Fatal("clearing selection after pause unexpectedly resumed follow")
+		}
+
+		// Re-select a word so we verify Latest output resumes while a prior selection stays intact.
+		word, ok := tt.Find(lineText)
+		if !ok {
+			t.Fatalf("missing line %q for re-selection", lineText)
+		}
+		p := ui.Point{X: word.X + 8, Y: word.Y + 8}
+		tt.PressButton(p, 0, 2)
+		tt.Release(p)
+		tt.Frame()
+		reselected := selectedPlainText(d.List)
+		if reselected == "" {
+			t.Fatal("double-click did not re-select a word")
+		}
+
+		tt.ClickAt(pill.Bounds.Center())
+		tt.Advance(1500 * time.Millisecond)
+		if !d.List.AtEnd() {
+			t.Fatalf("clicking Latest output did not return to end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if got := selectedPlainText(d.List); got != reselected {
+			t.Fatalf("returning to latest changed prior selection: %q -> %q", reselected, got)
+		}
+		d.Source.Set(d.Source.Peek() + "\nAdditional line after resuming.\n")
+		tt.Advance(time.Second)
+		if !d.List.AtEnd() {
+			t.Fatalf("follow did not stay resumed after Latest output with prior selection intact: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+	})
+
+	t.Run("drag before overflow holds when stream crosses viewport height", func(t *testing.T) {
+		d, tt := setup(t)
+		d.start()
+		tt.Frame()
+		question, ok1 := tt.Find("How do we compose a Workspace?")
+		context, ok2 := tt.Find("File tree, editor, and diff are ready.")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing initial messages: q=%v ctx=%v", ok1, ok2)
+		}
+		beforeY := context.Y
+		from := ui.Point{X: question.X + 4, Y: question.Center().Y}
+		to := ui.Point{X: context.X + 80, Y: context.Center().Y}
+		tt.Press(from, 0)
+		tt.MoveTo(to)
+		if cur, ok := tt.Find("File tree, editor, and diff are ready."); !ok || math.Abs(float64(cur.Y-beforeY)) > 1 {
+			t.Fatalf("first drag frame drifted before overflow: y %g -> %g", beforeY, cur.Y)
+		}
+		tt.Frame()
+		selText := selectedPlainText(d.List)
+		if selText == "" {
+			t.Fatal("drag before overflow did not select text")
+		}
+
+		for range 12 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		afterHold, ok := tt.Find("File tree, editor, and diff are ready.")
+		if !ok || math.Abs(float64(afterHold.Y-beforeY)) > 1 || d.List.AtEnd() {
+			t.Fatalf("drag before overflow drifted once content grew: y %g -> %g atEnd=%t scrollY=%g maxY=%g", beforeY, afterHold.Y, d.List.AtEnd(), d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if got := selectedPlainText(d.List); got != selText {
+			t.Fatalf("pre-overflow selection drifted while holding: %q -> %q", selText, got)
+		}
+		nudge := ui.Point{X: to.X + 6, Y: to.Y}
+		tt.MoveTo(nudge)
+		tt.Release(nudge)
+		nudgedSel := selectedPlainText(d.List)
+		tt.Key(ui.Cmd, ui.KeyC)
+		copied := tt.Clipboard()
+		if !strings.Contains(copied, "How do we compose") || strings.Contains(copied, "Streaming Reply") || strings.Contains(copied, "Sample Code") {
+			t.Fatalf("nudged drag before overflow swept reply content: %q", copied)
+		}
+		if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+			t.Fatal("missing Latest output after holding pre-overflow drag")
+		}
+
+		// Manual scroll back to the bottom resumes following without clearing the selection.
+		tt.Advance(time.Second)
+		tt.Wheel(d.List.Bounds().Center(), 0, d.StreamScroll.MaxY()+100, true, 0)
+		tt.Frame()
+		if !d.List.AtEnd() {
+			t.Fatalf("manual wheel to bottom did not reach end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if got := selectedPlainText(d.List); got != nudgedSel {
+			t.Fatalf("manual wheel to bottom changed selection: %q -> %q", nudgedSel, got)
+		}
+		d.Source.Set(d.Source.Peek() + "\nAppended after manual bottom scroll.\n")
+		tt.Advance(time.Second)
+		if !d.List.AtEnd() {
+			t.Fatalf("follow did not resume after manual scroll to bottom: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+	})
+
+	for _, mode := range []string{"clear", "collapse", "wheel up"} {
+		t.Run("before overflow "+mode+" keeps follow paused", func(t *testing.T) {
+			d, tt := setup(t)
+			d.start()
+			tt.Frame()
+			context, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok {
+				t.Fatal("missing context message")
+			}
+			heldY := context.Y
+			from := ui.Point{X: context.X + 2, Y: context.Center().Y}
+			to := ui.Point{X: context.X + 80, Y: context.Center().Y}
+			tt.Press(from, 0)
+			tt.MoveTo(to)
+			if selectedPlainText(d.List) == "" {
+				t.Fatal("drag did not select text")
+			}
+			switch mode {
+			case "clear":
+				tt.Release(to)
+				tt.ClickAt(from)
+				tt.Frame()
+				if got := selectedPlainText(d.List); got != "" {
+					t.Fatalf("early click did not clear selection: %q", got)
+				}
+			case "collapse":
+				tt.MoveTo(from)
+				tt.Release(from)
+				tt.Frame()
+				if got := selectedPlainText(d.List); got != "" {
+					t.Fatalf("collapsed drag did not clear selection: %q", got)
+				}
+			case "wheel up":
+				tt.Release(to)
+				tt.Wheel(d.List.Bounds().Center(), 0, -10, true, 0)
+				tt.Frame()
+			}
+			if d.StreamScroll.MaxY() != 0 {
+				t.Fatalf("expected unoverflowed stage at %s, maxY=%g", mode, d.StreamScroll.MaxY())
+			}
+
+			for range 14 {
+				tt.Advance(120 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+			after, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok || math.Abs(float64(after.Y-heldY)) > 1 || d.List.AtEnd() {
+				t.Fatalf("pre-overflow %s resumed follow: y %g -> %g atEnd=%t", mode, heldY, after.Y, d.List.AtEnd())
+			}
+			if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+				t.Fatalf("missing Latest output after pre-overflow %s", mode)
+			}
+		})
+	}
+
+	for _, reveal := range []string{"word", "once"} {
+		t.Run("single large chunk ("+reveal+") pauses and shows Latest output", func(t *testing.T) {
+			d, tt := setup(t)
+			d.Reveal.Set(reveal)
+			d.Chunks = []string{strings.Repeat("output here.\n\n", 24)}
+			d.start()
+			tt.Frame()
+			context, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok {
+				t.Fatal("missing context message")
+			}
+			heldY := context.Y
+			from := ui.Point{X: context.X + 4, Y: context.Center().Y}
+			to := ui.Point{X: context.X + 80, Y: context.Center().Y}
+			tt.Press(from, 0)
+			tt.MoveTo(to)
+			selText := selectedPlainText(d.List)
+			if selText == "" {
+				t.Fatal("drag did not select text")
+			}
+			tt.Advance(500 * time.Millisecond)
+			tt.Release(to)
+			tt.Advance(2 * time.Second)
+			for range 4 {
+				tt.Frame()
+			}
+			after, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok || math.Abs(float64(after.Y-heldY)) > 1 || d.List.AtEnd() {
+				t.Fatalf("single chunk (%s) drifted: y %g -> %g atEnd=%t", reveal, heldY, after.Y, d.List.AtEnd())
+			}
+			if got := selectedPlainText(d.List); got != selText {
+				t.Fatalf("single chunk (%s) changed selection: %q -> %q", reveal, selText, got)
+			}
+			if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+				t.Fatalf("single chunk (%s) did not show Latest output (seen=%d len=%d)", reveal, d.seenSourceLen, len(d.Source.Peek()))
+			}
+		})
+	}
+
+	for _, gesture := range []string{"double click", "select all", "shift arrow"} {
+		t.Run(gesture+" during streaming pauses follow", func(t *testing.T) {
+			d, tt := setup(t)
+			d.start()
+			tt.Frame()
+			context, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok {
+				t.Fatal("missing context message")
+			}
+			heldY := context.Y
+			p := ui.Point{X: context.X + 4, Y: context.Center().Y}
+			switch gesture {
+			case "double click":
+				tt.PressButton(p, 0, 2)
+				tt.Release(p)
+			case "select all":
+				tt.ClickAt(p)
+				tt.Key(ui.Cmd, ui.KeyA)
+			case "shift arrow":
+				tt.ClickAt(p)
+				tt.Key(ui.Shift, ui.KeyRight)
+			}
+			tt.Frame()
+			selText := selectedPlainText(d.List)
+			if selText == "" {
+				t.Fatalf("%s did not create a selection", gesture)
+			}
+			if gesture == "double click" && selText != "File" {
+				t.Fatalf("double-click selected %q, want %q", selText, "File")
+			}
+			for range 14 {
+				tt.Advance(120 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+			after, ok := tt.Find("File tree, editor, and diff are ready.")
+			if !ok || math.Abs(float64(after.Y-heldY)) > 1 || d.List.AtEnd() {
+				t.Fatalf("%s during streaming did not pause follow: y %g -> %g atEnd=%t", gesture, heldY, after.Y, d.List.AtEnd())
+			}
+			if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+				t.Fatalf("%s during streaming did not show Latest output", gesture)
+			}
+			tt.Key(ui.Cmd, ui.KeyC)
+			if got := tt.Clipboard(); got == "" || gesture == "double click" && got != "File" {
+				t.Fatalf("%s copied %q", gesture, got)
+			}
+		})
+	}
+
+	t.Run("hidden mounted stream stays idle while paused and keeps hold on return", func(t *testing.T) {
+		d := newMarkdownReaderDemo(15)
+		active := ui.NewSignal(true)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(style.Width(500)).Children(func() {
+				mountMarkdownReader(15, d, active.Get, codeblock.CodeStyleAuto)
+			})
+		}, 560, 460)
+		tt.SetLocale("en")
+		tt.Frame()
+		d.start()
+		tt.Frame()
+		context, ok := tt.Find("File tree, editor, and diff are ready.")
+		if !ok {
+			t.Fatal("missing context message")
+		}
+		heldY := context.Y
+		from := ui.Point{X: context.X + 4, Y: context.Center().Y}
+		to := ui.Point{X: context.X + 80, Y: context.Center().Y}
+		tt.Press(from, 0)
+		tt.MoveTo(to)
+		tt.Release(to)
+		active.Set(false)
+		tt.Advance(400 * time.Millisecond)
+		for i := range 3 {
+			tt.Frame()
+			if tt.Timers() != 0 || tt.FrameRequested() {
+				t.Fatalf("hidden mounted stream kept spinning on frame %d: timers=%d frameReq=%t", i, tt.Timers(), tt.FrameRequested())
+			}
+		}
+		active.Set(true)
+		tt.Frame()
+		for range 16 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		after, ok := tt.Find("File tree, editor, and diff are ready.")
+		if !ok || math.Abs(float64(after.Y-heldY)) > 1 || d.List.AtEnd() {
+			t.Fatalf("latched hold lost after hiding and returning: y %g -> %g atEnd=%t", heldY, after.Y, d.List.AtEnd())
+		}
+		if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+			t.Fatal("missing Latest output after returning to hidden paused stream")
+		}
+	})
+
+	t.Run("single click without drag keeps following", func(t *testing.T) {
+		d, tt := setup(t)
+		d.start()
+		tt.Frame()
+		for range 5 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		list := d.List.Bounds()
+		tt.ClickAt(ui.Point{X: list.X + 30, Y: list.Center().Y})
+		tt.Frame()
+		if got := selectedPlainText(d.List); got != "" {
+			t.Fatalf("single click created selection %q", got)
+		}
+		for range 14 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		if !d.Done.Get() || !d.Reader.Revealed() || !d.List.AtEnd() {
+			t.Fatalf("single click interrupted auto-follow: done=%t revealed=%t atEnd=%t y=%g maxY=%g", d.Done.Get(), d.Reader.Revealed(), d.List.AtEnd(), d.StreamScroll.Y(), d.StreamScroll.MaxY())
+		}
+		if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown {
+			t.Fatal("single click caused Latest output to appear")
+		}
+	})
+
+	t.Run("post-completion double click copy, arrow scroll, and zero idle frames", func(t *testing.T) {
+		d, tt := setup(t)
+		d.start()
+		tt.Frame()
+		for range 14 {
+			tt.Advance(120 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		if !d.Done.Get() || !d.Reader.Revealed() || !d.List.AtEnd() {
+			t.Fatalf("stream did not settle at end: done=%t revealed=%t atEnd=%t", d.Done.Get(), d.Reader.Revealed(), d.List.AtEnd())
+		}
+		code, ok := tt.Find("Sample reply complete.")
+		if !ok {
+			t.Fatal("missing final line")
+		}
+		p := ui.Point{X: code.X + 8, Y: code.Center().Y}
+		tt.PressButton(p, 0, 2)
+		tt.Release(p)
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyC)
+		if got := tt.Clipboard(); got != "Sample" {
+			t.Fatalf("double-click copied %q, want %q", got, "Sample")
+		}
+		for range 4 {
+			tt.Frame()
+		}
+		if tt.FrameRequested() {
+			t.Fatal("completed stream with selection at end kept requesting idle frames")
+		}
+		beforeY := d.StreamScroll.Y()
+		for range 4 {
+			tt.Key(0, ui.KeyUp)
+		}
+		tt.Advance(400 * time.Millisecond)
+		upY := d.StreamScroll.Y()
+		if upY >= beforeY {
+			t.Fatalf("Up arrows did not scroll upward: before=%g after=%g", beforeY, upY)
+		}
+		for range 6 {
+			tt.Key(0, ui.KeyDown)
+		}
+		tt.Advance(400 * time.Millisecond)
+		if d.StreamScroll.Y() <= upY {
+			t.Fatalf("Down arrows did not scroll downward: up=%g after=%g", upY, d.StreamScroll.Y())
+		}
+	})
+}
+
 func TestMarkdownStreamLatestClickNearEnd(t *testing.T) {
 	d := newMarkdownReaderDemo(15)
 	tt := newGalleryTester(t, func() {

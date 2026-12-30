@@ -69,7 +69,7 @@ type markdownReaderDemo struct {
 	SourceScroll, StreamScroll                                                 *ui.ScrollState
 	railFrame, tableFrame, streamStage                                         ui.Element
 	seenSourceLen                                                              int
-	hasNewBelow, seenSelectionEnd                                              *ui.Signal[bool]
+	hasNewBelow, seenSelectionEnd, holdingSelection                            *ui.Signal[bool]
 	resumingFollow                                                             bool
 	resumeTarget                                                               float32
 	surfaceTheme                                                               *ui.Theme
@@ -88,7 +88,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		Choice: ui.NewSignal("emphasis"), Reveal: ui.NewSignal("word"), Feedback: ui.NewSignal(""), FocusMode: ui.NewSignal("conversation"),
 		TableWidth: ui.NewSignal("narrow"),
 		Raw:        ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),
-		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false), seenSelectionEnd: ui.NewSignal(false),
+		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false), seenSelectionEnd: ui.NewSignal(false), holdingSelection: ui.NewSignal(false),
 		SourceScroll: ui.NewScrollState(), StreamScroll: ui.NewScrollState(),
 	}
 	source := markdownSampleFor(i, d.locale)
@@ -165,6 +165,7 @@ func (d *markdownReaderDemo) start() {
 	unit, _ := markdownRevealUnit(d.Reveal.Peek())
 	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 700 * time.Millisecond}
 	d.Chunk, d.Due, d.PausedAt = 0, time.Time{}, time.Time{}
+	d.holdingSelection.Set(false)
 	d.resumingFollow, d.resumeTarget, d.seenSourceLen = false, 0, len(d.StreamBase)
 	d.hasNewBelow.Set(false)
 	d.seenSelectionEnd.Set(false)
@@ -514,7 +515,9 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 						d.interruptStreamResume()
 					}
 				})
+				d.bindStreamSelectionHold(list, active)
 				ui.OnCleanup(func() {
+					d.holdingSelection.Set(false)
 					if d.List == list {
 						if d.resumingFollow {
 							// A detached list cannot cancel a pending scroll. Restore

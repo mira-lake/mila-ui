@@ -77,7 +77,30 @@ func markdownStreamMessage(row ui.ListRow) ui.Element {
 	return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 16))
 }
 
+// Native FollowEnd re-arms after any layout that still reaches the end, so
+// hold before layout while paused at the bottom, visible, and still growing.
+func (d *markdownReaderDemo) bindStreamSelectionHold(list *ui.ListElement[string, string], active func() bool) {
+	ui.Watch(func() [2]bool {
+		return [2]bool{len(list.SelectedTexts()) > 0, list.Selecting()}
+	}, func(next, _ [2]bool) {
+		if next[0] && ui.Untrack(list.AtEnd) && (d.Running.Peek() || !ui.Untrack(d.Reader.Revealed)) {
+			d.holdingSelection.Set(true)
+		}
+	})
+	ui.Watch(func() bool {
+		return d.holdingSelection.Get() && list.AtEnd() && (d.Running.Get() || !d.Reader.Revealed()) && active()
+	}, func(hold, _ bool) {
+		if hold {
+			list.HoldPlace()
+			ui.AfterFrame(list.HoldPlace)
+		}
+	})
+}
+
 func (d *markdownReaderDemo) syncStreamFollow(v streamPosition) {
+	if !v.atEnd {
+		d.holdingSelection.Set(false)
+	}
 	if d.resumingFollow {
 		switch {
 		case streamNearEnd(v.atEnd, v.y, v.max):
@@ -99,13 +122,16 @@ func (d *markdownReaderDemo) syncStreamFollow(v streamPosition) {
 	}
 	if v.atEnd {
 		d.hasNewBelow.Set(false)
-		d.seenSourceLen = v.size
+		if !d.holdingSelection.Peek() {
+			d.seenSourceLen = v.size
+		}
 	} else if v.size > d.seenSourceLen {
 		d.hasNewBelow.Set(true)
 	}
 }
 
 func (d *markdownReaderDemo) jumpToLatest(reduced bool) {
+	d.holdingSelection.Set(false)
 	d.hasNewBelow.Set(false)
 	if reduced || streamNearEnd(d.List.AtEnd(), d.StreamScroll.Y(), d.StreamScroll.MaxY()) {
 		d.resumingFollow = false
@@ -128,7 +154,10 @@ func (d *markdownReaderDemo) interruptStreamResume() {
 	d.hasNewBelow.Set(len(d.Source.Peek()) > d.seenSourceLen && !d.List.AtEnd())
 }
 
-func (d *markdownReaderDemo) cancelStreamResume(ui.ScrollEvent) bool {
+func (d *markdownReaderDemo) cancelStreamResume(ev ui.ScrollEvent) bool {
+	if ev.DY > 0 && d.StreamScroll.MaxY() > 0 && d.List.AtEnd() {
+		d.holdingSelection.Set(false)
+	}
 	d.interruptStreamResume()
 	return false
 }

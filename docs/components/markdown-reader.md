@@ -44,7 +44,13 @@ native Markdown view and returns nil when unmounted. Use `reader.Revealed()`
 inside a binding to follow reveal progress. Keep one zero-value `markdown.State`
 per mounted document and window. Do not copy it after use. Call `Reset()` when
 clearing or detaching it. To share selection across messages, set `Native.ShareSelection`
-and provide a native `Selectable` parent.
+and provide a native `Selectable` parent. When that `Selectable` parent is a
+`ui.List` using `FollowEnd()`, latch a pause on any non-empty `SelectedTexts()`
+while streaming and call `HoldPlace()` before layout while still at the end,
+visible, and growing. Once growth moves past the end, native `FollowEnd()` holds
+the position even if the selection clears, and calling `ScrollToEnd()` or letting
+the user scroll back to the end resumes following without re-pausing on the prior
+selection.
 
 A positive `Height` bounds the vertical viewport. Use `reader.Scroll()` to
 access its retained scroll state. With zero height the reader flows in its
