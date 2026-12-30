@@ -50,3 +50,27 @@ func TestMenuBarHeldCommand(t *testing.T) {
 		t.Fatal("fresh Enter did not reopen File")
 	}
 }
+
+func TestMenuBarDisabledCommandReturnsFocusToPanel(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp} {
+		menus := ui.NewSignalFunc(barMenus(nil), nil)
+		h := testkit.New(t, func() {
+			menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{OnAction: func(string) {}})
+		})
+		h.Key(0, ui.KeyTab)
+		h.Key(0, key)
+		if key == ui.KeyDown {
+			h.Key(0, ui.KeyDown)
+		}
+		if !h.Focused("Recent") {
+			t.Fatal("expected last command")
+		}
+		next := barMenus(nil)
+		next[0].Groups[0].Items[1].Disabled = true
+		menus.Set(next)
+		h.Frame()
+		if !menuAccess(t, h.Tester, ui.RoleMenu, "File").Focused {
+			t.Errorf("key %v: focus did not return to the panel", key)
+		}
+	}
+}

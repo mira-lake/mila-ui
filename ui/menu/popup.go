@@ -247,10 +247,10 @@ type initialMenuFocus struct {
 
 func startMenuFocus(panel ui.Element) *initialMenuFocus {
 	f := &initialMenuFocus{panel: panel}
-	ui.Watch(panel.Focused, func(focused, prev bool) {
-		if focused {
+	ui.Watch(panel.FocusWithin, func(within, prev bool) {
+		if within && panel.Focused() {
 			f.take()
-		} else if prev {
+		} else if within || prev {
 			f.done = true
 		}
 	})
@@ -591,7 +591,7 @@ func buildPopupInternal(
 				}
 
 				var initial *initialMenuFocus
-				if root && (nav.focusFirst || nav.navigate != nil && ui.Untrack(m.Trigger.FocusVisible)) {
+				if root && (nav.focusFirst || slot.TakeFocusFirst != nil && slot.TakeFocusFirst()) {
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)

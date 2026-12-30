@@ -200,7 +200,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 				// Give the first popup a return target before it mounts.
 				// Hidden or inert ancestors can reject this focus.
 				initOpen = false
-				trigger.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+				trigger.Focus(ui.FocusOptions{PreventScroll: true})
 				if !trigger.Focused() {
 					itemOpenSig.Set(false)
 					return
@@ -371,6 +371,11 @@ func (b *menuBarState) mountTriggerPopup(
 	}
 
 	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
+		overlay.SubmenuSourceFor[menupkg.MenuGroup](parts.Trigger).TakeFocusFirst = func() bool {
+			first := entry.focusFirst
+			entry.focusFirst = false
+			return first
+		}
 		menupkg.BuildPopupNavigation(parts, readGroups, opts, true, navigate)
 	})
 }

@@ -67,16 +67,17 @@ func (sn menuSnapshot) enabledKey(id string) string {
 }
 
 type triggerEntry struct {
-	parts   *ui.MenuParts
-	openSig *ui.Signal[bool]
+	focusFirst bool
+	parts      *ui.MenuParts
+	openSig    *ui.Signal[bool]
 }
 
 func (entry *triggerEntry) valid() bool {
 	return entry != nil && entry.parts != nil && entry.parts.Trigger.Valid()
 }
 
-func (entry *triggerEntry) focusAndReveal(keyboard bool) {
-	entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: keyboard, NoRing: !keyboard})
+func (entry *triggerEntry) focusAndReveal() {
+	entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
 	entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 }
 
@@ -174,7 +175,7 @@ func (b *menuBarState) retireOpen() {
 
 // Open targetID cleanly: close any other open menu, focus & reveal target
 // trigger so Escape returns to it, then open its native popup.
-func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
+func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	if !b.alive || b.syncUnavailable() {
 		return
 	}
@@ -187,18 +188,19 @@ func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
 	defer func() { b.syncing = false }()
 
 	b.hoverSwitchGen++
-	if quiet {
+	if keyboard {
 		b.quietPointer.Set(true)
 	}
 	b.keyboardReturn.Set("")
 	b.slots.closeExcept(targetKey)
-	entry.focusAndReveal(quiet)
+	entry.focusAndReveal()
 	if !ui.Untrack(entry.parts.Trigger.Focused) {
 		b.retireOpen()
 		return
 	}
 	b.setHostOpen(targetID)
 	if !entry.openSig.Peek() {
+		entry.focusFirst = keyboard
 		entry.openSig.Set(true)
 	}
 }
@@ -331,7 +333,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		changed := b.slots.closeExcept(wantKey)
 		if entry := b.slots[wantKey]; entry.valid() && !entry.openSig.Peek() {
 			b.keyboardReturn.Set("")
-			entry.focusAndReveal(false)
+			entry.focusAndReveal()
 			if ui.Untrack(entry.parts.Trigger.Focused) {
 				entry.openSig.Set(true)
 				changed = true
