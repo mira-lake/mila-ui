@@ -195,7 +195,8 @@ func mountDisclosureChevron(
 		paintutil.PaintDisclosureChevron(p, r, amount, rtl, ink)
 	})
 
-	blocked := mount.GuardTargetRelease(arrow, func() func() bool {
+	// Leave touch drags available to the tree table scroll view from the square chevron.
+	blocked := mount.GuardPassiveRelease(arrow, func() func() bool {
 		open := st.isExpandedPeek(rowID)
 		return func() bool { return st.tree.Branch(rowID) && open == st.isExpandedPeek(rowID) }
 	})
