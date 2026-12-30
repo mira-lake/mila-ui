@@ -16,6 +16,35 @@ func heldCalendarKey(h *testkit.Harness, key ui.Key) {
 	h.KeyRelease(0, key)
 }
 
+func TestCalendarUnitActivation(t *testing.T) {
+	for _, mode := range []calendar.CalendarMode{calendar.Day, calendar.Month, calendar.Quarter, calendar.Year} {
+		var field calendar.DateFieldState
+		value := ui.NewSignal(time.Time{})
+		h := testkit.New(t, func() {
+			calendar.DatePicker(&field, value, calendar.DatePickerOptions{Mode: mode, Today: constTime(calDay(2026, 11, 12))})
+		})
+		h.SetLocale("en")
+		h.Key(0, ui.KeyTab)
+		heldCalendarKey(h, ui.KeyEnter)
+		if mode == calendar.Day {
+			h.MustFocus("November 2026")
+			heldCalendarKey(h, ui.KeyEnter)
+			if !h.Focused("Nov") {
+				t.Error("held Enter left month zoom")
+			}
+			h.Key(0, ui.KeyEnter)
+		}
+		if !field.Open() || !value.Peek().IsZero() {
+			t.Errorf("mode %v selected on repeat: %v", mode, value.Peek())
+			continue
+		}
+		h.Key(0, ui.KeyEnter)
+		if field.Open() || value.Peek().IsZero() {
+			t.Errorf("mode %v lost fresh Enter", mode)
+		}
+	}
+}
+
 func TestCalendarEscapeFromTriggerOrDrag(t *testing.T) {
 	for _, kind := range []string{"date", "reel", "inline"} {
 		outer := ui.NewSignal(true)
