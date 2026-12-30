@@ -762,6 +762,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			stopHiddenCheck()
 			stopOutsidePressWatch()
 			st.retire()
+			st.focus = !nextUnavail && nextFocusWithin
 			return
 		}
 		if nextInView {
