@@ -26,9 +26,9 @@ func (p *EscapePress) Handle(k ui.KeyEvent) bool {
 }
 
 // Trigger handles popovers that can leave focus on their own button.
-func (p *EscapePress) Trigger(target ui.Element, open *ui.Signal[bool]) {
+func (p *EscapePress) Trigger(target ui.Element, open func() bool) {
 	target.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() {
+		if k.Key == ui.KeyEscape && k.Mods == 0 && open() {
 			p.Take()
 			return k.Repeat
 		}

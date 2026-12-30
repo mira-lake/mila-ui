@@ -410,7 +410,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	}, func(a, b pickerSyncSnap) bool { return a == b })
 
 	var escape mount.EscapePress
-	escape.Trigger(trigger, popOpen)
+	escape.Bind(trigger)
 	escClose := func() { escape.Take(); ctrl.closePicker(false, false, true) }
 	// Open state uses MyGo's anchored ui.AttachTo layer for native panel hit
 	// blocking, anchored bidirectional Tab order, auto-flip placement, and

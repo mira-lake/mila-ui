@@ -397,7 +397,8 @@ func HelpTip(o Options) ui.Element {
 	host.Children(func() {
 		btn := buildTrigger(popOpen)
 		var escape mount.EscapePress
-		escape.Trigger(btn, popOpen)
+		var popup ui.Element
+		escape.Trigger(btn, func() bool { return popOpen.Peek() && popup.Valid() })
 		mount.BindAvailableClick(btn, func() bool {
 			if !alive || !host.Valid() || !btn.Valid() {
 				return true
@@ -460,6 +461,7 @@ func HelpTip(o Options) ui.Element {
 				emitOpen(false)
 			},
 			Configure: func(panel ui.Element) {
+				popup = panel
 				escape.Panel(panel)
 				if register != nil {
 					register(panel)

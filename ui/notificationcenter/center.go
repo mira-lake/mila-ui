@@ -142,7 +142,7 @@ func Center(state *State, o Options) ui.Element {
 		return true
 	}
 	var escape mount.EscapePress
-	escape.Trigger(tr.anchor, state.Open)
+	escape.Trigger(tr.anchor, state.Open.Peek)
 	ui.PopoverBase(tr.anchor, state.Open, func(panel ui.Element) {
 		escape.Panel(panel)
 		// A panel with committed bounds can safely reject an anchor that

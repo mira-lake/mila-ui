@@ -53,3 +53,30 @@ func TestHoverHelpTipEscapePress(t *testing.T) {
 		t.Fatal("Escape should dismiss hover help without moving focus")
 	}
 }
+
+func TestHelpTipEscapeWithoutRoom(t *testing.T) {
+	open := ui.NewSignal(false)
+	events := 0
+	h := newEnTester(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape {
+				events++
+			}
+			return false
+		}).Children(func() {
+			helptip.HelpTip(helptip.Options{Label: prop.Str("Help"), Title: prop.Str("Details"), Open: open})
+		})
+	}, 40, 20)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if _, mounted := h.AccessByRole(ui.RoleDialog, "Details"); !open.Peek() || mounted || !h.Focused("Help") {
+		t.Fatal("expected a focused trigger without room for a panel")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if events != 3 {
+		t.Fatalf("host received %d Escape events, want 3", events)
+	}
+}

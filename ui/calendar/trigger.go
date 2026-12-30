@@ -335,13 +335,7 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 
 	panel := func(build func(ui.Element), placement ui.Placement) {
 		var escape mount.EscapePress
-		anchor.OnKey(func(k ui.KeyEvent) bool {
-			if k.Key == ui.KeyEscape && !k.Repeat && k.Mods == 0 && popupOpenSig.Peek() {
-				escape.Take()
-			}
-			return false
-		})
-		escape.Bind(anchor)
+		escape.Trigger(anchor, popupOpenSig.Peek)
 		ui.PopoverBase(anchor, popupOpenSig, func(el ui.Element) {
 			escape.Panel(el)
 			// Discard the draft after the popover captures focus for return.
