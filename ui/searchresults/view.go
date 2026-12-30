@@ -63,6 +63,7 @@ type geometry struct {
 }
 
 type panelView struct {
+	escape                        mount.EscapePress
 	rtl                           ui.Reader[bool]
 	state                         *State
 	options                       Options

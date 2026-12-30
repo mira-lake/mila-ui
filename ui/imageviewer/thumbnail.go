@@ -70,7 +70,10 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 		return state == nil || !hasValidImage(readItem().Image)
 	}
 
-	btn := ui.ButtonBase().OnKey(mount.RepeatActivation).OnKey(mount.RepeatEscape)
+	btn := ui.ButtonBase().OnKey(mount.RepeatActivation)
+	if state != nil {
+		state.escape.Bind(btn)
+	}
 	tokens := paintutil.ObserveTheme(btn)
 	availability := overlay.TrackAvailability(btn, nil, nil)
 

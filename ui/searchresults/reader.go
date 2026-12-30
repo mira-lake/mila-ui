@@ -77,6 +77,13 @@ func (v *panelView) enter() {
 	}
 }
 
+func (v *panelView) escapePreview() {
+	if v.available() {
+		v.escape.Take()
+		v.focusList(true)
+	}
+}
+
 func (v *panelView) back() {
 	if !v.available() {
 		return
@@ -146,7 +153,7 @@ func (v *panelView) watchNavigation() {
 
 func (v *panelView) reader() {
 	v.right = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Hidden(func() bool { return v.narrow() && !v.preview.Get() })
-	v.right.OnShortcut(0, ui.KeyEscape, func() { v.back() }).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
+	v.right.OnShortcut(0, ui.KeyEscape, v.escapePreview).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
 	v.right.Children(func() {
 		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(func() { v.tools() })
 		if v.options.Preview != nil {
@@ -320,7 +327,7 @@ func (v *panelView) previews() {
 					// before Escape reaches the panel. Leave nested controls alone.
 					reader.OnKey(func(k ui.KeyEvent) bool {
 						if k.Key == ui.KeyEscape && k.Mods == 0 && reader.Focused() {
-							v.back()
+							v.escapePreview()
 							return true
 						}
 						return false

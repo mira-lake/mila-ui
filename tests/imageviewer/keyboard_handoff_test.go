@@ -74,3 +74,48 @@ func TestViewerKeyboardHandoff(t *testing.T) {
 		})
 	}
 }
+
+func TestThumbnailEscapeAcrossAnimatedReopen(t *testing.T) {
+	var st imageviewer.State
+	var repeats int
+	bmp := solidBitmap(80, 60)
+	h := testkit.New(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Repeat {
+				repeats++
+			}
+			return false
+		}).Children(func() {
+			imageviewer.Thumbnail(&st, imageviewer.Item{Image: bmp}, imageviewer.ThumbnailOptions{Label: prop.Str("Preview")})
+			imageviewer.Viewer(&st, imageviewer.Options{})
+		})
+	}, testkit.WithSize(640, 440), testkit.WithReduceMotion(false))
+	h.MustFocus("Preview")
+	hold := func() {
+		h.KeyPress(0, ui.KeyEscape)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.KeyRelease(0, ui.KeyEscape)
+	}
+	hold()
+	if repeats != 1 {
+		t.Error("thumbnail swallowed an unrelated Escape repeat")
+	}
+	for range 3 {
+		h.Key(0, ui.KeyEnter)
+		h.Advance(50 * time.Millisecond)
+		if !st.IsOpen() {
+			t.Fatal("Enter did not open viewer")
+		}
+		hold()
+		if st.IsOpen() || !h.Focused("Preview") {
+			t.Fatal("Escape did not return focus during animation")
+		}
+	}
+	if repeats != 1 {
+		t.Errorf("dismissal repeats reached host: %d", repeats)
+	}
+	hold()
+	if repeats != 2 {
+		t.Fatal("fresh Escape repeat did not reach host")
+	}
+}

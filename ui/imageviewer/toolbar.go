@@ -81,7 +81,11 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 		gen := vc.flightGenSig.Peek()
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
 			// Let DialogBase arbitrate the first press with child popovers.
-			return k.Repeat || !vc.ownerAvailableNow() || !vc.state.core.IsCurrent(gen)
+			if k.Repeat || !vc.ownerAvailableNow() || !vc.state.core.IsCurrent(gen) {
+				return true
+			}
+			vc.state.escape.Take()
+			return false
 		}
 		if !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() || !vc.allowViewerShortcuts() {
 			return false

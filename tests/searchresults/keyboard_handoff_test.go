@@ -49,3 +49,42 @@ func TestPreviewKeyboardHandoff(t *testing.T) {
 		t.Fatal("fresh Escape did not dismiss dialog")
 	}
 }
+
+func TestQueryEscapeWithoutDismissal(t *testing.T) {
+	var st searchresults.State
+	doc := searchresults.NewDocument("a", "1", "notes", "notes", "hit")
+	st.Apply(st.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
+	var repeats int
+	h := testkit.New(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Repeat {
+				repeats++
+			}
+			return false
+		}).Children(func() { searchresults.Panel(&st, searchresults.Options{Width: 430, Height: 360}) })
+	}, testkit.WithSize(900, 500))
+	h.SetLocale("en")
+	h.MustFocus("Search files")
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if repeats != 1 {
+		t.Error("unrelated Escape repeat did not reach host")
+	}
+	h.Key(0, ui.KeyDown)
+	h.KeyPress(0, ui.KeyEscape)
+	if !h.Focused("Search files") {
+		t.Fatal("Escape did not return to query")
+	}
+	h.Compose("か", 1)
+	h.KeyRepeat(0, ui.KeyEscape)
+	if repeats != 2 {
+		t.Error("query consumed Escape while composing")
+	}
+	h.Compose("", 0)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if repeats != 2 {
+		t.Error("composition cleared the dismissal marker")
+	}
+}

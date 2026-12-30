@@ -76,9 +76,10 @@ func (v *panelView) matches() {
 		}
 	}).OnShortcut(0, ui.KeyEscape, func() {
 		if v.available() {
+			v.escape.Take()
 			st.input.Focus()
 		}
-	}).OnKey(mount.RepeatEscape).OnKey(func(k ui.KeyEvent) bool {
+	}).OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 && k.Mods != ui.Alt {
 			return false
 		}
@@ -92,6 +93,8 @@ func (v *panelView) matches() {
 		}
 		return true
 	})
+
+	v.escape.Bind(v.list)
 
 	type cursorSnap struct {
 		serial uint64
