@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -134,7 +135,7 @@ func (r *rowRecord) set(next rowViewState) {
 }
 
 func bindClickReleaseCheck(el ui.Element) func() bool {
-	blocked := mount.GuardSelfRelease(el)
+	blocked := mount.GuardPassiveRelease(el)
 	return func() bool { return !blocked() }
 }
 
@@ -545,6 +546,31 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		}
 		return s.Of()
 	}))
+
+	if !(opts.DragHandle.usesSurface() && ctrl.hasReorderHandler) {
+		// Select-only row bodies leave touch drags with the surrounding scroll view.
+		blocked := mount.GuardPassiveRelease(el, func() func() bool {
+			st := rec.peek()
+			if st.disabled {
+				return readers.False
+			}
+			capturedID, capturedGen, capturedIDsValid := st.item.ID, ctrl.snap.sourceGen, ctrl.idsValid
+			return func() bool {
+				cur := rec.peek()
+				return !cur.disabled && cur.item.ID == capturedID &&
+					((capturedIDsValid && ctrl.idsValid) || ctrl.snap.sourceGen == capturedGen)
+			}
+		})
+		el.OnClick(func() {
+			if opts.OnSelect == nil || blocked() || ctrl.ptr.active || !ctrl.checkAvailableSync() {
+				return
+			}
+			if st := rec.peek(); !st.disabled {
+				opts.OnSelect(st.item.ID)
+			}
+		})
+		return
+	}
 
 	var (
 		pointerActive   bool
