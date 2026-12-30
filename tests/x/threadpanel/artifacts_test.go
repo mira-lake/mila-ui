@@ -629,11 +629,8 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 	narrowState := &threadpanel.ArtifactsState{}
 	narrowOpts := threadpanel.ArtifactsOptions{Width: 340}
 	narrowTT := newArtifactsTester(t, narrowState, &narrowData, &narrowOpts, theme.AppearanceDark, 340, 680, "en")
-	row, ok := narrowTT.AccessByRole(ui.RoleListItem, "Verification report")
-	if !ok {
-		t.Fatal("missing Verification report list item")
-	}
-	narrowTT.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Y + row.Bounds.H/2})
+	narrowState.List.Focus()
+	narrowTT.Frame()
 	narrowTT.Key(0, ui.KeyDown)
 	if narrowState.DetailOpen {
 		t.Fatal("narrow ArrowDown must move selection without opening detail")

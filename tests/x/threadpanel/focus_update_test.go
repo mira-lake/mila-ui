@@ -36,18 +36,23 @@ func TestPanelDrillFocus(t *testing.T) {
 	})
 	t.Run("artifacts", func(t *testing.T) {
 		d := sampleArtifactsData()
-		tt := newArtifactsTester(t, &threadpanel.ArtifactsState{}, &d, &threadpanel.ArtifactsOptions{Width: 340}, theme.AppearanceLight, 340, 680, "en")
-		checkDrillFocus(t, tt, "Verification report")
+		state := &threadpanel.ArtifactsState{}
+		tt := newArtifactsTester(t, state, &d, &threadpanel.ArtifactsOptions{Width: 340}, theme.AppearanceLight, 340, 680, "en")
+		checkDrillFocus(t, tt, "Verification report", func() { state.List.Focus(); tt.Frame() })
 	})
 }
 
-func checkDrillFocus(t *testing.T, tt *ui.Tester, title string) {
+func checkDrillFocus(t *testing.T, tt *ui.Tester, title string, focusList ...func()) {
 	t.Helper()
-	row, ok := tt.AccessByRole(ui.RoleListItem, title)
-	if !ok {
-		t.Fatal("missing list item")
+	if len(focusList) > 0 && focusList[0] != nil {
+		focusList[0]()
+	} else {
+		row, ok := tt.AccessByRole(ui.RoleListItem, title)
+		if !ok {
+			t.Fatal("missing list item")
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
 	}
-	tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -190,6 +195,9 @@ func TestPanelDrillIgnoresInheritedEnterRepeat(t *testing.T) {
 					if err := tt.Focus("Back"); err != nil {
 						t.Fatal(err)
 					}
+				} else if kind == "artifacts" {
+					a.List.Focus()
+					tt.Frame()
 				} else {
 					row, ok := tt.AccessByRole(ui.RoleListItem, "Fix")
 					if !ok {

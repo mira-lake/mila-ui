@@ -374,10 +374,11 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 							}
 							return ""
 						},
-						EmptyMessage:  panelTextLive("threadPanelArtifactsEmpty", nil),
-						RevealActions: true,
-						TrailingWidth: float32(tw),
-						ActionsWidth:  artifactsRowActionsWidth,
+						EmptyMessage:    panelTextLive("threadPanelArtifactsEmpty", nil),
+						RevealActions:   true,
+						TrailingWidth:   float32(tw),
+						ActionsWidth:    artifactsRowActionsWidth,
+						ActivateOnClick: !wide,
 						OnSelect: func(id string) {
 							defer state.Refresh()
 							selectArtifact(id, false)

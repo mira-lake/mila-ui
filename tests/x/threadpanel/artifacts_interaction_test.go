@@ -158,11 +158,11 @@ func TestArtifactsPanelListReentryResetsToLatestAndCopyMatchesView(t *testing.T)
 
 		// Host writes v1 in OnSelect during narrow single-click entry: preview must keep v1.
 		delete(state.SelectedVersions, "doc-1")
-		titleBtn, ok := tt.AccessByRole(ui.RoleButton, "Verification report")
+		row, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
 		if !ok {
-			t.Fatal("missing Verification report title button")
+			t.Fatal("missing Verification report row")
 		}
-		tt.ClickAt(titleBtn.Bounds.Center())
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
 		tt.Frame()
 		if !state.DetailOpen || !tt.HasText("Draft Report") || !tt.HasText("Viewing v1 of 2") {
 			t.Fatalf("host OnSelect v1 was overwritten on narrow entry: detail=%v texts=%v", state.DetailOpen, tt.Texts())
@@ -478,6 +478,115 @@ func TestArtifactsPanelRestoreLatestFocusHandoff(t *testing.T) {
 		tt.Frame()
 		if !tt.Focused("Latest") {
 			t.Fatal("title-only refresh moved focus away from still-valid Latest button")
+		}
+	})
+}
+
+func TestArtifactsPanelNarrowSingleClickActivation(t *testing.T) {
+	t.Run("narrow-row-click-opens-detail", func(t *testing.T) {
+		data := sampleArtifactsData()
+		state := &threadpanel.ArtifactsState{}
+		var selected []string
+		opts := threadpanel.ArtifactsOptions{
+			Width:    360,
+			OnSelect: func(id string) { selected = append(selected, id) },
+		}
+		tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 360, 680, "en")
+
+		row, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
+		if !ok {
+			t.Fatal("missing Verification report row")
+		}
+		// Click near the row leading edge (outside the title button) -> must open detail on a single click.
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
+		tt.Frame()
+		if !state.DetailOpen || state.SelectedID != "doc-1" {
+			t.Fatalf("narrow single click outside title did not open detail: detail=%v id=%q", state.DetailOpen, state.SelectedID)
+		}
+		if len(selected) != 1 || selected[0] != "doc-1" {
+			t.Fatalf("OnSelect = %v, want [doc-1]", selected)
+		}
+
+		// Return to list; clicking embedded Copy button must copy without opening detail.
+		if err := tt.Click("Back"); err != nil {
+			t.Fatalf("click Back: %v", err)
+		}
+		tt.Frame()
+		row, ok = tt.AccessByRole(ui.RoleListItem, "Metrics snapshot")
+		if !ok {
+			t.Fatal("missing Metrics snapshot row")
+		}
+		tt.MoveTo(row.Bounds.Center())
+		tt.Frame()
+		copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy path: Metrics snapshot")
+		if !ok {
+			t.Fatal("missing embedded Copy button")
+		}
+		tt.ClickAt(copyBtn.Bounds.Center())
+		tt.Frame()
+		if state.DetailOpen {
+			t.Fatal("clicking embedded Copy button unexpectedly opened detail")
+		}
+		if tt.Clipboard() != "reports/metrics.json" {
+			t.Fatalf("clipboard = %q, want reports/metrics.json", tt.Clipboard())
+		}
+
+		// Positive keyboard navigation: ArrowDown only selects; Enter opens detail.
+		state.List.Focus()
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if state.DetailOpen {
+			t.Fatal("narrow ArrowDown opened detail")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if !state.DetailOpen {
+			t.Fatal("narrow Enter did not open detail")
+		}
+
+		// Positive double-click: double-clicking a narrow row still opens its preview once cleanly.
+		if err := tt.Click("Back"); err != nil {
+			t.Fatalf("second Back: %v", err)
+		}
+		tt.Frame()
+		docRow, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
+		if !ok {
+			t.Fatal("missing Verification report row before double-click")
+		}
+		p := ui.Point{X: docRow.Bounds.X + 4, Y: docRow.Bounds.Center().Y}
+		tt.ClickAt(p)
+		tt.ClickCount(p, 2)
+		tt.Frame()
+		if !state.DetailOpen || state.SelectedID != "doc-1" || !tt.HasText("Final Report") {
+			t.Fatalf("narrow double-click failed: detail=%v id=%q", state.DetailOpen, state.SelectedID)
+		}
+	})
+
+	t.Run("wide-single-click-and-arrow-follow", func(t *testing.T) {
+		data := sampleArtifactsData()
+		state := &threadpanel.ArtifactsState{}
+		opts := threadpanel.ArtifactsOptions{Width: 760}
+		tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+
+		row, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
+		if !ok {
+			t.Fatal("missing Verification report row")
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Center().Y})
+		tt.Frame()
+		if state.SelectedID != "doc-1" || state.DetailOpen || !tt.HasText("Final Report") {
+			t.Fatalf("wide click failed: id=%q detail=%v", state.SelectedID, state.DetailOpen)
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if state.SelectedID != "data-1" || !tt.HasText("metrics.json") {
+			t.Fatalf("wide ArrowDown did not follow preview: id=%q", state.SelectedID)
+		}
+		tt.KeyRepeat(0, ui.KeyDown)
+		tt.Frame()
+		if state.SelectedID != "img-1" {
+			t.Fatalf("wide held ArrowDown did not advance: id=%q", state.SelectedID)
 		}
 	})
 }
