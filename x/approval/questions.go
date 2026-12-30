@@ -294,6 +294,9 @@ func mountQuestionItem(
 				draft := ui.NewSignal(value.Peek())
 				editor := textarea.TextArea(draft, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
 				a.editor = editor
+				if q.Other && !q.MultiSelect && len(q.Options) > 0 {
+					mount.IgnoreInheritedRepeat(editor.Element)
+				}
 				// A host may normalize an edit back to the previous answer in the same batch.
 				readers.WatchFunc(value.Get, func(text, _ string) { draft.Set(text) }, nil)
 				readers.WatchString(func() string {
@@ -399,15 +402,33 @@ func mountQuestionItem(
 			return out
 		}
 
+		var navigating, focusOther bool
 		radios := radiocard.RadioCards(a.selected, readOptions, radiocard.Options{
-			Label:    groupLabel,
-			Layout:   radiocard.List,
-			Compact:  true,
-			OnChange: func(id string) { a.choose(id) },
+			Label: groupLabel, Layout: radiocard.List, Compact: true,
+			OnChange: func(id string) {
+				a.choose(id)
+				focusOther = id == questionOtherID && !navigating
+			},
 		}).Key("approval-q-radios").Disabled(readOnly)
 		if q.Other {
+			mount.ObserveInput(radios, func(e ui.InputEvent) {
+				navigating = e.Kind == ui.InputKeyDown && e.Key != ui.KeyEnter && e.Key != ui.KeySpace
+			})
+			radios.OnKey(func(k ui.KeyEvent) bool {
+				if a.editor != nil && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) && !readOnly() {
+					a.editor.Focus()
+					return true
+				}
+				return false
+			}).OnKey(mount.RepeatActivation)
 			ui.Show(func() bool { return a.selected.Get() == questionOtherID }, func() {
 				input(a.text, "approval-q-other-input", otherInputLabel)
+				if focusOther {
+					focusOther = false
+					if a.editor != nil && !ui.Untrack(readOnly) {
+						a.editor.Focus()
+					}
+				}
 			})
 		} else {
 			mountRecordedAnswer(c, a, tokens)

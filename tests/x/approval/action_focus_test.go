@@ -202,3 +202,30 @@ func TestClearReturnsFocusWithoutGroupRing(t *testing.T) {
 	}
 	checkGroupRing(t, h, h.MustAccessByRole(ui.RoleRadioGroup, "Pick"))
 }
+
+func TestApprovalOtherActivation(t *testing.T) {
+	var state approval.State
+	state.SetOpen(true)
+	h := startApprovalKeyboard(t, func() {
+		approval.Card(&state, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Pick", Other: true, Options: []approval.Option{{Label: "Preset"}}}},
+		})
+	})
+	h.MustClick("Other")
+	h.Type("draft")
+	if state.Answer(0) != "draft" {
+		t.Error("click did not enter custom editor")
+	}
+	h.MustClick("Preset")
+	h.KeyPress(0, ui.KeyDown)
+	if !h.Focused("Other") {
+		t.Fatal("arrow left radio group")
+	}
+	h.Key(0, ui.KeySpace)
+	h.KeyRelease(0, ui.KeyDown)
+	h.Type("!")
+	if state.Answer(0) != "draft!" {
+		t.Errorf("answer = %q", state.Answer(0))
+	}
+}
