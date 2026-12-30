@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
@@ -627,7 +628,11 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 		// Handle Escape only while active and cancelable so unavailable or idle
 		// strips never swallow Escape meant for an enclosing dialog or popover.
+		var escape mount.EscapePress
 		pane.OnKey(func(ev ui.KeyEvent) bool {
+			if escape.Handle(ev) {
+				return true
+			}
 			if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
 			}
@@ -635,6 +640,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				return false
 			}
 			if !ev.Repeat {
+				escape.Take()
 				m.TriggerCancel()
 			}
 			return true

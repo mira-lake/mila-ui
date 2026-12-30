@@ -177,7 +177,7 @@ func mountCalendarUnitButton(
 				Variant: button.Quiet,
 			},
 		},
-	).Disabled(func() bool { return unitSnap.Get().disabled }).
+	).OnKey(mount.RepeatActivation).Disabled(func() bool { return unitSnap.Get().disabled }).
 		AccessSelected(func() bool { return unitSnap.Get().selected }).
 		ReadOnly(func() bool { return unitSnap.Get().readOnly }).
 		FocusRing(false)

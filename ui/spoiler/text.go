@@ -718,7 +718,11 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}
 	})
 
+	var escape mount.EscapePress
 	b.OnKey(func(ev ui.KeyEvent) bool {
+		if escape.Handle(ev) {
+			return true
+		}
 		if ev.Mods != 0 {
 			return false
 		}
@@ -739,6 +743,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			if state == nil || unavailableMemo.Peek() || !pres.shown {
 				return false
 			}
+			escape.Take()
 			state.SetRevealed(false)
 			return true
 		}

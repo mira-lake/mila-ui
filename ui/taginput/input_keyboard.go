@@ -5,12 +5,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 // tagKeyboard belongs to one mounted field. Each keyed row registers its
 // focus target only for the lifetime of that row.
 type tagKeyboard struct {
+	escape      mount.EscapePress
 	input       *ui.TextInputElement
 	cb          *suggestionBox
 	chips       map[tagKey]ui.Element
@@ -150,7 +152,7 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 		})
 	}
 	input.OnKey(func(k ui.KeyEvent) bool {
-		return kb.editorKey(k, edits, cb)
+		return kb.escape.Handle(k) || kb.editorKey(k, edits, cb)
 	})
 	input.OnChange(func() {
 		comma := overlay.TakePreeditSubmit(&kb.ime.insertedComma)
@@ -211,6 +213,7 @@ func (kb *tagKeyboard) chipKey(k ui.KeyEvent, edits *tagEdits, key tagKey, id ui
 		if composing {
 			ime.chipCandidate = noCandidate
 		} else {
+			kb.escape.Take()
 			kb.focusEditor()
 		}
 	case ui.KeyLeft, ui.KeyRight:

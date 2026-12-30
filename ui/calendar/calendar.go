@@ -146,7 +146,7 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 }
 
 type calendarHeaderSlots struct {
-	previous, next, today, title handlepool.Slot
+	previous, next, today, title, secondTitle handlepool.Slot
 }
 
 type calendarGridSnap struct {
@@ -473,7 +473,16 @@ func buildCalendarGridMemo(
 			rangeStartAllowed: coreMode == calendarcore.ModeRange && calendarcore.HasActiveRangeStart(val, cons),
 		}
 
-		state.nav.Sync(val, today, coreMode, windowMonths)
+		var heading time.Time
+		if windowMonths == 1 && header.secondTitle.Valid() {
+			switch {
+			case ui.Untrack(header.secondTitle.Element().Focused):
+				heading = ShiftMonth(state.nav.Month, 1)
+			case ui.Untrack(header.title.Element().Focused):
+				heading = state.nav.Month
+			}
+		}
+		state.nav.Sync(val, today, coreMode, windowMonths, heading)
 		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
 		state.labels.setLocale(locale)
 
@@ -900,48 +909,36 @@ func bindCalendarFocus(
 		if g.disabled {
 			return
 		}
+		opts := ui.FocusOptions{FocusVisible: g.state.nav.KeyNav}
+		target := &g.header.title
 		if g.dayGrid {
 			if !g.state.nav.ConsumeDayFocus() {
 				return
 			}
 			cursor := g.state.nav.Cursor
-			for m := range g.months {
-				base := m * calendarcore.SlotsPerMonth
-				for i := range calendarcore.SlotsPerMonth {
-					slot := base + i
-					if g.grid.Hidden[slot] || !g.grid.Allowed[slot] {
-						continue
-					}
-					day := g.grid.Days[slot]
-					if calendarcore.SameDate(day, cursor) && day.Month() == g.monthMonths[m] {
-						opts := ui.FocusOptions{FocusVisible: g.state.nav.KeyNav}
-						if !daySlots[slot].Focus(opts) {
-							daySlots[slot].RequestFocus(opts)
-						}
-						return
-					}
+			for slot := range g.months * calendarcore.SlotsPerMonth {
+				if g.grid.Hidden[slot] || !g.grid.Allowed[slot] {
+					continue
+				}
+				day := g.grid.Days[slot]
+				if calendarcore.SameDate(day, cursor) && day.Month() == g.monthMonths[slot/calendarcore.SlotsPerMonth] {
+					target = &daySlots[slot]
+					break
 				}
 			}
 		} else {
 			idx := g.state.nav.UnitCursor
-			if idx >= 0 && idx < calendarcore.MaxUnitCells && g.state.nav.ConsumeUnitFocus(idx) {
-				opts := ui.FocusOptions{FocusVisible: g.state.nav.KeyNav}
-				target := &unitSlots[idx]
-				if !g.unitGrid.Enabled[idx] {
-					switch {
-					case g.canStepPage(-1):
-						target = &g.header.previous
-					case g.canStepPage(1):
-						target = &g.header.next
-					default:
-						target = &g.header.title
-						opts.FocusVisible = true
-					}
-				}
-				if !target.Focus(opts) {
-					target.RequestFocus(opts)
-				}
+			if idx < 0 || idx >= calendarcore.MaxUnitCells || !g.state.nav.ConsumeUnitFocus(idx) {
+				return
 			}
+			target = &unitSlots[idx]
+			if !g.unitGrid.Enabled[idx] {
+				target = g.pageFallback()
+				opts.FocusVisible = opts.FocusVisible || target == &g.header.title
+			}
+		}
+		if !target.Focus(opts) {
+			target.RequestFocus(opts)
 		}
 	})
 }

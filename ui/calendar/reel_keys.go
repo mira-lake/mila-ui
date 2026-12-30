@@ -201,7 +201,11 @@ func bindReelDrumKeys(
 	marked *bool,
 	abortDrag func() bool,
 ) {
+	var escape mount.EscapePress
 	drum.OnKey(func(ev ui.KeyEvent) bool {
+		if mount.RepeatEnter(ev) {
+			return true
+		}
 		sn := ctrl.snapMemo.Peek()
 		if sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {
 			return false
@@ -250,7 +254,10 @@ func bindReelDrumKeys(
 				sn.state.bump()
 			}
 		case ui.KeyEscape:
-			return abortDrag()
+			if !abortDrag() {
+				return false
+			}
+			escape.Take()
 		case ui.KeyEnter:
 			if sn.readOnly {
 				return false
@@ -261,6 +268,7 @@ func bindReelDrumKeys(
 		}
 		return true
 	})
+	escape.Bind(drum)
 }
 
 func bindReelDrumScroll(
