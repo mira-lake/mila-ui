@@ -639,6 +639,72 @@ func clickTreeRow(t *testing.T, tt *ui.Tester, label string) {
 	tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H/2})
 }
 
+func TestTreeTableRevealAfterSynchronousLoad(t *testing.T) {
+	recursive := ui.Shift
+	if runtime.GOOS == "darwin" {
+		recursive = ui.Alt
+	}
+	for _, tc := range []struct {
+		name     string
+		mod      ui.Modifiers
+		collapse bool
+	}{
+		{"ordinary", 0, false},
+		{"recursive", recursive, false},
+		{"collapsed", recursive, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rows []treetable.Row
+			for i := range 8 {
+				rows = append(rows, treetable.Row{ID: strconv.Itoa(i), Label: strconv.Itoa(i)})
+			}
+			rows = append(rows, treetable.Row{ID: "parent", Label: "Parent", HasChildren: true})
+			st, err := treetable.NewState(rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			const height = 220
+			var loads int
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
+					ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+					OnLoad: func(req treetable.Request) {
+						loads++
+						if tc.collapse {
+							st.CollapseAll()
+							return
+						}
+						if err := st.ReceiveChildren(req, []treetable.Row{{ID: "child", Label: "Child"}}, nil); err != nil {
+							t.Fatal(err)
+						}
+					},
+				}).Style(s.Height(height))
+			}, testkit.WithSize(520, height), testkit.WithReduceMotion(true))
+			h.Scroll(ui.Point{X: 200, Y: height / 2}, 0, 800)
+			h.Frame()
+			clickTreeRow(t, h.Tester, "Parent")
+			before := h.MustFind("Parent").Y
+			h.Key(tc.mod, ui.KeyRight)
+			h.Frame()
+			if loads != 1 || st.IsExpanded("parent") == tc.collapse {
+				t.Fatalf("loads=%d expanded=%v", loads, st.IsExpanded("parent"))
+			}
+			after := h.MustFind("Parent").Y
+			if tc.collapse {
+				if after != before {
+					t.Fatalf("collapse moved parent from %v to %v", before, after)
+				}
+				return
+			}
+			child := h.MustFind("Child")
+			if after >= before || child.Y != before || child.Y+child.H > height {
+				t.Fatalf("parent moved from %v to %v, child=%+v, want child in former parent position", before, after, child)
+			}
+		})
+	}
+}
+
 func TestRecursiveLoadStopsAtReplacement(t *testing.T) {
 	b := treetable.Row{ID: "b", Label: "B", HasChildren: true}
 	st, err := treetable.NewState([]treetable.Row{{ID: "parent", Label: "Parent", Children: []treetable.Row{{ID: "a", Label: "A", HasChildren: true}, b}}})

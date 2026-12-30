@@ -380,7 +380,11 @@ func buildTreeTable(
 		}
 		if recursive {
 			if !walkEnabledBranches(rowID, open) {
-				return
+				// A synchronous reply can invalidate the walk while leaving the requested branch open.
+				current := st.tree.Node(rowID)
+				if !alive || isDisabledNow() || current == nil || current.Disabled || !st.open.Has(key) {
+					return
+				}
 			}
 		} else {
 			st.SetExpanded(rowID, open)
