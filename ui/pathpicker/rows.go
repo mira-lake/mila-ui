@@ -425,14 +425,7 @@ func renderDrillButton(h *binding, curItem func() rankedItem, peekItem func() (r
 			})
 		}
 		drill.Tooltip(tip).KeepFocus()
-		h.click(drill, func() {
-			if act.available != nil && !act.available() {
-				return
-			}
-			if item, ok := peekItem(); ok && act.onDrill != nil {
-				act.onDrill(item)
-			}
-		})
+		h.bindDrill(drill, ui.Untrack(curItem).Entry.Path, peekItem, act)
 	})
 }
 

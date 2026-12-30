@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
@@ -91,12 +92,27 @@ func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func()
 		}
 		return s.Attr{}
 	})).Tooltip(tip).KeepFocus()
-	h.click(drill, func() {
+	h.bindDrill(drill, ui.Untrack(curItem).Entry.Path, peekItem, act)
+}
+
+func (h *binding) bindDrill(drill ui.Element, path string, peekItem func() (rankedItem, bool), act rowActions) {
+	// A drag starting on the arrow still belongs to the scrolling list.
+	visible := drill.InView(ui.InViewOptions{})
+	blocked := mount.GuardPassiveRelease(drill, captureEntry(peekItem))
+	run := h.drillClicks.Guard(drill, path, func() bool {
 		if act.available != nil && !act.available() {
-			return
+			return false
 		}
 		if item, ok := peekItem(); ok && act.onDrill != nil {
 			act.onDrill(item)
+			h.commit()
+			return true
+		}
+		return false
+	})
+	drill.OnClick(func() {
+		if !blocked() && visible.Peek() && h.editable() {
+			run()
 		}
 	})
 }

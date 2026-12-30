@@ -36,6 +36,7 @@ type binding struct {
 	browseGen           *ui.Signal[uint64]
 	editor              *ui.TextInputElement
 	escape              mount.EscapePress
+	drillClicks         mount.RowClicks[string]
 	undoText, undoBase  string
 	undoJump            string
 	crumbs, places      *ui.ScrollState

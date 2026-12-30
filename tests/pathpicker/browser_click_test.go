@@ -595,3 +595,82 @@ func TestBrowserPressAcrossEntryKindChange(t *testing.T) {
 		t.Errorf("fresh click selected %q, want /work/item", got)
 	}
 }
+
+func TestBrowserDrillClickSequence(t *testing.T) {
+	st := pathpicker.NewState("~")
+	defer st.Close()
+	fs := newFakeFS()
+	fs.dirs["~"] = fs.dirs["~"][:1]
+	fs.dirs["~/workspaces"] = fs.dirs["~/workspaces"][:1]
+	h := newEnTester(t, func() { pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: fs.load(st)}) }, 800, 600)
+	button, ok := h.AccessByRole(ui.RoleButton, "Open directory workspaces")
+	if !ok {
+		t.Fatal("missing drill button")
+	}
+	p := button.Bounds.Center()
+	browserPress(h, p, 1)
+	browserPress(h, p, 2)
+	if st.CurrentPath() != "~/workspaces" {
+		t.Fatalf("double click reached %q", st.CurrentPath())
+	}
+	h.Advance(time.Second)
+	browserPress(h, p, 1)
+	if st.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("fresh click reached %q", st.CurrentPath())
+	}
+}
+
+func TestBrowserDrillSwipe(t *testing.T) {
+	st := pathpicker.NewState("~")
+	defer st.Close()
+	fs := newFakeFS()
+	fs.dirs["~"] = nil
+	for i := range 50 {
+		fs.dirs["~"] = append(fs.dirs["~"], pathpicker.Entry{Name: fmt.Sprintf("folder%02d", i), IsDir: true})
+	}
+	h := newEnTester(t, func() { pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: fs.load(st)}) }, 800, 600)
+	button, ok := h.AccessByRole(ui.RoleButton, "Open directory folder04")
+	if !ok {
+		t.Fatal("missing drill button")
+	}
+	p := button.Bounds.Center()
+	h.FingerDown(p)
+	for range 4 {
+		p.Y -= 13
+		h.FingerMove(p)
+	}
+	h.FingerUp(p)
+	after, ok := h.AccessByRole(ui.RoleButton, "Open directory folder04")
+	if len(fs.reqs) != 1 || !ok || after.Bounds.Y >= button.Bounds.Y-10 {
+		t.Fatalf("swipe on drill button: loads=%d, before=%v after=%v", len(fs.reqs), button.Bounds, after.Bounds)
+	}
+}
+
+func TestPathInputDrillClickSequence(t *testing.T) {
+	st := pathpicker.NewState("~")
+	defer st.Close()
+	fs := newFakeFS()
+	fs.dirs["~"] = fs.dirs["~"][:1]
+	fs.dirs["~/workspaces"] = fs.dirs["~/workspaces"][:1]
+	h := newEnTester(t, func() {
+		pathpicker.PathInput(ui.NewSignal("~/"), st, pathpicker.InputOptions{Options: pathpicker.Options{OnLoadDirectory: fs.load(st)}})
+	}, 780, 540)
+	focusOmnibar(t, h)
+	button, ok := h.AccessByRole(ui.RoleButton, "Open directory workspaces")
+	if !ok {
+		t.Fatal("missing drill button")
+	}
+	p := button.Bounds.Center()
+	h.MoveTo(p)
+	h.Frame()
+	browserPress(h, p, 1)
+	browserPress(h, p, 2)
+	if st.CurrentPath() != "~/workspaces" {
+		t.Fatalf("double click reached %q", st.CurrentPath())
+	}
+	h.Advance(time.Second)
+	browserPress(h, p, 1)
+	if st.CurrentPath() != "~/workspaces/mila-ui" {
+		t.Fatalf("fresh click reached %q", st.CurrentPath())
+	}
+}
