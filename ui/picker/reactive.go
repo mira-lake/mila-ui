@@ -216,20 +216,22 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 	if !el.Valid() || onClick == nil {
 		return
 	}
+	fire := func() {
+		if extraAllow != nil && !extraAllow() {
+			return
+		}
+		if dis != nil && dis.syncNow() {
+			return
+		}
+		onClick()
+	}
 	if !trackInFrame {
 		// Leave touch drags available to the enclosing scroll view.
 		blocked := mount.GuardPassiveRelease(el)
 		el.OnClick(func() {
-			if blocked() {
-				return
+			if !blocked() {
+				fire()
 			}
-			if extraAllow != nil && !extraAllow() {
-				return
-			}
-			if dis != nil && dis.syncNow() {
-				return
-			}
-			onClick()
 		})
 		return
 	}
@@ -246,7 +248,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 	)
 	ui.OnCleanup(func() {
 		alive = false
-		if trackInFrame && dis != nil && framePressGen != 0 {
+		if dis != nil && framePressGen != 0 {
 			dis.cancelFramePress(framePressGen)
 			framePressGen = 0
 		}
@@ -275,7 +277,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		})
 	}
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
-		if trackInFrame && dis != nil {
+		if dis != nil {
 			switch ev.Kind {
 			case ui.InputPointerDown:
 				// Post a generation-guarded release so presses intercepted before
@@ -300,7 +302,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		}
 	})
 	el.OnPress(func(down bool) {
-		if !down && trackInFrame && dis != nil {
+		if !down && dis != nil {
 			releaseFramePress(dis, &framePressGen)
 		}
 		if !down && awaitingRelease {
@@ -316,7 +318,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			pointerActive = true
 			primaryDown = ev.Button == 0
 			pressCanceled = false
-			if trackInFrame && dis != nil && ev.Button == 0 {
+			if dis != nil && ev.Button == 0 {
 				framePressGen = dis.beginFramePress()
 			}
 		case ui.PointerCancel:
@@ -324,13 +326,13 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			primaryDown = false
 			awaitingRelease = false
 			pressCanceled = false
-			if trackInFrame && dis != nil && framePressGen != 0 {
+			if dis != nil && framePressGen != 0 {
 				gen := framePressGen
 				framePressGen = 0
 				dis.cancelFramePress(gen)
 			}
 		case ui.PointerRelease:
-			if trackInFrame && dis != nil {
+			if dis != nil {
 				releaseFramePress(dis, &framePressGen)
 			}
 			if ev.Button != 0 {
@@ -360,13 +362,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 				return
 			}
 		}
-		if extraAllow != nil && !extraAllow() {
-			return
-		}
-		if dis != nil && dis.syncNow() {
-			return
-		}
-		onClick()
+		fire()
 	})
 }
 
