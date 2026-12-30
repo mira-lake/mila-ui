@@ -153,7 +153,7 @@ func (v *panelView) watchNavigation() {
 
 func (v *panelView) reader() {
 	v.right = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Hidden(func() bool { return v.narrow() && !v.preview.Get() })
-	v.right.OnShortcut(0, ui.KeyEscape, v.escapePreview).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
+	v.right.OnShortcut(0, ui.KeyEscape, func() { v.escapePreview() }).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
 	v.right.Children(func() {
 		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(func() { v.tools() })
 		if v.options.Preview != nil {
