@@ -101,7 +101,7 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 			}
 		})
 	}
-	if m.d.o.Find && !m.d.o.HideHeader && m.d.o.Streaming != nil && !viewOpts.ShareSelection {
+	if (m.d.o.Find || m.d.o.CopyCode) && !viewOpts.ShareSelection {
 		// Give Tab a position to resume from without adding a normal stop.
 		v.Element.Focusable().TabStop(false).FocusRing(false)
 		mount.IgnoreInheritedRepeat(v.Element)
@@ -470,7 +470,7 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 					}),
 				)
 				if copyCode {
-					buildFenceCopyButton(
+					btn := buildFenceCopyButton(
 						c,
 						st,
 						b.Code,
@@ -481,6 +481,17 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 						m.guards.actionStamp,
 						m.d.reducedMotion,
 					)
+					handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
+						if !m.find.canFocus() {
+							return nil
+						}
+						if f := m.find.field; f != nil && f.Valid() && m.find.active() {
+							return []ui.Element{f.Element}
+						}
+						root, _ := m.currentView()
+						return []ui.Element{root}
+					}}
+					handoff.Watch(btn)
 				}
 			})
 		}

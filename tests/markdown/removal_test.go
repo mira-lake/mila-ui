@@ -96,3 +96,40 @@ func TestStreamingTabContinuesFromReader(t *testing.T) {
 		})
 	}
 }
+
+func TestFindTabContinuesFromReader(t *testing.T) {
+	var st markdown.State
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Before").AutoFocus()
+			markdown.Reader(&st, strings.Repeat("hit\n\n", 50), markdown.ReaderOptions{Find: true, Height: 120})
+			ui.Button("After")
+		})
+	})
+	h.SetLocale("en")
+	h.SettleFrames(4)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("unexpected tab stop in reader")
+	}
+	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+		h.MustFocus("Find in document")
+		h.Key(0, ui.KeyEnter)
+		h.Key(0, ui.KeyEscape)
+		if !st.View().Focused() {
+			t.Fatal("reader lost focus")
+		}
+		h.KeyPress(0, ui.KeyDown)
+		first := ui.Untrack(st.Scroll().Y)
+		h.KeyRepeat(0, ui.KeyDown)
+		h.KeyRelease(0, ui.KeyDown)
+		if first <= 0 || ui.Untrack(st.Scroll().Y) <= first {
+			t.Fatal("held arrow did not continue scrolling")
+		}
+		h.Key(mods, ui.KeyTab)
+		if mods == 0 && !h.Focused("After") || mods == ui.Shift && !h.Focused("Find in document") {
+			t.Errorf("Tab with modifiers %v lost its position", mods)
+		}
+	}
+}

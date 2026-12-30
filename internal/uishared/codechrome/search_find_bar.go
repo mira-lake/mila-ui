@@ -181,7 +181,13 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 				)
 
 			stepButton := func(key string, glyph *ui.SVG, run func()) {
-				btn := smallIcon(key, glyph).Disabled(navDisabled)
+				btn := smallIcon(key, glyph)
+				ui.Watch(navDisabled, func(off, _ bool) {
+					if off && ui.Untrack(btn.Focused) {
+						field.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+				btn.Disabled(navDisabled)
 				mount.BindGuardedClick(btn, func() bool { return alive && !ui.Untrack(navDisabled) }, func() {
 					if run != nil {
 						run()

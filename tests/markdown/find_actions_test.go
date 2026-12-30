@@ -1,0 +1,74 @@
+package markdown_test
+
+import (
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+)
+
+func TestFindNavigationFocus(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal("hit hit")
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, src, markdown.ReaderOptions{Find: true, Height: 150})
+	})
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Type("hit")
+	h.MustFocus("Next match")
+	h.Key(0, ui.KeyEnter)
+	if st.FindCurrent() != 2 {
+		t.Fatal("Next did not advance")
+	}
+	src.Set("gone")
+	h.SettleFrames(5)
+	if !h.Focused("Find text") {
+		t.Error("disabled navigation lost focus")
+	}
+	h.Key(0, ui.KeyEscape)
+	if st.FindOpen() {
+		t.Fatal("Escape did not close find")
+	}
+}
+
+func TestFenceRemovalFocus(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal("~~~go\nfirst\n~~~")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Before").AutoFocus()
+			markdown.Reader(&st, src, markdown.ReaderOptions{CopyCode: true, Find: true, Height: 145})
+			ui.Button("After")
+		})
+	})
+	h.SetLocale("en")
+	h.SettleFrames(4)
+	h.MustFocus("Copy code")
+	h.Key(0, ui.KeyEnter)
+	if h.Clipboard() != "first\n" {
+		t.Fatal("Enter did not copy code")
+	}
+	src.Set("plain")
+	h.SettleFrames(4)
+	if !st.View().Focused() {
+		t.Fatal("removed copy button lost focus")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("Tab did not continue past reader")
+	}
+
+	src.Set("~~~go\nsecond\n~~~")
+	h.SettleFrames(4)
+	h.MustClick("Find in document")
+	h.MustFocus("Copy code")
+	src.Set("plain")
+	h.SettleFrames(4)
+	if !h.Focused("Find text") {
+		t.Fatal("open search did not regain focus")
+	}
+}
