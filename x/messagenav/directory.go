@@ -367,16 +367,20 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 
 				ui.Show(func() bool { return normQuerySig.Get() != "" }, func() {
 					clearBtn := button.Button(i18n.Live(c, "messageNavClearSearch"), button.Options{
-						Style: button.Style{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Style(s.AlignSelf(s.Start))
 					clearFocus.Watch(clearBtn)
 					if cfg.clearRef != nil {
 						clearBtn.Ref(cfg.clearRef)
 					}
-					mount.BindGuardedClick(clearBtn, allowAction, func() {
+					blocked := mount.GuardTargetRelease(clearBtn, func() func() bool {
+						query := querySig.Peek()
+						return func() bool { return querySig.Peek() == query }
+					})
+					clearBtn.OnClick(func() {
+						if blocked() || !allowAction() {
+							return
+						}
 						querySig.Set("")
 						if editorEl.Valid() {
 							editorEl.Focus()
@@ -648,6 +652,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				st.core.TextScratch.Reset()
 			}
 			n := res.rows.EntryCount()
+			list.TabStop(n > 0)
 			if o.Numbered && (changed || n == 0) {
 				minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
 				if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
