@@ -32,7 +32,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 	initOpen := menuID != "" && !b.blockedSync() && b.activeOpenID.Peek() == menuID && !itemDisabled.Peek()
 	itemOpenSig := ui.NewSignal(initOpen).OwnedWrite()
 	parts := ui.MenuBase(itemOpenSig)
-	trigger := parts.Trigger
+	trigger := parts.Trigger.OnKey(mount.RepeatActivation)
 	// A resize or a label edit can clip the native return target.
 	shown := trigger.InView(ui.InViewOptions{Amount: 1})
 	readers.WatchBool(func() bool {
@@ -371,6 +371,11 @@ func (b *menuBarState) mountTriggerPopup(
 	}
 
 	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
+		overlay.SubmenuSourceFor[menupkg.MenuGroup](parts.Trigger).TakeFocusFirst = func() bool {
+			first := entry.focusFirst
+			entry.focusFirst = false
+			return first
+		}
 		menupkg.BuildPopupNavigation(parts, readGroups, opts, true, navigate)
 	})
 }

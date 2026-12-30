@@ -80,8 +80,15 @@ func TestBuildPopupNavigationInvokesCallbackWithMountedPanel(t *testing.T) {
 		})
 	}, testkit.WithSize(360, 240))
 
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Open") {
+		t.Fatal("trigger not focused")
+	}
 	open.Set(true)
 	h.Frame()
+	if !gotPanel.Focused() {
+		t.Fatal("host opening should focus the panel")
+	}
 	if navCalls != 1 || !gotPanel.Valid() || gotSub {
 		t.Fatalf("BuildPopupNavigation callback = (calls=%d valid=%v sub=%v), want (1, true, false)",
 			navCalls, gotPanel.Valid(), gotSub)

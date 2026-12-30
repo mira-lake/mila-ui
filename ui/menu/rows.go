@@ -57,7 +57,7 @@ type rowOrder struct {
 
 // Keep the compact automation key while comparing full identities. A hash
 // collision must never transfer a mounted action to another target.
-func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot) ui.Element) {
+func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot) ui.Element) func() bool {
 	var previous *rowOrder
 	rows := readers.Memo(func() *rowOrder {
 		list := order()
@@ -138,6 +138,16 @@ func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot)
 		items[key] = item
 		ui.OnCleanup(func() { delete(items, key) })
 	})
+	return func() bool {
+		for _, key := range rows.Peek().keys {
+			item := items[key]
+			item.Focus(ui.FocusOptions{FocusVisible: true})
+			if item.Focused() {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func (r *rowOrder) matches(key string, slot rowSlot) bool {

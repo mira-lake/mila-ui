@@ -113,7 +113,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	a := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
 	sess.button = a
 	m := ui.MenuBase(a.open)
-	trigger := m.Trigger.OnKey(repeatActivation)
+	trigger := m.Trigger.OnKey(mount.RepeatActivation)
 	a.drag = overlay.BindMenuDrag(trigger, true)
 	sess.buttonFocus = func() {
 		if trigger.Valid() {

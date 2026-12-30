@@ -247,10 +247,10 @@ type initialMenuFocus struct {
 
 func startMenuFocus(panel ui.Element) *initialMenuFocus {
 	f := &initialMenuFocus{panel: panel}
-	ui.Watch(panel.Focused, func(focused, prev bool) {
-		if focused {
+	ui.Watch(panel.FocusWithin, func(within, prev bool) {
+		if within && panel.Focused() {
 			f.take()
-		} else if prev {
+		} else if within || prev {
 			f.done = true
 		}
 	})
@@ -562,7 +562,10 @@ func buildPopupInternal(
 				}
 
 				var hasSearch *ui.Memo[bool]
+				var level ui.Reader[*menuLevelSnapshot]
+				var groupFocus map[rowSlot]func() bool
 				if !root {
+					groupFocus = make(map[rowSlot]func() bool)
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
 					initialSearch := hasSearch.Peek()
 					levelPanel.OnKey(func(k ui.KeyEvent) bool {
@@ -576,7 +579,13 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder)
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
+							for _, group := range level.Peek().groups.order {
+								if focus := groupFocus[group]; focus != nil && focus() {
+									return
+								}
+							}
+						})
 						ui.Watch(query.Get, func(next, previous string) {
 							if next != previous {
 								hover.clearSession()
@@ -590,7 +599,7 @@ func buildPopupInternal(
 				}
 
 				var initial *initialMenuFocus
-				if root && nav.focusFirst {
+				if root && (nav.focusFirst || slot.TakeFocusFirst != nil && slot.TakeFocusFirst()) {
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)
@@ -598,7 +607,7 @@ func buildPopupInternal(
 				if root {
 					rootGuard = kbGuard
 				}
-				level := readers.Memo(func() *menuLevelSnapshot {
+				level = readers.Memo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					var scratch *menucore.SearchScratch
@@ -651,7 +660,7 @@ func buildPopupInternal(
 							env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
 						}, initial, &press, kbGuard)
 
-						mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
+						focus := mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
 							data := func() menuItemData { return group().items.data[sl] }
 							isDisabled := ui.NewMemo(func() bool {
 								d := data()
@@ -839,6 +848,10 @@ func buildPopupInternal(
 							}
 							return item
 						})
+						if !root {
+							groupFocus[gs] = focus
+							ui.OnCleanup(func() { delete(groupFocus, gs) })
+						}
 					})
 					return ui.Element{}
 				})

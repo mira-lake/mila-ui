@@ -151,7 +151,21 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 // binding wins, independent of mounting order. Native context menus
 // still receive unclaimed keys after bubbling.
 func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.Signal[bool]) {
-	overlay.RegisterKey(ui.Current(), target, func(k ui.KeyEvent) bool {
+	c := ui.Current()
+	// A pointer opening can return focus outside the context target.
+	ui.Watch(open.Get, func(shown, wasShown bool) {
+		if shown || !wasShown {
+			return
+		}
+		var remove func()
+		remove = overlay.RegisterKey(c, c.Root(), func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter && !k.Repeat {
+				remove()
+			}
+			return mount.RepeatEnter(k)
+		})
+	})
+	overlay.RegisterKey(c, target, func(k ui.KeyEvent) bool {
 		if !(k.Key == ui.KeyContextMenu && k.Mods == 0 || k.Key == ui.KeyF10 && k.Mods == ui.Shift) || !available() {
 			return false
 		}

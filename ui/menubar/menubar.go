@@ -67,8 +67,9 @@ func (sn menuSnapshot) enabledKey(id string) string {
 }
 
 type triggerEntry struct {
-	parts   *ui.MenuParts
-	openSig *ui.Signal[bool]
+	focusFirst bool
+	parts      *ui.MenuParts
+	openSig    *ui.Signal[bool]
 }
 
 func (entry *triggerEntry) valid() bool {
@@ -174,7 +175,7 @@ func (b *menuBarState) retireOpen() {
 
 // Open targetID cleanly: close any other open menu, focus & reveal target
 // trigger so Escape returns to it, then open its native popup.
-func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
+func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	if !b.alive || b.syncUnavailable() {
 		return
 	}
@@ -187,7 +188,7 @@ func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
 	defer func() { b.syncing = false }()
 
 	b.hoverSwitchGen++
-	if quiet {
+	if keyboard {
 		b.quietPointer.Set(true)
 	}
 	b.keyboardReturn.Set("")
@@ -199,6 +200,7 @@ func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
 	}
 	b.setHostOpen(targetID)
 	if !entry.openSig.Peek() {
+		entry.focusFirst = keyboard
 		entry.openSig.Set(true)
 	}
 }

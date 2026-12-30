@@ -69,3 +69,6 @@ func submenuWindowCount() int {
 	winMu.Unlock()
 	return n
 }
+
+// ScopeKeyEntryCount lets integration tests inspect registrations without an import cycle.
+var ScopeKeyEntryCount = scopeKeyEntryCount

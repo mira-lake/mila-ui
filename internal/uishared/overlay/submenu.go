@@ -18,6 +18,9 @@ type submenuSlot[G any] struct {
 	Source     SubmenuSource[G]
 	Measure    func(groups []G) (width, prefix float32)
 	ReadTarget func(entryID string) any
+
+	// TakeFocusFirst consumes a keyboard request for this opening only.
+	TakeFocusFirst func() bool
 }
 
 // MenuDrag belongs to one trigger press and its entire open panel chain.

@@ -3,6 +3,7 @@ package menu
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -263,6 +264,7 @@ func renderSubmenuSearchBar(
 	autofocus bool,
 	tokens ui.Reader[*theme.Tokens],
 	readPlaceholder func() string,
+	focusResult func(),
 ) {
 	alive := true
 	var hadFocus bool
@@ -324,15 +326,21 @@ func renderSubmenuSearchBar(
 					if ev.Kind != ui.InputKeyDown || ev.Mods&^ui.Shift != 0 || marked {
 						return
 					}
-					// Capture runs before native dispatch. Let the original
-					// navigation key reach the panel's own ordering and Tab logic.
+					// Move focus before dispatch so the native menu handles
+					// activation, including closing an enclosing overflow menu.
 					switch ev.Key {
+					case ui.KeyEnter:
+						if ev.Mods == 0 && !ev.Repeat && in.Focused() && kernelbase.NormalizeQuery(querySig.Peek()) != "" {
+							focusResult()
+						}
 					case ui.KeyUp, ui.KeyDown, ui.KeyTab:
 						panel.Focus()
 					}
 				})
 				in.OnKey(func(k ui.KeyEvent) bool {
 					switch k.Key {
+					case ui.KeyEnter:
+						return k.Mods == 0
 					case ui.KeyPageUp, ui.KeyPageDown:
 						if k.Mods&^ui.Shift == 0 {
 							hover.clearSession()

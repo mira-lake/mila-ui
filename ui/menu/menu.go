@@ -238,7 +238,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 			m = ui.MenuBase(popupOpen)
 		}
 	})
-	trigger := m.Trigger.OnKey(repeatActivation)
+	trigger := m.Trigger.OnKey(mount.RepeatActivation)
 	host := observeMenuTarget(trigger, o.TriggerIdentity != nil)
 	dirReader := mount.WatchDirection(c, trigger)
 
@@ -535,8 +535,4 @@ func (s *menuHoverState) bind(
 			})
 		}
 	})
-}
-
-func repeatActivation(k ui.KeyEvent) bool {
-	return k.Repeat && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
 }
