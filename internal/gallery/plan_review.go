@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -160,10 +161,26 @@ func (l planLanguage) states() {
 			case 0:
 				p.Phase = planreview.Writing
 			case 1:
-				ui.Current().Post(func() { st.Replace(&p, 0, "# "+l.t("Resume exports safely", "安全地恢复导出")) })
+				quote := l.t("Save progress after each chunk", "每写完一段就保存进度")
+				ui.Current().Post(func() {
+					st.Restore(&p, planreview.Decision{
+						ID: p.ID, Version: p.Version,
+						Edits:    []planreview.Edit{{Original: "# " + p.Title, Replacement: "# " + l.t("Resume exports safely", "安全地恢复导出")}},
+						Comments: []planreview.Comment{{Offset: strings.Index(p.Markdown, quote), End: utf8.RuneCountInString(quote), Quote: quote, Text: l.t("Which fields should we save?", "要保存哪些字段？")}},
+					})
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						planreview.Card(st, planreview.CardOptions{Plan: func() *planreview.Plan { return &p }, OnDecide: func(planreview.Decision) {}})
+					})
+					surface.InfoCard().Style(s.Padding(0), s.Width(s.Percent(50)), s.MinWidth(0), s.Height(420)).Children(func() {
+						planreview.Panel(st, planreview.PanelOptions{Plan: func() *planreview.Plan { return &p }})
+					})
+				})
+				continue
 			case 2:
 				ui.Current().Post(func() {
-					st.SetOverall(&p, l.t("Add a test for low disk space.", "补一项磁盘空间不足的测试。"))
+					st.Restore(&p, planreview.Decision{ID: p.ID, Version: p.Version, Overall: l.t("Add a test for low disk space.", "补一项磁盘空间不足的测试。")})
 				})
 			case 3:
 				p.Phase = planreview.Submitting

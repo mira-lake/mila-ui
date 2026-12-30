@@ -2,7 +2,6 @@ package planreview
 
 import (
 	"fmt"
-	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -30,7 +29,7 @@ type PanelOptions struct {
 }
 
 // Panel displays a scrollable plan. Tab to a block and press Enter to edit
-// or Ctrl+K to comment on it. Escape cancels the editor before closing.
+// or Ctrl+K to comment on it. Escape saves the draft before closing.
 func Panel(st *State, o PanelOptions) ui.Element {
 	if st == nil {
 		panic("planreview: nil state")
@@ -43,6 +42,9 @@ func Panel(st *State, o PanelOptions) ui.Element {
 	closePanel := func() {
 		if o.OnClose != nil {
 			r := st.current
+			if r != nil && !r.complete() {
+				return
+			}
 			o.OnClose()
 			if r != nil {
 				focus(r.openButton)
@@ -72,7 +74,7 @@ func Panel(st *State, o PanelOptions) ui.Element {
 				scroll.Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceControl), s.Padding(theme.SpaceControl)).Children(func() {
 						if p.Phase == Writing {
-							opt := markdown.ReadingMarkdown()
+							opt := readingOptions()
 							opt.WrapCode = true
 							opt.OnLink = func(string) bool { return true }
 							md.View(func() string {
@@ -80,7 +82,7 @@ func Panel(st *State, o PanelOptions) ui.Element {
 									return live.Markdown
 								}
 								return ""
-							}, &opt).Style(s.Width(s.Fill), s.MinWidth(0))
+							}, opt).Style(s.Width(s.Fill), s.MinWidth(0))
 							return
 						}
 						if p.Phase == Ready {
@@ -101,7 +103,8 @@ func Panel(st *State, o PanelOptions) ui.Element {
 
 func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l language) {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Key(fmt.Sprintf("plan-block-%d", b.start))
-	canEdit := func() bool { return p.Phase == Ready && o.Plan() == p && r.active.Peek() == nil }
+	canEdit := func() bool { return p.Phase == Ready && o.Plan() == p && root.Valid() }
+	expanded := ui.NewSignal(false)
 	var reader ui.Element
 	finish := func() {
 		r.active.Set(nil)
@@ -115,7 +118,9 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 		root.OnKey(func(k ui.KeyEvent) bool {
 			if k.Key == ui.KeyEscape && k.Mods == 0 {
 				if d := r.active.Peek(); d != nil && d.block == b {
-					finish()
+					if r.complete() {
+						finish()
+					}
 					return true
 				}
 			}
@@ -131,91 +136,85 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 			}
 			return nil
 		}
-		ui.Show(func() bool { d := editing(); return d == nil || d.selection != nil }, func() {
-			reader = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Selectable().CopyData(md.CopyData)
-			reader.Children(func() {
-				opt := markdown.ReadingMarkdown()
-				opt.ShareSelection = true
-				opt.WrapCode = true
-				opt.OnLink = func(url string) bool {
-					if o.OnLink != nil {
-						o.OnLink(url)
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Show(func() bool { d := editing(); return !expanded.Get() && (d == nil || d.selection != nil) }, func() {
+					reader = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Selectable().CopyData(md.CopyData)
+					reader.Children(func() {
+						opt := readingOptions()
+						opt.ShareSelection = true
+						opt.WrapCode = true
+						opt.OnLink = func(url string) bool {
+							if o.OnLink != nil {
+								o.OnLink(url)
+							}
+							return true
+						}
+						md.View(b.text.Get, opt).Style(s.Width(s.Fill), s.MinWidth(0))
+						ui.Show(func() bool { return b.text.Get() == "" }, func() { ui.Text(l.t("Deleted block", "已删除此段")).Style(muted()) })
+					})
+					r.highlights(reader, b)
+					if p.Phase == Ready {
+						r.bindSelection(c, b, reader, l, canEdit)
 					}
-					return true
-				}
-				md.View(b.text.Get, &opt).Style(s.Width(s.Fill), s.MinWidth(0))
-				ui.Show(func() bool { return b.text.Get() == "" }, func() { ui.Text(l.t("Deleted block", "已删除此段")).Style(muted()) })
+				})
+				ui.Show(expanded, func() {
+					ui.DynamicOn(b.text.Get, func(text string) {
+						if diff, err := textdiff.Compare(b.original, text, textdiff.Words); err == nil {
+							textdiff.View(diff, textdiff.Options{Compact: true})
+						} else {
+							ui.Text(b.original)
+						}
+					})
+				})
 			})
-			if p.Phase == Ready {
-				r.bindSelection(c, b, reader, l, canEdit)
-			}
+			r.markers(c, b, editing)
 		})
+		r.detachedNotes(b, l)
 		ui.DynamicOn(editing, func(d *draft) {
 			if d != nil {
 				r.editor(c, p, o, d, l, finish)
 			}
 		})
 		ui.Show(func() bool { return editing() == nil && b.text.Get() != b.original }, func() {
-			expanded := ui.NewSignal(false)
 			button.ActionGroup().Children(func() {
-				action(l.t("Edited · Compare", "已修改 · 看原文"), button.Quiet, func() { expanded.Set(!expanded.Peek()) })
+				label := func() string {
+					if expanded.Get() {
+						return l.t("Back to plan", "返回计划")
+					}
+					return l.t("Edited · Compare", "已修改 · 看原文")
+				}
+				smallAction(label, func() { expanded.Set(!expanded.Peek()) }).Key("plan-compare")
 				if p.Phase == Ready {
-					action(l.t("Restore", "还原"), button.Quiet, func() {
-						if canEdit() {
+					smallAction(prop.Str(l.t("Restore", "还原")), func() {
+						if canEdit() && r.complete() {
+							expanded.Set(false)
 							b.replace(b.original)
-							focus(reader)
+							overlay.AfterLayout(c, func() { focus(reader) })
 						}
-					})
+					}).Key("plan-restore")
 				}
 			})
-			ui.Show(expanded, func() {
-				ui.DynamicOn(b.text.Get, func(text string) {
-					if diff, err := textdiff.Compare(b.original, text, textdiff.Words); err == nil {
-						textdiff.View(diff, textdiff.Options{Compact: true})
-					} else {
-						ui.Text(b.original)
-					}
-				})
-			})
-		})
-		ui.DynamicOn(func() int { return len(r.notes.Get()) }, func(_ int) {
-			for i, n := range r.notes.Peek() {
-				if n.block != b {
-					continue
-				}
-				button.ActionGroup().Children(func() {
-					n.marker = action(fmt.Sprintf("#%d", i+1), button.Neutral, func() {
-						if n.view.Valid() {
-							focus(n.view)
-						}
-					}).Tooltip(n.item.Quote)
-					marker := n.marker
-					ui.OnCleanup(func() {
-						if n.marker == marker {
-							n.marker = ui.Element{}
-						}
-					})
-					if r.target.Peek() == n {
-						overlay.AfterLayout(c, func() {
-							if n.marker.Valid() && r.target.Peek() == n {
-								focusMarker(n.marker)
-								r.target.Set(nil)
-							}
-						})
-					}
-					ui.Text(func() string {
-						if n.changed() {
-							return l.t("Source changed", "原文已修改")
-						}
-						return n.item.Quote
-					}).Style(muted(), s.MaxLines(1), s.MinWidth(0))
-				})
-				if p.Phase != Ready || !n.view.Valid() {
-					ui.Text(func() string { return n.state.Notes()[0].Comment }).Style(s.Width(s.Fill))
-				}
-			}
 		})
 	})
+}
+
+func smallAction(label prop.Text, run func()) ui.Element {
+	b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini}}).Style(muted())
+	mount.BindGuardedClick(b, nil, run)
+	return b
+}
+
+func readingOptions() *md.Options {
+	opt := markdown.ReadingMarkdown()
+	t := theme.TokensOf().Peek().Typography
+	opt.Theme.FontSize = t.Body
+	opt.Theme.LineHeight = 1.5
+	sizes := [6]float32{t.Heading, t.Section, t.Subheading, t.Body, t.Body, t.Body}
+	for i, size := range sizes {
+		opt.Theme.Headings[i].Size = size / t.Body
+	}
+	return &opt
 }
 
 func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l language, canEdit func() bool) {
@@ -223,14 +222,14 @@ func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l lan
 	var n *note
 	start := func(sel *note) {
 		open.Set(false)
-		if !canEdit() {
+		if !canEdit() || !r.complete() {
 			return
 		}
 		text := b.text.Peek()
 		if sel != nil {
 			text = ""
 		}
-		r.active.Set(&draft{block: b, selection: sel, text: ui.NewSignal(text)})
+		r.active.Set(&draft{block: b, selection: sel, text: ui.NewSignal(text), invalid: ui.NewSignal(false)})
 	}
 	reader.Focusable().OnKey(func(k ui.KeyEvent) bool {
 		if k.Key == ui.KeyEscape && open.Peek() {
@@ -252,48 +251,82 @@ func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l lan
 				parts = []ui.SelectedText{{Text: text, End: utf8.RuneCountInString(text)}}
 			}
 			if sel := r.selection(b, parts); sel != nil {
+				sel.reader = reader
 				start(sel)
 				return true
 			}
 		}
 		return false
 	})
-	var downY float32
-	var anchor ui.Element
+	var down, up ui.Point
+	var released, armed bool
 	pos := ui.NewSignal(ui.Rect{})
+	var anchor ui.Element
 	reader.Children(func() {
 		anchor = ui.Column().IgnoreInput(true).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
 			v := pos.Get()
 			return s.Of(s.InsetStart(v.X), s.Top(v.Y), s.Width(1), s.Height(v.H))
 		}))
 	})
-	mount.ObserveInput(reader, func(e ui.InputEvent) {
-		if e.Button != 0 {
+	capture := func() {
+		if !armed {
 			return
 		}
-		if e.Kind == ui.InputPointerDown {
-			downY = e.Y
-			return
-		}
-		if e.Kind != ui.InputPointerUp || e.Canceled {
-			return
-		}
+		armed = false
 		c.Post(func() {
-			if !reader.Valid() || !canEdit() {
+			if !reader.Valid() || !canEdit() || reader.Selecting() {
 				return
 			}
 			parts := reader.SelectedTexts()
+			if len(parts) == 0 || !r.complete() {
+				return
+			}
 			n = r.selection(b, parts)
 			if n == nil {
 				return
 			}
-			pos.Set(ui.Rect{X: max(0, e.X-80), Y: min(downY, e.Y) - 14, H: max(downY, e.Y) - min(downY, e.Y) + 28})
+			n.reader = reader
+			box := reader.Bounds()
+			x, y, h := down.X, float32(0), box.H
+			if released {
+				x = up.X
+				y = max(0, min(down.Y, up.Y)-16)
+				h = min(box.H, max(down.Y, up.Y)+16) - y
+			}
+			pos.Set(ui.Rect{X: max(0, min(x-80, box.W-1)), Y: y, H: max(1, h)})
+			if reader.Shown().H == 0 {
+				reader.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			}
 			overlay.AfterLayout(c, func() {
-				if reader.Valid() && canEdit() && n != nil {
+				if reader.Valid() && canEdit() && n != nil && !reader.Selecting() {
 					open.Set(true)
 				}
 			})
 		})
+	}
+	mount.ObserveInput(reader, func(e ui.InputEvent) {
+		if e.Button != 0 {
+			return
+		}
+		switch e.Kind {
+		case ui.InputPointerDown:
+			armed, released = canEdit(), false
+			down = ui.Point{X: e.X, Y: e.Y}
+		case ui.InputPointerUp:
+			if e.Canceled {
+				armed = false
+				return
+			}
+			up = ui.Point{X: e.X, Y: e.Y}
+			released = true
+			capture()
+		}
+	})
+	// The release may belong to another block or even another pane.
+	ui.Watch(reader.Selecting, func(on, prev bool) {
+		if prev && !on {
+			capture()
+		}
 	})
 	ui.Show(open, func() {
 		surface.PopoverWith(anchor, open, surface.PopoverOptions{Padding: theme.SpaceMicro, AutoWidth: true, NoScroll: true, OnDismiss: func() {
@@ -314,9 +347,15 @@ func (r *review) editor(c *ui.Context, p *Plan, o PanelOptions, d *draft, l lang
 	if d.selection != nil {
 		label = l.t("Comment", "写意见")
 	}
-	failed := ui.NewSignal(false)
+	failed := d.invalid
 	input := textarea.TextArea(d.text, textarea.Options{Label: prop.Str(label), Placeholder: prop.Str(label), MinLines: 2, MaxLines: 12, Invalid: failed.Get})
-	input.Element.Key("plan-draft")
+	input.OnChange(func() { failed.Set(false) })
+	d.input = input.Element.Key("plan-draft")
+	ui.OnCleanup(func() {
+		if d.input == input.Element {
+			d.input = ui.Element{}
+		}
+	})
 	overlay.AfterLayout(c, func() { focus(input.Element) })
 	ui.Show(failed, func() {
 		ui.Text(l.t("Close the code fence before saving.", "请先闭合代码围栏。")).Style(muted())
@@ -327,16 +366,10 @@ func (r *review) editor(c *ui.Context, p *Plan, o PanelOptions, d *draft, l lang
 			if o.Plan() != p || r.active.Peek() != d {
 				return
 			}
-			if d.selection != nil {
-				if !r.collect(d.selection, d.text.Peek()) {
-					return
-				}
-			} else if !d.block.replace(d.text.Peek()) {
-				failed.Set(true)
-				return
+			if r.complete() {
+				finish()
 			}
-			finish()
-		}).Key("plan-done").Disabled(func() bool { return d.selection != nil && strings.TrimSpace(d.text.Get()) == "" })
+		}).Key("plan-done")
 	})
 }
 

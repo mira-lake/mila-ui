@@ -8866,8 +8866,7 @@ pkg x/planreview
     field AllowReject bool
     field Choices []Choice
   type State struct
-    method (*State) Replace(p *Plan, offset int, text string) bool
-    method (*State) SetOverall(p *Plan, text string)
+    method (*State) Restore(p *Plan, d Decision) bool
 
 pkg x/quotapool
   const DefaultDangerAt float64 = 10

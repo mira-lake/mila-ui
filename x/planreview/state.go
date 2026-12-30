@@ -137,6 +137,7 @@ type block struct {
 }
 
 type review struct {
+	pending             Action
 	writing             bool
 	nextID              int
 	id, version, source string
@@ -150,16 +151,19 @@ type review struct {
 }
 
 type note struct {
-	plain        bool
-	id           int
-	block        *block
-	source       string
-	item         annotation.Note
-	state        annotation.State
-	view, marker ui.Element
+	parts                []ui.SelectedText
+	plain, detached      bool
+	id                   int
+	block                *block
+	source               string
+	item                 annotation.Note
+	state                annotation.State
+	reader, view, marker ui.Element
 }
 
 type draft struct {
+	invalid   *ui.Signal[bool]
+	input     ui.Element
 	block     *block
 	selection *note
 	text      *ui.Signal[string]
@@ -204,20 +208,6 @@ func (s *State) bind(p *Plan) *review {
 	return r
 }
 
-// Replace stages a change at an original block offset, for example when
-// restoring a draft. Invalid offsets and open fences leave the draft intact.
-func (s *State) Replace(p *Plan, offset int, text string) bool {
-	if s == nil || p == nil || p.Phase != Ready {
-		return false
-	}
-	for _, b := range s.bind(p).blocks {
-		if b.start == offset {
-			return b.replace(text)
-		}
-	}
-	return false
-}
-
 func (b *block) replace(text string) bool {
 	if text != b.original {
 		d := parser.Parse(text)
@@ -243,9 +233,11 @@ func (r *review) selection(b *block, parts []ui.SelectedText) *note {
 	if err != nil {
 		return nil
 	}
-	n := &note{block: b, source: b.text.Peek()}
+	n := &note{block: b, source: b.text.Peek(), parts: slices.Clone(parts)}
 	n.plain = len(parts) == 1 && n.source == parts[0].Text && plainParagraph(n.source)
 	span := annotation.Range{Start: annotation.Position{Paragraph: paragraphs[0].ID, Offset: parts[0].Start}, End: annotation.Position{Paragraph: paragraphs[len(parts)-1].ID, Offset: parts[len(parts)-1].End}}
+	n.item.Range = span
+	n.item.Quote, _ = doc.Quote(span)
 	if n.state.Select(doc, span) != nil {
 		return nil
 	}
@@ -302,6 +294,9 @@ func plainParagraph(src string) bool {
 // survived intact. Searching for the quote alone could pick another copy.
 func (n *note) position(src string) (int, int, bool) {
 	a, b := n.item.Range.Start.Offset, n.item.Range.End.Offset
+	if n.detached {
+		return a, b, false
+	}
 	if src == n.source {
 		return a, b, true
 	}
@@ -326,4 +321,26 @@ func (n *note) position(src string) (int, int, bool) {
 func (n *note) changed() bool {
 	_, _, ok := n.position(n.block.text.Get())
 	return !ok
+}
+
+// Resolve the draft inside the original action, after the host identity
+// check. Committing it on pointer down could move the intended target.
+func (r *review) complete() bool {
+	d := r.active.Peek()
+	if d == nil {
+		return true
+	}
+	text := d.text.Peek()
+	if d.selection != nil {
+		if strings.TrimSpace(text) != "" && !r.collect(d.selection, text) {
+			focus(d.input)
+			return false
+		}
+	} else if text != d.block.text.Peek() && !d.block.replace(text) {
+		d.invalid.Set(true)
+		focus(d.input)
+		return false
+	}
+	r.active.Set(nil)
+	return true
 }

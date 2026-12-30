@@ -1,6 +1,7 @@
 package planreview_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +15,10 @@ func ready(src string) *planreview.Plan {
 	return &planreview.Plan{ID: "id", Version: "1", Title: "Review", Markdown: src, Phase: planreview.Ready}
 }
 
+func change(p *planreview.Plan, offset int, original, replacement string) planreview.Decision {
+	return planreview.Decision{ID: p.ID, Version: p.Version, Edits: []planreview.Edit{{Offset: offset, Original: original, Replacement: replacement}}}
+}
+
 func TestExactReplacement(t *testing.T) {
 	const src = "# Title  \r\n\r\nfirst\r\n\r\n- [x] a\r\n  - b\r\n\r\n~~~js\r\n1\r\n~~~\r\n\r\nlast  "
 	p := ready(src)
@@ -24,11 +29,11 @@ func TestExactReplacement(t *testing.T) {
 	}, testkit.WithSize(480, 500))
 	h.SetLocale("en")
 	off := strings.Index(src, "first")
-	if st.Replace(p, off, "```go\nbad") {
+	if st.Restore(p, change(p, off, "first", "```go\nbad")) {
 		t.Fatal("unclosed fence")
 	}
 	for _, replacement := range []string{"two\n\nblocks", "", "first"} {
-		if !st.Replace(p, off, replacement) {
+		if !st.Restore(p, change(p, off, "first", replacement)) {
 			t.Fatal("missing block")
 		}
 		h.Frame()
@@ -53,7 +58,7 @@ func TestVersionAndRetry(t *testing.T) {
 	}, testkit.WithSize(420, 600))
 	h.SetLocale("en")
 	h.Frame()
-	st.SetOverall(p.Peek(), "before")
+	st.Restore(p.Peek(), planreview.Decision{ID: "id", Version: "1", Overall: "before"})
 	h.Frame()
 	x := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Run plan"))
 	h.Press(x, 0)
@@ -77,12 +82,13 @@ func TestVersionAndRetry(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatal("phase changed during press")
 	}
-	st.SetOverall(&next, "keep")
-	st.Replace(&next, 0, "edited")
+	d := change(&next, 0, "source", "edited")
+	d.Overall = "keep"
+	st.Restore(&next, d)
 	h.Frame()
 	h.MustClick("Run plan")
 	h.Frame()
-	if h.HasExactText("Run plan") {
+	if !h.MustAccessByRole(ui.RoleButton, "Run plan").Disabled {
 		t.Fatal("still active")
 	}
 	retry := next
@@ -117,7 +123,7 @@ func TestSelectionAndRemount(t *testing.T) {
 	}, testkit.WithSize(800, 620), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(4)
-	h.DragBetween(497, 130, 560, 130, 6)
+	h.DragBetween(491, 127, 560, 127, 6)
 	h.SettleFrames(5)
 	if !h.HasExactText("Comment") {
 		t.Fatalf("selection: %v", h.AccessAll())
@@ -134,19 +140,29 @@ func TestSelectionAndRemount(t *testing.T) {
 	if len(got.Comments) != 1 || got.Comments[0].Offset != 11 || got.Comments[0].Start != 5 || got.Comments[0].Quote != "echo" {
 		t.Fatalf("%+v", got)
 	}
-	st.Replace(p, 11, "two echo echo")
+	edit := func(value string) {
+		h.DragBetween(455, 127, 485, 127, 6)
+		h.SettleFrames(4)
+		h.MustClick("Edit block")
+		h.SettleFrames(3)
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type(value)
+		h.MustClick("Done")
+		h.SettleFrames(3)
+	}
+	edit("two echo echo")
 	h.Frame()
 	h.MustClick("Run plan")
 	if got.Comments[0].SourceChanged || got.Comments[0].Start != 9 {
 		t.Fatalf("shift: %+v", got)
 	}
-	st.Replace(p, 11, "echo")
+	edit("echo")
 	h.Frame()
 	h.MustClick("Run plan")
 	if !got.Comments[0].SourceChanged {
 		t.Fatal("ambiguous duplicate was reattached")
 	}
-	st.Replace(p, 11, "gone")
+	edit("gone")
 	h.Frame()
 	h.MustClick("Ask AI to revise")
 	if !got.Comments[0].SourceChanged || got.Comments[0].Text != "keep this" {
@@ -157,7 +173,10 @@ func TestSelectionAndRemount(t *testing.T) {
 func TestIdleAndUnmount(t *testing.T) {
 	var st planreview.State
 	p := ui.NewSignal(ready("Review the plan"))
-	testkit.AssertStandardIdleAndUnmount(t, testkit.IdleUnmountConfig{Width: 480, Height: 500, Locale: "en", Build: func() { planreview.Panel(&st, planreview.PanelOptions{Plan: p.Get}) }, Interact: func(h *testkit.Harness) { st.Replace(p.Peek(), 0, "Read the plan"); h.Frame() }})
+	testkit.AssertStandardIdleAndUnmount(t, testkit.IdleUnmountConfig{Width: 480, Height: 500, Locale: "en", Build: func() { planreview.Panel(&st, planreview.PanelOptions{Plan: p.Get}) }, Interact: func(h *testkit.Harness) {
+		st.Restore(p.Peek(), change(p.Peek(), 0, "Review the plan", "Read the plan"))
+		h.Frame()
+	}})
 }
 
 func TestLongPlanReadingPosition(t *testing.T) {
@@ -227,5 +246,135 @@ func TestActionWidths(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestRestoreAtomicRoundTrip(t *testing.T) {
+	p := ready("echo echo\n\n# Title")
+	var st planreview.State
+	var got planreview.Decision
+	h := testkit.New(t, func() {
+		planreview.Card(&st, planreview.CardOptions{Plan: func() *planreview.Plan { return p }, OnDecide: func(d planreview.Decision) { got = d }})
+	}, testkit.WithSize(440, 650))
+	h.SetLocale("en")
+	d := change(p, 0, "echo echo", "more echo echo")
+	d.Overall = "Keep both"
+	d.Action = planreview.Reject
+	d.Markdown = "ignored"
+	d.Comments = []planreview.Comment{
+		{Start: 10, End: 14, Quote: "echo", Text: "Second"},
+		{Offset: 11, Start: 0, End: 5, Quote: "Title", Text: "Heading"},
+		{Offset: 11, Start: 18, End: 25, Quote: "Removed", Text: "Original", SourceChanged: true},
+	}
+	if !st.Restore(p, d) {
+		t.Fatal("valid restore failed")
+	}
+	send := func() planreview.Decision { h.SettleFrames(3); h.MustClick("Run plan"); return got }
+	first := send()
+	if first.Markdown != "more echo echo\n\n# Title" || !first.Changed || first.Action != planreview.Execute || !reflect.DeepEqual(first.Comments, d.Comments) {
+		t.Fatalf("%+v", first)
+	}
+	if !st.Restore(p, planreview.Decision{ID: p.ID, Version: p.Version}) || send().Changed || len(got.Comments) > 0 || got.Overall != "" {
+		t.Fatal("did not replace draft")
+	}
+	if !st.Restore(p, first) || !reflect.DeepEqual(first, send()) {
+		t.Fatalf("round trip: %+v", got)
+	}
+	for _, corrupt := range []func(*planreview.Decision){
+		func(d *planreview.Decision) { d.ID = "other" },
+		func(d *planreview.Decision) { d.Version = "2" },
+		func(d *planreview.Decision) { d.Edits[0].Original = "wrong" },
+		func(d *planreview.Decision) { d.Edits[0].Offset = 1 },
+		func(d *planreview.Decision) { d.Edits = append(d.Edits, d.Edits[0]) },
+		func(d *planreview.Decision) { d.Comments[1].Quote = "wrong" },
+		func(d *planreview.Decision) { d.Comments[0].Start = 6 },
+		func(d *planreview.Decision) { d.Comments[1].Offset = 12 },
+	} {
+		bad := send()
+		bad.Overall = "discard"
+		corrupt(&bad)
+		if st.Restore(p, bad) || !reflect.DeepEqual(send(), first) {
+			t.Fatal("invalid restore altered state")
+		}
+	}
+}
+
+func TestMarkedDuplicatePreservesScroll(t *testing.T) {
+	p := ready("echo echo\n\n" + strings.Repeat("Step in the plan.\n\n", 60))
+	var st planreview.State
+	visible := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(visible, func() {
+			planreview.Panel(&st, planreview.PanelOptions{Plan: func() *planreview.Plan { return p }})
+		})
+	}, testkit.WithSize(360, 420), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	if !st.Restore(p, planreview.Decision{ID: p.ID, Version: p.Version, Comments: []planreview.Comment{{Quote: "echo", Start: 5, End: 9, Text: "Second"}}}) {
+		t.Fatal("cannot restore")
+	}
+	h.SettleFrames(5)
+	h.Scroll(ui.Point{X: 100, Y: 200}, 0, 540)
+	h.SettleFrames(3)
+	before := h.MustFind("echo echo").Y
+	visible.Set(false)
+	h.Frame()
+	visible.Set(true)
+	h.SettleFrames(5)
+	if after := h.MustFind("echo echo").Y; after != before || before >= 0 {
+		t.Fatalf("marker moved from %g to %g", before, after)
+	}
+}
+
+func TestRestoreRenderedQuotes(t *testing.T) {
+	for _, tc := range []struct {
+		src, quote string
+		start, end int
+	}{
+		{"- first\n  - nested", "nested", 0, 6},
+		{"| A | B |\n| --- | --- |\n| one | two |", "one", 0, 3},
+		{"~~~go\nreturn next()\n~~~", "next", 7, 11},
+		{"See **bold** text", "bold", 4, 8},
+		{"- first\n- second", "first\n\nsecond", 0, 6},
+	} {
+		var st planreview.State
+		p := ready(tc.src)
+		c := planreview.Comment{Start: tc.start, End: tc.end, Quote: tc.quote, Text: "Review"}
+		if !st.Restore(p, planreview.Decision{ID: p.ID, Version: p.Version, Comments: []planreview.Comment{c}}) {
+			t.Errorf("cannot restore %q from %q", tc.quote, tc.src)
+		}
+	}
+}
+
+func TestManyCommentsAndSubmitting(t *testing.T) {
+	p := ready("Section")
+	p.Choices = []planreview.Choice{{Action: planreview.NewSession}}
+	live := ui.NewSignal(p)
+	var st planreview.State
+	d := planreview.Decision{ID: p.ID, Version: p.Version}
+	for range 12 {
+		d.Comments = append(d.Comments, planreview.Comment{End: 7, Quote: "Section", Text: "Details"})
+	}
+	if !st.Restore(p, d) {
+		t.Fatal("cannot restore notes")
+	}
+	h := testkit.New(t, func() {
+		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(planreview.Decision) {
+			next := *p
+			next.Phase = planreview.Submitting
+			live.Set(&next)
+		}})
+	}, testkit.WithSize(420, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(4)
+	before := h.MustAccessByRole(ui.RoleButton, "Ask AI to revise").Bounds
+	if before.Y+before.H > 520 {
+		t.Fatal("comments pushed the actions out of view")
+	}
+	h.MustClick("Ask AI to revise")
+	h.SettleFrames(3)
+	after := h.MustAccessByRole(ui.RoleButton, "Ask AI to revise")
+	run := h.MustAccessByRole(ui.RoleButton, "Run plan")
+	if after.Bounds != before || !after.Busy || !after.Disabled || !run.Disabled || run.Busy {
+		t.Fatalf("submission moved or lost actions: %v, %v, %v", before, after, run)
 	}
 }
