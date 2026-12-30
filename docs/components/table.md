@@ -99,6 +99,8 @@ not apply an implicit name sort. The gallery's Restore supplied order button
 keeps selected IDs. Its empty-data setting replaces the sample and clears choices
 of omitted rows. Both the settings and matching usage stay local to the example.
 
+For checkable rows, bind `tbl.Select(cursor).SelectMany(selected)` and handle plain Space in `tbl.OnKey` so the list gets first use for typeahead. While the row list has focus, consume the key and toggle a visible cursor key once per press. Changing the set directly does not fire `tbl.OnChange`.
+
 `table.Options.EmptyMessage` replaces the localized empty message; an empty string
 uses the library default. The native header remains visible for zero rows.
 `SubtleSelection` opts into a quiet semantic chosen-row fill and regular text

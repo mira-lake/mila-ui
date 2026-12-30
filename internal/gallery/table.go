@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -27,6 +28,7 @@ type tableDemo struct {
 	Rows           []tableProject
 	source         []tableProject
 	Selected       *ui.Set[string]
+	Cursor         *ui.Signal[string]
 	Sort           *ui.Signal[ui.SortOrder]
 	sorted         ui.SortOrder
 	Reduced, Empty *ui.Signal[bool]
@@ -55,7 +57,7 @@ func newTableDemo() *tableDemo {
 		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.Neutral},
 	}
 	return &tableDemo{Scroll: ui.NewScrollState(), Rows: rows, source: cloneTableProjects(rows),
-		Sort: ui.NewSignal(ui.SortOrder{}), Selected: ui.NewSet[string](),
+		Sort: ui.NewSignal(ui.SortOrder{}), Selected: ui.NewSet[string](), Cursor: ui.NewSignal(""),
 		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
 		Hidden: ui.NewSet[string](), ColumnsOpen: ui.NewSignal(false),
 		Reduced: ui.NewSignal(false), Empty: ui.NewSignal(false)}
@@ -146,6 +148,11 @@ func (d *tableDemo) allState(count int) ui.CheckState {
 		return ui.CheckOn
 	}
 	return ui.CheckMixed
+}
+
+func (d *tableDemo) clearSelection() {
+	d.Cursor.Set("")
+	d.Selected.Clear()
 }
 
 func (d *tableDemo) selectAll(count int, on bool) {
@@ -273,8 +280,19 @@ func renderTable(d *tableDemo, compact bool) {
 							ui.Text(fmt.Sprint(row.Score)).Style(style.FontFeatures("tnum"), style.FontWeight(600), style.SingleLine(true))
 						}
 					})
-				}, table.Options{HeaderCell: headerCell, Label: prop.Str(tableCopy(locale, "Caption")), Sort: d.Sort, Layout: d.Layout, SubtleSelection: prop.True}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
+				}, table.Options{HeaderCell: headerCell, Label: prop.Str(tableCopy(locale, "Caption")), Sort: d.Sort, Layout: d.Layout, SubtleSelection: prop.True}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Select(d.Cursor).SelectMany(d.Selected).Style(style.Height(height))
 				tbl.Rows.TrackScroll(d.Scroll)
+				// The native list gets first use of spaces in a typed row label.
+				tbl.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key != ui.KeySpace || k.Mods != 0 || !tbl.Rows.Focused() {
+						return false
+					}
+					id := d.Cursor.Peek()
+					if _, ok := snap.Peek().byID[id]; ok && !mount.RepeatActivation(k) {
+						d.Selected.Toggle(id)
+					}
+					return true
+				})
 			}, style.Width(style.Fill))
 		}
 		if d.Managed {
@@ -314,7 +332,7 @@ func renderTable(d *tableDemo, compact bool) {
 			ui.Text(func() string { return tableCopy(c.Locale(), "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			ui.Box().Style(style.Grow(1))
 
-			button.StyleButton(ui.Button(tableText("Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(func() { d.Selected.Clear() })
+			button.StyleButton(ui.Button(tableText("Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(d.clearSelection)
 		})
 	})
 }
@@ -343,7 +361,7 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return tableCopy(c.Locale(), "ReduceMotion") }})
-					checkbox.Checkbox(d.Empty, checkbox.Options{Label: func() string { return tableCopy(c.Locale(), "Empty") }}).OnChange(func() { d.Selected.Clear() })
+					checkbox.Checkbox(d.Empty, checkbox.Options{Label: func() string { return tableCopy(c.Locale(), "Empty") }}).OnChange(d.clearSelection)
 				})
 			},
 		}},

@@ -342,3 +342,102 @@ func TestTableSharedWidthAndColumnsMenuAvoidsAffectedColumns(t *testing.T) {
 		})
 	}
 }
+
+func TestTableColumnsSpaceTogglesCurrentRow(t *testing.T) {
+	d := (&tableFamily{}).columnsDemo(false, false)
+	d.Reduced.Set(true)
+	escaped := 0
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeySpace {
+				escaped++
+			}
+			return false
+		}).Children(func() { renderTable(d, false) })
+	}, 1100, 560)
+	mustClick(t, tt, "Aurora redesign")
+	if ui.Cmd == ui.Ctrl {
+		tt.Key(ui.Ctrl, ui.KeyDown)
+	} else {
+		// macOS does not move the cursor independently of selection.
+		tt.Key(ui.Shift, ui.KeyDown)
+		tt.Key(0, ui.KeySpace)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.KeyRepeat(0, ui.KeySpace)
+	if escaped != 0 || d.Selected.PeekLen() != 2 || !d.Selected.PeekHas("aurora") || !d.Selected.PeekHas("billing") {
+		t.Fatalf("Space on the second row selected %v, escaped %d times", d.Selected.PeekKeys(), escaped)
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Selected.PeekLen() != 1 || !d.Selected.PeekHas("aurora") {
+		t.Fatalf("second Space selected %v", d.Selected.PeekKeys())
+	}
+	for _, key := range []ui.Key{ui.KeyA, ui.KeyP, ui.KeyI, ui.KeySpace, ui.KeyG} {
+		tt.Key(0, key)
+	}
+	if escaped != 0 || d.Selected.PeekLen() != 1 || !d.Selected.PeekHas("gateway") {
+		t.Fatalf("typing a multiword prefix selected %v, escaped %d times", d.Selected.PeekKeys(), escaped)
+	}
+}
+
+func TestTableColumnsSpaceWithoutVisibleCursor(t *testing.T) {
+	d := (&tableFamily{}).columnsDemo(false, false)
+	d.Reduced.Set(true)
+	s := New()
+	defer s.Close()
+	escaped := 0
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeySpace {
+				escaped++
+			}
+			return false
+		}).Children(func() {
+			renderTable(d, false)
+			s.tableSectionsFor(d).Stages[0].Settings()
+		})
+	}, 1100, 650)
+	check := func(step string) {
+		t.Helper()
+		if err := tt.Focus("评分"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeySpace)
+		if escaped != 0 || d.Selected.PeekLen() != 0 {
+			t.Errorf("%s: Space escaped %d times, selection %v", step, escaped, d.Selected.PeekKeys())
+		}
+		escaped = 0
+	}
+	check("initial")
+	mustClick(t, tt, "Aurora redesign")
+	mustClick(t, tt, "清除选择")
+	check("cleared")
+	mustClick(t, tt, "Cinder analytics")
+	mustClick(t, tt, "演示空数据")
+	check("empty")
+	mustClick(t, tt, "演示空数据")
+	check("restored")
+}
+
+func TestCompactTableSpaceAfterSortHidesCursor(t *testing.T) {
+	d := newTableDemo()
+	d.Reduced.Set(true)
+	escaped := false
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).OnKey(func(k ui.KeyEvent) bool {
+			escaped = escaped || k.Key == ui.KeySpace
+			return false
+		}).Children(func() { renderTable(d, true) })
+	}, 1100, 360)
+	mustClick(t, tt, "Mobile onboarding")
+	d.Sort.Set(ui.SortOrder{Column: "score", Descending: true})
+	tt.Frame()
+	if tt.HasText("Mobile onboarding") {
+		t.Fatal("expected the cursor row outside the compact view")
+	}
+	tt.Key(0, ui.KeySpace)
+	if escaped || d.Selected.PeekLen() != 1 || !d.Selected.PeekHas("mobile") {
+		t.Fatalf("Space escaped=%v, selection %v", escaped, d.Selected.PeekKeys())
+	}
+}
