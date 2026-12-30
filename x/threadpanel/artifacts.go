@@ -133,16 +133,23 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 			switch mode {
 			case 1:
 				ui.Column().Key("narrow-preview").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					renderArtifactsPreviewPane(state, snapshot, back, ui.Untrack(narrowList.FocusWithin), o)
+					renderArtifactsPreviewPane(state, snapshot, back, ui.Untrack(narrowList.FocusWithin), nil, o)
 				})
 			case 2:
 				ui.Row().Key("wide-split").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+					var hasItems ui.Reader[bool]
 					listCol := ui.Column().Key("list-column").Style(s.Width(artifactsListPaneWidth), s.NoShrink(true), s.Height(s.Fill), s.MinHeight(0))
 					applyLeadingPaneDivider(tokens, listCol).Children(func() {
-						renderArtifactsListPane(state, snapshot, true, o)
+						hasItems = renderArtifactsListPane(state, snapshot, true, o)
 					})
+					focusList := func() {
+						if !listCol.Valid() || hasItems == nil || !hasItems.Peek() {
+							return
+						}
+						state.List.Focus()
+					}
 					ui.Column().Key("preview-column").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-						renderArtifactsPreviewPane(state, snapshot, nil, false, o)
+						renderArtifactsPreviewPane(state, snapshot, nil, false, focusList, o)
 					})
 				})
 			default:
@@ -493,7 +500,7 @@ func sameArtifactsPreviewSnap(a, b *artifactsPreviewSnap) bool {
 	return sameArtifactsPreviewHeader(a, b) && sameArtifactsPreviewBody(a, b) && sameTimeWithLocation(a.now, b.now)
 }
 
-func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], back func(), takeFocus bool, o ArtifactsOptions) {
+func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifactsSnapshot], back func(), takeFocus bool, focusList func(), o ArtifactsOptions) {
 	c := ui.Current()
 	previewSnap := ui.NewMemoFunc(func() *artifactsPreviewSnap {
 		d := snapshot.Get()
@@ -543,8 +550,24 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 	hasSelected := ui.NewMemo(func() bool { return previewSnap.Get().hasSelected })
 	readNow := func() time.Time { return previewSnap.Get().now }
 	ui.Show(hasSelected, func() {
+		var backBtn, latestBtn ui.Element
 		if back != nil {
-			renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), takeFocus, back)
+			backBtn = renderDrillBackBar(i18n.Live(c, "threadPanelArtifactsTitle"), takeFocus, back)
+		}
+		latestFocus := &mount.HandoffOnRemoval{
+			PreventScroll: true,
+			Candidates: func() []ui.Element {
+				if latestBtn.Valid() {
+					return []ui.Element{latestBtn}
+				}
+				if backBtn.Valid() {
+					return []ui.Element{backBtn}
+				}
+				if focusList != nil {
+					focusList()
+				}
+				return nil
+			},
 		}
 
 		mount.Keyed(headerSnap.Get, func(ps *artifactsPreviewSnap) {
@@ -553,7 +576,7 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 			}
 			renderArtifactsPreviewHeader(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, readNow, ps.locale, o)
 			if ps.hasRev && len(ps.item.Revisions) > 1 && !ps.isLatest {
-				renderArtifactsOlderBanner(state, ps.item, ps.activeRev, ps.activeIdx, o)
+				latestBtn = renderArtifactsOlderBanner(state, ps.item, ps.activeRev, ps.activeIdx, latestFocus, o)
 			}
 		})
 
@@ -670,11 +693,11 @@ func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, 
 	}).Key(threadPanelSafeKey("art-ver-", itemID)).Style(s.NoShrink(true))
 }
 
-func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeIdx int, o ArtifactsOptions) {
+func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeIdx int, handoff *mount.HandoffOnRemoval, o ArtifactsOptions) ui.Element {
 	c := ui.Current()
 	latestRev, latestIdx, ok := latestRevisionAt(item)
 	if !ok {
-		return
+		return ui.Element{}
 	}
 	latestID := revisionSelectID(latestRev, latestIdx)
 	warnText := theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Warning.Text })
@@ -685,13 +708,14 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 	})
 	latestLabel := i18n.Live(c, "threadPanelArtifactsLatest")
 
+	var latestBtn ui.Element
 	surface.Banner(surface.BannerOptions{
 		Tone:    func() surface.BannerTone { return surface.BannerWarning },
 		Icon:    func() *ui.SVG { return icons.History() },
 		Flush:   true,
 		Message: bannerText,
 		Actions: func() {
-			bindPanelClick(button.Button(latestLabel, button.Options{
+			latestBtn = bindPanelClick(button.Button(latestLabel, button.Options{
 				Style: button.Style{
 					Variant: button.Quiet,
 					Size:    button.Compact,
@@ -700,8 +724,12 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 				defer state.Refresh()
 				setSelectedVersion(state, item, latestID, o.OnSelectVersion)
 			})
+			if handoff != nil {
+				handoff.Watch(latestBtn)
+			}
 		},
 	}).Key("older-version-banner").Style(s.NoShrink(true), s.Padding(theme.SpaceInline, theme.SpaceControl), s.BorderColor(warnBorder))
+	return latestBtn
 }
 
 func resetArtifactVersion(state *ArtifactsState, id string) {

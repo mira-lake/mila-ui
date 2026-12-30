@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
@@ -264,6 +265,219 @@ func TestArtifactsPanelListReentryResetsToLatestAndCopyMatchesView(t *testing.T)
 		}
 		if got := state.SelectedVersions["data-1"]; got != "1" {
 			t.Fatalf("target data-1 version was cleared on entry: got %q, want 1", got)
+		}
+	})
+}
+
+func TestArtifactsPanelRestoreLatestFocusHandoff(t *testing.T) {
+	t.Run("narrow-handoff-to-back", func(t *testing.T) {
+		for _, via := range []string{"enter", "space", "click"} {
+			t.Run(via, func(t *testing.T) {
+				data := sampleArtifactsData()
+				state := &threadpanel.ArtifactsState{
+					SelectedID:       "doc-1",
+					DetailOpen:       true,
+					SelectedVersions: map[string]string{"doc-1": "1"},
+				}
+				opts := threadpanel.ArtifactsOptions{Width: 360}
+				tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 360, 680, "en")
+
+				if !tt.HasText("Viewing v1 of 2") {
+					t.Fatal("missing older version banner")
+				}
+				switch via {
+				case "enter":
+					if err := tt.Focus("Latest"); err != nil {
+						t.Fatalf("focus Latest: %v", err)
+					}
+					tt.KeyPress(0, ui.KeyEnter)
+					tt.Frame()
+					tt.Frame()
+					if !tt.Focused("Back") {
+						t.Fatal("focus did not hand off to Back button after Enter on Latest")
+					}
+					// Inherited Enter repeat must not immediately trigger Back.
+					tt.KeyRepeat(0, ui.KeyEnter)
+					tt.KeyRelease(0, ui.KeyEnter)
+					tt.Frame()
+					if !state.DetailOpen {
+						t.Fatal("inherited Enter repeat triggered Back")
+					}
+					// Fresh Enter on Back returns to the list normally.
+					tt.Key(0, ui.KeyEnter)
+					tt.Frame()
+					if state.DetailOpen {
+						t.Fatal("fresh Enter on Back did not return to list")
+					}
+				case "space":
+					if err := tt.Focus("Latest"); err != nil {
+						t.Fatalf("focus Latest: %v", err)
+					}
+					tt.Key(0, ui.KeySpace)
+					tt.Frame()
+					tt.Frame()
+					if !tt.Focused("Back") {
+						t.Fatal("focus did not hand off to Back button after Space on Latest")
+					}
+				case "click":
+					if err := tt.Click("Latest"); err != nil {
+						t.Fatalf("click Latest: %v", err)
+					}
+					tt.Frame()
+					tt.Frame()
+					if !tt.Focused("Back") {
+						t.Fatal("focus did not hand off to Back button after clicking Latest")
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("wide-handoff-to-list-row", func(t *testing.T) {
+		for _, via := range []string{"enter", "click"} {
+			t.Run(via, func(t *testing.T) {
+				data := sampleArtifactsData()
+				// Place doc-1 second in newest-first order to prove focus returns to the current row, not row 0.
+				data.Items[0].Revisions[0].UpdatedAt = data.Now.Add(-5 * time.Minute)
+				state := &threadpanel.ArtifactsState{
+					SelectedID:       "doc-1",
+					SelectedVersions: map[string]string{"doc-1": "1"},
+				}
+				opts := threadpanel.ArtifactsOptions{
+					Width:             760,
+					OnOpenInWorkspace: func(string, string) {},
+				}
+				tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+
+				if via == "enter" {
+					if err := tt.Focus("Latest"); err != nil {
+						t.Fatalf("focus Latest: %v", err)
+					}
+					tt.Key(0, ui.KeyEnter)
+				} else {
+					if err := tt.Click("Latest"); err != nil {
+						t.Fatalf("click Latest: %v", err)
+					}
+				}
+				tt.Frame()
+				tt.Frame()
+
+				if tt.Focused("Copy path") || tt.Focused("Open in main tab") {
+					t.Fatal("wide handoff landed on Copy or Open header button")
+				}
+				listFocused := false
+				for _, a := range tt.AccessAll() {
+					if a.Focused && (a.Role == ui.RoleList || a.Role == ui.RoleListItem) {
+						listFocused = true
+						break
+					}
+				}
+				if !listFocused {
+					t.Fatal("wide handoff did not return focus to the artifacts list")
+				}
+				// Arrow down from the restored current row (doc-1 at index 1) moves to img-1 (index 2).
+				tt.Key(0, ui.KeyDown)
+				tt.Frame()
+				if state.SelectedID != "img-1" {
+					t.Fatalf("ArrowDown after wide handoff selected %q, want img-1", state.SelectedID)
+				}
+			})
+		}
+	})
+
+	t.Run("unfocused-banner-does-not-steal-focus", func(t *testing.T) {
+		data := sampleArtifactsData()
+		state := &threadpanel.ArtifactsState{
+			SelectedID:       "doc-1",
+			SelectedVersions: map[string]string{"doc-1": "1"},
+		}
+		opts := threadpanel.ArtifactsOptions{Width: 760}
+		tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+
+		if err := tt.Focus("Filter artifacts…"); err != nil {
+			t.Fatalf("focus search: %v", err)
+		}
+		state.SelectedVersions["doc-1"] = "2"
+		state.Refresh()
+		tt.Frame()
+		tt.Frame()
+		if !tt.Focused("Filter artifacts…") {
+			t.Fatal("programmatic version reset stole focus from search input")
+		}
+	})
+
+	t.Run("wide-hide-and-remount-does-not-steal-focus", func(t *testing.T) {
+		data := sampleArtifactsData()
+		state := &threadpanel.ArtifactsState{
+			SelectedID:       "doc-1",
+			SelectedVersions: map[string]string{"doc-1": "1"},
+		}
+		shown := ui.NewSignal(true)
+		dataSig := ui.NewSignal(&data)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(760), style.Height(720)).Children(func() {
+				ui.ButtonBase().Label("Outside").Style(style.Width(100), style.Height(30))
+				ui.Show(shown.Get, func() {
+					threadpanel.ArtifactsPanel(state, dataSig, threadpanel.ArtifactsOptions{
+						Width: 760,
+						OnSelectVersion: func(string, string) {
+							shown.Set(false)
+						},
+					})
+				})
+			})
+		}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Focus("Latest"); err != nil {
+			t.Fatalf("focus Latest: %v", err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+		if err := tt.Focus("Outside"); err != nil {
+			t.Fatalf("focus Outside: %v", err)
+		}
+		tt.Frame()
+		shown.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if !tt.Focused("Outside") {
+			t.Fatal("remounting wide ArtifactsPanel stole focus from Outside button")
+		}
+	})
+
+	t.Run("title-refresh-keeps-focus-on-latest", func(t *testing.T) {
+		data := sampleArtifactsData()
+		state := &threadpanel.ArtifactsState{
+			SelectedID:       "doc-1",
+			SelectedVersions: map[string]string{"doc-1": "1"},
+		}
+		dataSig := ui.NewSignal(&data)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(app)
+			threadpanel.ArtifactsPanel(state, dataSig, threadpanel.ArtifactsOptions{Width: 760})
+		}, 760, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Focus("Latest"); err != nil {
+			t.Fatalf("focus Latest: %v", err)
+		}
+		tt.Frame()
+		updated := data
+		updated.Items = append([]threadpanel.Artifact(nil), data.Items...)
+		updated.Items[1].Title = "Verification report (refreshed)"
+		dataSig.Set(&updated)
+		state.Refresh()
+		tt.Frame()
+		tt.Frame()
+		if !tt.Focused("Latest") {
+			t.Fatal("title-only refresh moved focus away from still-valid Latest button")
 		}
 	})
 }

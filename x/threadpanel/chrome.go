@@ -115,10 +115,11 @@ func trackInheritedEnterRepeat(listEl ui.Element) func() bool {
 	return func() bool { return repeated }
 }
 
-func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
+func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	backLabel := i18n.Live(c, "threadPanelBack")
+	var btn ui.Element
 	bar := ui.Row()
 	bar.Style(
 		s.Width(s.Fill),
@@ -130,7 +131,7 @@ func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 		seamBorderColor(tokens),
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
-		btn := button.Button(backLabel, button.Options{
+		btn = button.Button(backLabel, button.Options{
 			Style: button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Compact,
@@ -157,6 +158,7 @@ func renderDrillBackBar(title prop.Text, takeFocus bool, onBack func()) {
 			s.Grow(1),
 		)
 	})
+	return btn
 }
 
 func applyLeadingPaneDivider(tokens ui.Reader[*theme.Tokens], el ui.Element) ui.Element {
