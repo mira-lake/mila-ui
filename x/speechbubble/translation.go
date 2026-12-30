@@ -120,6 +120,13 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		bindProtectedClick(el, func() any { return showingTranslated() }, func() {
 			if !o.IconOnly && btn.Valid() && btn.Focused() && !btn.FocusVisible() {
 				mount.Blur(btn)
+				// A blur handler may have removed the message.
+				c.Post(func() {
+					if btn.Valid() {
+						o.OnToggle()
+					}
+				})
+				return
 			}
 			o.OnToggle()
 		})
