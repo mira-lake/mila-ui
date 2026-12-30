@@ -127,7 +127,7 @@ func (in *editorInput) bindKeys(
 	st *State,
 	multiline bool,
 	current func() bool,
-	cancel func(bool),
+	cancel func(),
 	confirm func(string, bool),
 ) {
 	el.OnFocus(func(on bool) {
@@ -168,7 +168,7 @@ func (in *editorInput) bindKeys(
 		}
 		if tk.Key == ui.KeyEscape && tk.Mods == 0 {
 			tk.SetText(st.source.Value)
-			cancel(true)
+			cancel()
 			return true
 		}
 		confirmKey := (!multiline && tk.Mods == 0) || (multiline && (tk.Mods == ui.Ctrl || tk.Mods == ui.Super))

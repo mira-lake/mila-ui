@@ -479,7 +479,9 @@ func TestConcealedShortcutLeavesEscapeToHost(t *testing.T) {
 
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeySpace)
-	h.Key(0, ui.KeyEscape)
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
 	if state.PeekRevealed() || escapes != 0 || !h.Focused("Show Field") {
 		t.Fatal("focused, revealed control failed to conceal and retain focus")
 	}

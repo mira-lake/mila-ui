@@ -753,8 +753,11 @@ func TestEscapeAutoRepeatAndSliderNoOpConsistency(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				st := colorpicker.NewState(true, colorpicker.FormatHex)
 				col := ui.NewSignal(s.Hex("#2F6BFF"))
+				escapes := 0
 				tt := testkit.New(t, func() {
-					colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Accent")})
+					ui.Column().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+						colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Accent")})
+					})
 				}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 
@@ -784,7 +787,16 @@ func TestEscapeAutoRepeatAndSliderNoOpConsistency(t *testing.T) {
 				tt.KeyRelease(0, ui.KeyEscape)
 
 				// Fresh Escape press now closes and returns focus to trigger.
+				tt.KeyPress(0, ui.KeyEscape)
+				tt.KeyRepeat(0, ui.KeyEscape)
+				tt.KeyRelease(0, ui.KeyEscape)
+				if escapes != 0 {
+					t.Fatal("held Escape reached host")
+				}
 				tt.Key(0, ui.KeyEscape)
+				if escapes != 1 {
+					t.Fatal("fresh Escape did not reach host")
+				}
 				if st.Open() || !tt.Focused("Accent") {
 					t.Fatalf("second Escape press did not close: open=%v focused=%v", st.Open(), tt.Focused("Accent"))
 				}

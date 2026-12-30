@@ -623,7 +623,11 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				return true
 			}
 
+			var escape mount.EscapePress
 			plot.OnKey(func(ev ui.KeyEvent) bool {
+				if escape.Handle(ev) {
+					return true
+				}
 				if ev.Mods != 0 || !plotAvailableNow() {
 					return false
 				}
@@ -650,11 +654,9 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					}
 					return true
 				case ui.KeyEscape:
-					if dismissInspection() {
+					if dismissInspection() || insp.dismissiblePeek() && insp.dismiss() {
+						escape.Take()
 						return true
-					}
-					if insp.dismissiblePeek() {
-						return insp.dismiss()
 					}
 					return false
 				}

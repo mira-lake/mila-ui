@@ -356,8 +356,8 @@ func (s *ReelState) rebindZone(loc *time.Location) bool {
 // It reports whether Draft is valid under p, whether Draft was reseeded from
 // value, and whether a layout/bounds transition occurred.
 func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, readOnly, reduced bool, focusedCol func() int) (valid, reseeded, layoutChanged bool) {
-	boundsChanged := s.LastMinDayNum != DateNumber(p.MinDay) ||
-		s.LastMaxDayNum != DateNumber(p.MaxDay) || s.LastTodayNum != DateNumber(p.Today)
+	boundsChanged := p.Layout != ReelTime && (s.LastMinDayNum != DateNumber(p.MinDay) ||
+		s.LastMaxDayNum != DateNumber(p.MaxDay) || s.LastTodayNum != DateNumber(p.Today))
 	layoutChanged = s.Initialized && (s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour ||
 		s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged)
 	if layoutChanged && focusedCol != nil {

@@ -149,6 +149,7 @@ func mountDateTrigger(
 					return current == open && closed == epoch
 				}
 			})
+			anchor.OnKey(mount.RepeatActivation)
 			anchor.OnClick(func() {
 				if !blocked() && triggerEnabled() && onToggle != nil {
 					onToggle()
@@ -260,9 +261,9 @@ func attachInlineClearButton(
 }
 
 type popupBinding struct {
-	openSig      *ui.Signal[bool]
+	panel        func(func(ui.Element), ui.Placement)
 	sessionSig   *ui.Signal[uint64]
-	activeGen    func() uint64
+	current      func(uint64) bool
 	act          func() bool
 	anchorLayout *overlay.AnchorLayout
 }
@@ -288,10 +289,7 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 
 	readers.WatchUint64(func() uint64 {
 		open := lc.openSig.Get()
-		var closed uint64
-		if lc.closeEpoch != nil {
-			closed = lc.closeEpoch()
-		}
+		closed := lc.closeEpoch()
 		h := stampInit()
 		h = stampBool(h, open)
 		h = stampUint64(h, closed)
@@ -301,9 +299,11 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 			return
 		}
 		if !lc.openSig.Peek() {
-			activeGen = 0
-			lc.onClose()
-			popupOpenSig.Set(false)
+			if popupOpenSig.Peek() {
+				activeGen = 0
+				lc.onClose()
+				popupOpenSig.Set(false)
+			}
 			return
 		}
 		if disabled.Peek() {
@@ -313,10 +313,7 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 			popupOpenSig.Set(false)
 			return
 		}
-		var closed uint64
-		if lc.closeEpoch != nil {
-			closed = lc.closeEpoch()
-		}
+		closed := lc.closeEpoch()
 		if !lc.isPresented() || activeGen == 0 || closed != openedClosed {
 			openedClosed = closed
 			sessionSeq++
@@ -327,13 +324,30 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 		popupOpenSig.Set(true)
 	})
 
-	// Mirror PopoverBase-initiated dismissal (Escape / outside click) back to state.
+	// A native dismissal is provisional until the host has seen the change.
+	// A synchronous refusal keeps the mounted session and its draft.
 	readers.WatchBool(popupOpenSig.Get, func(open, prev bool) {
-		if *alive && !open && prev {
-			activeGen = 0
-			lc.onClose()
+		if *alive && !open && prev && lc.openSig.Peek() {
+			lc.openSig.Set(false)
+			openedClosed = lc.closeEpoch()
 		}
 	})
+
+	panel := func(build func(ui.Element), placement ui.Placement) {
+		var escape mount.EscapePress
+		escape.Trigger(anchor, popupOpenSig.Peek)
+		ui.PopoverBase(anchor, popupOpenSig, func(el ui.Element) {
+			escape.Panel(el)
+			// Discard the draft after the popover captures focus for return.
+			ui.OnCleanup(func() {
+				if *alive && activeGen != 0 && !lc.openSig.Peek() {
+					activeGen = 0
+					lc.onClose()
+				}
+			})
+			build(el)
+		}, placement)
+	}
 
 	act := overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
 		Open:     popupOpenSig,
@@ -347,9 +361,11 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), disabled)
 
 	return popupBinding{
-		openSig:      popupOpenSig,
-		sessionSig:   sessionSig,
-		activeGen:    func() uint64 { return activeGen },
+		panel:      panel,
+		sessionSig: sessionSig,
+		current: func(gen uint64) bool {
+			return gen != 0 && gen == activeGen && lc.openSig.Peek() && lc.closeEpoch() == openedClosed
+		},
 		act:          act,
 		anchorLayout: anchorLayout,
 	}

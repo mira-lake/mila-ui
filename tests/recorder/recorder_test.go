@@ -20,8 +20,9 @@ import (
 func TestRecorderControlledActionsKeyboardAndFocus(t *testing.T) {
 	phase := ui.NewSignal(recorder.Idle)
 	starts, finishes, cancels := 0, 0, 0
+	escapes := 0
 	h := testkit.New(t, func() {
-		ui.Row().Style(s.Width(s.Percent(100)), s.Padding(20)).Children(func() {
+		ui.Row().Style(s.Width(s.Percent(100)), s.Padding(20)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
 			recorder.Recorder(recorder.Options{
 				Phase: phase.Get, Elapsed: constDur(65 * time.Second),
 				OnStart:   func() { starts++; phase.Set(recorder.Recording) },
@@ -65,13 +66,22 @@ func TestRecorderControlledActionsKeyboardAndFocus(t *testing.T) {
 	}
 	h.Key(0, ui.KeySpace)
 	h.Advance(time.Second)
-	h.Key(0, ui.KeyEscape)
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
 	h.Advance(time.Second)
 	if phase.Peek() != recorder.Idle || starts != 2 || cancels != 2 || finishes != 1 {
 		t.Fatal("focused Escape did not cancel exactly the current recording")
 	}
 	if frameActive(h) {
 		t.Fatal("collapsed recorder kept requesting frames")
+	}
+	if escapes != 0 {
+		t.Fatal("held Escape reached host")
+	}
+	h.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatal("fresh Escape did not reach host")
 	}
 }
 

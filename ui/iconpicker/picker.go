@@ -98,6 +98,7 @@ func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 }
 
 type field struct {
+	escape       mount.EscapePress
 	confirmPulse func()
 	state        *State
 	value        *ui.Signal[string]
@@ -255,7 +256,7 @@ func (f *field) mountTrigger() ui.Element {
 	}
 
 	// Confirmation returns focus here before the held Enter is released.
-	b.OnKey(func(k ui.KeyEvent) bool { return k.Mods == 0 && k.Key == ui.KeyEnter && k.Repeat })
+	b.OnKey(func(k ui.KeyEvent) bool { return f.escape.Handle(k) || mount.RepeatEnter(k) })
 	f.bindButton(b, &f.revision, func() {
 		f.state.Open.Set(!f.state.Open.Peek())
 	})

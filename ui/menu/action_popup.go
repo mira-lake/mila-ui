@@ -209,6 +209,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	}))
 
 	if root {
+		o.anchor.escape.Panel(panel)
 		bindPropLabel(panel, p.label)
 		menuHeader(tokens, p.title, p.detail, p.headerIcon)
 	}
