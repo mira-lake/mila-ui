@@ -139,7 +139,6 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, headi
 	if n.ObservedLocation == nil || n.ObservedDay != day || n.Mode != mode {
 		sameModeVisible := n.ObservedLocation != nil &&
 			n.Mode == mode &&
-			!n.Zoom &&
 			n.inWindow(d)
 		if n.Mode != mode {
 			n.ClearTransient()
@@ -152,7 +151,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, headi
 			n.Month = CivilIn(n.Month, loc)
 		}
 		n.Mode = mode
-		n.Zoom = false
+		n.CancelZoom()
 		n.UnitCursor = UnitIndex(d, mode)
 	} else if loc != n.ObservedLocation {
 		n.Month = CivilIn(n.Month, loc)
@@ -667,7 +666,7 @@ func CurrentActionSpec(mode Mode, zoom bool, month, today time.Time, months int,
 func (n *CalendarNav) JumpToToday(today time.Time, mode Mode, val Value, cons Constraints, first time.Weekday) {
 	n.Cursor = today
 	n.Month = MonthStart(today)
-	n.Zoom = false
+	n.CancelZoom()
 	n.Focus = AllowsDay(mode, val, cons, first, today)
 	n.UnitCursor = UnitIndex(today, mode)
 }

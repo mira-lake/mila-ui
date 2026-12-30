@@ -207,8 +207,7 @@ func mountCalendarUnitButton(
 		un := unitSnap.Get()
 		height := calendarUnitRowHeight
 		if un.paired {
-			m := calendarLayoutMetrics()
-			height = (calendarcore.CalendarContentHeight(calendarcore.ModeDay, false, m) - m.ControlHeightSmall - 4*m.SpaceMicro) / 4
+			height = calendarcore.PairedMonthRowHeight(calendarLayoutMetrics())
 		}
 		base := s.Of(
 			s.Width(cellW),

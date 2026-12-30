@@ -52,12 +52,16 @@ func TestPairedZoomPopup(t *testing.T) {
 			}
 		}
 		h.MustClick("December 2026")
+		titleWidth := bounds("2026").W
 		for _, width := range []float32{699, 940} {
 			h.Resize(width, 760)
 			h.SettleFrames(2)
 			if !h.Focused("Dec") || !state.Open() {
 				t.Fatalf("lost popup focus at %v", width)
 			}
+		}
+		if bounds("2026").W != titleWidth {
+			t.Fatalf("year title width changed: %v to %v", titleWidth, bounds("2026").W)
 		}
 		heldCalendarKey(h, ui.KeyEscape)
 		if !state.Open() || !h.HasText("December 2026") {

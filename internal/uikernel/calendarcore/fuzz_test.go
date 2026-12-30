@@ -476,8 +476,15 @@ func FuzzCalendarNavAndSelection(f *testing.F) {
 		}
 
 		// Exercise unit grid and cursor clamping.
+		if mode < ModeMonth {
+			nav.ToggleZoom(nav.Month, 0, cons)
+			nav.StepUnitPage(mode, Constraints{}, 1)
+		}
 		var ug UnitGrid
-		BuildUnitGrid(nav.Month, seed, mode, nav.Zoom, val, cons, first, &ug)
+		BuildUnitGrid(nav.PageMonth(), seed, mode, nav.Zoom, val, cons, first, &ug)
+		if nav.Zoom && ug.Dates[0].Year() != nav.PageMonth().Year() {
+			t.Fatal("unit grid did not follow the browsed year")
+		}
 		idx, _ := ClampUnitCursor(nav.UnitCursor, ug.Count, &ug.Enabled)
 		if idx == -1 {
 			if slices.Contains(ug.Enabled[:ug.Count], true) {

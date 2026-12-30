@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 // CalendarMode identifies the unit or collection selected in a calendar.
@@ -79,11 +80,13 @@ type DateConstraints struct {
 // With no Start, Today or the window clock supplies the navigation location.
 // A location change preserves browsed civil dates that exist in the new location.
 type State struct {
-	nav     calendarcore.CalendarNav
-	labels  calendarLabels
-	gridRev *ui.Signal[uint64]
-	navRev  *ui.Signal[uint64]
-	zoomSig *ui.Signal[bool]
+	nav              calendarcore.CalendarNav
+	escape           mount.EscapePress
+	restorePageFocus bool
+	labels           calendarLabels
+	gridRev          *ui.Signal[uint64]
+	navRev           *ui.Signal[uint64]
+	zoomSig          *ui.Signal[bool]
 }
 
 func (st *State) ensureSignals() {
@@ -95,12 +98,17 @@ func (st *State) ensureSignals() {
 }
 
 func (st *State) escapeZoom(k ui.KeyEvent) bool {
+	if st.escape.Handle(k) {
+		return true
+	}
 	if k.Key != ui.KeyEscape || k.Mods != 0 || !st.nav.PairedZoom() {
 		return false
 	}
 	if !k.Repeat {
+		st.escape.Take()
 		st.nav.CancelZoom()
-		st.nav.Focus = true
+		st.nav.EnterKeyNav()
+		st.restorePageFocus = true
 		st.bump()
 	}
 	return true
@@ -242,13 +250,7 @@ func (st *DateFieldState) applyPresetRange(r DateRange) {
 	}
 	st.setDraft(CalendarValue{DateRange: r})
 	if st.calendar.nav.Zoom {
-		st.calendar.nav.Zoom = false
-		if !r.Start.IsZero() {
-			d := calendarcore.Civil(r.Start)
-			st.calendar.nav.Cursor = d
-			st.calendar.nav.Month = calendarcore.MonthStart(d)
-		}
-		st.calendar.syncZoom()
+		st.calendar.nav.CancelZoom()
 		st.calendar.bump()
 	}
 }

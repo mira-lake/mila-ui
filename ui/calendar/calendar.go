@@ -145,7 +145,14 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	return root.OnKey(state.escapeZoom)
 }
 
+type calendarHover struct {
+	slot int
+	// Carry an active range preview from the day grid to the title.
+	start, end, page time.Time
+}
+
 type calendarHeaderSlots struct {
+	titleWidth                                [2]float32
 	previous, next, today, title, secondTitle handlepool.Slot
 }
 
@@ -295,7 +302,7 @@ func calendarView(
 		return -1
 	}
 
-	hoverSlotSig := ui.NewSignal(-1).OwnedWrite()
+	hover := ui.NewSignal(calendarHover{slot: -1}).OwnedWrite()
 	focusedDaySlotSig := ui.NewSignal(-1).OwnedWrite()
 	var lastWX, lastWY float32
 	var lastOver bool
@@ -313,7 +320,7 @@ func calendarView(
 	body.OnHover(func(over bool) {
 		lastOver = over
 		if !over {
-			hoverSlotSig.Set(-1)
+			hover.Set(calendarHover{slot: -1})
 		}
 	})
 	body.OnPointerMove(func(x, y float32) {
@@ -339,7 +346,7 @@ func calendarView(
 
 	gridMemo := buildCalendarGridMemo(ctx, state, valueMemo, chosenDaysMemo, o, fixedFirst, readTodayDay, effDis, winHidden, focusedDaySlot, focusedUnitSlot)
 	calMemo := buildCalendarNavMemo(gridMemo, state, o.ReadOnly, rtlReader, body)
-	previewMemo := buildCalendarPreviewMemo(calMemo, hoverSlotSig, focusedDaySlotSig)
+	previewMemo := buildCalendarPreviewMemo(calMemo, hover, focusedDaySlotSig)
 
 	pick := func(d time.Time) bool {
 		sn := calMemo.Peek()
@@ -393,7 +400,7 @@ func calendarView(
 		gridMemo,
 		calMemo,
 		previewMemo,
-		hoverSlotSig,
+		hover,
 		focusedDaySlotSig,
 		&daySlots,
 		&unitSlots,
@@ -414,7 +421,7 @@ func calendarView(
 		return dis || hid
 	}, func(off, _ bool) {
 		if off {
-			hoverSlotSig.Set(-1)
+			hover.Set(calendarHover{slot: -1})
 		}
 	})
 
@@ -431,7 +438,7 @@ func mountCalendarMonths(
 	gridMemo ui.Reader[*calendarGridSnap],
 	calMemo ui.Reader[calendarViewSnap],
 	previewMemo ui.Reader[calendarcore.PreviewState],
-	hoverSlotSig *ui.Signal[int],
+	hover *ui.Signal[calendarHover],
 	focusedDaySlotSig *ui.Signal[int],
 	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
 	unitSlots *[calendarcore.MaxVisibleMonths][calendarcore.MaxUnitCells]handlepool.Slot,
@@ -462,7 +469,11 @@ func mountCalendarMonths(
 			return 0
 		}
 		return uint64(calendarcore.DateNumber(g.navMonth))
-	}, func(_, _ uint64) {
+	}, func(page, _ uint64) {
+		// A preview carried onto the title belongs to one zoom session.
+		if page != 0 && !hover.Peek().end.IsZero() {
+			hover.Set(calendarHover{slot: -1})
+		}
 		pageEpoch++
 		pulse.Play(ui.Element{})
 	})
@@ -480,11 +491,6 @@ func mountCalendarMonths(
 							s.Background(func() s.Color { return tokens.Get().Surface.OverlayOpaque }),
 						)
 					}
-					head.OnHover(func(over bool) {
-						if over {
-							hoverSlotSig.Set(-1)
-						}
-					})
 					head.Children(func() {
 						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
 						ui.Show(isDayGrid, func() {
@@ -507,7 +513,7 @@ func mountCalendarMonths(
 					})
 
 					ui.Show(isDayGrid, func() {
-						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hoverSlotSig, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, &pageEpoch, pick, anchorPointer)
+						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hover, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, &pageEpoch, pick, anchorPointer)
 					}, func() {
 						buildCalendarUnits(tokens, tokenStamp, calMemo, &unitSlots[monthIdx], readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 					})
@@ -524,7 +530,7 @@ func mountCalendarDayGrid(
 	tokenStamp ui.Reader[uint64],
 	calMemo ui.Reader[calendarViewSnap],
 	previewMemo ui.Reader[calendarcore.PreviewState],
-	hoverSlotSig *ui.Signal[int],
+	hover *ui.Signal[calendarHover],
 	focusedDaySlotSig *ui.Signal[int],
 	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
 	monthIdx int,
@@ -537,8 +543,8 @@ func mountCalendarDayGrid(
 	ui.OnCleanup(func() {
 		base := monthIdx * calendarcore.SlotsPerMonth
 		end := base + calendarcore.SlotsPerMonth
-		if hs := hoverSlotSig.Peek(); hs >= base && hs < end {
-			hoverSlotSig.Set(-1)
+		if hs := hover.Peek().slot; hs >= base && hs < end {
+			hover.Set(calendarHover{slot: -1})
 		}
 		if fs := focusedDaySlotSig.Peek(); fs >= base && fs < end {
 			focusedDaySlotSig.Set(-1)
@@ -641,9 +647,14 @@ func mountCalendarDayGrid(
 						cellSnapMemo,
 						func(over bool) {
 							if over {
-								hoverSlotSig.Set(slot)
-							} else if hoverSlotSig.Peek() == slot {
-								hoverSlotSig.Set(-1)
+								hover.Set(calendarHover{slot: slot})
+							} else if hover.Peek().slot == slot {
+								next := calendarHover{slot: -1}
+								g := calMemo.Peek().grid
+								if g.months == 2 && !g.zoom && g.mode == Range {
+									next.start, next.end, next.page = g.val.Start, previewMemo.Peek().End, g.navMonth
+								}
+								hover.Set(next)
 							}
 						},
 						captureTarget,

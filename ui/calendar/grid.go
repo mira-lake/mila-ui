@@ -82,14 +82,25 @@ func buildCalendarGridMemo(
 		oldColumn := state.nav.UnitColumn()
 		state.nav.Sync(val, today, coreMode, months, heading)
 		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
+		if state.labels.locale != locale {
+			header.titleWidth = [2]float32{}
+		}
 		state.labels.setLocale(locale)
 
 		g.months = months
 		g.unitColumn = state.nav.UnitColumn()
 		g.zoom = state.nav.Zoom
 		g.pageMonth = state.nav.PageMonth()
-		if g.zoom && oldColumn >= 0 && oldColumn != g.unitColumn && focusedUnitSlot(oldColumn) >= 0 {
-			state.nav.UnitFocus = true
+		// When the host replaces the value, the focused unit may disappear.
+		// Apply page-local focus after recovery so Escape never browses away
+		// from an empty page. The normal focus fallback is its heading.
+		if state.restorePageFocus {
+			state.restorePageFocus = false
+			state.nav.Focus = true
+		}
+		if !disabled && oldColumn >= 0 && oldColumn != g.unitColumn && focusedUnitSlot(oldColumn) >= 0 {
+			state.nav.Focus = g.unitColumn < 0
+			state.nav.UnitFocus = g.unitColumn >= 0
 		}
 
 		if disabled || hidden {
@@ -144,7 +155,13 @@ func buildCalendarGridMemo(
 		}
 		if g.unitColumn >= 0 {
 			state.nav.EnterUnitView()
-			calendarcore.BuildUnitGrid(g.pageMonth, today, coreMode, state.nav.Zoom, val, cons, first, &g.unitGrid)
+			unitValue, current := val, today
+			if state.nav.PairedZoom() {
+				// The grid navigates this column, independently of the selection.
+				unitValue.Start = calendarcore.ShiftMonth(state.nav.Month, g.unitColumn)
+				current = time.Time{}
+			}
+			calendarcore.BuildUnitGrid(g.pageMonth, current, coreMode, g.zoom, unitValue, cons, first, &g.unitGrid)
 			hasFocusedUnit := func() bool { return focusedUnitSlot(g.unitColumn) >= 0 }
 			state.nav.ApplyClampedUnitCursor(g.unitGrid.Count, &g.unitGrid.Enabled, hasFocusedUnit)
 			if !disabled {
@@ -191,12 +208,9 @@ func buildCalendarNavMemo(
 
 func buildCalendarPreviewMemo(
 	calMemo ui.Reader[calendarViewSnap],
-	hoverSlotSig *ui.Signal[int],
+	hover *ui.Signal[calendarHover],
 	focusedDaySlotSig *ui.Signal[int],
 ) ui.Reader[calendarcore.PreviewState] {
-	// Crossing the header clears hover before the title click arrives. Keep
-	// the last valid endpoint for this draft and page only during month browsing.
-	var last, start, page time.Time
 	return readers.MemoFunc(func() calendarcore.PreviewState {
 		sn := calMemo.Get()
 		g := sn.grid
@@ -210,18 +224,13 @@ func buildCalendarPreviewMemo(
 					candidate = g.grid.KeyPreviewCandidate(sn.cursor, calendarcore.Mode(g.mode), g.val, g.cons, g.first)
 				}
 			} else {
-				hs := hoverSlotSig.Get()
-				if hs >= 0 && g.daySlot(hs) && g.grid.Allowed[hs] {
-					candidate = g.grid.Days[hs]
+				h := hover.Get()
+				if h.slot >= 0 && g.daySlot(h.slot) && g.grid.Allowed[h.slot] {
+					candidate = g.grid.Days[h.slot]
+				} else if g.zoom && !h.end.IsZero() && calendarcore.SameDate(h.start, g.val.Start) && calendarcore.SameDate(h.page, g.navMonth) {
+					candidate = g.grid.KeyPreviewCandidate(h.end, calendarcore.Mode(g.mode), g.val, g.cons, g.first)
 				}
 			}
-			if g.months == 2 && !candidate.IsZero() {
-				last, start, page = candidate, g.val.Start, g.navMonth
-			} else if g.zoom && start == g.val.Start && page == g.navMonth && !last.IsZero() {
-				candidate = g.grid.KeyPreviewCandidate(last, calendarcore.Mode(g.mode), g.val, g.cons, g.first)
-			}
-		} else {
-			last = time.Time{}
 		}
 		return calendarcore.ResolvePreview(g.val, candidate)
 	}, func(a, b calendarcore.PreviewState) bool { return a == b })

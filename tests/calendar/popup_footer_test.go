@@ -408,3 +408,46 @@ func TestDateRangeFooterTracksReversePreview(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPairedZoomPreviewLeave(t *testing.T) {
+	var field calendar.DateFieldState
+	value := ui.NewSignal(calendar.DateRange{})
+	h := testkit.New(t, func() {
+		calendar.DateRangePicker(&field, value, calendar.DateRangePickerOptions{Label: prop.Str("Period"), Months: 2, Today: constTime(calDay(2026, 11, 12))})
+	}, testkit.WithSize(940, 760))
+	h.SetLocale("en")
+	clickDateField(t, h.Tester, "Period")
+	h.MustClick("December 10, 2026")
+	hover := func(label string) { h.MoveTo(h.MustAccessByRole(ui.RoleButton, label).Bounds.Center()); h.Frame() }
+	hover("December 8, 2026")
+	if !h.HasText("12/8/2026 – 12/10/2026") {
+		t.Fatal("missing initial preview")
+	}
+	h.MustClick("December 2026")
+	h.MustClick("2026")
+	h.MustClick("December 2026")
+	if h.HasText("12/8/2026 – 12/10/2026") {
+		t.Error("preview survived an earlier zoom session")
+	}
+	h.MustClick("2026")
+	hover("December 8, 2026")
+	hover("Cancel")
+	h.MustClick("December 2026")
+	if h.HasText("12/8/2026 – 12/10/2026") {
+		t.Error("old preview returned on zoom")
+	}
+	h.MustClick("November 2026")
+	hover("December 15, 2026")
+	if !h.HasText("12/10/2026 – 12/15/2026") {
+		t.Fatal("missing adjacent preview")
+	}
+	hover("Cancel")
+	if h.HasText("12/10/2026 – 12/15/2026") {
+		t.Error("adjacent preview stuck")
+	}
+	h.MustClick("December 13, 2026")
+	h.MustClick("Apply")
+	if !value.Peek().Start.Equal(calDay(2026, 12, 10)) {
+		t.Fatal("lost start")
+	}
+}

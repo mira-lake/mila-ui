@@ -39,6 +39,12 @@ func CalendarContentHeight(mode Mode, zoom bool, m CalendarMetrics) float32 {
 	}
 }
 
+// PairedMonthRowHeight fills the weekday strip and six weeks with four
+// equally spaced rows, leaving the title and footer in place.
+func PairedMonthRowHeight(m CalendarMetrics) float32 {
+	return (CalendarContentHeight(ModeDay, false, m)-m.ControlHeightSmall)/4 - m.SpaceMicro
+}
+
 // DatePopoverFooterHeight returns the natural height of the confirmation footer.
 func DatePopoverFooterHeight(confirm bool, mode Mode, wideFooter bool, m CalendarMetrics) float32 {
 	if !confirm {

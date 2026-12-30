@@ -263,15 +263,14 @@ func buildCalendarHeader(
 				},
 			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
 			// Keep the original hit area when the shorter year replaces the title.
-			var titleWidth float32
+			header := gridMemo.Peek().header
 			heading.Style(s.Dynamic(func() s.Attr {
 				g := gridMemo.Get()
-				if g.months == 2 && g.unitColumn == index && titleWidth > 0 {
-					return s.Width(titleWidth)
+				if g.months == 2 && g.unitColumn == index && header.titleWidth[index] > 0 {
+					return s.Width(header.titleWidth[index])
 				}
 				return s.Attr{}
 			}))
-			header := gridMemo.Peek().header
 			if index == 0 {
 				header.title.Bind(heading)
 			} else {
@@ -289,7 +288,7 @@ func buildCalendarHeader(
 					return
 				}
 				month := ShiftMonth(g.navMonth, index)
-				titleWidth = heading.Bounds().W
+				header.titleWidth[index] = heading.Bounds().W
 				g.state.nav.ToggleZoom(month, index, g.cons)
 				g.state.bump()
 			})
@@ -517,14 +516,20 @@ func bindCalendarDayKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], slot
 		if !matched {
 			return false
 		}
+		if g.zoom {
+			g.state.nav.CancelZoom()
+		}
 		prevMonth := g.state.nav.Month
 		if !g.state.nav.StepDayKey(g.grid.Days[slot], nav, g.first, sn.rtl, calendarcore.Mode(g.mode), g.val, g.cons, &g.grid) {
+			if g.zoom {
+				g.state.bump()
+			}
 			return true
 		}
 		if anchorPointer != nil {
 			anchorPointer(g.state)
 		}
-		if calendarcore.SameDate(prevMonth, g.state.nav.Month) {
+		if !g.zoom && calendarcore.SameDate(prevMonth, g.state.nav.Month) {
 			g.state.bumpNav()
 		} else {
 			g.state.bump()
