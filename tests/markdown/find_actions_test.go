@@ -9,6 +9,57 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
+func TestFindStepAfterReplacement(t *testing.T) {
+	var st markdown.State
+	src := ui.NewSignal("hit one and hit two.")
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, src, markdown.ReaderOptions{Find: true, Height: 150})
+	}, testkit.WithSize(600, 340))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Type("hit")
+	h.SettleFrames(3)
+	p := h.MustAccessByRole(ui.RoleButton, "Next match").Bounds.Center()
+	h.Press(p, 0)
+	src.Set("hit alpha and hit beta and hit gamma.")
+	h.SettleFrames(3)
+	if st.FindCurrent() != 1 || st.FindCount() != 3 {
+		t.Fatal("replacement not ready")
+	}
+	h.Release(p)
+	if st.FindCurrent() != 1 {
+		t.Errorf("release advanced to %d", st.FindCurrent())
+	}
+	h.ClickAt(p)
+	h.ClickAt(p)
+	if st.FindCurrent() != 3 {
+		t.Errorf("two clicks ended at %d", st.FindCurrent())
+	}
+	h.Press(p, 0)
+	for range 3 {
+		src.Set(src.Peek() + " more")
+		h.SettleFrames(3)
+	}
+	if st.FindCurrent() != 1 || st.FindCount() != 3 {
+		t.Fatal("append did not settle")
+	}
+	h.Release(p)
+	if st.FindCurrent() != 2 {
+		t.Errorf("append interrupted navigation at %d", st.FindCurrent())
+	}
+	h.MustFocus("Find text")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("hi")
+	if st.FindCurrent() != 1 || st.FindQuery() != "hi" {
+		t.Fatal("query did not update")
+	}
+	h.ClickAt(p)
+	if st.FindCurrent() != 2 {
+		t.Errorf("click after typing ended at %d", st.FindCurrent())
+	}
+}
+
 func TestFindNavigationFocus(t *testing.T) {
 	var st markdown.State
 	src := ui.NewSignal("hit hit")

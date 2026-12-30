@@ -21,6 +21,8 @@ import (
 type SearchFindBarOptions struct {
 	// Query binds the search text input. When nil, a local empty signal is used.
 	Query *ui.Signal[string]
+	// CaptureStep checks whether a pending navigation still targets the same search.
+	CaptureStep func() func() bool
 	// Count returns the total number of matches.
 	Count func() int
 	// Active returns the 1-based active match index (0 when no match is active).
@@ -189,8 +191,9 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					}
 				})
 				btn.Disabled(navDisabled)
-				mount.BindGuardedClick(btn, func() bool { return alive && !ui.Untrack(navDisabled) }, func() {
-					if run != nil {
+				blocked := mount.GuardTargetRelease(btn, o.CaptureStep)
+				btn.OnClick(func() {
+					if !blocked() && alive && !ui.Untrack(navDisabled) && run != nil {
 						run()
 					}
 				})
