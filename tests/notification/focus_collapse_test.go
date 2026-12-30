@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -360,4 +361,124 @@ func TestNotificationHeldEnterAndEscapeDoNotFireNextNotice(t *testing.T) {
 			t.Fatalf("second fresh Enter on native Third failed: hasThird=%v cActions=%d", h.HasText("Third"), cActions)
 		}
 	})
+}
+
+func TestCollapsibleShortWindowScrollAndHover(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			var state notification.State
+			h := testkit.New(t, func() {
+				notification.Viewport(&state, notification.ViewportOptions{
+					Stack:     notification.StackCollapsible,
+					Placement: notification.TopEnd,
+				})
+			}, testkit.WithSize(640, 220), testkit.WithReduceMotion(reduced))
+
+			for _, title := range []string{"A", "B", "C"} {
+				state.Show(notification.Notice{
+					ID:          title,
+					Title:       title,
+					Description: "Body text",
+					Action:      "Act",
+					Duration:    -1,
+				})
+			}
+			h.Advance(time.Second)
+
+			cardC, ok := h.AccessByRole(ui.RoleStatus, "C")
+			if !ok || cardC.Bounds.Empty() {
+				t.Fatal("missing front card C before hover")
+			}
+			pt := cardC.Bounds.Center()
+			h.MoveTo(pt)
+			h.Advance(time.Second)
+
+			cardBBefore, ok := h.AccessByRole(ui.RoleStatus, "B")
+			if !ok {
+				t.Fatal("missing expanded card B before wheel")
+			}
+			h.Wheel(pt, 0, 80, true, 0)
+			h.Frame()
+			cardBAfter, ok := h.AccessByRole(ui.RoleStatus, "B")
+			if !ok || cardBAfter.Bounds.Y >= cardBBefore.Bounds.Y {
+				t.Fatalf("wheel did not scroll expanded stack: before=%.1f after=%.1f", cardBBefore.Bounds.Y, cardBAfter.Bounds.Y)
+			}
+
+			done := make(chan struct{})
+			go func() {
+				h.MoveTo(ui.Point{X: 320, Y: 219})
+				h.Advance(2 * time.Second)
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("MoveTo bottom edge after scrolling collapsible stack timed out")
+			}
+			if h.Animating() || h.FrameRequested() {
+				t.Fatalf("stack did not settle after moving to bottom edge: anim=%v frame=%v", h.Animating(), h.FrameRequested())
+			}
+		})
+	}
+}
+
+func TestCollapsibleSingleTallCardScrollsBothEnds(t *testing.T) {
+	const closeLabel = "Close notification"
+	body := strings.Repeat("Body text here ", 60)
+
+	for _, placement := range []notification.Placement{notification.TopEnd, notification.BottomEnd} {
+		for _, reduced := range []bool{false, true} {
+			name := fmt.Sprintf("placement=%d/reduced=%t", placement, reduced)
+			t.Run(name, func(t *testing.T) {
+				var state notification.State
+				acted := 0
+				h := testkit.New(t, func() {
+					notification.Viewport(&state, notification.ViewportOptions{
+						Stack:     notification.StackCollapsible,
+						Placement: placement,
+					})
+				}, testkit.WithSize(640, 240), testkit.WithReduceMotion(reduced))
+				h.SetLocale("en")
+
+				state.Show(notification.Notice{
+					ID:          "tall",
+					Title:       "Tall notice",
+					Description: body,
+					Action:      "Act",
+					Duration:    -1,
+					OnAction:    func() { acted++ },
+				})
+				h.Advance(400 * time.Millisecond)
+
+				card, ok := h.AccessByRole(ui.RoleStatus, "Tall notice")
+				if !ok || card.Bounds.Empty() {
+					t.Fatal("missing tall notice card")
+				}
+				pt := card.Bounds.Center()
+				h.MoveTo(pt)
+				h.Frame()
+
+				// Scroll to top -> Close button must be visible inside the 240px viewport.
+				h.Wheel(pt, 0, -500, true, 0)
+				h.Frame()
+				closeBtn, ok := h.AccessByRole(ui.RoleButton, closeLabel)
+				if !ok || closeBtn.Bounds.Empty() || closeBtn.Bounds.Y < 0 || closeBtn.Bounds.Y+closeBtn.Bounds.H > 240 {
+					t.Fatalf("close button unreachable after scrolling to top: ok=%v bounds=%+v", ok, closeBtn.Bounds)
+				}
+
+				// Scroll to bottom -> Action button must be visible and clickable.
+				h.Wheel(pt, 0, 500, true, 0)
+				h.Frame()
+				actBtn, ok := h.AccessByRole(ui.RoleButton, "Act")
+				if !ok || actBtn.Bounds.Empty() || actBtn.Bounds.Y < 0 || actBtn.Bounds.Y+actBtn.Bounds.H > 240 {
+					t.Fatalf("action button unreachable after scrolling to bottom: ok=%v bounds=%+v", ok, actBtn.Bounds)
+				}
+				h.ClickAt(actBtn.Bounds.Center())
+				h.Frame()
+				if acted != 1 || h.HasText("Tall notice") {
+					t.Fatalf("clicking scrolled action button failed: acted=%d texts=%v", acted, h.Texts())
+				}
+			})
+		}
+	}
 }
