@@ -179,30 +179,30 @@ func renderLineSelectionBar(
 	source threadcore.ChangeFileIdentity,
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
-	sel editor.DiffLineRange,
-	toggle ui.Element,
+	selection ui.Reader[diffLineSelection],
+	handoff *mount.HandoffOnRemoval,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
-	current := func() bool {
+	current := func() (editor.DiffLineRange, bool) {
 		r, ok := entry.state.SelectedLines()
-		return ok && r == sel && entry.source == source && state.diffEntries[fileKey] == entry && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
+		sel := selection.Peek()
+		return r, ok && sel.entry == entry && sel.lines == r && entry.source == source &&
+			state.diffEntries[fileKey] == entry && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
 	}
-	rangeLabel := formatLineRangeLabelLive(c, sel.Side, lo+1, hi+1)
-
+	rangeLabel := func() string {
+		r := selection.Get().lines
+		lo, hi := threadcore.NormalizeLineRange(r.Start, r.End)
+		return formatLineRangeLabelLive(c, r.Side, lo+1, hi+1)()
+	}
 	bar := ui.Row().Key("selection-bar").KeepFocus()
-	(&mount.HandoffOnRemoval{Target: toggle, PreventScroll: true}).WatchWithin(bar)
+	handoff.WatchWithin(bar)
 	bar.Style(
-		s.NoShrink(true),
+		s.Shrink(1),
 		s.Height(changesSelectionBarHeight),
 		s.MinWidth(0),
-		s.Padding(0, theme.SpaceTight),
 		s.Gap(theme.SpaceMicro),
 		s.Align(s.Center),
-		paintutil.SurfaceRaised(tokens),
-		panelchrome.SeamBorderColor(tokens),
-		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
 		ui.Text(rangeLabel).Key("sel-range").Style(
 			panelchrome.MonoFont(tokens),
@@ -227,11 +227,13 @@ func renderLineSelectionBar(
 					Variant: button.Neutral,
 					Size:    button.Mini,
 				},
-			}).Key("sel-attach"), func() {
-				if !current() {
+			}).Key("sel-attach").Style(s.Shrink(1), s.MinWidth(0)), func() {
+				sel, ok := current()
+				if !ok {
 					return
 				}
 				defer state.Refresh()
+				lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
 				buf := entry.state.New
 				if sel.Side == editor.DiffOld {
 					buf = entry.state.Old
@@ -262,12 +264,13 @@ func renderLineSelectionBar(
 					Variant: button.Quiet,
 					Size:    button.Mini,
 				},
-			}).Key("sel-add-note").Disabled(blocked), func() {
-				if !current() || ui.Untrack(blocked) {
+			}).Key("sel-add-note").Style(s.Shrink(1), s.MinWidth(0)).Disabled(blocked), func() {
+				sel, ok := current()
+				if !ok || ui.Untrack(blocked) {
 					return
 				}
 				defer state.Refresh()
-				openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, sel.Side, lo, hi)
+				openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, sel.Side, sel.Start, sel.End)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
@@ -276,8 +279,8 @@ func renderLineSelectionBar(
 		panelchrome.BindClick(button.IconButton(clearLabel, icons.X(), button.Style{
 			Variant: button.Quiet,
 			Size:    button.Mini,
-		}).Key("sel-clear"), func() {
-			if !current() {
+		}).Key("sel-clear").Style(s.NoShrink(true)), func() {
+			if _, ok := current(); !ok {
 				return
 			}
 			defer state.Refresh()

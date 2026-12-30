@@ -664,12 +664,12 @@ func renderStickyFileHeader(
 					return icons.ChevronRight()
 				}).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 				icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
-				ui.Text(name).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.TextColor(nameColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
+				ui.Text(name).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.TextColor(nameColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				if dir != "" {
 					ui.Text(dir).Style(paintutil.MutedCaption(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				}
 			},
-		}).Key("toggle").Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0, theme.SpaceTight)).
+		}).Key("toggle").Style(s.Basis(0), s.Grow(1), s.MinWidth(changesFileHeaderHeight), s.Justify(s.Start), s.Padding(0, theme.SpaceTight)).
 			KeepFocus().Tooltip(pathTooltip).Expanded(expandedMemo.Get), func() {
 			cur := entryData.Peek()
 			if cur == nil {
@@ -685,6 +685,8 @@ func renderStickyFileHeader(
 			}
 		})
 
+		handoff := &mount.HandoffOnRemoval{PreventScroll: true}
+		handoff.Bind(toggle)
 		renderControls := func() {
 			ui.Row().Key("controls").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 				ui.Show(rowActionsRevealed, func() {
@@ -720,9 +722,9 @@ func renderStickyFileHeader(
 				})
 			})
 		}
-		ui.DynamicOn(selection.Get, func(sel diffLineSelection) {
-			if item := entryData.Peek(); sel.entry != nil && item != nil {
-				renderLineSelectionBar(state, model, o, item.file, item.identity, fileKey, sel.entry, sel.lines, toggle)
+		ui.DynamicOn(func() *changeDiffEntry { return selection.Get().entry }, func(entry *changeDiffEntry) {
+			if item := entryData.Peek(); entry != nil && item != nil {
+				renderLineSelectionBar(state, model, o, item.file, item.identity, fileKey, entry, selection, handoff)
 				return
 			}
 			renderControls()
