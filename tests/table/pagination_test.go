@@ -1594,3 +1594,47 @@ func TestPageNavCompactWindowAtZoom(t *testing.T) {
 		})
 	}
 }
+
+func TestPageBoundaryTransfersKeyboardFocus(t *testing.T) {
+	for _, kind := range []string{"PageNav", "Pagination"} {
+		t.Run(kind, func(t *testing.T) {
+			page := ui.NewSignal(1)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Button("Before")
+					if kind == "PageNav" {
+						table.PageNav(page.Get, 2, table.PageNavOptions{OnPageChange: func(i int) { page.Set(i) }})
+					} else {
+						table.Pagination(table.PageOptions{Page: page.Get, Total: prop.IntVal(2), PageSize: prop.IntVal(1), HasMore: func() bool { return page.Get() < 2 }, OnPrevious: func() { page.Set(1) }, OnNext: func() { page.Set(2) }})
+					}
+					ui.Button("After")
+				})
+			}, testkit.WithSize(520, 240))
+			h.SetLocale("en")
+			h.Frame()
+			for range 4 {
+				h.Key(0, ui.KeyTab)
+				if h.Focused("Next page") {
+					break
+				}
+			}
+			if !h.Focused("Next page") {
+				t.Fatal("next page unreachable")
+			}
+			h.KeyPress(0, ui.KeyEnter)
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
+			if page.Peek() != 2 || !h.Focused("Previous page") {
+				t.Fatalf("last page focus lost or repeated, page=%d", page.Peek())
+			}
+			h.Key(0, ui.KeyEnter)
+			if page.Peek() != 1 || !h.Focused("Next page") {
+				t.Fatalf("fresh Enter did not return to first page, page=%d", page.Peek())
+			}
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("After") {
+				t.Fatal("Tab did not leave pagination")
+			}
+		})
+	}
+}
