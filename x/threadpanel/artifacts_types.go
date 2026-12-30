@@ -95,7 +95,8 @@ type ArtifactsState struct {
 	// A revision without an ID uses its one-based position. If that position
 	// conflicts with an explicit ID, the map stores "" and only this
 	// ArtifactsState can recover the selected position. Missing or unknown
-	// selections fall back to the latest revision.
+	// selections fall back to the latest revision. Leaving a preview clears
+	// its entry without calling OnSelectVersion.
 	SelectedVersions map[string]string
 	// KindFilter restricts the deliverable list to a single ArtifactKind.
 	// An empty string displays all artifact kinds.

@@ -122,6 +122,7 @@ func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o Ar
 		var returnToList bool
 		back := func() {
 			returnToList = true
+			resetArtifactVersion(state, state.SelectedID)
 			state.DetailOpen = false
 			state.Refresh()
 		}
@@ -337,6 +338,9 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 			return
 		}
 		changed := state.SelectedID != id
+		if wide && changed {
+			resetArtifactVersion(state, state.SelectedID)
+		}
 		state.SelectedID = id
 		if openDetail {
 			state.DetailOpen = true
@@ -700,6 +704,12 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 	}).Key("older-version-banner").Style(s.NoShrink(true), s.Padding(theme.SpaceInline, theme.SpaceControl), s.BorderColor(warnBorder))
 }
 
+func resetArtifactVersion(state *ArtifactsState, id string) {
+	if state != nil && id != "" {
+		delete(state.SelectedVersions, id)
+	}
+}
+
 func setSelectedVersion(state *ArtifactsState, item Artifact, key string, onSelectVersion func(artifactID, revisionID string)) {
 	id, changed := state.revisionSelection.Select(&state.SelectedVersions, item.ID, key, len(item.Revisions), func(i int) string {
 		return item.Revisions[i].ID
@@ -947,6 +957,9 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 								}).Key(threadPanelSafeKey("sibling-", sibID)), func() {
 									defer state.Refresh()
 									changed := state.SelectedID != sibID
+									if changed {
+										resetArtifactVersion(state, state.SelectedID)
+									}
 									state.SelectedID = sibID
 									state.DetailOpen = true
 									if changed {
