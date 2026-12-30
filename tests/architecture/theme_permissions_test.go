@@ -59,7 +59,7 @@ var recipeReads = []readKey{
 	{"internal/uishared/themerecipe/base_navigation.go", "TreeSelectionFill", ruleComponentAppearanceBranch, "Traits.FlatRestingSurfaces", "p0.Traits.FlatRestingSurfaces", "60f28aacc1a1ee78b4f7d6d0/1", ""},
 	{"internal/uishared/themerecipe/base_navigation.go", "SelectionMark", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "270ec4bfb59821739762c534/5", ""},
 	{"internal/uishared/themerecipe/base_navigation.go", "TimelineMarker", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "2ae99ee6f1f86c73a50fdea8/1", ""},
-	{"internal/uishared/themerecipe/base_toggle.go", "CheckedToggle", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "e841d6c4e8b882af45325ea3/1", ""},
+	{"internal/uishared/themerecipe/base_toggle.go", "CheckedToggle", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "9b21cf9f9f203f40e304c938/1", ""},
 	{"internal/uishared/themerecipe/base_toggle.go", "ToggleFill", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceLight", "d2e48fd1b6ce5e5b6676fb2b/1", ""},
 	{"internal/uishared/themerecipe/base_toggle.go", "ToggleFeedback", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "b5e8f117c88432d490e04d74/1", ""},
 	{"internal/uishared/themerecipe/base_toggle.go", "ToggleLabel", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "732bc562886a29ad3a1bb1a3/2", ""},

@@ -50,13 +50,14 @@ func TestCopyButtonExpandLabelSuppressesDuplicateTooltipWhenExpanded(t *testing.
 	}
 }
 
-func TestToggleButtonOLEDActiveUsesBlackSurfaceAndCrispBorder(t *testing.T) {
+func TestToggleButtonOLEDActiveUsesSelectionSurfaceAndCrispBorder(t *testing.T) {
 	active := ui.NewSignal(true)
 	inactive := ui.NewSignal(false)
+	busy, disabled := ui.NewSignal(false), ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
-			button.ToggleButton(active, "Pinned", button.Options{})
-			button.ToggleButton(inactive, "Muted", button.Options{})
+			button.ToggleButton(active, "Pinned", button.Options{Style: button.Style{Busy: busy.Get}}).Disabled(disabled.Get)
+			button.ToggleButton(inactive, "Muted", button.Options{Style: button.Style{Busy: busy.Get}}).Disabled(disabled.Get)
 		})
 	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack))
 	tok := tt.Tokens().Peek()
@@ -64,15 +65,43 @@ func TestToggleButtonOLEDActiveUsesBlackSurfaceAndCrispBorder(t *testing.T) {
 	img := tt.Image()
 
 	btnOn := tt.MustAccessByRole(ui.RoleToggleButton, "Pinned")
-	wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
-	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
-
-	if got := img.RGBAAt(int(btnOn.Bounds.X+4), int(btnOn.Bounds.Y+4)); got != wantBlack {
-		t.Fatalf("OLED active toggle button interior = %v, want pure black %v", got, wantBlack)
+	r := btnOn.Bounds
+	checkFill := func(want s.Color) {
+		t.Helper()
+		tt.Advance(250 * time.Millisecond)
+		if got := tt.Image().RGBAAt(int(r.X+6), int(r.Y+r.H/2)); got != (color.RGBA{want.R, want.G, want.B, 255}) {
+			t.Fatalf("checked interior = %v, want %v", got, want)
+		}
 	}
-	if got := img.RGBAAt(int(btnOn.Bounds.X+btnOn.Bounds.W/2), int(btnOn.Bounds.Y)); got != wantWhite {
+	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
+	if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)); got != wantWhite {
 		t.Fatalf("OLED active toggle button top border = %v, want %v", got, wantWhite)
 	}
+	checkFill(tok.Selection.Surface)
+	center := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.MoveTo(center)
+	checkFill(tok.Selection.SurfaceHover)
+	tt.Press(center, 0)
+	checkFill(tok.Selection.SurfacePressed)
+	tt.Release(center)
+	tt.MoveTo(ui.Point{})
+	checkFill(tok.Surface.Canvas)
+	busy.Set(true)
+	active.Set(true)
+	checkFill(tok.Selection.Surface)
+	other := tt.MustAccessByRole(ui.RoleToggleButton, "Muted").Bounds
+	checkEdges := func() {
+		t.Helper()
+		img := tt.Image()
+		if img.RGBAAt(int(r.Center().X), int(r.Y)) == img.RGBAAt(int(other.Center().X), int(other.Y)) {
+			t.Fatalf("checked edge indistinguishable from off, busy=%v disabled=%v", busy.Peek(), disabled.Peek())
+		}
+	}
+	checkEdges()
+	busy.Set(false)
+	disabled.Set(true)
+	checkFill(tok.Disabled.Surface)
+	checkEdges()
 }
 
 func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T) {

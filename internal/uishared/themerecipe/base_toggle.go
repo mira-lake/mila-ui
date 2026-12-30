@@ -12,13 +12,10 @@ type CheckedPlan struct {
 }
 
 func CheckedToggle(tok *theme.Tokens, busy bool) CheckedPlan {
-	if tok.Traits.StrokeElevation {
-		return CheckedPlan{
-			Fill: tok.Surface.Canvas, Ink: tok.Text.Primary, Edge: tok.Text.Primary,
-			Hover: tok.Surface.Canvas, Pressed: tok.Surface.Canvas, Weight: s.FontWeight(s.Semibold),
-		}
-	}
 	face := CheckedPlan{Fill: tok.Selection.Surface, Ink: tok.Selection.Text, Edge: tok.Selection.Border}
+	if tok.Traits.StrokeElevation {
+		face.Ink, face.Edge, face.Weight = tok.Text.Primary, tok.Text.Primary, s.FontWeight(s.Semibold)
+	}
 	if busy {
 		face.Hover, face.Pressed = face.Fill, face.Fill
 		return face

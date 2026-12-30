@@ -60,9 +60,9 @@ func TestToggleAndRangeTraits(t *testing.T) {
 			hover, press := tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
 			var weight s.Attr
 			if stroke {
-				fill, ink, edge = tok.Surface.Canvas, tok.Text.Primary, tok.Text.Primary
-				hover, press, weight = fill, fill, s.FontWeight(s.Semibold)
-			} else if busy {
+				ink, edge, weight = tok.Text.Primary, tok.Text.Primary, s.FontWeight(s.Semibold)
+			}
+			if busy {
 				hover, press = fill, fill
 			}
 			if face.Fill != fill || face.Ink != ink || face.Edge != edge || face.Hover != hover || face.Pressed != press || face.Weight != weight {
