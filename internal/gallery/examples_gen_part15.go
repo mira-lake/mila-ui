@@ -843,6 +843,7 @@ sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
 	WorktreePeek:        sidebar.WorkspaceWorktreePeekOptions{Enabled: prop.True},
 	AnimateChanges:      true,
 	Scroll:              model.Scroll,
+	Filter:              &model.Filter,
 	Header:              renderSidebarTopBar, // quick search + composable view/filter menu
 	OnSelectSession: func(_, _, id string) {
 		model.SelectedID = id

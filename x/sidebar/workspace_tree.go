@@ -241,6 +241,11 @@ type WorkspaceTreeOptions struct {
 	ContentPadding [4]float32
 	// Scroll optionally binds external scroll position tracking for the middle scroll pane.
 	Scroll *ui.ScrollState
+	// Filter optionally pairs this tree with the [WorkspaceFilterState] passed
+	// to [WorkspaceSectionBar] so Down and Enter in the search input navigate
+	// into and open matching results in this tree. When nil, those keys stay
+	// with the host.
+	Filter *WorkspaceFilterState
 	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
 	// targeted project, worktree or session row when [WorkspaceState.Reveal] fires.
 	// Suppressed when reduced motion, disabled state, or a hidden window applies,
@@ -456,6 +461,16 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 	})
 	v.availability = overlay.TrackAvailability(root, disReader, nil)
 
+	if f := o.Filter; f != nil {
+		f.searchKeyID++
+		id := f.searchKeyID
+		f.searchKey = func(k ui.KeyEvent) bool { return v.handleSearchKey(k) }
+		ui.OnCleanup(func() {
+			if f.searchKeyID == id {
+				f.searchKey = nil
+			}
+		})
+	}
 	pad := workspacePadding(o)
 	mountTreePane(root, v.scroll, o.Header, o.Footer, s.Padding(pad[0], pad[1], pad[2], pad[3]), func(scroller ui.Element) {
 		v.scroller = scroller

@@ -242,6 +242,7 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 			pane := sidebar.WorkspaceTree(&d.Workspace, func() []sidebar.WorkspaceProject { return filtered.Get().projects }, sidebar.WorkspaceTreeOptions{
 				Label:               liveText(navWorkbenchCopy, "Name"),
 				SelectedID:          func() string { d.Filter.Track(); return d.SelectedID },
+				Filter:              &d.Filter,
 				ShowWorktrees:       cfg.showWorktrees,
 				RuntimeTagMode:      cfg.runtimeTagMode,
 				HideWorkerBadges:    cfg.hideWorkerBadges,

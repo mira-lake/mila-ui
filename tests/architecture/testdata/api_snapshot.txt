@@ -9718,6 +9718,7 @@ pkg x/sidebar
     field DisableReorder prop.Bool
     field ContentPadding [4]float32
     field Scroll *ui.ScrollState
+    field Filter *WorkspaceFilterState
     field RevealHighlight prop.Bool
     field Header func()
     field Footer func()

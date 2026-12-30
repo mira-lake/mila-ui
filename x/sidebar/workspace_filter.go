@@ -97,6 +97,8 @@ type WorkspaceFilterState struct {
 	fallbackPrefs WorkspacePrefs
 	lastFilterSig sidebarcore.FilterSignature
 	treeAdapter   workspaceTreeAdapter
+	searchKey     func(ui.KeyEvent) bool
+	searchKeyID   uint64
 }
 
 // Invalidate publishes direct edits to the search, menu or preference fields.

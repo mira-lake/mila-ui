@@ -415,6 +415,12 @@ func mountWorkspaceSectionSearch(state *WorkspaceFilterState, o WorkspaceSection
 				Size:               button.Small,
 				DisableEscapeClear: true,
 			})
+			editor.Element.OnKey(func(k ui.KeyEvent) bool {
+				if k.Mods != 0 || (k.Key != ui.KeyDown && k.Key != ui.KeyEnter) || !editor.Focused() || editor.Composing() || sidebarcore.NormalizeQuery(query.Peek()) == "" || state == nil || state.searchKey == nil {
+					return false
+				}
+				return state.searchKey(k)
+			})
 			editor.Focus()
 		})
 	})
