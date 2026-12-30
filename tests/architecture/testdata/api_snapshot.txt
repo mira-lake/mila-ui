@@ -8861,6 +8861,7 @@ pkg x/planreview
     field Title string
     field Markdown string
     field Phase Phase
+    field Action Action
     field Result string
     field Error string
     field AllowReject bool

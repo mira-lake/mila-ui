@@ -67,6 +67,7 @@ func TestReleaseOutsideAndCompleteDraft(t *testing.T) {
 	if !strings.Contains(d.Markdown, "Changed") || len(d.Comments) != 2 || d.Comments[0].Text != "Before" || d.Comments[1].Text != "After" || d.Comments[0].Start != 0 || d.Comments[1].End != len("Third paragraph") {
 		t.Fatalf("%+v", d)
 	}
+	republish(f.plan)
 	f.SettleFrames(3)
 	f.MustClick("Edit comment · Before")
 	f.SettleFrames(3)
@@ -78,6 +79,8 @@ func TestReleaseOutsideAndCompleteDraft(t *testing.T) {
 	if f.sent[1].Comments[0].Text != "Updated" {
 		t.Fatalf("%+v", f.sent[1])
 	}
+	republish(f.plan)
+	f.SettleFrames(3)
 	f.MustClick("Delete comment")
 	f.SettleFrames(3)
 	f.MustClick("Run plan")
@@ -129,7 +132,7 @@ func TestIncompleteFenceKeepsFocusAndBlocksDecision(t *testing.T) {
 	f.SettleFrames(3)
 	f.MustClick("Close panel")
 	f.SettleFrames(3)
-	if len(f.sent) != 0 || !f.visible.Peek() || !f.HasText("Close the code fence") {
+	if len(f.sent) != 0 || !f.visible.Peek() || !f.HasText("Close the unfinished block") {
 		t.Fatal("invalid draft escaped")
 	}
 	f.Key(ui.Ctrl, ui.KeyA)
@@ -176,5 +179,105 @@ func TestPanelKeepsReadingWidthWithMarkers(t *testing.T) {
 	}
 	if node, ok := f.AccessByRole(ui.RoleGroup, "Review"); !ok || node.Bounds.X < 440 {
 		t.Fatal("panel lost its accessible name")
+	}
+}
+
+func TestEscapeAfterLeavingDraft(t *testing.T) {
+	f := mountReview(t)
+	f.selectBlock("First paragraph", false, "Comment")
+	f.Type("Retain")
+	f.MustFocus("Close panel")
+	f.Key(0, ui.KeyEscape)
+	f.SettleFrames(4)
+	if !f.visible.Peek() || !f.HasText("Retain") {
+		t.Fatal("escape closed the panel or discarded the note")
+	}
+	f.Key(0, ui.KeyEnter)
+	f.SettleFrames(4)
+	if f.MustAccessByRole(ui.RoleTextField, "Edit block").Value != "First paragraph" {
+		t.Fatal("wrong focus")
+	}
+}
+
+func TestEmptyComment(t *testing.T) {
+	for _, done := range []bool{true, false} {
+		f := mountReview(t)
+		f.selectBlock("First paragraph", false, "Comment")
+		f.Type("Review")
+		f.MustClick("Done")
+		f.SettleFrames(4)
+		f.MustClick("Edit comment · Review")
+		f.SettleFrames(4)
+		f.Key(ui.Ctrl, ui.KeyA)
+		f.Type("   ")
+		f.SettleFrames(3)
+		if done {
+			f.MustClick("Done")
+			f.SettleFrames(3)
+		}
+		if f.HasText("1 comment") || f.HasText("Your feedback will be included") {
+			t.Error("counted empty comment")
+		}
+		f.MustClick("Run plan")
+		if len(f.sent) != 1 || len(f.sent[0].Comments) != 0 {
+			t.Errorf("empty comment in decision: %+v", f.sent)
+		}
+	}
+}
+
+func TestWholeBlockComment(t *testing.T) {
+	f := mountReview(t)
+	f.plan.Set(ready("Summary\n\n# Read **this**"))
+	f.SettleFrames(4)
+	b := f.MustFind("Read this")
+	f.ClickAt(ui.Point{X: b.X + 2, Y: b.Y + 8})
+	f.Key(ui.Ctrl, ui.KeyK)
+	f.SettleFrames(4)
+	f.Type("Check")
+	f.MustClick("Run plan")
+	if len(f.sent) != 1 || len(f.sent[0].Comments) != 1 || f.sent[0].Comments[0].Quote != "Read this" {
+		t.Fatalf("%+v", f.sent)
+	}
+}
+
+func TestEscapeWithoutCloseHandler(t *testing.T) {
+	p := ready("First")
+	var st planreview.State
+	h := testkit.New(t, func() { planreview.Panel(&st, planreview.PanelOptions{Plan: func() *planreview.Plan { return p }}) }, testkit.WithSize(400, 430))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	b := h.MustFind("First")
+	h.ClickAt(ui.Point{X: b.X + 2, Y: b.Y + 8})
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("Updated")
+	h.MustFocus("Done")
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	if !h.HasExactText("Updated") || h.HasExactText("Done") {
+		t.Fatal("draft not saved")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	h.MustAccessByRole(ui.RoleTextField, "Edit block")
+}
+
+func TestMarkerDuringEditDoesNotStealFocusLater(t *testing.T) {
+	f := mountReview(t)
+	p := f.plan.Peek()
+	if !f.state.Restore(p, planreview.Decision{ID: p.ID, Version: p.Version, Comments: []planreview.Comment{{Offset: 9, Quote: "First", End: 5, Text: "Feedback"}}}) {
+		t.Fatal("restore failed")
+	}
+	f.SettleFrames(4)
+	f.selectBlock("First paragraph", false, "Edit block")
+	f.MustClick("#1")
+	f.SettleFrames(3)
+	f.MustClick("Cancel")
+	f.SettleFrames(5)
+	for _, n := range f.AccessAll() {
+		if n.Name == "#1" && n.Focused {
+			t.Fatal("marker stole focus")
+		}
 	}
 }

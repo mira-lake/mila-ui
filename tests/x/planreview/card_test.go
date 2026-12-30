@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -164,4 +165,141 @@ func TestWritingUpdatesKeepDisclosureAndPress(t *testing.T) {
 	if h.MustAccessByRole(ui.RoleDisclosure, "Plan Review Your decision").Expanded {
 		t.Fatal("finishing the plan discarded the user's disclosure preference")
 	}
+}
+
+func TestPanelReturnsFocusToOpener(t *testing.T) {
+	f := mountReview(t)
+	f.MustClick("Close panel")
+	f.SettleFrames(4)
+	f.MustClick("Open plan")
+	f.SettleFrames(4)
+	f.MustClick("Close panel")
+	f.SettleFrames(4)
+	if !f.MustAccessByRole(ui.RoleButton, "Open plan").Focused {
+		t.Fatal("focus did not return to the opening control")
+	}
+}
+
+func TestOneDecisionPerPublication(t *testing.T) {
+	f := mountReview(t)
+	f.MustFocus("Run plan")
+	f.KeyRepeat(0, ui.KeyEnter)
+	if len(f.sent) > 0 {
+		t.Error("inherited repeat activated a decision")
+	}
+	f.MustClick("Run plan")
+	f.MustClick("Ask AI to revise")
+	if len(f.sent) != 1 || f.sent[0].Action != planreview.Execute {
+		t.Errorf("duplicate decisions: %+v", f.sent)
+	}
+	next := *f.plan.Peek()
+	next.Error = "Retry"
+	f.plan.Set(&next)
+	f.SettleFrames(4)
+	f.MustClick("Ask AI to revise")
+	if len(f.sent) != 2 || f.sent[1].Action != planreview.Revise {
+		t.Fatal("retry rejected")
+	}
+}
+
+func TestSubmittingProgress(t *testing.T) {
+	p := ready("Check")
+	p.Choices = []planreview.Choice{{Action: planreview.NewSession}}
+	live := ui.NewSignal(p)
+	var st planreview.State
+	sent := 0
+	h := testkit.New(t, func() {
+		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(d planreview.Decision) {
+			sent++
+			busy := *p
+			busy.Phase = planreview.Submitting
+			live.Set(&busy)
+		}})
+	}, testkit.WithSize(480, 480), testkit.WithReduceMotion(false))
+	h.SetLocale("en")
+	h.SettleFrames(4)
+	h.MustFocus("Run plan")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(5)
+	run := h.MustAccessByRole(ui.RoleButton, "Run plan")
+	if run.Disabled || !run.Busy || !run.Focused {
+		t.Errorf("run disabled=%v busy=%v focused=%v", run.Disabled, run.Busy, run.Focused)
+	}
+	if !h.MustAccessByRole(ui.RoleButton, "Ask AI to revise").Disabled || !h.MustAccessNamed("Run options").Disabled {
+		t.Fatal("other actions enabled")
+	}
+	before := testkit.CropRGBA(h.Image(), run.Bounds)
+	h.Advance(300 * time.Millisecond)
+	h.Frame()
+	if testkit.ImagesEqual(before, testkit.CropRGBA(h.Image(), run.Bounds)) {
+		t.Error("progress did not advance")
+	}
+	h.Key(0, ui.KeyEnter)
+	h.ClickAt(run.Bounds.Center())
+	if sent != 1 {
+		t.Fatalf("sent %d", sent)
+	}
+}
+
+func TestHostAction(t *testing.T) {
+	for _, tc := range []struct {
+		action         planreview.Action
+		button, result string
+	}{
+		{"", "Run plan", "Execution started"},
+		{planreview.NewSession, "Run plan", "Started in a new session"},
+		{"custom", "Run plan", "Execution started"},
+		{planreview.Revise, "Ask AI to revise", "Revision requested"},
+		{planreview.Reject, "Reject", "Rejected"},
+	} {
+		p := ready("Review")
+		p.AllowReject = true
+		p.Phase, p.Action = planreview.Submitting, tc.action
+		live := ui.NewSignal(p)
+		var st planreview.State
+		h := testkit.New(t, func() { planreview.Card(&st, planreview.CardOptions{Plan: live.Get}) }, testkit.WithSize(500, 430))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+		if !h.MustAccessByRole(ui.RoleButton, tc.button).Busy {
+			t.Errorf("missing progress on %q", tc.action)
+		}
+		next := *p
+		next.Phase = planreview.Decided
+		live.Set(&next)
+		h.SettleFrames(3)
+		h.MustAccessByRole(ui.RoleDisclosure, "Plan Review "+tc.result)
+	}
+}
+
+func TestCardIdleAndUnmount(t *testing.T) {
+	p := ready("Read")
+	p.Error = "Offline"
+	p.Choices = []planreview.Choice{{Action: planreview.NewSession}}
+	live := ui.NewSignal(p)
+	var st planreview.State
+	testkit.AssertStandardIdleAndUnmount(t, testkit.IdleUnmountConfig{
+		Width: 480, Height: 520, Locale: "en",
+		Build: func() {
+			planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(planreview.Decision) {}})
+		},
+		Interact: func(h *testkit.Harness) {
+			alert := false
+			for _, a := range h.AccessAll() {
+				alert = alert || a.Role == ui.RoleAlert
+			}
+			if !alert {
+				t.Fatal("missing submission alert")
+			}
+			h.MustClick("Overall feedback")
+			h.Type("Add a test")
+			h.Frame()
+			h.MustFocus("Run plan")
+		},
+		BeforeUnmount: func(h *testkit.Harness) {
+			busy := *p
+			busy.Phase, busy.Action = planreview.Submitting, planreview.Revise
+			live.Set(&busy)
+			h.Frame()
+		},
+	})
 }

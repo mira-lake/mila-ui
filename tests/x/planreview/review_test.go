@@ -20,13 +20,19 @@ func change(p *planreview.Plan, offset int, original, replacement string) planre
 	return planreview.Decision{ID: p.ID, Version: p.Version, Edits: []planreview.Edit{{Offset: offset, Original: original, Replacement: replacement}}}
 }
 
+func republish(live *ui.Signal[*planreview.Plan]) {
+	next := *live.Peek()
+	live.Set(&next)
+}
+
 func TestExactReplacement(t *testing.T) {
 	const src = "# Title  \r\n\r\nfirst\r\n\r\n- [x] a\r\n  - b\r\n\r\n~~~js\r\n1\r\n~~~\r\n\r\nlast  "
 	p := ready(src)
+	live := ui.NewSignal(p)
 	var st planreview.State
 	var got planreview.Decision
 	h := testkit.New(t, func() {
-		planreview.Card(&st, planreview.CardOptions{Plan: func() *planreview.Plan { return p }, OnDecide: func(d planreview.Decision) { got = d }})
+		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(d planreview.Decision) { got = d }})
 	}, testkit.WithSize(480, 500))
 	h.SetLocale("en")
 	off := strings.Index(src, "first")
@@ -34,6 +40,7 @@ func TestExactReplacement(t *testing.T) {
 		t.Fatal("unclosed fence")
 	}
 	for _, replacement := range []string{"two\n\nblocks", "", "first"} {
+		republish(live)
 		if !st.Restore(p, change(p, off, "first", replacement)) {
 			t.Fatal("missing block")
 		}
@@ -89,8 +96,8 @@ func TestVersionAndRetry(t *testing.T) {
 	h.Frame()
 	h.MustClick("Run plan")
 	h.Frame()
-	if !h.MustAccessByRole(ui.RoleButton, "Run plan").Disabled {
-		t.Fatal("still active")
+	if !h.MustAccessByRole(ui.RoleButton, "Run plan").Busy {
+		t.Fatal("missing progress")
 	}
 	retry := next
 	retry.Error = "Offline"
@@ -108,10 +115,11 @@ func TestVersionAndRetry(t *testing.T) {
 
 func TestSelectionAndRemount(t *testing.T) {
 	p := ready("echo echo\n\necho echo")
+	live := ui.NewSignal(p)
 	var st planreview.State
 	var got planreview.Decision
 	visible := ui.NewSignal(true)
-	read := func() *planreview.Plan { return p }
+	read := live.Get
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(440)).Children(func() {
@@ -149,6 +157,8 @@ func TestSelectionAndRemount(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	edit := func(value string) {
+		republish(live)
+		h.SettleFrames(3)
 		h.DragBetween(paragraph.X+3, y, paragraph.X+33, y, 6)
 		h.SettleFrames(4)
 		h.MustClick("Edit block")
@@ -297,6 +307,17 @@ func TestFeedbackAndHistoryLayout(t *testing.T) {
 	}
 	const counts = "1 edit · 1 comment"
 	narrow := h.MustFind(counts)
+	h.MustClick("Plan " + p.Title + " Revision requested")
+	h.SettleFrames(4)
+	total := 0
+	for _, n := range h.AccessAll() {
+		if n.Name == counts {
+			total++
+		}
+	}
+	if total != 1 {
+		t.Fatalf("got %d history summaries", total)
+	}
 	h.Resize(760, 480)
 	h.SettleFrames(3)
 	if wide := h.MustFind(counts); narrow.W != wide.W || narrow.X+narrow.W > 420 {
@@ -306,10 +327,11 @@ func TestFeedbackAndHistoryLayout(t *testing.T) {
 
 func TestRestoreAtomicRoundTrip(t *testing.T) {
 	p := ready("echo echo\n\n# Title")
+	live := ui.NewSignal(p)
 	var st planreview.State
 	var got planreview.Decision
 	h := testkit.New(t, func() {
-		planreview.Card(&st, planreview.CardOptions{Plan: func() *planreview.Plan { return p }, OnDecide: func(d planreview.Decision) { got = d }})
+		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(d planreview.Decision) { got = d }})
 	}, testkit.WithSize(440, 650))
 	h.SetLocale("en")
 	d := change(p, 0, "echo echo", "more echo echo")
@@ -319,12 +341,13 @@ func TestRestoreAtomicRoundTrip(t *testing.T) {
 	d.Comments = []planreview.Comment{
 		{Start: 10, End: 14, Quote: "echo", Text: "Second"},
 		{Offset: 11, Start: 0, End: 5, Quote: "Title", Text: "Heading"},
+		{Offset: 11, Start: 90, End: 95, Quote: "Unmatched", Text: "Preserve"},
 		{Offset: 11, Start: 18, End: 25, Quote: "Removed", Text: "Original", SourceChanged: true},
 	}
 	if !st.Restore(p, d) {
 		t.Fatal("valid restore failed")
 	}
-	send := func() planreview.Decision { h.SettleFrames(3); h.MustClick("Run plan"); return got }
+	send := func() planreview.Decision { republish(live); h.SettleFrames(3); h.MustClick("Run plan"); return got }
 	first := send()
 	if first.Markdown != "more echo echo\n\n# Title" || !first.Changed || first.Action != planreview.Execute || !reflect.DeepEqual(first.Comments, d.Comments) {
 		t.Fatalf("%+v", first)
@@ -341,8 +364,9 @@ func TestRestoreAtomicRoundTrip(t *testing.T) {
 		func(d *planreview.Decision) { d.Edits[0].Original = "wrong" },
 		func(d *planreview.Decision) { d.Edits[0].Offset = 1 },
 		func(d *planreview.Decision) { d.Edits = append(d.Edits, d.Edits[0]) },
-		func(d *planreview.Decision) { d.Comments[1].Quote = "wrong" },
-		func(d *planreview.Decision) { d.Comments[0].Start = 6 },
+		func(d *planreview.Decision) { d.Comments[1].Quote = "\xff" },
+		func(d *planreview.Decision) { d.Comments[0].Start = 15 },
+		func(d *planreview.Decision) { d.Comments[0].Start = -1 },
 		func(d *planreview.Decision) { d.Comments[1].Offset = 12 },
 	} {
 		bad := send()
@@ -413,8 +437,9 @@ func TestManyCommentsAndSubmitting(t *testing.T) {
 		t.Fatal("cannot restore notes")
 	}
 	h := testkit.New(t, func() {
-		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(planreview.Decision) {
+		planreview.Card(&st, planreview.CardOptions{Plan: live.Get, OnDecide: func(d planreview.Decision) {
 			next := *p
+			next.Action = d.Action
 			next.Phase = planreview.Submitting
 			live.Set(&next)
 		}})
@@ -429,7 +454,7 @@ func TestManyCommentsAndSubmitting(t *testing.T) {
 	h.SettleFrames(3)
 	after := h.MustAccessByRole(ui.RoleButton, "Ask AI to revise")
 	run := h.MustAccessByRole(ui.RoleButton, "Run plan")
-	if after.Bounds != before || !after.Busy || !after.Disabled || !run.Disabled || run.Busy {
+	if after.Bounds != before || !after.Busy || after.Disabled || !run.Disabled || run.Busy {
 		t.Fatalf("submission moved or lost actions: %v, %v, %v", before, after, run)
 	}
 }

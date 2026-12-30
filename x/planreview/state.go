@@ -53,11 +53,12 @@ type Choice struct {
 }
 
 // Plan is immutable. Publish a new pointer for each host update and a new
-// version for each replacement. Keep Markdown fixed after Writing.
+// version for each replacement. Keep Markdown fixed after Writing, including
+// when publishing Ready again after a failed submission.
 type Plan struct {
-	// ID identifies the plan across revisions.
+	// ID is required and identifies the plan across revisions.
 	ID string
-	// Version identifies this proposal.
+	// Version is required and identifies this proposal.
 	Version string
 	// Title names the plan.
 	Title string
@@ -65,6 +66,9 @@ type Plan struct {
 	Markdown string
 	// Phase controls availability and progress.
 	Phase Phase
+	// Action identifies the submitting or completed action in Submitting and
+	// Decided. The zero value displays Execute.
+	Action Action
 	// Result describes the completed decision.
 	Result string
 	// Error describes a submission failure in Ready.
@@ -91,9 +95,9 @@ type Edit struct {
 type Comment struct {
 	// Offset is the original byte start of the enclosing block.
 	Offset int
-	// Start is the inclusive rendered rune offset.
+	// Start is the inclusive rune offset within the first selected text.
 	Start int
-	// End is the exclusive rendered rune offset.
+	// End is exclusive within the last text and may precede Start across texts.
 	End int
 	// Quote is the exact selected text.
 	Quote string
@@ -128,38 +132,37 @@ type Decision struct {
 // The zero value is ready to use. Do not copy after use.
 type State struct {
 	current *review
+	sent    map[*Plan]bool
 }
 
 type block struct {
 	start, end int
 	original   string
 	text       *ui.Signal[string]
+	reader     ui.Element
 }
 
 type review struct {
-	pending             Action
-	writing             bool
-	nextID              int
-	id, version, source string
-	blocks              []*block
-	notes               *ui.Signal[[]*note]
-	overall             *ui.Signal[string]
-	scroll              *ui.ScrollState
-	active              *ui.Signal[*draft]
-	target              *ui.Signal[*note]
-	openButton          ui.Element
-	expanded            *ui.Signal[bool]
-	manual              bool
+	writing                bool
+	nextID                 int
+	id, version, source    string
+	blocks                 []*block
+	notes                  *ui.Signal[[]*note]
+	overall                *ui.Signal[string]
+	scroll                 *ui.ScrollState
+	active                 *ui.Signal[*draft]
+	openButton, busyButton ui.Element
+	expanded               *ui.Signal[bool]
+	manual                 bool
 }
 
 type note struct {
 	parts                []ui.SelectedText
-	plain, detached      bool
 	id                   int
 	block                *block
 	source               string
-	item                 annotation.Note
-	state                annotation.State
+	item                 Comment
+	text                 *ui.Signal[string]
 	reader, view, marker ui.Element
 	locate               func()
 }
@@ -184,7 +187,7 @@ func (s *State) bind(p *Plan) *review {
 		return r
 	}
 	if r == nil || r.id != p.ID || r.version != p.Version || r.source != p.Markdown || r.writing {
-		r = &review{id: p.ID, version: p.Version, source: p.Markdown, notes: ui.NewSignalFunc([]*note(nil), nil), overall: ui.NewSignal(""), scroll: ui.NewScrollState(), active: ui.NewSignal[*draft](nil), target: ui.NewSignal[*note](nil)}
+		r = &review{id: p.ID, version: p.Version, source: p.Markdown, notes: ui.NewSignalFunc([]*note(nil), nil), overall: ui.NewSignal(""), scroll: ui.NewScrollState(), active: ui.NewSignal[*draft](nil)}
 		if old := s.current; old != nil && old.id == p.ID && old.version == p.Version && strings.HasPrefix(p.Markdown, old.source) {
 			r.scroll = old.scroll
 			r.expanded, r.manual = old.expanded, old.manual
@@ -207,11 +210,26 @@ func (s *State) bind(p *Plan) *review {
 			for end < len(p.Markdown) && !strings.ContainsRune("\r\n", rune(p.Markdown[end])) {
 				end++
 			}
+			// The parser ends a Setext heading at its text. Only claim the
+			// underline if it lies before the next top-level block.
+			if b.Kind == parser.Heading {
+				limit := len(p.Markdown)
+				if b.Next < d.Len() {
+					limit = d.Block(b.Next).Start
+				}
+				if end < limit {
+					gap := strings.TrimPrefix(strings.TrimPrefix(p.Markdown[end:limit], "\r"), "\n")
+					line, _, _ := strings.Cut(gap, "\n")
+					if mark := strings.TrimSpace(line); mark != "" && strings.Trim(mark, "=-") == "" {
+						end = limit - len(gap) + len(strings.TrimSuffix(line, "\r"))
+					}
+				}
+			}
 			if n := len(r.blocks); n > 0 && start < r.blocks[n-1].end {
 				continue
 			}
 			src := p.Markdown[start:end]
-			r.blocks = append(r.blocks, &block{start, end, src, ui.NewSignal(src)})
+			r.blocks = append(r.blocks, &block{start: start, end: end, original: src, text: ui.NewSignal(src)})
 		}
 		s.current = r
 	}
@@ -220,11 +238,12 @@ func (s *State) bind(p *Plan) *review {
 
 func (b *block) replace(text string) bool {
 	if text != b.original {
-		d := parser.Parse(text)
-		for i := 1; i < d.Len(); i++ {
-			if x := d.Block(i); x.Fenced && x.Open {
-				return false
-			}
+		// A following paragraph must survive the replacement at the top level.
+		const tail = "\n\nBoundary"
+		d := parser.Parse(text + tail)
+		last := d.Block(d.Len() - 1)
+		if last.Parent != 0 || last.Kind != parser.Paragraph || last.Start != len(text)+2 {
+			return false
 		}
 	}
 	b.text.Set(text)
@@ -243,28 +262,37 @@ func (r *review) selection(b *block, parts []ui.SelectedText) *note {
 	if err != nil {
 		return nil
 	}
-	n := &note{block: b, source: b.text.Peek(), parts: slices.Clone(parts)}
-	n.plain = len(parts) == 1 && n.source == parts[0].Text && plainParagraph(n.source)
 	span := annotation.Range{Start: annotation.Position{Paragraph: paragraphs[0].ID, Offset: parts[0].Start}, End: annotation.Position{Paragraph: paragraphs[len(parts)-1].ID, Offset: parts[len(parts)-1].End}}
-	n.item.Range = span
-	n.item.Quote, _ = doc.Quote(span)
-	if n.state.Select(doc, span) != nil {
+	quote, err := doc.Quote(span)
+	if err != nil {
 		return nil
 	}
+	n := r.newNote(b, Comment{Offset: b.start, Start: span.Start.Offset, End: span.End.Offset, Quote: quote})
+	n.parts = slices.Clone(parts)
 	return n
 }
 
-func (r *review) collect(n *note, text string) bool {
-	n.state.SetDraft(text)
-	item, err := n.state.Collect()
-	if err != nil {
-		return false
-	}
+func (r *review) newNote(b *block, c Comment) *note {
 	r.nextID++
-	n.id = r.nextID
-	n.item = item
-	r.notes.Set(append(slices.Clone(r.notes.Peek()), n))
-	return true
+	return &note{id: r.nextID, block: b, source: b.text.Peek(), item: c, text: ui.NewSignal(c.Text)}
+}
+
+func (n *note) empty() bool { return strings.TrimSpace(n.text.Get()) == "" }
+
+func (r *review) comments() []*note {
+	notes := r.notes.Get()
+	for i, n := range notes {
+		if n.empty() {
+			out := slices.Clone(notes[:i])
+			for _, other := range notes[i+1:] {
+				if !other.empty() {
+					out = append(out, other)
+				}
+			}
+			return out
+		}
+	}
+	return notes
 }
 
 func (r *review) snapshot(a Action) Decision {
@@ -284,15 +312,13 @@ func (r *review) snapshot(a Action) Decision {
 	out.Markdown = src.String()
 	out.Changed = len(out.Edits) > 0
 	for _, n := range r.notes.Peek() {
-		item := n.current()
+		item := n.item
+		item.Text = n.text.Peek()
 		start, end, valid := n.position(n.block.text.Peek())
-		out.Comments = append(out.Comments, Comment{Offset: n.block.start, Start: start, End: end, Quote: item.Quote, Text: item.Comment, SourceChanged: !valid})
+		item.Start, item.End, item.SourceChanged = start, end, !valid
+		out.Comments = append(out.Comments, item)
 	}
 	return out
-}
-
-func (n *note) current() annotation.Note {
-	return ui.Untrack(func() annotation.Note { return n.state.Notes()[0] })
 }
 
 func plainParagraph(src string) bool {
@@ -303,17 +329,17 @@ func plainParagraph(src string) bool {
 // Preserve a plain-text range only if an entire side of the selection
 // survived intact. Searching for the quote alone could pick another copy.
 func (n *note) position(src string) (int, int, bool) {
-	a, b := n.item.Range.Start.Offset, n.item.Range.End.Offset
-	if n.detached {
+	a, b := n.item.Start, n.item.End
+	if n.item.SourceChanged {
 		return a, b, false
 	}
 	if src == n.source {
 		return a, b, true
 	}
-	if !n.plain || !plainParagraph(src) || strings.Count(src, n.item.Quote) != strings.Count(n.source, n.item.Quote) {
+	old := []rune(n.source)
+	if a >= b || b > len(old) || string(old[a:b]) != n.item.Quote || !plainParagraph(n.source) || !plainParagraph(src) || strings.Count(src, n.item.Quote) != strings.Count(n.source, n.item.Quote) {
 		return a, b, false
 	}
-	old := []rune(n.source)
 	prefix, suffix := strings.HasPrefix(src, string(old[:b])), strings.HasSuffix(src, string(old[a:]))
 	shift := utf8.RuneCountInString(src) - len(old)
 	if prefix && suffix && shift != 0 {
@@ -342,9 +368,9 @@ func (r *review) complete() bool {
 	}
 	text := d.text.Peek()
 	if d.selection != nil {
-		if strings.TrimSpace(text) != "" && !r.collect(d.selection, text) {
-			focus(d.input)
-			return false
+		if strings.TrimSpace(text) != "" {
+			d.selection.text.Set(text)
+			r.notes.Set(append(slices.Clone(r.notes.Peek()), d.selection))
 		}
 	} else if text != d.block.text.Peek() && !d.block.replace(text) {
 		d.invalid.Set(true)

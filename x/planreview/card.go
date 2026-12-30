@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -26,7 +27,9 @@ type CardOptions struct {
 	Plan func() *Plan
 	// OnOpen asks the host to reveal its panel.
 	OnOpen func()
-	// OnDecide must publish Submitting or a terminal plan before returning.
+	// OnDecide runs at most once per Plan pointer in this State. Publish
+	// Submitting or a terminal plan before returning. To retry after a
+	// failure, publish a new Ready pointer with the same ID and Version.
 	OnDecide func(Decision)
 }
 
@@ -75,14 +78,14 @@ func Card(st *State, o CardOptions) ui.Element {
 					return
 				}
 				r := st.bind(p)
-				r.card(p, l, o)
+				r.card(st, p, l, o)
 			}, samePlanView)
 		})
 	})
 	return root
 }
 
-func (r *review) card(p *Plan, l language, o CardOptions) {
+func (r *review) card(st *State, p *Plan, l language, o CardOptions) {
 	expanded := p.Phase != Replaced && p.Phase != Decided
 	if r.expanded == nil || !r.manual && r.expanded.Peek() != expanded {
 		r.expanded = ui.NewSignal(expanded)
@@ -108,9 +111,11 @@ func (r *review) card(p *Plan, l language, o CardOptions) {
 		status = p.Result
 		if status == "" {
 			switch {
-			case p.Phase == Replaced:
+			case p.Phase == Replaced || p.Action == Revise:
 				status = l.t("Revision requested", "已要求修改")
-			case r.pending == Reject:
+			case p.Action == NewSession:
+				status = l.t("Started in a new session", "已在新会话中开始执行")
+			case p.Action == Reject:
 				status = l.t("Rejected", "已拒绝")
 			default:
 				status = l.t("Execution started", "已开始执行")
@@ -121,7 +126,7 @@ func (r *review) card(p *Plan, l language, o CardOptions) {
 		Name: prop.Str(l.t("Plan", "计划")), Summary: prop.Str(p.Title),
 		Icon: icons.FileText(), IconTone: toolcall.IconThink, Style: toolcall.Outlined,
 		Status: prop.Str(status), Busy: prop.Flag(p.Phase == Writing || p.Phase == Submitting),
-		Failed: prop.Flag(failed), Succeeded: prop.Flag(p.Phase == Decided && r.pending != Reject),
+		Failed: prop.Flag(failed), Succeeded: prop.Flag(p.Phase == Decided && p.Action != Reject && p.Action != Revise),
 		Detail: func() { r.detail(p, l, o) },
 	}
 	if p.Phase == Replaced {
@@ -136,7 +141,7 @@ func (r *review) card(p *Plan, l language, o CardOptions) {
 	if p.Phase == Submitting || p.Phase == Ready && o.OnDecide != nil {
 		card.Actions = func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
-				r.decisions(o, p, l)
+				r.decisions(st, o, p, l)
 			})
 		}
 	}
@@ -165,7 +170,7 @@ func (r *review) detail(p *Plan, l language, o CardOptions) {
 		return ""
 	}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
 	if open != nil {
-		el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.AlignSelf(s.Start))
+		el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.AlignSelf(s.Start), s.PaddingStart(0))
 		r.openButton = el
 		ui.OnCleanup(func() {
 			if r.openButton == el {
@@ -176,7 +181,9 @@ func (r *review) detail(p *Plan, l language, o CardOptions) {
 	if p.Phase == Writing {
 		return
 	}
-	ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
+	if p.Phase != Replaced {
+		ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
+	}
 	r.feedback(l, p, open)
 	if p.Phase == Ready && p.Error != "" {
 		failureMessage(p.Error)
@@ -198,7 +205,7 @@ func (r *review) counts(l language) string {
 			parts = append(parts, fmt.Sprintf(l.t("%d edits", "改了 %d 处"), edits))
 		}
 	}
-	if n := len(r.notes.Get()); n > 0 {
+	if n := len(r.comments()); n > 0 {
 		if n == 1 && !l {
 			parts = append(parts, "1 comment")
 		} else {
@@ -209,44 +216,46 @@ func (r *review) counts(l language) string {
 }
 
 func (r *review) feedback(l language, p *Plan, open func()) {
-	ui.Show(func() bool { return len(r.notes.Get()) > 0 }, func() {
+	c := ui.Current()
+	notes := func() []*note {
+		if p.Phase == Ready {
+			return r.notes.Get()
+		}
+		return r.comments()
+	}
+	ui.Show(func() bool { return len(notes()) > 0 }, func() {
 		ui.ScrollView().Style(s.MaxHeight(176), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline)).Children(func() {
-				ui.For(r.notes.Get, func(n *note) int { return n.id }, func(n *note) {
+				ui.For(notes, func(n *note) int { return n.id }, func(n *note) {
 					n.view = ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Focusable()
 					view := n.view
 					bindFeedbackFlash(n, view)
 					n.view.Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Children(func() {
-							label := func() string { return fmt.Sprintf("#%d", slices.Index(r.notes.Get(), n)+1) }
+							label := func() string { return fmt.Sprintf("#%d", slices.Index(notes(), n)+1) }
 							button.Button(label, button.Options{Style: button.Style{Size: button.Compact}}).OnClick(func() {
-								r.target.Set(n)
 								if open != nil {
 									open()
 								}
-								if n.marker.Valid() {
-									focusMarker(n.marker)
-									r.target.Set(nil)
-								}
+								overlay.AfterLayout(c, func() {
+									if n.marker.Valid() {
+										focusMarker(n.marker)
+									}
+								})
 							})
 							ui.Text(n.item.Quote).Style(muted(), s.MaxLines(2), s.MinWidth(0), s.Grow(1)).TooltipTruncated()
 							if p.Phase == Ready {
 								label := l.t("Delete comment", "删除意见")
 								remove := button.IconButton(label, icons.Trash(), button.Style{Variant: button.Quiet, Size: button.Compact}).Tooltip(label)
-								mount.BindGuardedClick(remove, nil, func() {
-									notes := slices.Clone(r.notes.Peek())
-									if i := slices.Index(notes, n); i >= 0 {
-										r.notes.Set(slices.Delete(notes, i, i+1))
-									}
-								})
+								mount.BindGuardedClick(remove, nil, func() { r.remove(n) })
 							}
 						})
 						ui.Show(func() bool { return n.changed() }, func() { ui.Text(l.t("Source changed", "原文已修改")).Style(muted()) })
 						if p.Phase != Ready {
-							ui.Text(n.current().Comment)
+							ui.Text(n.text.Get)
 							return
 						}
-						editComment(n, l)
+						r.editComment(n, l)
 					})
 				})
 			})
@@ -264,7 +273,7 @@ func (r *review) feedback(l language, p *Plan, open func()) {
 }
 
 func failureMessage(text string) {
-	row := ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline), s.Align(s.Center))
+	row := ui.Row().Role(ui.RoleAlert).Style(s.Width(s.Fill), s.Gap(theme.SpaceInline), s.Align(s.Center))
 	row.Style(s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Text })))
 	row.Children(func() {
 		ui.Icon(icons.CircleAlert()).Style(s.Size(16), s.NoShrink(true))
@@ -272,30 +281,34 @@ func failureMessage(text string) {
 	})
 }
 
-func editComment(n *note, l language) {
+func (r *review) remove(n *note) {
+	notes := r.notes.Peek()
+	if i := slices.Index(notes, n); i >= 0 {
+		r.notes.Set(slices.Delete(slices.Clone(notes), i, i+1))
+	}
+}
+
+func (r *review) editComment(n *note, l language) {
 	c := ui.Current()
 	edit := ui.NewSignal(false)
-	value := ui.NewSignal(n.current().Comment)
+	value := n.text
 	var read ui.Element
 	label := l.t("Edit comment", "修改意见")
 	ui.DynamicOn(edit.Get, func(on bool) {
 		if !on {
-			read = button.Button(func() string {
-				if text := strings.TrimSpace(value.Get()); text != "" {
-					return label + " · " + text
-				}
-				return label
-			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
-				ui.Text(func() string {
-					if strings.TrimSpace(value.Get()) == "" {
-						return label
-					}
-					return value.Get()
-				}).Style(s.Width(s.Fill), theme.TextRoleStyle(theme.TextBody), s.LineHeight(1.5))
+			read = button.Button(func() string { return label + " · " + value.Get() }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
+				ui.Text(value.Get).Style(s.Width(s.Fill), theme.TextRoleStyle(theme.TextBody), s.LineHeight(1.5))
 			}}).Style(s.Width(s.Fill), s.Height(s.Auto), s.MinHeight(0), s.Padding(theme.SpaceMicro, 0), s.Justify(s.Start)).OnClick(func() { edit.Set(true) })
 			return
 		}
-		close := func() { edit.Set(false); overlay.AfterLayout(c, func() { focus(read) }) }
+		close := func() {
+			if n.empty() {
+				r.remove(n)
+				return
+			}
+			edit.Set(false)
+			overlay.AfterLayout(c, func() { focus(read) })
+		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceMicro)).OnKey(func(k ui.KeyEvent) bool {
 			if k.Key == ui.KeyEscape && k.Mods == 0 {
 				close()
@@ -303,44 +316,73 @@ func editComment(n *note, l language) {
 			}
 			return false
 		}).Children(func() {
-			input := textarea.TextArea(value, textarea.Options{Label: prop.Str(label), MinLines: 1, MaxLines: 4, Size: theme.ControlSmall}).OnChange(func() { n.state.Update(n.item.ID, value.Peek()) })
+			input := textarea.TextArea(value, textarea.Options{Label: prop.Str(label), MinLines: 1, MaxLines: 4, Size: theme.ControlSmall})
 			overlay.AfterLayout(c, func() { focus(input.Element) })
 			button.ActionGroup().Children(func() { smallAction(prop.Str(l.t("Done", "完成")), close) })
 		})
 	})
 }
 
-func (r *review) decisions(o CardOptions, p *Plan, l language) {
-	has := func() bool { return len(r.notes.Get()) > 0 || strings.TrimSpace(r.overall.Get()) != "" }
+func (r *review) decisions(st *State, o CardOptions, p *Plan, l language) {
+	has := func() bool { return len(r.comments()) > 0 || strings.TrimSpace(r.overall.Get()) != "" }
 	ui.Show(has, func() {
 		ui.Text(l.t("Your feedback will be included when you run the plan.", "开始执行时会一起带上意见。")).Style(muted())
 	})
 	ui.DynamicOn(has, func(feedback bool) {
 		busy := p.Phase == Submitting
 		blocked := p.Phase != Ready || p.ID == "" || p.Version == "" || o.OnDecide == nil
-		row := button.ActionGroup().Disabled(blocked)
+		row := button.ActionGroup()
 		send := func(a Action) {
-			if blocked || !row.Valid() || o.Plan() != p || !r.complete() {
+			if blocked || !row.Valid() || o.Plan() != p || st.sent[p] || !r.complete() {
 				return
 			}
-			r.pending = a
+			if st.sent == nil {
+				st.sent = make(map[*Plan]bool)
+			}
+			st.sent[p] = true
+			if notes := r.comments(); len(notes) != len(r.notes.Peek()) {
+				r.notes.Set(notes)
+			}
 			o.OnDecide(r.snapshot(a))
 		}
-		face := func(variant button.Variant, a Action) button.Options {
-			selected := r.pending == a || a == Execute && r.pending != Revise && r.pending != Reject
-			return button.Options{Style: button.Style{Size: button.Small, Variant: variant, Busy: prop.Flag(busy && selected)}, Progress: true}
+		selected := p.Action
+		if selected != Reject && selected != Revise {
+			selected = Execute
 		}
-		bind := func(el ui.Element, a Action) { mount.BindGuardedClick(el, nil, func() { send(a) }) }
+		face := func(variant button.Variant) button.Options {
+			return button.Options{Style: button.Style{Size: button.Small, Variant: variant}}
+		}
+		handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element { return []ui.Element{r.busyButton} }}
+		bind := func(el ui.Element, a Action, v button.Variant) {
+			if busy && selected == a {
+				// The standard busy lockout blurs the button. Keep focus on the
+				// replacement and mount progress without an activation handler.
+				el.Busy(true)
+				buttonface.AttachProgress(el, prop.True, buttonface.Style{Variant: buttonface.Variant(v), Size: button.Small}, nil, nil)
+				r.busyButton = el
+				ui.OnCleanup(func() {
+					if r.busyButton == el {
+						r.busyButton = ui.Element{}
+					}
+				})
+			} else if blocked {
+				el.Disabled(true)
+			} else {
+				handoff.Watch(el)
+				el.OnKey(mount.RepeatActivation)
+				mount.BindGuardedClick(el, nil, func() { send(a) })
+			}
+		}
 		row.Children(func() {
 			if p.AllowReject {
-				bind(button.Button(l.t("Reject", "拒绝"), face(button.Quiet, Reject)), Reject)
+				bind(button.Button(l.t("Reject", "拒绝"), face(button.Quiet)), Reject, button.Quiet)
 			}
 			ui.Spacer()
 			run, rev := button.Primary, button.Neutral
 			if feedback {
 				run, rev = rev, run
 			}
-			bind(button.Button(l.t("Ask AI to revise", "让 AI 再改一版"), face(rev, Revise)).Key("plan-revise"), Revise)
+			bind(button.Button(l.t("Ask AI to revise", "让 AI 再改一版"), face(rev)).Key("plan-revise"), Revise, rev)
 			var entries []menu.Entry
 			for _, ch := range p.Choices {
 				label := ch.Label
@@ -353,12 +395,13 @@ func (r *review) decisions(o CardOptions, p *Plan, l language) {
 			}
 			label := l.t("Run plan", "开始执行")
 			if len(entries) == 0 {
-				bind(button.Button(label, face(run, Execute)).Key("plan-run"), Execute)
+				bind(button.Button(label, face(run)).Key("plan-run"), Execute, run)
 				return
 			}
 			options := prop.Str(l.t("Run options", "执行方式"))
-			main, parts := button.SplitButton(ui.NewSignal(false), label, button.SplitOptions{Button: face(run, Execute), MenuLabel: options})
-			bind(main.Key("plan-run"), Execute)
+			main, parts := button.SplitButton(ui.NewSignal(false), label, button.SplitOptions{Button: face(run), MenuLabel: options})
+			bind(main.Key("plan-run"), Execute, run)
+			parts.Trigger.Disabled(blocked)
 			menu.BuildPopup(parts, []menu.MenuGroup{{ID: "execution", Items: entries}}, menu.Options{Placement: menu.BelowEnd, Label: options, OnAction: func(id string) { send(Action(id)) }}, true)
 		})
 	})
