@@ -285,7 +285,8 @@ The header button or scoped Ctrl/Cmd+F opens a compact query bar and focuses it.
 Literal, case-sensitive, non-overlapping matches include headings, prose,
 lists, table cells, link labels and code. Inline emphasis and link boundaries
 do not break a visible word. Search skips Markdown delimiters, link destinations,
-HTML comments, invisible inline anchors and blocks handled by `Native.Block`. It includes inline image
+block-level HTML comments, invisible inline anchors and blocks handled by `Native.Block`.
+Inline HTML comments appear verbatim and are searchable. Search includes inline image
 descriptions and the text of HTML and math fallback blocks. Matches stay
 within one block or table cell.
 

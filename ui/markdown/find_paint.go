@@ -695,7 +695,11 @@ func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerAction
 	})
 	slot.Children(func() {
 		codechrome.SearchFindBar(codechrome.SearchFindBarOptions{
-			Query:     localQuery,
+			Query: localQuery,
+			CaptureStep: func() func() bool {
+				doc, q := guards.actionStamp(), query.Peek()
+				return func() bool { return doc == guards.actionStamp() && q == query.Peek() }
+			},
 			Count:     find.st.findCountSignal().Get,
 			Active:    find.st.findCurrentSignal().Get,
 			NoMatches: i18n.Live(c, "markdownFindNoMatches"),
@@ -708,6 +712,12 @@ func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerAction
 			OnPrev: func() {
 				if allowAction() {
 					find.move(-1)
+				}
+			},
+			OnEscape: func() {
+				if allowAction() && find.active() {
+					find.escape.Take()
+					find.close(true)
 				}
 			},
 			OnClose: func() {
