@@ -97,3 +97,32 @@ func TestHeldEscapeClosesDirectoryOnly(t *testing.T) {
 		t.Fatal("fresh Escape did not dismiss dialog")
 	}
 }
+
+func TestDirectorySpacePagesWhileEnterActivatesOnce(t *testing.T) {
+	var state messagenav.State
+	n := 0
+	h := testkit.New(t, func() {
+		messagenav.Directory(&state, railTurns(40), messagenav.DirectoryOptions{
+			Options: messagenav.Options{OnNavigate: func(string) { n++ }},
+		})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
+	h.MustClick("Turn 0")
+	n = 0
+	holdKey(h.Tester, ui.KeyEnter)
+	if n != 1 {
+		t.Fatalf("held Enter navigated %d times", n)
+	}
+	h.KeyPress(0, ui.KeySpace)
+	for range 3 {
+		first := h.MustAccessByRole(ui.RoleListItem, "")
+		h.KeyRepeat(0, ui.KeySpace)
+		next := h.MustAccessByRole(ui.RoleListItem, "")
+		if first.Name == next.Name && next.UnclippedBounds.Y >= first.UnclippedBounds.Y {
+			t.Fatalf("Space did not page past %q", first.Name)
+		}
+	}
+	h.KeyRelease(0, ui.KeySpace)
+	if n != 1 {
+		t.Fatal("Space activated a row")
+	}
+}

@@ -280,7 +280,6 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				})
 
 				keys = overlay.TrackPreedit(editor, hub)
-				editor.OnKey(mount.RepeatEnter)
 				editor.OnTextKey(func(k ui.TextKey) bool {
 					return k.Key == ui.KeyEnter && keys.Composing(k)
 				})
@@ -601,7 +600,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if !alive || isDisabledNow() {
 				return false
 			}
-			if mount.RepeatActivation(ev) {
+			if mount.RepeatEnter(ev) {
 				return true
 			}
 			if ev.Mods == 0 && ev.Key == ui.KeyEscape && o.Search {
