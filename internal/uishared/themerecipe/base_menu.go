@@ -62,6 +62,13 @@ func MenuHold(tok *theme.Tokens, pal menucore.HoldPalette, hSpec menucore.HoldCo
 	})
 }
 
+// MenuHoldPrefix keeps a command prefix readable across the advancing wash.
+func MenuHoldPrefix(tok *theme.Tokens, ink, fill s.Color, pressed bool) s.Color {
+	panel := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+	row := theme.Composite(tok.MenuRowSurface(false, true, pressed), panel)
+	return FitInk(ink, theme.Composite(fill, row), theme.ContrastNormalText, tok.Text.Primary)
+}
+
 type MenuEntryPlan struct {
 	Background                                                      s.Attr
 	Cutout, Foreground, Secondary, Description, IconColor, CheckInk s.Color

@@ -76,7 +76,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 		render := ui.NewMemoFunc(func() *entryRenderSnap {
 			return p.entry(action(), sl, layout.Get(), disabled.Get())
 		}, nil)
-		var beforeChildren func()
+		var beforeChildren func() *menuHoldBinding
 		if sl.hold {
 			path := menucore.AppendActionPath(prefix, step)
 			spec := ui.NewMemoFunc(func() *holdItemSpec {
@@ -93,8 +93,8 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 				}
 				return next
 			}, func(a, b *holdItemSpec) bool { return *a == *b })
-			beforeChildren = func() {
-				bindHoldMenuItem(c, item, panel, holdHub, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
+			beforeChildren = func() *menuHoldBinding {
+				return bindHoldMenuItem(c, item, panel, holdHub, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
 					o.completeHold(path, sl.objectID, spec.Peek().duration)
 				})
 			}

@@ -38,7 +38,7 @@ func menuEntryContent(
 	pressed ui.Reader[bool],
 	subOpen ui.Reader[bool],
 	reduced ui.Reader[bool],
-	beforeChildren func(),
+	beforeChildren func() *menuHoldBinding,
 ) {
 	disabledReader := ui.NewMemo(func() bool { return snap.Get().disabled })
 	checkedValReader := ui.NewMemo(func() bool {
@@ -168,8 +168,9 @@ func menuEntryContent(
 	})
 
 	item.Children(func() {
+		var held *menuHoldBinding
 		if beforeChildren != nil {
-			beforeChildren()
+			held = beforeChildren()
 		}
 
 		if side != nil {
@@ -257,7 +258,17 @@ func menuEntryContent(
 							s.SingleLine(true),
 							s.Font(func() string { return tokens.Get().Typography.MonoFont }),
 							paintutil.CaptionSize(tokens),
-							s.TextColor(secondaryColor),
+							s.TextColor(func() s.Color {
+								ink := secondaryColor()
+								e := snap.Get().entry
+								if held == nil || e.Danger || e.Highlight != nil || held.readStart().IsZero() {
+									return ink
+								}
+								tok := tokens.Get()
+								down := readers.Flag(pressed)
+								wash := themerecipe.MenuHold(tok, holdPalette(tok), menucore.HoldColorSpec{Pressed: down})
+								return themerecipe.MenuHoldPrefix(tok, ink, fromRGBA8(wash.Fill), down)
+							}),
 						).AccessHidden(true)
 					})
 				})

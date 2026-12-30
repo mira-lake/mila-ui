@@ -212,6 +212,9 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-idle.png", entry.name, mode))
 				}
 
+				tt.MoveTo(r.Center())
+				tt.Advance(time.Second)
+				before := cloneRGBA(tt.Image())
 				// Press and compare 140ms vs 340ms frames: verify the advancing fill
 				// spans the full row height (not a 3 DIP bottom bar) and moves right.
 				tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
@@ -262,6 +265,22 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				if ratio := theme.ContrastRatio(textInk, got); ratio < theme.ContrastNormalText {
 					t.Fatalf("text contrast on filled band = %.2f (%v on %v), want >= 4.5:1", ratio, textInk, got)
 				}
+				if !entry.danger {
+					prefix, ok := tt.Find("/archive")
+					if !ok {
+						t.Fatal("missing command prefix")
+					}
+					strongest := 0.0
+					for y := int(prefix.Y); y < int(prefix.Y+prefix.H); y++ {
+						for x := int(prefix.X); x < int(prefix.X+prefix.W); x++ {
+							px := img340.RGBAAt(x, y)
+							strongest = max(strongest, theme.ContrastRatio(style.RGB(px.R, px.G, px.B), got))
+						}
+					}
+					if strongest < theme.ContrastNormalText {
+						t.Errorf("prefix contrast on held row = %.2f, want at least 4.5", strongest)
+					}
+				}
 				if shotDir != "" {
 					tt.Advance(200 * time.Millisecond)
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-540ms.png", entry.name, mode))
@@ -272,6 +291,13 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				tt.Advance(time.Second)
 				if entry.checked(s) {
 					t.Fatalf("early release dispatched %s", entry.itemKey)
+				}
+
+				if !entry.danger {
+					prefix, _ := tt.Find("/archive")
+					if _, maxY, _, _ := diffBoundsInRect(before, tt.Image(), prefix); maxY >= 0 {
+						t.Error("command prefix did not return to its original color after release")
+					}
 				}
 
 				// Full 600ms hold must dispatch exactly once.

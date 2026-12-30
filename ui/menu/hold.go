@@ -328,7 +328,7 @@ func bindHoldMenuItem(
 	reduced ui.Reader[bool],
 	anchorAvail func() bool,
 	onConfirm func(),
-) {
+) *menuHoldBinding {
 	item.KeepOpen()
 
 	item.Description(func() string {
@@ -609,6 +609,7 @@ func bindHoldMenuItem(
 			motion.RequestFrame(p, pace.Peek())
 		}
 	})
+	return binding
 }
 
 // The token watcher invalidates this cache. Transient painter overrides
