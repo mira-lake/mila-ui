@@ -133,6 +133,10 @@ func TestPlotActivationRepeat(t *testing.T) {
 		if len(hits) != 1 || hits[0] != "p0" || s.InspectedID() != "p2" {
 			t.Errorf("key %v activated %v inspected %q", k, hits, s.InspectedID())
 		}
+		tt.Key(0, k)
+		if len(hits) != 2 || hits[1] != "p2" {
+			t.Errorf("fresh %v activated %v", k, hits)
+		}
 	}
 }
 

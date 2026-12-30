@@ -343,6 +343,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		m.fly.Set(m.Fly)
 		change.Set(change.Peek() + 1)
 	}
+	var escape mount.EscapePress
 	root.OnKey(func(key ui.KeyEvent) bool {
 		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailablePeek() {
 			return false
@@ -358,11 +359,13 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		case !m.pressing:
 			return false
 		}
+		escape.Take()
 		m.cancelDrag()
 		m.hovering = false
 		m.refresh()
 		return true
 	})
+	escape.Bind(root)
 	root.Children(func() {
 		ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
 			if o.LeadingControls != nil {

@@ -21,6 +21,8 @@ import (
 type SearchFindBarOptions struct {
 	// Query binds the search text input. When nil, a local empty signal is used.
 	Query *ui.Signal[string]
+	// CaptureStep checks whether a pending navigation still targets the same search.
+	CaptureStep func() func() bool
 	// Count returns the total number of matches.
 	Count func() int
 	// Active returns the 1-based active match index (0 when no match is active).
@@ -38,7 +40,9 @@ type SearchFindBarOptions struct {
 	OnNext func()
 	// OnPrev steps to the previous match (invoked on Shift+Enter or previous button).
 	OnPrev func()
-	// OnClose dismisses the search bar (invoked on Escape or the close button).
+	// OnEscape overrides OnClose for a fresh Escape press.
+	OnEscape func()
+	// OnClose dismisses the search bar on Escape or a close button click.
 	OnClose func()
 	// OnFieldMount optionally receives the mounted text input element.
 	OnFieldMount func(*ui.TextInputElement)
@@ -117,9 +121,6 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 			if o.OnFieldMount != nil {
 				o.OnFieldMount(field)
 			}
-			if o.AutoFocus && field != nil && field.Valid() {
-				field.Focus()
-			}
 			if field != nil && field.Valid() {
 				field.OnKey(func(k ui.KeyEvent) bool {
 					if !alive {
@@ -127,10 +128,12 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					}
 					composing := preedit.Marked() || ui.Untrack(field.Composing)
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
-						if composing {
+						if composing || k.Repeat {
 							return true
 						}
-						if o.OnClose != nil {
+						if o.OnEscape != nil {
+							o.OnEscape()
+						} else if o.OnClose != nil {
 							o.OnClose()
 						}
 						return true
@@ -153,6 +156,10 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					}
 					return false
 				})
+				mount.IgnoreInheritedRepeat(field.Element)
+				if o.AutoFocus {
+					field.Focus()
+				}
 			}
 
 			closeBtn := smallIcon("codeBlockCloseFind", icons.X())
@@ -181,9 +188,16 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 				)
 
 			stepButton := func(key string, glyph *ui.SVG, run func()) {
-				btn := smallIcon(key, glyph).Disabled(navDisabled)
-				mount.BindGuardedClick(btn, func() bool { return alive && !ui.Untrack(navDisabled) }, func() {
-					if run != nil {
+				btn := smallIcon(key, glyph)
+				ui.Watch(navDisabled, func(off, _ bool) {
+					if off && ui.Untrack(btn.Focused) {
+						field.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+				btn.Disabled(navDisabled)
+				blocked := mount.GuardTargetRelease(btn, o.CaptureStep)
+				btn.OnClick(func() {
+					if !blocked() && alive && !ui.Untrack(navDisabled) && run != nil {
 						run()
 					}
 				})

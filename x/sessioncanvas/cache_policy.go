@@ -407,6 +407,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 				}
 				if o.OnChange != nil {
 					o.OnChange(next)
+					open.Set(state.MenuOpen)
 				}
 			},
 		}, true)

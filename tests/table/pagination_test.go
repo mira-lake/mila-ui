@@ -1594,3 +1594,116 @@ func TestPageNavCompactWindowAtZoom(t *testing.T) {
 		})
 	}
 }
+
+func TestPageBoundaryFocus(t *testing.T) {
+	for _, kind := range []string{"PageNav", "Pagination"} {
+		for _, action := range []string{"single", "held", "mouse", "busy", "reject", "shrink"} {
+			t.Run(kind+"/"+action, func(t *testing.T) {
+				watch := action == "busy" || action == "reject" || action == "shrink"
+				count, page, busy := ui.NewSignal(5), ui.NewSignal(1), ui.NewSignal(false)
+				want := []int{2, 3, 4, 5}
+				if watch {
+					count.Set(2)
+					want = want[:1]
+				}
+				var root ui.Element
+				var intents []int
+				var escaped int
+				request := func(i int) { intents = append(intents, i); page.Set(i) }
+				h := testkit.New(t, func() {
+					ui.Shortcut(0, ui.KeyEnter, func() {
+						if ui.Current().ShortcutRepeated() {
+							escaped++
+						}
+					})
+					ui.Watch(page.Get, func(next, _ int) {
+						if next != count.Peek() {
+							return
+						}
+						switch action {
+						case "busy":
+							busy.Set(true)
+						case "reject":
+							page.Set(1)
+						case "shrink":
+							count.Set(1)
+							page.Set(1)
+						}
+					})
+					ui.Column().Style(s.Padding(12)).Children(func() {
+						if kind == "PageNav" {
+							root = table.PageNav(page.Get, count.Get, table.PageNavOptions{Busy: busy.Get, OnPageChange: request})
+						} else {
+							root = table.Pagination(table.PageOptions{
+								Page: page.Get, Total: count.Get, PageSize: prop.IntVal(1), Busy: busy.Get,
+								HasMore:    func() bool { return page.Get() < count.Get() },
+								OnPrevious: func() { request(page.Peek() - 1) },
+								OnNext:     func() { request(page.Peek() + 1) },
+							})
+						}
+						ui.Button("After")
+					})
+				}, testkit.WithSize(520, 240), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+				checkOrdinaryFocus := func() {
+					t.Helper()
+					for _, node := range h.AccessAll() {
+						if node.Focusable && node.Role != ui.RoleButton {
+							t.Fatalf("unexpected focus target %q", node.Name)
+						}
+					}
+				}
+				checkOrdinaryFocus()
+				h.MustFocus("Next page")
+				switch action {
+				case "held":
+					h.KeyPress(0, ui.KeyEnter)
+					for range 5 {
+						h.KeyRepeat(0, ui.KeyEnter)
+					}
+					h.KeyRelease(0, ui.KeyEnter)
+				case "mouse":
+					for range 4 {
+						h.MustClick("Next page")
+					}
+				case "single":
+					for i := range 6 {
+						h.Key(0, ui.KeyEnter)
+						if i == 0 {
+							checkOrdinaryFocus()
+						}
+					}
+				default:
+					h.Key(0, ui.KeyEnter)
+				}
+				prev := h.MustAccessByRole(ui.RoleButton, "Previous page")
+				next := h.MustAccessByRole(ui.RoleButton, "Next page")
+				if !slices.Equal(intents, want) || escaped != 0 {
+					t.Fatalf("intents=%v escaped repeats=%d", intents, escaped)
+				}
+				switch action {
+				case "busy", "reject", "shrink":
+					if !prev.Disabled || next.Disabled != (action != "reject") {
+						t.Fatalf("disabled previous=%t next=%t", prev.Disabled, next.Disabled)
+					}
+				default:
+					if page.Peek() != 5 || !root.Focused() || prev.Disabled || !next.Disabled {
+						t.Fatalf("page=%d focus=%v", page.Peek(), root.Focused())
+					}
+					if action == "mouse" && root.FocusVisible() {
+						t.Fatal("mouse showed keyboard focus")
+					}
+					h.Key(0, ui.KeyTab)
+					if !h.Focused("Previous page") {
+						t.Fatal("Tab did not reach previous page")
+					}
+					h.Key(0, ui.KeyEnter)
+					if page.Peek() != 4 {
+						t.Fatal("previous page did not activate")
+					}
+				}
+			})
+		}
+	}
+}

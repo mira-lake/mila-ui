@@ -184,7 +184,7 @@ func (d *tabDragHost) cancelDrag(st *tabsState, settle, steal bool) {
 	d.targetIdx = -1
 	d.activeSlots = nil
 	d.hasLastWin = false
-	d.applyIdleSettle(st, st.peekSnapshot().list, reduced)
+	d.applyIdleSettle(st, reduced)
 	if st.listEl.Valid() {
 		st.listEl.Repaint()
 	}
@@ -403,7 +403,7 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			}
 			tabscore.ResolvePostCommitDrag(&d.core, tabItemList(items), rtl, reduced)
 		}
-		d.applyIdleSettle(st, items, reduced)
+		d.applyIdleSettle(st, reduced)
 		if st.listEl.Valid() {
 			st.listEl.Repaint()
 		}
@@ -430,7 +430,7 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		d.targetIdx = -1
 		d.activeSlots = nil
 		d.scheduleClearSuppression(st)
-		d.applyIdleSettle(st, items, reduced)
+		d.applyIdleSettle(st, reduced)
 		if st.listEl.Valid() {
 			st.listEl.Repaint()
 		}
@@ -558,7 +558,7 @@ func (d *tabDragHost) applyActiveDragPoses(st *tabsState, items []Item, cur int,
 	st.plucked.markDirty(st)
 }
 
-func (d *tabDragHost) applyIdleSettle(st *tabsState, items []Item, reduced bool) {
+func (d *tabDragHost) applyIdleSettle(st *tabsState, reduced bool) {
 	if !st.alive {
 		return
 	}
@@ -572,9 +572,9 @@ func (d *tabDragHost) applyIdleSettle(st *tabsState, items []Item, reduced bool)
 	}
 	var seededRow *tabRowRuntime
 	seededID := ""
-	for _, it := range items {
-		row := st.rowByID(it.ID)
-		action, residual := d.core.StepSettleItem(it.ID)
+	// A pending replacement can leave the previous rows mounted.
+	for id, row := range st.tabRows {
+		action, residual := d.core.StepSettleItem(id)
 		if row == nil || row.animX == nil {
 			continue
 		}
@@ -586,7 +586,7 @@ func (d *tabDragHost) applyIdleSettle(st *tabsState, items []Item, reduced bool)
 				row.animY.Animate(0, tabSettleSpring)
 			}
 			seededRow = row
-			seededID = it.ID
+			seededID = id
 		case tabscore.SettleFinish:
 			row.animX.Animate(0, tabSettleSpring)
 			if row.animY != nil && row.animY.Peek() != 0 {

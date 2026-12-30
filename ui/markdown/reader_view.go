@@ -101,11 +101,6 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 			}
 		})
 	}
-	if m.d.o.Find && !m.d.o.HideHeader && m.d.o.Streaming != nil && !viewOpts.ShareSelection {
-		// Give Tab a position to resume from without adding a normal stop.
-		v.Element.Focusable().TabStop(false).FocusRing(false)
-		mount.IgnoreInheritedRepeat(v.Element)
-	}
 	m.bindViewInput(v.Element)
 	ui.OnCleanup(func() {
 		if viewSig.Peek() == v {
@@ -116,7 +111,20 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[renderedSource], vi
 	m.bindNativeViewElement(v)
 }
 
+// Prepare the Tab position only for a handoff. A focusable container
+// would also capture clicks and arrow navigation in the surrounding row.
+func readerFocusTarget(root ui.Element) ui.Element {
+	return root.TabStop(false).FocusRing(false)
+}
+
 func (m *readerBodyMount) bindViewInput(root ui.Element) {
+	if m.d.o.Find || m.d.o.CopyCode {
+		mount.IgnoreInheritedRepeat(root)
+	}
+	if m.d.o.Find {
+		m.find.escape.Bind(root)
+	}
+
 	view := m.view
 	m.watchTableFit(root)
 	drag := mount.SelectionDrag()
@@ -470,7 +478,7 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 					}),
 				)
 				if copyCode {
-					buildFenceCopyButton(
+					btn := buildFenceCopyButton(
 						c,
 						st,
 						b.Code,
@@ -481,6 +489,17 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 						m.guards.actionStamp,
 						m.d.reducedMotion,
 					)
+					handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
+						if m.guards.isInactiveNow() {
+							return nil
+						}
+						if f := m.find.field; f != nil && f.Valid() && m.find.active() {
+							return []ui.Element{f.Element}
+						}
+						root, _ := m.currentView()
+						return []ui.Element{readerFocusTarget(root)}
+					}}
+					handoff.Watch(btn)
 				}
 			})
 		}

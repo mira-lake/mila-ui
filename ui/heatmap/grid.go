@@ -236,6 +236,7 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 
 				plot := chart.Plot(chart.Axes{}, func(area ui.Element) {
 					ctrl.areaEl = area
+					ctrl.escape.Bind(area)
 					area.FocusGroup(ui.Vertical)
 					mount.BindLabel(area, ctrl.o.Label)
 
@@ -408,12 +409,16 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 		cell.OnShortcut(0, ui.KeyLeft, func() { ctrl.moveWeek(date, -7) })
 		cell.OnShortcut(0, ui.KeyRight, func() { ctrl.moveWeek(date, 7) })
 		cell.OnKey(func(k ui.KeyEvent) bool {
+			if mount.RepeatActivation(k) {
+				return true
+			}
 			if k.Key != ui.KeyEscape || k.Mods != 0 {
 				return false
 			}
 			if !ctrl.alive || !ctrl.overlayAliveSig.Peek() {
 				return false
 			}
+			ctrl.escape.Take()
 			ctrl.dismissedSig.Set(date)
 			ctrl.resetReadoutImmediate()
 			return true
@@ -441,11 +446,15 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			if next&1 != 0 {
 				ctrl.focusedDateSig.Set(date)
 				if next&2 != 0 && ctrl.peekReadoutAvailable() {
+					ctrl.dismissedSig.Set("")
 					ctrl.keyboardReadoutSig.Set(true)
 					ctrl.readoutBlockedSig.Set(false)
 				}
 			} else if ctrl.focusedDateSig.Peek() == date {
 				ctrl.focusedDateSig.Set("")
+				if ctrl.dismissedSig.Peek() == date && ctrl.hoveredDateSig.Peek() != date {
+					ctrl.dismissedSig.Set("")
+				}
 			}
 		})
 

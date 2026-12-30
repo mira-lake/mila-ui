@@ -604,6 +604,7 @@ func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() 
 }
 
 // MetricStrip draws one horizontally scrolling row of selected readings.
+// Supply IDs explicitly. Zero-value options display no readings.
 func MetricStrip[V ui.ListValue[Metric]](metrics V, o MetricStripOptions) ui.Element {
 	return mountMetricStrip(readers.SplitList[Metric](metrics), o)
 }
