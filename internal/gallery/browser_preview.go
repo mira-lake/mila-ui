@@ -737,6 +737,8 @@ func (s *State) renderNamedPreview(id string) {
 				spinner.Spinner(spinner.Options{Size: size, Color: func() style.Color { return style.Palette.Text }}).Key(size)
 			}
 		})
+	case "plan-review":
+		planReviewPreview(s.locale)
 	case "ai-todo-popover":
 		c := ui.Current()
 		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12)).Children(func() {

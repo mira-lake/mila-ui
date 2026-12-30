@@ -127,6 +127,7 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 	})),
 	catalogIdentity("ToolCall-07", "Tool Card Appearance Settings", toolCallSettingsEntry()),
 	catalogIdentity("ToolCall-08", "Translated Thinking Card", toolCallThinkingEntry()),
+	catalogIdentity("PlanReview-01", "Plan Review", planReviewEntry()),
 	catalogIdentity("Todo-01", "AI Checklist Popover", todoCatalogEntry()),
 	catalogIdentity("TaskMonitor-01", "Background processes", taskmonitorCatalogEntry()),
 	catalogIdentity("Checklist-01", "Task Checklist", checklistCatalogEntry()),

@@ -1039,6 +1039,9 @@
   "PixelButton-01": [
     "// Primary pixel field action; the host owns the job and its result.\npixelbutton.Button(func() string {\n\tif model.Done.Get() {\n\t\treturn \"Summary ready\"\n\t}\n\treturn \"Generate summary\"\n}, pixelbutton.Options{\n\tIcon: func() *ui.SVG {\n\t\tif model.Done.Get() {\n\t\t\treturn icons.Check()\n\t\t}\n\t\treturn icons.Sparkles()\n\t},\n\tStyle: button.Style{\n\t\tSize: button.Small,\n\t\tBusy: model.Running.Get,\n\t},\n}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)\n\n// Motion and size variants sharing task availability\npixelbutton.Button(\"Run thread\", pixelbutton.Options{\n\tMotion: pixelbutton.Thread, // Diamond or Stars\n\tIcon:   icons.Sparkles,\n\tStyle: button.Style{\n\t\tSize: button.Large, // Small, Medium, or Large\n\t\tBusy: model.Running.Get,\n\t},\n}).Disabled(model.Unavailable.Get).OnClick(start)"
   ],
+  "PlanReview-01": [
+    "planreview.Card(state, planreview.CardOptions{Plan: plan.Get, OnOpen: func() { open.Set(true) }, OnDecide: decide})\nui.Show(open, func() {\n\tplanreview.Panel(state, planreview.PanelOptions{Plan: plan.Get, OnClose: func() { open.Set(false) }})\n})"
+  ],
   "ProgressRing-01": [
     "progressring.Ring(5, 3, progressring.Options{\n\tInProgress: func() int { return 1 },\n\tSize:       progressring.Large,\n\tCenter:     prop.Str(\"3\"),\n})"
   ],

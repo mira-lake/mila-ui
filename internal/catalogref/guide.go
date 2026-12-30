@@ -317,6 +317,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"textarea":             {"ui/textarea"},
 	"thread-info":          {"x/threadpanel"},
 	"timer":                {"ui/timer"},
+	"plan-review":          {"x/planreview"},
 	"todo":                 {"x/todo"},
 	"toggle":               {"ui/toggle"},
 	"toggle-group":         {"ui/button"},

@@ -501,6 +501,11 @@ pixelbutton.Button("Run thread", pixelbutton.Options{
 		Busy: model.Running.Get,
 	},
 }).Disabled(model.Unavailable.Get).OnClick(start)`, "examples/button/async.go", true
+	case "PlanReview-01":
+		return `planreview.Card(state, planreview.CardOptions{Plan: plan.Get, OnOpen: func() { open.Set(true) }, OnDecide: decide})
+ui.Show(open, func() {
+	planreview.Panel(state, planreview.PanelOptions{Plan: plan.Get, OnClose: func() { open.Set(false) }})
+})`, "examples/planreview/plan.go", true
 	case "ProgressRing-01":
 		return `progressring.Ring(5, 3, progressring.Options{
 	InProgress: func() int { return 1 },

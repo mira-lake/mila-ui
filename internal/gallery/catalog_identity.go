@@ -29,6 +29,7 @@ var navigationEnglishNames = map[string]string{
 	"列表与时间线":       "Lists & Timelines",
 	"相对时间":         "Relative Time",
 	"快捷键":          "Shortcuts",
+	"计划审阅":         "Plan Review",
 	"AI 任务清单":      "AI Todo List",
 	"后台进程":         "Background processes",
 	"任务清单":         "Task Checklist",

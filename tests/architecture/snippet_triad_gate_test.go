@@ -2483,6 +2483,7 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"x/taskcard":            {docsSlug: "task-card", skillSlug: "task-card", examplesDir: "taskcard"},
 	"x/taskmonitor":         {docsSlug: "task-monitor", skillSlug: "task-monitor", examplesDir: "taskmonitor"},
 	"x/threadpanel":         {docsSlug: "thread-info", skillSlug: "thread-info", examplesDir: "threadinfo"},
+	"x/planreview":          {docsSlug: "plan-review", skillSlug: "plan-review", examplesDir: "planreview"},
 	"x/todo":                {docsSlug: "todo", skillSlug: "todo", examplesDir: "todo"},
 	"x/toolcall":            {docsSlug: "tool-call", skillSlug: "tool-call", examplesDir: "toolcall"},
 	"x/turnchanges":         {docsSlug: "turn-changes", skillSlug: "turn-changes", examplesDir: "turnchanges"},
