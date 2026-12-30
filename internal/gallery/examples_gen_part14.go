@@ -425,36 +425,56 @@ table.DetailTable(orderedRows, func(p Project) string { return p.ID }, columns, 
 	case "TableOfContents-01":
 		return `// Retain model.Reader (markdown.State) and model.Directory (tableofcontents.State)
 // on the window model, and call Reset() on both when clearing the view.
-ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
-	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-		markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
-			Height:        460,
-			TrackHeadings: true,
-		})
-	})
-	items := ui.NewMemoFunc(func() []tableofcontents.Item {
-		var list []tableofcontents.Item
-		for _, h := range model.Reader.Headings() {
-			if h.Level >= 2 {
-				list = append(list, tableofcontents.Item{
-					ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
-				})
-			}
+root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+narrow := ui.NewMemo(func() bool {
+	w := root.Size().Get().Width
+	return w > 0 && w < 480
+})
+items := ui.NewMemoFunc(func() []tableofcontents.Item {
+	var list []tableofcontents.Item
+	for _, h := range model.Reader.Headings() {
+		if h.Level >= 2 {
+			list = append(list, tableofcontents.Item{
+				ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
+			})
 		}
-		return list
-	}, nil)
-	scroll := model.Reader.Scroll()
-	reading := ui.NewMemo(func() tableofcontents.Reading {
-		return tableofcontents.Reading{
-			Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20,
-			ActiveID: model.Reader.NavigationHeading(),
-		}
-	})
-	ui.Column().Style(style.Width(180), style.NoShrink(true)).Children(func() {
+	}
+	return list
+}, nil)
+scroll := model.Reader.Scroll()
+reading := ui.NewMemo(func() tableofcontents.Reading {
+	return tableofcontents.Reading{
+		Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20,
+		ActiveID: model.Reader.NavigationHeading(),
+	}
+})
+drawNav := func(h float32, w style.Length) {
+	ui.Column().Style(style.Width(w), style.NoShrink(true)).Children(func() {
 		tableofcontents.Navigation(&model.Directory, items.Get, reading.Get, tableofcontents.Options{
 			Label:      prop.Str("Table of contents"),
-			Height:     370,
+			Height:     h,
 			OnNavigate: func(id string) { model.Reader.ScrollToHeading(id, 20) },
+		})
+	})
+}
+drawReader := func() {
+	markdown.Reader(&model.Reader, source, markdown.ReaderOptions{
+		Height:        460,
+		TrackHeadings: true,
+	})
+}
+root.Children(func() {
+	ui.DynamicOn(narrow.Get, func(stacked bool) {
+		if stacked {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+				drawNav(160, style.Fill)
+				drawReader()
+			})
+			return
+		}
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(24)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(drawReader)
+			drawNav(370, style.Px(180))
 		})
 	})
 })`, "examples/tableofcontents/tableofcontents.go", true
@@ -866,29 +886,6 @@ textdiff.View(model.Comparison, textdiff.Options{
 	Description: prop.Str("Text comparison"),
 	FontSize:    16,
 	Display:     textdiff.Combined,
-})`, "examples/textdiff/textdiff.go", true
-	case "TextDiff-06":
-		return `// Compare large inputs once outside View, and retain model.Comparison.
-if model.Comparison == nil {
-	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
-	if err != nil {
-		ui.Text(err.Error()).Role(ui.RoleAlert)
-		return
-	}
-	model.Comparison = comparison
-}
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceTight)).Children(func() {
-	textdiff.View(model.Comparison, textdiff.Options{
-		Description: prop.Str("Text comparison"),
-		FontSize:    16,
-		Display:     textdiff.Combined,
-	})
-	if model.Comparison.Coarse() {
-		ui.Text("Showing coarse comparison for large input.").Style(
-			theme.TextRoleStyle(theme.TextCaption),
-			style.TextColor(style.Palette.TextMuted),
-		)
-	}
 })`, "examples/textdiff/textdiff.go", true
 	}
 	return "", "", false

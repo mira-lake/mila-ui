@@ -342,7 +342,7 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 			child := &entries[ch]
 			if child.Meta.Completed {
 				p.completedMark[ch] = compGen
-				if child.Meta.ID != "" && child.Relation == CollabRelationChildSession && child.Subscription == CollabSubscriptionSubscribed {
+				if child.Meta.ID != "" && IsCollabDispatchedRelation(child.Relation) && child.Subscription == CollabSubscriptionSubscribed {
 					collectLayer3(ch, wGen)
 				}
 				continue

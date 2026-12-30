@@ -648,7 +648,7 @@ func mountNavigation(
 					})
 				}
 
-				mountRow := func(rowKey string, item rowView, getView, peekView func() rowView) {
+				mountRow := func(rowKey string, item rowView, getView, peekView func() rowView) ui.Element {
 					get := func() rowView {
 						if getView != nil {
 							return getView()
@@ -718,9 +718,11 @@ func mountNavigation(
 						o.OnNavigate(id)
 					})
 					attachKeyNav(b, rowKey)
+					return b
 				}
 				if itemsVer != nil {
 					mount.ForStrings(func() []string { return getItems().keys }, func(rowKey string) {
+						var position int
 						var rv rowView
 						hasRV := false
 						rvVer := readers.VersionMemo(func() bool {
@@ -728,6 +730,7 @@ func mountNavigation(
 							idx, ok := its.indexByKey[rowKey]
 							var next rowView
 							if ok {
+								position = idx
 								item := its.items[idx]
 								activeVer.Get()
 								next = rowView{
@@ -745,7 +748,20 @@ func mountNavigation(
 							hasRV = true
 							return true
 						})
-						mountRow(rowKey, rowView{}, func() rowView { rvVer.Get(); return rv }, func() rowView { rvVer.Peek(); return rv })
+						b := mountRow(rowKey, rowView{}, func() rowView { rvVer.Get(); return rv }, func() rowView { rvVer.Peek(); return rv })
+						handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
+							if lane.disposed {
+								return nil
+							}
+							keys := peekItems().keys
+							if len(keys) == 0 {
+								return nil
+							}
+							row, _ := st.rowSlots.Get(keys[min(position, len(keys)-1)])
+							return []ui.Element{row}
+						}}
+						mount.IgnoreInheritedRepeat(b)
+						handoff.Watch(b)
 					})
 					return
 				}

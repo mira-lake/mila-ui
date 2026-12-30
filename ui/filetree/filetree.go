@@ -95,7 +95,7 @@ type State struct {
 	CWD string
 	// Query is the current search filter string; update mounted views with SetQuery.
 	Query string
-	// Selected is the currently selected node ID; update mounted views with SetSelected.
+	// Selected is the cursor node ID. Use Selection for the chosen items in a multi-select tree.
 	Selected string
 	// Nodes holds the current root snapshot; publish replacements with Replace.
 	Nodes []*FileNode
@@ -164,7 +164,7 @@ func (s *State) SetQuery(q string) {
 	s.bumpRev()
 }
 
-// SelectedValue returns the current selected node ID and subscribes reactive
+// SelectedValue returns the cursor node ID and subscribes reactive
 // readers to State updates. A nil receiver returns "".
 func (s *State) SelectedValue() string {
 	if s == nil {

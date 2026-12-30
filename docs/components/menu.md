@@ -187,10 +187,8 @@ hints. Escape and menu navigation remain native.
 
 ## Object/session composition
 
-`ActionItem.LeadingIcon` accepts a typed SVG and receives the same native
-highlight/soft glow as dropdown icons. It takes precedence over the existing
-`Icon` callback when both are provided; callers using only the callback retain
-their content. `Shortcut`, `TrailingIcon` and `Highlight` remain available
+`ActionItem.Icon` accepts a typed `*ui.SVG` and receives the same native
+highlight/soft glow as dropdown icons. `Shortcut`, `TrailingIcon` and `Highlight` remain available
 alongside Command/Icon. `ActionMenuOptions.HeaderIcon` and `MaxHeight`
 use the same header and panel owner. For this existing composition, zero
 MaxHeight preserves its viewport-constrained height; a positive value adds the
@@ -350,18 +348,18 @@ separate groups without turning every row into a card. Primary labels use
 14 DIP semibold text (600), headings use 12 DIP muted text, and icons are muted at rest, reaching primary ink when their native row
 is highlighted. The active appearance supplies the surface material.
 
-`TriggerIdentity` and `HeaderIdentity` independently accept `*MenuIdentity`.
+`TriggerIdentity` and `HeaderIdentity` independently accept `func() *menu.MenuIdentity`.
 The former replaces the ordinary trigger face with a 32 DIP avatar, name,
 optional detail and disclosure glyph; `Label` remains its accessible purpose.
 The latter replaces `Title`, `Detail` and `HeaderIcon` with a 36 DIP avatar and
 two-level identity header. Text truncates without changing the supplied identity.
-No resource is loaded by the menu: `badge.PresenceAvatarOptions.Image` remains
-a caller-owned native bitmap, with monogram/icon fallback from the existing
+No resource is loaded by the menu: `badge.AvatarItem.Image` on `MenuIdentity.Avatar` remains
+a caller-owned native `*ui.Bitmap`, with monogram/icon fallback from the existing
 avatar component. Trigger style variants are intended for ordinary buttons;
 identity triggers use a neutral face and preserve Disabled/Busy behavior.
 
-`menu.Entry.Avatar` replaces its leading icon slot with a 28 DIP avatar; Name,
-image and colors are supplied using `badge.PresenceAvatarOptions`. Size and
+`menu.Entry.Avatar` accepts `*badge.AvatarItem` and replaces its leading icon slot with a 28 DIP avatar; Name,
+image and colors are supplied on `badge.AvatarItem`. Size and
 decorative accessibility are owned by the menu. The row label supplies its name;
 any supplied presence is appended to the row description. Descriptions normally remain
 below the primary label. An explicit `AvatarItem.CutoutColor` overrides the presence ring background. An avatar and `Checked` show the check at the row end.
@@ -374,7 +372,7 @@ selection and exclusivity. `Children`
 takes precedence over selection; `Checked` takes precedence over `Selected`.
 Opening, highlighting, header content and avatar content dispatch no action.
 
-`Footer: []MenuFooterAction` adds a separated wrapping row of leaf commands.
+`Footer` (`func() []menu.MenuFooterAction`) adds a separated wrapping row of leaf commands.
 Footer IDs share the menu's action namespace and dispatch through `OnAction`.
 They are native menu items, **not independently tabbed buttons**: Up/Down,
 Home/End and typeahead traverse them after the body; Enter/Space activates and
@@ -424,9 +422,7 @@ only while highlighted. It requests no animation frames or persistent timer.
 Leading SVGs/checkmarks, optional trailing SVGs and footer-action SVGs share this
 paint treatment. Disabled entries never acquire it. Avatars, descriptive text,
 shortcut hints and submenu arrows retain their existing treatment. Custom and
-destructive highlight foregrounds remain authoritative. Legacy action icon
-callbacks inherit the row's muted/primary ink but are invoked only once and keep
-their caller-owned rendering, without a second blurred invocation.
+destructive highlight foregrounds remain authoritative.
 
 ## View and filter control menu
 

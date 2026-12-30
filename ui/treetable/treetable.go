@@ -290,15 +290,6 @@ func buildTreeTable(
 	var tbl *ui.TableElement[string, string]
 	var tableInView ui.Reader[bool]
 	var rtlReader ui.Reader[bool]
-	var syncRev uint64
-	lastRevSort := initSort
-	currentSyncRev := func() uint64 {
-		if curSort := sortSig.Peek(); curSort != lastRevSort {
-			lastRevSort = curSort
-			syncRev++
-		}
-		return st.structSeq + st.openSeq + syncRev
-	}
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	if st.hasPreparedDirty() {
@@ -468,7 +459,7 @@ func buildTreeTable(
 				}
 			})
 			attachGuides(container, st, key, tokens, rtlReader, peekMaxDepth, o.Selectable)
-			attachRowClick(container, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
+			attachRowClick(container, key, st, isDisabledNow, o.ExpandMode, submitKey)
 			container.Children(func() {
 				ui.Box().Style(
 					s.NoShrink(true),
@@ -569,11 +560,11 @@ func buildTreeTable(
 			if o.RetainCells || n.Depth > 0 {
 				attachGuides(container, st, key, tokens, rtlReader, peekMaxDepth, o.Selectable)
 			}
-			attachRowClick(container, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
+			attachRowClick(container, key, st, isDisabledNow, o.ExpandMode, submitKey)
 			container.Children(func() {
 				slot.mountPrefix(st, o.RetainCells, readMaxDepth, peekMaxDepth, func(depth int) ui.Element {
 					return mountDisclosureChevron(
-						c, st, key, rowID, depth, tokens, rtlReader, effectiveReduced, isDisabledNow, currentSyncRev, expandBranch,
+						c, st, key, rowID, depth, tokens, rtlReader, effectiveReduced, isDisabledNow, expandBranch,
 					)
 				})
 				body := ui.Row().Style(treeCol0BodyStyle, s.Justify(align))
@@ -598,7 +589,7 @@ func buildTreeTable(
 		}
 
 		body := ui.Row().Style(treeColBodyStyle, s.Justify(align))
-		attachRowClick(body, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
+		attachRowClick(body, key, st, isDisabledNow, o.ExpandMode, submitKey)
 		bindRowDisabled(body)
 		body.Children(func() {
 			if cell != nil && !st.tree.Closed() {
@@ -692,15 +683,6 @@ func buildTreeTable(
 	tableInView = tbl.Element.InView(ui.InViewOptions{})
 	rtlReader = mount.WatchRTL(c, tbl.Element)
 	tbl.Element.Disabled(closedSig.Get)
-
-	// Invalidate in-flight pointer activations when table closes or becomes disabled.
-	readers.WatchBool(func() bool {
-		return closedSig.Get() || effDis.Get()
-	}, func(dis, prev bool) {
-		if dis && !prev {
-			syncRev++
-		}
-	})
 
 	// Synchronize flattened visible rows reactively whenever structure, sort, or
 	// open disclosures change.
@@ -864,8 +846,13 @@ func buildTreeTable(
 	var (
 		bareKey    string
 		bareClicks int
-		bareSync   uint64
+		bareAction rowAction
 	)
+	readers.WatchBool(effDis.Get, func(dis, _ bool) {
+		if dis {
+			bareKey = ""
+		}
+	})
 	mount.ObserveInput(tbl.Rows.Element, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
@@ -876,12 +863,12 @@ func buildTreeTable(
 			if k := trailingRowAt(ev.X, ev.Y); k != "" {
 				bareKey = k
 				bareClicks = ev.Clicks
-				bareSync = currentSyncRev()
+				bareAction = st.rowAction(k)
 			}
 		case ui.InputPointerUp:
-			k, clicks, sync := bareKey, bareClicks, bareSync
+			k, clicks := bareKey, bareClicks
 			bareKey = ""
-			if k == "" || ev.Button != 0 || ev.Canceled || isDisabledNow() || sync != currentSyncRev() {
+			if k == "" || ev.Button != 0 || ev.Canceled || bareAction != st.rowAction(k) {
 				return
 			}
 			if trailingRowAt(ev.X, ev.Y) != k {

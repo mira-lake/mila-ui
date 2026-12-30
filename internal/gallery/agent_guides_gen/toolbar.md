@@ -40,7 +40,7 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 ## Layout & Sizing
 
 - `Options.Width <= 0` uses `s.Width(s.Fill)` and adapts reactively to the toolbar's pre-transform layout box width. In a horizontal `ui.Row` with siblings, wrap the toolbar in a `s.Grow(1)` + `s.MinWidth(0)` slot or pass a positive `Options.Width` budget in DIP.
-- `Options.Chrome` adds a padded bordered frame (dropping padding and border when a positive budget cannot fit the frame). With a positive `Width`, `toolbar.AlignStart` applies `s.MaxWidth(Width)` to wrap to contents within the budget, and `toolbar.AlignEnd` applies `s.Width(Width)`.
+- `Options.Chrome` adds a padded bordered frame (dropping padding and border when a positive budget cannot fit the frame). With a positive `Width`, `Options.Chrome: true` combined with `toolbar.AlignStart` applies `s.MaxWidth(Width)` to wrap to contents within the budget; other positive-`Width` combinations (including `Chrome: false` or `toolbar.AlignEnd`) apply a fixed `s.Width(Width)`.
 
 ## Related & Next Hop
 

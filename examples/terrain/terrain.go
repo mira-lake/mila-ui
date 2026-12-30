@@ -11,7 +11,21 @@ import (
 type Model struct {
 	Chart       terrain.ActivityTerrainState
 	Unit        *ui.Signal[string]
+	Loading     prop.Bool
+	Error       prop.Text
 	Initialized bool
+}
+
+// PublishMetric adopts a metric's hourly snapshot and updates Unit atomically on success.
+func (m *Model) PublishMetric(unit string, days [7]string, hours []terrain.TerrainHour) error {
+	if err := m.Chart.Replace(days, hours); err != nil {
+		return err
+	}
+	m.Initialized = true
+	if m.Unit != nil {
+		m.Unit.Set(unit)
+	}
+	return nil
 }
 
 // ActivityTerrain01 demonstrates a weekly 3D activity terrain with host metric controls.
@@ -19,26 +33,17 @@ type Model struct {
 //mila:example ActivityTerrain-01
 func ActivityTerrain01(
 	model *Model,
-	hours []terrain.TerrainHour,
 	formatQuantity func(float64) string,
 	drawMetricChoices func(),
 	openHour func(string),
 ) {
-	// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
-	// Adopt host snapshots outside rendering; omitted coordinates remain unknown, while explicit zero means no activity.
-	if !model.Initialized {
-		days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-		if err := model.Chart.Replace(days, hours); err == nil {
-			model.Initialized = true
-		}
-	}
-
-	// In the view; the host owns timezone aggregation and real data reads.
+	// Retain model.Chart and model.Unit on the window model; initialize and switch metrics
+	// through model.PublishMetric so model.Unit updates only after model.Chart.Replace succeeds.
 	terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 		Unit:            model.Unit.Get,
 		ShowSummary:     true,
 		FormatValue:     formatQuantity,
-		LeadingControls: drawMetricChoices, // Update model.Unit when the host adopts another metric.
+		LeadingControls: drawMetricChoices,
 		OnSelect:        func(hour terrain.TerrainHour) { openHour(hour.ID) },
 	}).Label("Weekly activity terrain")
 }
@@ -116,13 +121,13 @@ func ActivityTerrain04(
 		}
 	}
 
-	// In the view; the host owns timezone aggregation and real data reads.
+	// In the view; bind model.Loading (prop.Bool) and model.Error (prop.Text) to host refresh status.
 	terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 		Unit:        prop.Str("Sessions"),
 		ShowSummary: true,
 		FormatValue: formatQuantity,
-		Loading:     prop.False,
-		Error:       prop.Str(""),
+		Loading:     model.Loading,
+		Error:       model.Error,
 		OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
 	}).Label("Weekly activity terrain")
 }

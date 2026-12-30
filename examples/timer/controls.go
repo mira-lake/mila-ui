@@ -74,6 +74,9 @@ func Timer06(model *Model) {
 			duration, phase := max(0, total-elapsed), clock.Phase
 			if duration == 0 {
 				phase = timer.Finished
+				if clock.Phase == timer.Running {
+					model.Clock.Set(Clock{Elapsed: total, Phase: timer.Finished})
+				}
 			} else if phase == timer.Running && duration <= 5*time.Second {
 				phase = timer.Ending
 			}

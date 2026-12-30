@@ -45,7 +45,7 @@ Chaining `.Disabled(...)`, and `ReadOnly` / `Invalid` (`prop.Bool`) retain nativ
 still be selected and copied. An enabled standalone textarea with `Invalid`
 set uses the active appearance's `Status.Danger.Mark` for its border. The
 disabled style takes precedence. Supply an error explanation when appropriate.
-Hiding or disabling the field or an ancestor during IME composition commits the pending text on blur. To discard it on desktop, set `textarea.Options.ReadOnly` first, or call `field.InputMethod(false)` and re-enable input methods when editing resumes. The SDK ignores `InputMethod` in browsers and on iOS and Android.
+Hiding or disabling the field or an ancestor during IME composition commits the pending text on blur. To discard it on desktop, let `textarea.Options.ReadOnly` flush first (calling `ui.Flush()` if disabling or hiding in the same callback), or call `field.InputMethod(false)` and re-enable input methods when editing resumes. The SDK ignores `InputMethod` in browsers and on iOS and Android.
 
 For composite surfaces that draw their own frame (such as a message composer),
 set `Borderless: true`. This returns the raw native multiline editor directly
@@ -84,7 +84,11 @@ Enter inserts a newline. Selection, copy/paste, undo/redo, focus and caret revea
 are native. Width, height and demo setting changes preserve the mounted editor.
 This control installs no sending shortcut or callback and never clears a draft
 on behalf of the caller. It imposes no character limit by default; callers may
-set `MaxLength` (or wrap in `ui.DynamicOn` if the limit changes).
+set `MaxLength` and update a live limit on the returned `*ui.TextAreaElement`
+via `ed.MaxLength(n)` inside `ui.Watch` rather than remounting with
+`ui.DynamicOn` (remounting during IME composition drops undo history). Lowering
+`MaxLength` caps new edits but does not truncate existing undo/redo snapshots,
+so validate hard UTF-16 limits before committing.
 
 The host owns the current draft and its object/window identity. It may explicitly
 replace text with `draft.Set(text)`. Wrap in `ui.DynamicOn` to switch draft

@@ -112,8 +112,10 @@ Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button tha
 opens an anchored search popover listing open tabs and optional
 `RecentlyClosed` entries (`func() []TabSearchEntry`, each carrying `ID`, `Label`,
 `Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
-`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`) while the
-search trigger is visible in view; clicking non-focusable regions inside the
+`Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`) while
+enabled, the search trigger is visible in view, focus is within the `Tabs`
+subtree, and the focused element does not take text input (register a host
+window shortcut if workspace-wide triggering is needed); clicking non-focusable regions inside the
 popover keeps `Escape` clearing a non-empty query first before closing and
 returning focus to the search trigger. Supply
 `Item.Subtitle` for secondary disambiguating metadata (such as owning session

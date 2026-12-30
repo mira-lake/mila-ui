@@ -4,6 +4,77 @@ package gallery
 
 func compiledGalleryExamplePart16(code string) (string, string, bool) {
 	switch code {
+	case "WorkspaceTree-02":
+		return `if model.Scroll == nil {
+	model.Scroll = ui.NewScrollState()
+}
+showWorktrees := ui.NewSignal(model.Prefs.ShowWorktrees())
+ui.Watch(func() bool {
+	model.Filter.Track()
+	return model.Prefs.ShowWorktrees()
+}, func(show, _ bool) { showWorktrees.Set(show) })
+settings.Page(settings.PageOptions{MaxWidth: 720, Gap: 16}, func() {
+	settings.Section(settings.SectionOptions{
+		Title:       prop.Str("Hierarchy and status dots"),
+		Description: prop.Str("Control worktree grouping and resting dot density."),
+	}, func(s *settings.Scope) {
+		s.Row(settings.RowOptions{
+			Title:       prop.Str("Show Git worktrees"),
+			Description: prop.Str("Group sessions under their checked-out worktree branches."),
+		}, func() {
+			toggle.Switch(showWorktrees, toggle.SwitchOptions{
+				Label: prop.Str("Show Git worktrees"),
+			}).OnChange(func() {
+				model.Prefs.HideWorktrees = !showWorktrees.Peek()
+				model.Filter.Invalidate()
+			})
+		})
+		s.Row(settings.RowOptions{
+			Title:       prop.Str("Status display"),
+			Description: prop.Str("Minimal leaves resting rows blank and keeps unread cues on the left."),
+		}, func() {
+			segmented.Segmented(dotSemantics, []segmented.SegmentOption{
+				{ID: "full", Label: "Full"},
+				{ID: "minimal", Label: "Minimal"},
+			}, segmented.Options{
+				Label: prop.Str("Status display"),
+				Size:  button.Small,
+			})
+		})
+	})
+})
+
+type treePrefs struct {
+	showWorktrees bool
+	semantics     session.DotSemantics
+}
+readPrefs := func() treePrefs {
+	model.Filter.Track()
+	sem := session.DotFull
+	if dotSemantics.Get() == "minimal" {
+		sem = session.DotMinimal
+	}
+	return treePrefs{
+		showWorktrees: model.Prefs.ShowWorktrees(),
+		semantics:     sem,
+	}
+}
+ui.DynamicOn(readPrefs, func(cfg treePrefs) {
+	sidebar.WorkspaceTree(&model.Workspace, func() []sidebar.WorkspaceProject {
+		model.Filter.Track()
+		return visibleProjects()
+	}, sidebar.WorkspaceTreeOptions{
+		Label:              prop.Str("Workspace Navigation"),
+		SelectedID:         func() string { model.Filter.Track(); return model.SelectedID },
+		ShowWorktrees:      cfg.showWorktrees,
+		StatusDotSemantics: cfg.semantics,
+		Scroll:             model.Scroll,
+		OnSelectSession: func(_, _, id string) {
+			model.SelectedID = id
+			model.Filter.Invalidate()
+		},
+	}).Style(style.Width(340), style.Height(360))
+})`, "examples/sidebar/project_navigation_workspace.go", true
 	case "WorktreeActionMenu-01":
 		return `// Retain one *menu.ActionMenuState per worktree ID and window; call Dismiss() to close active popups.
 sidebar.WorktreeActionMenu(model.WorktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{

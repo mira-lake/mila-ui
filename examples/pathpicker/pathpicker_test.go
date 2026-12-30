@@ -33,6 +33,19 @@ func TestPathPickerExamplesSmoke(t *testing.T) {
 		if !model.Open.Peek() || !tt.HasText("mila-ui") {
 			t.Fatalf("dialog did not load directory: open=%v texts=%v", model.Open.Peek(), tt.Texts())
 		}
+		nfBtn, ok := tt.AccessByRole(ui.RoleButton, "New Folder")
+		if !ok || nfBtn.Disabled {
+			t.Fatalf("expected enabled New Folder button in PathPicker-01, got ok=%v node=%+v", ok, nfBtn)
+		}
+		tt.ClickAt(nfBtn.Bounds.Center())
+		tt.Frame()
+		tt.Type("fresh-service")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if !tt.HasText("fresh-service") || len(model.Created["~"]) != 1 {
+			t.Fatalf("New Folder did not create directory: created=%+v texts=%v", model.Created, tt.Texts())
+		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		if model.Open.Peek() {
@@ -57,7 +70,8 @@ func TestPathPickerExamplesSmoke(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		if _, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace directory"); !ok {
+		cb, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+		if !ok {
 			t.Fatal("missing Workspace directory combobox")
 		}
 		if err := tt.Click("Browse"); err != nil {
@@ -67,7 +81,65 @@ func TestPathPickerExamplesSmoke(t *testing.T) {
 		if !tt.HasText("mila-ui") {
 			t.Fatalf("PathPicker-02 browse dialog missing directory entry: texts=%v", tt.Texts())
 		}
+		nfBtn, ok := tt.AccessByRole(ui.RoleButton, "New Folder")
+		if !ok || nfBtn.Disabled {
+			t.Fatalf("expected enabled New Folder button in PathPicker-02 dialog, got ok=%v node=%+v", ok, nfBtn)
+		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
+
+		tt.ClickAt(cb.Bounds.Center())
+		tt.Frame()
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("~/workspaces/newdir")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if model.Adopted != "~/workspaces/newdir" || len(model.Created["~/workspaces"]) != 1 {
+			t.Fatalf("PathPicker-02 did not create and adopt directory: adopted=%q created=%+v", model.Adopted, model.Created)
+		}
+		// Reopening Browse now sees newdir as an existing directory rather than prompting creation again.
+		if err := tt.Click("Browse"); err != nil {
+			t.Fatalf("reopen Browse button: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("newdir") || tt.HasText("Path does not exist") {
+			t.Fatalf("reopening ~/workspaces/newdir did not see created directory: texts=%v", tt.Texts())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+
+		// Creating same-named directories in two parents keeps each entry scoped to its own parent.
+		for _, target := range []string{"~/a/fresh", "~/b/fresh"} {
+			cb, _ = tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+			tt.ClickAt(cb.Bounds.Center())
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(target)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if model.Adopted != target {
+				t.Fatalf("adopted = %q, want %q", model.Adopted, target)
+			}
+		}
+		for _, tc := range []struct{ parent, want string }{
+			{"~/a/", "~/a/fresh"},
+			{"~/b/", "~/b/fresh"},
+		} {
+			cb, _ = tt.AccessByRole(ui.RoleComboBox, "Workspace directory")
+			tt.ClickAt(cb.Bounds.Center())
+			tt.Frame()
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(tc.parent)
+			tt.Frame()
+			if err := tt.Click("fresh"); err != nil {
+				t.Fatalf("select fresh in %s: %v", tc.parent, err)
+			}
+			tt.Frame()
+			if model.Adopted != tc.want {
+				t.Fatalf("in %s selected %q, want %q", tc.parent, model.Adopted, tc.want)
+			}
+		}
 	})
 }

@@ -107,7 +107,10 @@ A `Wipe` pane getter can read a pending `ui.Async`. The first resolved pane repl
   and wipes. Give the root a height with `s.Height`, `s.Size`, `s.Height(s.Fill)`
   or `s.Grow` in a bounded column. At either endpoint the occluded pane retains
   its layout but stops painting, taking input or exposing accessible content.
-  The active pane renders unclipped.
+  The active pane renders unclipped. At intermediate split positions (or mid-sweep
+  in `Wipe`), visual clipping does not exclude occluded child buttons from Tab
+  focus; keep destructive or commit buttons outside the split or bind their
+  `.Disabled(...)` state to the split position.
 - **Drag modes**: `compare.SurfaceDrag` (default) lets pointer presses anywhere
   on the frame drag or click-glide the divider while disabling child pointer and
   keyboard input. `compare.HandleOnly` confines pointer hit-testing to the

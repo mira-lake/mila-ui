@@ -288,21 +288,13 @@ heatmap.ActivityHeatmap(&model.Chart, heatmap.ActivityHeatmapOptions{
 	OnSelect:    func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })`, "examples/heatmap/heatmap.go", true
 	case "ActivityTerrain-01":
-		return `// Retain model.Chart and model.Unit (initialized with ui.NewSignal("Sessions")) on the window model.
-// Adopt host snapshots outside rendering; omitted coordinates remain unknown, while explicit zero means no activity.
-if !model.Initialized {
-	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	if err := model.Chart.Replace(days, hours); err == nil {
-		model.Initialized = true
-	}
-}
-
-// In the view; the host owns timezone aggregation and real data reads.
+		return `// Retain model.Chart and model.Unit on the window model; initialize and switch metrics
+// through model.PublishMetric so model.Unit updates only after model.Chart.Replace succeeds.
 terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 	Unit:            model.Unit.Get,
 	ShowSummary:     true,
 	FormatValue:     formatQuantity,
-	LeadingControls: drawMetricChoices, // Update model.Unit when the host adopts another metric.
+	LeadingControls: drawMetricChoices,
 	OnSelect:        func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
 	case "ActivityTerrain-02":
@@ -350,13 +342,13 @@ if !model.Initialized {
 	}
 }
 
-// In the view; the host owns timezone aggregation and real data reads.
+// In the view; bind model.Loading (prop.Bool) and model.Error (prop.Text) to host refresh status.
 terrain.ActivityTerrain(&model.Chart, terrain.ActivityTerrainOptions{
 	Unit:        prop.Str("Sessions"),
 	ShowSummary: true,
 	FormatValue: formatQuantity,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
+	Loading:     model.Loading,
+	Error:       model.Error,
 	OnSelect:    func(hour terrain.TerrainHour) { openHour(hour.ID) },
 }).Label("Weekly activity terrain")`, "examples/terrain/terrain.go", true
 	case "Annotation-01":
@@ -889,6 +881,18 @@ backdrop.Hexagon(backdrop.HexagonOptions{
 }, func() {
 	welcomeContent()
 }).Style(style.Grow(1), style.MinHeight(0))`, "examples/backdrop/backdrop.go", true
+	case "Badge-01":
+		return `// Initialize state.Unread with ui.NewSignal(12) on the owning model.
+badge.Box(state.Unread.Get, badge.Options{
+	Max:  99,
+	Tone: func() badge.Tone { return badge.Brand },
+	Size: badge.Medium,
+}, func() {
+	ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))
+})
+badge.Text("NEW", badge.Options{
+	Tone: func() badge.Tone { return badge.Accent },
+})`, "examples/badge/badge.go", true
 	}
 	return "", "", false
 }

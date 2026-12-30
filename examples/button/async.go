@@ -135,10 +135,13 @@ func Button18(model *PixelModel, start func()) {
 		},
 	}).Disabled(model.Unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
 
-	// Motion and size variants
+	// Motion and size variants sharing task availability
 	pixelbutton.Button("Run thread", pixelbutton.Options{
 		Motion: pixelbutton.Thread, // Diamond or Stars
 		Icon:   icons.Sparkles,
-		Style:  button.Style{Size: button.Large}, // Small, Medium, or Large
-	}).OnClick(start)
+		Style: button.Style{
+			Size: button.Large, // Small, Medium, or Large
+			Busy: model.Running.Get,
+		},
+	}).Disabled(model.Unavailable.Get).OnClick(start)
 }

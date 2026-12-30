@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -125,7 +124,8 @@ func newToolHeaderActions(o *Options) *toolHeaderActions {
 }
 
 func (a *toolHeaderActions) bindButton(
-	el ui.Element, env toolCallActivityEnv, focused *ui.Signal[bool], readAction func() func(),
+	el ui.Element, env toolCallActivityEnv, focused *ui.Signal[bool],
+	readAction func() Action,
 ) *ui.Signal[bool] {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -145,17 +145,25 @@ func (a *toolHeaderActions) bindButton(
 			}
 		})
 	}
-	actionNow := func() (action func()) {
-		readers.Untrack(func() { action = readAction() })
-		return action
+	// A stable action may publish a new callback with fresh payload.
+	type identity struct {
+		label  string
+		icon   *ui.SVG
+		hidden bool
 	}
-	mount.BindAvailableClick(el, func() bool {
-		return env.gate.Get().Hidden || env.syncDisabled()
-	}, func() {
-		if !alive {
+	generation := mount.OwnerGeneration(func() identity {
+		action := readAction()
+		return identity{action.Label, action.Icon, env.gate.Get().Hidden}
+	})
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		rev := generation()
+		return func() bool { return generation() == rev }
+	})
+	el.OnClick(func() {
+		if blocked() || !alive || env.gate.Peek().Hidden || env.syncDisabled() {
 			return
 		}
-		if fn := actionNow(); fn != nil {
+		if fn := ui.Untrack(readAction).OnClick; fn != nil {
 			fn()
 		}
 	})
@@ -185,11 +193,11 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderSta
 			tokens.Get().ConfigureFocusRing(btn, false).FocusRingOffset(1)
 		}
 	})
-	btnHovered := a.bindButton(btn, env, nil, func() func() {
+	btnHovered := a.bindButton(btn, env, nil, func() Action {
 		if !headerStateOf(state).InteractiveSummary {
-			return nil
+			return Action{}
 		}
-		return a.openSummary
+		return Action{Label: prop.ReadText(a.summaryLabel), OnClick: a.openSummary}
 	})
 	linkActive := ui.NewMemo(func() bool {
 		return btnHovered.Get() || (btn.Valid() && btn.FocusVisible())
@@ -260,14 +268,11 @@ func (a *toolHeaderActions) mountTrailing(
 		Progress: true,
 	})
 	actFocused := ui.NewSignal(false).OwnedWrite()
-	actHovered := a.bindButton(act, env, actFocused, func() func() {
-		if !headerStateOf(state).HasTrailing {
-			return nil
+	actHovered := a.bindButton(act, env, actFocused, func() Action {
+		if action := a.trailing(); action != nil && headerStateOf(state).HasTrailing {
+			return *action
 		}
-		if action := a.trailing(); action != nil {
-			return action.OnClick
-		}
-		return nil
+		return Action{}
 	})
 	ui.Watch(func() bool {
 		return !env.disabled.Get() && (actHovered.Get() || actFocused.Get())

@@ -320,10 +320,17 @@ func ParseNumber(text string, minVal, maxVal, step float64) (float64, bool) {
 		return 0, false
 	}
 	if step > 0 {
-		if _, ok := gridIndex(v, minVal, step); !ok {
+		n, ok := gridIndex(v, minVal, step)
+		if !ok {
 			return 0, false
 		}
-		v = SnapValue(v, minVal, maxVal, step)
+		// Only the configured endpoints need the offset rounding allowance.
+		// For drafts, allow division error or the exact displayed stop.
+		stop := SnapValue(v, minVal, maxVal, step)
+		if v != stop && math.Abs((v-minVal)/step-n) > 2*math.Abs(math.Nextafter(n, 0)-n) {
+			return 0, false
+		}
+		v = stop
 	}
 	return normalizeZero(v), true
 }
