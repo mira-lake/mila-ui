@@ -154,7 +154,14 @@ func (r *review) markers(c *ui.Context, b *block, editing func() *draft) {
 				}
 				tip := func() string { return n.state.Notes()[0].Comment }
 				marker := button.Button(fmt.Sprintf("#%d", i+1), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}).Tooltip(tip).OnClick(func() {
-					if n.locate != nil {
+					if r.expanded != nil && !r.expanded.Peek() {
+						r.expanded.Set(true)
+						overlay.AfterLayout(c, func() {
+							if n.locate != nil {
+								n.locate()
+							}
+						})
+					} else if n.locate != nil {
 						n.locate()
 					}
 				})

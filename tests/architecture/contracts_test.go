@@ -216,7 +216,6 @@ var xDependencies = map[string][]string{
 	"shell":        nil,
 	"speechbubble": nil,
 	"taskmonitor":  nil,
-	"planreview":   nil,
 	"todo":         nil,
 	"toolcall":     nil,
 	"turnchanges":  nil,
@@ -224,6 +223,7 @@ var xDependencies = map[string][]string{
 	// Dependent layer.
 	"approval":      {"toolcall"},
 	"composer":      {"contextmeter", "modelpicker", "sendbutton"},
+	"planreview":    {"toolcall"},
 	"sessioncanvas": {"session", "speechbubble", "todo"},
 	"sidebar":       {"session"},
 	"taskcard":      {"session", "toolcall"},

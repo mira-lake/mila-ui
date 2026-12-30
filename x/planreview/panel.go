@@ -28,6 +28,12 @@ type PanelOptions struct {
 	OnLink func(string)
 }
 
+func panelHintStyle() s.Attr {
+	return theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.Background(t.Surface.Subtle), s.BorderColor(t.PanelBorder()))
+	})
+}
+
 // Panel displays a scrollable plan. Tab to a block and press Enter to edit
 // or Ctrl+K to comment on it. Escape saves the draft before closing.
 func Panel(st *State, o PanelOptions) ui.Element {
@@ -96,11 +102,9 @@ func Panel(st *State, o PanelOptions) ui.Element {
 					})
 				})
 				if p.Phase == Ready {
-					ui.Text(l.t("Select text to edit or comment", "选中文字即可修改或写意见")).Style(muted(), s.Padding(theme.SpaceTight, theme.SpacePanel), s.Width(s.Fill), s.NoShrink(true), sectionBand(), s.BorderWidth(1, 0, 0, 0))
+					ui.Text(l.t("Select text to edit or comment", "选中文字即可修改或写意见")).Style(muted(), s.Padding(theme.SpaceTight, theme.SpacePanel), s.Width(s.Fill), s.NoShrink(true), panelHintStyle(), s.BorderWidth(1, 0, 0, 0))
 				}
-			}, func(a, b *Plan) bool {
-				return a == b || a != nil && b != nil && a.Phase == Writing && b.Phase == Writing && a.ID == b.ID && a.Version == b.Version && a.Title == b.Title
-			})
+			}, samePlanView)
 		})
 	})
 	return root

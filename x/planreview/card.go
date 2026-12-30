@@ -15,10 +15,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // CardOptions binds a card to the host's current immutable plan.
@@ -71,114 +70,117 @@ func Card(st *State, o CardOptions) ui.Element {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	root.Children(func() {
 		ui.DynamicOn(func() language { return locale(c) }, func(l language) {
-			ui.DynamicOn(o.Plan, func(p *Plan) {
+			ui.DynamicOnFunc(o.Plan, func(p *Plan) {
 				if p == nil {
 					return
 				}
 				r := st.bind(p)
-				surface.InfoCard().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0), s.Gap(0), s.Overflow(s.Clip)).Children(func() {
-					r.header(p, l, o.OnOpen)
-					if p.Phase == Replaced {
-						return
-					}
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceControl), s.Gap(theme.SpaceTight)).Children(func() {
-						ui.Text(func() string {
-							if p.Phase == Writing {
-								for line := range strings.SplitSeq(p.Markdown, "\n") {
-									if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-										return line
-									}
-								}
-							}
-							for _, b := range r.blocks {
-								if text := strings.TrimSpace(b.text.Get()); text != "" && !strings.HasPrefix(text, "#") {
-									return text
-								}
-							}
-							return ""
-						}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
-						if p.Phase == Writing {
-							return
-						}
-						ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
-						r.feedback(l, p, o.OnOpen)
-						if p.Phase == Ready && p.Error != "" {
-							failureMessage(p.Error)
-						}
-					})
-					if p.Phase == Submitting || p.Phase == Ready && o.OnDecide != nil {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline), s.Padding(theme.SpaceTight, theme.SpaceControl),
-							sectionBand(), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-							r.decisions(o, p, l)
-						})
-					}
-				})
-			})
+				r.card(p, l, o)
+			}, samePlanView)
 		})
 	})
 	return root
 }
 
-func sectionBand() s.Attr {
-	return theme.Style(func(t *theme.Tokens) s.Attr {
-		return s.Of(s.Background(t.Surface.Subtle), s.BorderColor(t.PanelBorder()))
+func (r *review) card(p *Plan, l language, o CardOptions) {
+	expanded := p.Phase != Replaced && p.Phase != Decided
+	if r.expanded == nil || !r.manual && r.expanded.Peek() != expanded {
+		r.expanded = ui.NewSignal(expanded)
+	}
+	ui.Watch(r.expanded.Get, func(v, _ bool) {
+		if v != expanded {
+			r.manual = true
+		}
 	})
-}
 
-func (r *review) header(p *Plan, l language, open func()) {
-	label := l.t("Your decision", "待你决定")
-	badge := tag.Options{Size: tag.Micro, Tone: func() tag.Tone { return tag.Processing }}
+	status := l.t("Your decision", "待你决定")
+	failed := p.Phase == Ready && p.Error != ""
 	switch p.Phase {
 	case Writing:
-		label = l.t("Writing", "正在写")
+		status = l.t("Writing", "正在写")
 	case Submitting:
-		label = l.t("Submitting", "提交中")
-	case Decided:
-		label = p.Result
-		if label == "" {
-			label = l.t("Execution started", "已开始执行")
+		status = l.t("Submitting", "提交中")
+	case Ready:
+		if failed {
+			status = l.t("Submission failed", "提交失败")
 		}
-		badge.Tone = func() tag.Tone { return tag.Success }
-		badge.Icon = icons.CircleCheck
-		if r.pending == Reject {
-			if p.Result == "" {
-				label = l.t("Rejected", "已拒绝")
+	case Decided, Replaced:
+		status = p.Result
+		if status == "" {
+			switch {
+			case p.Phase == Replaced:
+				status = l.t("Revision requested", "已要求修改")
+			case r.pending == Reject:
+				status = l.t("Rejected", "已拒绝")
+			default:
+				status = l.t("Execution started", "已开始执行")
 			}
-			badge.Tone = nil
-			badge.Icon = icons.CircleX
 		}
-	case Replaced:
-		label = p.Result
-		if label == "" {
-			label = l.t("Revision requested", "已要求修改")
-		}
-		badge.Tone = nil
 	}
-	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Padding(0, theme.SpaceTight, 0, theme.SpaceControl), s.Gap(theme.SpaceInline), sectionBand())
-	if p.Phase != Replaced {
-		row.Style(s.BorderWidth(0, 0, 1, 0))
+	card := toolcall.Options{
+		Name: prop.Str(l.t("Plan", "计划")), Summary: prop.Str(p.Title),
+		Icon: icons.FileText(), IconTone: toolcall.IconThink, Style: toolcall.Outlined,
+		Status: prop.Str(status), Busy: prop.Flag(p.Phase == Writing || p.Phase == Submitting),
+		Failed: prop.Flag(failed), Succeeded: prop.Flag(p.Phase == Decided && r.pending != Reject),
+		Detail: func() { r.detail(p, l, o) },
 	}
-	row.Children(func() {
-		ui.Icon(icons.FileText()).Style(s.Size(16), s.NoShrink(true), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })))
-		ui.Text(p.Title).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).TooltipTruncated()
-		if p.Phase == Replaced {
-			ui.DynamicOn(func() string { return r.counts(l) }, func(count string) {
-				if count != "" {
-					ui.Text(count).Style(muted(), s.SingleLine(true), s.NoShrink(true))
-				}
+	if p.Phase == Replaced {
+		card.HeaderMetadata = func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) }
+	}
+	if o.OnOpen != nil {
+		card.OnOpenSummary = o.OnOpen
+		card.OpenSummaryLabel = prop.Str(l.t("Open plan", "打开计划") + " · " + p.Title)
+		open := &toolcall.Action{Icon: icons.PanelRightOpen(), Label: l.t("Open plan in panel", "在面板中打开计划"), OnClick: o.OnOpen}
+		card.TrailingAction = func() *toolcall.Action { return open }
+	}
+	if p.Phase == Submitting || p.Phase == Ready && o.OnDecide != nil {
+		card.Actions = func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
+				r.decisions(o, p, l)
 			})
 		}
-		tag.Tag(label, badge).Style(s.MaxWidth(s.Percent(42)), s.MinWidth(0)).TooltipTruncated()
-		if open != nil {
-			el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.NoShrink(true))
-			r.openButton = el
-			ui.OnCleanup(func() {
-				if r.openButton == el {
-					r.openButton = ui.Element{}
+	}
+	toolcall.ToolCall(r.expanded, card)
+}
+
+func (r *review) detail(p *Plan, l language, o CardOptions) {
+	open := o.OnOpen
+	ui.Text(func() string {
+		if p.Phase == Writing {
+			live := o.Plan()
+			if live == nil {
+				return ""
+			}
+			for line := range strings.SplitSeq(live.Markdown, "\n") {
+				if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+					return line
 				}
-			})
+			}
 		}
-	})
+		for _, b := range r.blocks {
+			if text := strings.TrimSpace(b.text.Get()); text != "" && !strings.HasPrefix(text, "#") {
+				return text
+			}
+		}
+		return ""
+	}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
+	if open != nil {
+		el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.AlignSelf(s.Start))
+		r.openButton = el
+		ui.OnCleanup(func() {
+			if r.openButton == el {
+				r.openButton = ui.Element{}
+			}
+		})
+	}
+	if p.Phase == Writing {
+		return
+	}
+	ui.Show(func() bool { return r.counts(l) != "" }, func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) })
+	r.feedback(l, p, open)
+	if p.Phase == Ready && p.Error != "" {
+		failureMessage(p.Error)
+	}
 }
 
 func (r *review) counts(l language) string {

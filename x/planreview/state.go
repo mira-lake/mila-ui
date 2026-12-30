@@ -148,6 +148,8 @@ type review struct {
 	active              *ui.Signal[*draft]
 	target              *ui.Signal[*note]
 	openButton          ui.Element
+	expanded            *ui.Signal[bool]
+	manual              bool
 }
 
 type note struct {
@@ -170,6 +172,12 @@ type draft struct {
 	text      *ui.Signal[string]
 }
 
+// Streaming updates only change the Markdown. Preserve disclosure and focus
+// until the host switches the plan or its phase.
+func samePlanView(a, b *Plan) bool {
+	return a == b || a != nil && b != nil && a.Phase == Writing && b.Phase == Writing && a.ID == b.ID && a.Version == b.Version && a.Title == b.Title
+}
+
 func (s *State) bind(p *Plan) *review {
 	r := s.current
 	if p.Phase == Writing && r != nil && r.writing && r.id == p.ID && r.version == p.Version {
@@ -179,6 +187,7 @@ func (s *State) bind(p *Plan) *review {
 		r = &review{id: p.ID, version: p.Version, source: p.Markdown, notes: ui.NewSignalFunc([]*note(nil), nil), overall: ui.NewSignal(""), scroll: ui.NewScrollState(), active: ui.NewSignal[*draft](nil), target: ui.NewSignal[*note](nil)}
 		if old := s.current; old != nil && old.id == p.ID && old.version == p.Version && strings.HasPrefix(p.Markdown, old.source) {
 			r.scroll = old.scroll
+			r.expanded, r.manual = old.expanded, old.manual
 		}
 		if p.Phase == Writing {
 			r.writing = true
