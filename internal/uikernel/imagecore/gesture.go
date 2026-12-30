@@ -50,8 +50,8 @@ func (s *State) resetGesture() {
 	s.ResetScrollGesture()
 }
 
-// ResetScrollGesture clears precise-touchpad scroll gesture tracking (for
-// example when window focus loss drops a trailing ScrollEnded event).
+// ResetScrollGesture ends the current gesture and discards orphaned momentum
+// after an image change or focus loss until a fresh gesture starts.
 func (s *State) ResetScrollGesture() {
 	s.scrollGestureZoom = true
 	s.scrollInProgress = false
