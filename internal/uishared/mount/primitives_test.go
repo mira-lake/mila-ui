@@ -59,6 +59,26 @@ func TestHelpersSingleArgPropBindings(t *testing.T) {
 	}
 }
 
+func TestBindLockoutRetainsFocusOnlyWhileRequested(t *testing.T) {
+	locked, retain := ui.NewSignal(false), ui.NewSignal(true)
+	var b ui.Element
+	tt := newTester(t, func() {
+		b = ui.Button("Save")
+		BindLockoutWithFocus(b, locked.Get, nil, prop.True, retain.Get)
+	})
+	tt.Key(0, ui.KeyTab)
+	locked.Set(true)
+	tt.Frame()
+	if !b.FocusVisible() {
+		t.Fatal("lockout dropped keyboard focus")
+	}
+	retain.Set(false)
+	tt.Frame()
+	if b.Focused() {
+		t.Fatal("lockout kept focus after retention ended")
+	}
+}
+
 func TestBindLockoutFocusShieldAndCallerDisabledPreservation(t *testing.T) {
 	ui.TakeTurn(t)
 	busy := ui.NewSignal(false)

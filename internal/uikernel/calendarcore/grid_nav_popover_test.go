@@ -225,7 +225,7 @@ func TestDayGridUnitGridAndCellRoles(t *testing.T) {
 func TestCalendarNavAndKeyboard(t *testing.T) {
 	var nav CalendarNav
 	seed := utcDay(2026, time.May, 12)
-	nav.Sync(Value{}, seed, ModeDay, 1)
+	nav.Sync(Value{}, seed, ModeDay, 1, time.Time{})
 	if DateNumber(nav.Cursor) != 20260512 || DateNumber(nav.Month) != 20260501 {
 		t.Fatalf("initial Sync = %+v", nav)
 	}
@@ -235,13 +235,13 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 		t.Fatalf("StepPage(+1) = %v", nav.Month)
 	}
 	east := time.FixedZone("UTC+09", 9*3600)
-	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay, 1)
+	nav.Sync(Value{}, time.Date(2026, time.May, 12, 0, 0, 0, 0, east), ModeDay, 1, time.Time{})
 	if DateNumber(nav.Month) != 20260601 || nav.Month.Location() != east {
 		t.Fatalf("location-only Sync = %v (%v)", nav.Month, nav.Month.Location())
 	}
 	// Mode change clears transient keyNav.
 	nav.EnterKeyNav()
-	nav.Sync(Value{}, seed, ModeRange, 1)
+	nav.Sync(Value{}, seed, ModeRange, 1, time.Time{})
 	if nav.KeyNav {
 		t.Fatal("mode change must clear KeyNav")
 	}
@@ -594,7 +594,7 @@ func TestSkippedCivilDayGridHidesMissingSlotAndNavigatesAcross(t *testing.T) {
 	dec29 := CivilDate(2011, time.December, 29, apia)
 	dec31 := CivilDate(2011, time.December, 31, apia)
 	var nav CalendarNav
-	nav.Sync(Value{}, dec29, ModeDay, 1)
+	nav.Sync(Value{}, dec29, ModeDay, 1, time.Time{})
 	if !nav.StepDayKey(dec29, NavRight, time.Sunday, false, ModeDay, Value{}, Constraints{}, &g) || DateNumber(nav.Cursor) != 20111231 {
 		t.Fatalf("Right from 2011-12-29 = %v, want 2011-12-31", nav.Cursor)
 	}
@@ -778,6 +778,19 @@ func TestPopoverGeometryGuardsNaNAndClampsViewportRoom(t *testing.T) {
 		maxRoom := max(float32(160), 600-2*edge)
 		if math.IsNaN(float64(room)) || math.IsInf(float64(room), 0) || room > maxRoom {
 			t.Fatalf("PickerPopoverMetrics(%+v) room = %v, want finite <= %v", offAnchor, room, maxRoom)
+		}
+	}
+}
+
+func TestWeekEdgesStayWithinDisabledWeek(t *testing.T) {
+	day := utcDay(2026, time.May, 13)
+	blocked := Constraints{DisabledDate: func(d time.Time) bool {
+		return d.Day() >= 10 && d.Day() <= 16
+	}}
+	for _, key := range []DayNavKey{NavHome, NavEnd} {
+		nav := CalendarNav{Cursor: day}
+		if nav.StepDayKey(day, key, time.Sunday, false, ModeDay, Value{}, blocked, nil) || nav.Cursor != day {
+			t.Errorf("key %v moved to %v", key, nav.Cursor)
 		}
 	}
 }

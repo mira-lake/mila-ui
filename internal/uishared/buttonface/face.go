@@ -57,6 +57,7 @@ type StyleOpts struct {
 	Reduced         ui.Reader[bool]
 	VariantRead     func() Variant
 	Locked          prop.Bool
+	RetainFocus     prop.Bool
 	TabStop         prop.Bool
 	ApplySize       bool
 	NoPressScale    bool
@@ -137,7 +138,7 @@ func StyleButton(b ui.Element, o Style, cfg StyleOpts) ui.Element {
 		b.TabStop(false)
 	}
 	if !cfg.SkipBusyControl {
-		mount.BindLockout(b, cfg.Locked, o.Busy, tabStop, cfg.ExtraBusyKeys...)
+		mount.BindLockoutWithFocus(b, cfg.Locked, o.Busy, tabStop, cfg.RetainFocus, cfg.ExtraBusyKeys...)
 	}
 
 	if o.Selected != nil {

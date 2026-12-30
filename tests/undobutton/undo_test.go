@@ -211,7 +211,9 @@ func TestUndoButtonEscapeOnlyCancelsPending(t *testing.T) {
 	if modified != 1 || state.Phase() != undobutton.Pending {
 		t.Fatalf("modified Escape: parent=%d phase=%v", modified, state.Phase())
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	if escapes != 1 || state.Phase() != undobutton.Idle {
 		t.Errorf("pending Escape: parent=%d phase=%v", escapes, state.Phase())
 	}

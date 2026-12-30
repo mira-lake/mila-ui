@@ -250,12 +250,17 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				showTooltipSig.Set(st.core.SyncTooltip(false, b.Bounds().W > 0, buttonHovered))
 			}
 		})
+		var escape mount.EscapePress
 		b.OnKey(func(ev ui.KeyEvent) bool {
+			if escape.Handle(ev) {
+				return true
+			}
 			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
 				if readLiveControlDisabled() || winHidden.Peek() || !st.CanDispatch(recordercore.ActionCancel) {
 					return false
 				}
 				if !ev.Repeat {
+					escape.Take()
 					st.TriggerCancel()
 				}
 				return true

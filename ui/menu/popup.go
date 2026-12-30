@@ -230,13 +230,6 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey, label
 
 const menuEdgeMargin = 12
 
-type popupNavigation struct {
-	drag       *overlay.MenuDrag
-	isButton   bool
-	focusFirst bool
-	navigate   func(ui.Element, bool)
-}
-
 // MenuBase first gives focus to its panel. Hand it to the first available
 // command in the same event, or when the host supplies the initial content.
 type initialMenuFocus struct {
@@ -326,8 +319,10 @@ func buildPopupInternal(
 	if nav.drag == nil {
 		nav.drag = overlay.BindMenuDrag(m.Trigger, isButton)
 	}
-	var escape mount.EscapePress
-	escape.Bind(m.Trigger)
+	if nav.escape == nil {
+		nav.escape = new(mount.EscapePress)
+		nav.escape.Bind(m.Trigger)
+	}
 
 	offset := float32(0)
 	if isButton {
@@ -336,7 +331,7 @@ func buildPopupInternal(
 
 	mountPopup := func(place ui.Placement) {
 		m.Popup(func(panel ui.Element) {
-			escape.Panel(panel)
+			nav.escape.Panel(panel)
 			readGroups := readers.Replacement(source.Static, source.Live)
 			slot := captured
 			if m.Trigger.Valid() {

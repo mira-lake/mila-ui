@@ -142,8 +142,9 @@ var reelPickerTriggerBase = s.Of(
 )
 
 // DateReelPicker renders a native popup trigger button paired with a PopoverBase
-// hosting DateReel. Opening seeds the draft from value; Cancel, Escape, and
-// outside clicks close without mutating value and restore focus to the trigger.
+// hosting DateReel. Opening seeds the draft from value. Cancel and Escape
+// dismiss the popup and refocus the trigger. An outside press can focus its
+// target. All three dismissals leave value unchanged.
 // A nil state uses component-local fallback state scoped to the mounted picker.
 // A nil value uses component-local committed state scoped to the mounted picker
 // so callback-only usage retains confirmed moments.
@@ -281,7 +282,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
-	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
+	pop.panel(func(panel ui.Element) {
 		type reelPopMetrics struct {
 			panelW, room float32
 		}
@@ -319,7 +320,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(gen uint64) {
-			openedClosed := state.closeEpoch
 			innerOpts := o.DateReelOptions
 			innerOpts.ShowCancel = true
 			if innerOpts.CancelLabel == nil {
@@ -348,10 +348,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				}
 			}
 			sameSession := func() bool {
-				return gen == pop.activeGen() &&
-					state.owner == ownerToken &&
-					state.closeEpoch == openedClosed &&
-					state.openPeek()
+				return state.owner == ownerToken && pop.current(gen)
 			}
 			popupLive := func() bool {
 				return sameSession() &&
