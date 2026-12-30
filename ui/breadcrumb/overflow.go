@@ -137,7 +137,6 @@ func breadcrumbMenuSlot(
 		parts.Trigger.Tooltip(readItemLabel)
 	}
 
-	parts.Trigger.OnKey(mount.RepeatActivation)
 	applyBreadcrumbFace(parts.Trigger, openSig, slotDisabled, tokens)
 
 	// Dynamic destination projection: project only the visible level, track
