@@ -240,7 +240,6 @@ func TestToolCallQueuedQuestionWaitsForHostReceipt(t *testing.T) {
 	r.publish()
 	tt.Frame()
 	mustClick(t, tt, galleryText("en", "callAskFree"))
-	mustClick(t, tt, galleryText("en", "callAskDraft"))
 	const discarded = "An alternative draft"
 	tt.Type(discarded)
 	mustClick(t, tt, m.question.Options[0].Label)

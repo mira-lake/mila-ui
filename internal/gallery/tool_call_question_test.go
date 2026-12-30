@@ -51,7 +51,6 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			checkSend(true)
 			shot(t, tt, "question-quick-replies-"+tc.locale)
 			click("callAskFree")
-			mustClick(t, tt, text("callAskDraft"))
 			tt.Type("  ")
 			checkSend(true)
 			tt.Type("review before sending")
@@ -257,7 +256,6 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 				return
 			}
 			mustClick(t, tt, "Write my own answer")
-			mustClick(t, tt, galleryText("en", "callAskDraft"))
 			tt.Type(q.Options[0].Label)
 			mustClick(t, tt, "Reply")
 			mustClick(t, tt, "Ask question "+q.Options[0].Label+" · "+record.Summary+" Replied to tool")

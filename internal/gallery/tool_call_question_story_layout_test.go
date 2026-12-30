@@ -102,9 +102,8 @@ func TestToolCallQuestionStoryAnswerTargets(t *testing.T) {
 			tt.Advance(40 * time.Millisecond)
 			check()
 			openDraft()
-			tt.Key(0, ui.KeyTab)
 			if !tt.Focused(text("callAskDraft")) {
-				t.Fatal("Tab from the write-in choice did not reach the editor")
+				t.Fatal("write-in activation did not reach the editor")
 			}
 			tt.Type("Dark")
 			advanceQuestionStory(t, tt, &d, qStoryQueueAtMs+200)
