@@ -106,12 +106,12 @@ func DatePopoverNaturalHeight(confirm bool, mode Mode, presetsH float32, wideFoo
 
 // DatePopoverPanelMetrics computes popover width, edge margin, horizontal
 // padding, inner content width, and wide-footer flag.
-func DatePopoverPanelMetrics(vw, vh float32, months int, mode Mode, zoom, confirm bool, m CalendarMetrics) (edge, panelW, padH, innerW float32, wideFooter bool) {
+func DatePopoverPanelMetrics(vw, vh float32, months int, mode Mode, confirm bool, m CalendarMetrics) (edge, panelW, padH, innerW float32, wideFooter bool) {
 	vw = kernelbase.NonNegFinite32(vw)
 	vh = kernelbase.NonNegFinite32(vh)
 	edge = min(float32(12), max(0, min(vw, vh)/4))
 	width := m.MonthWidth + 2*m.SpaceGroup + 8
-	if months == 2 && vw >= TwoMonthMinWidth && !zoom && mode < ModeMonth {
+	if VisibleMonths(months, vw, mode) == 2 {
 		width = 2*m.MonthWidth + m.SpaceSection + 2*m.SpaceGroup + 8
 	}
 	panelW = kernelbase.ClampPopupWidth(width, vw, 2*edge)

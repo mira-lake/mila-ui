@@ -393,7 +393,18 @@ func TestDateRangeFooterTracksReversePreview(t *testing.T) {
 	}
 	tt.MoveTo(p.Center())
 	tt.Frame()
-	if !tt.HasText("12/8/2026 – 12/10/2026") {
-		t.Fatal(tt.Texts())
+	for _, heading := range []string{"", "December 2026", "November 2026"} {
+		if heading != "" {
+			tt.MustClick(heading)
+			tt.Frame()
+		}
+		if !tt.HasText("12/8/2026 – 12/10/2026") {
+			t.Fatalf("lost preview after %q", heading)
+		}
+	}
+	tt.MustClick("December 8, 2026")
+	tt.MustClick("Apply")
+	if got := value.Peek(); !got.Start.Equal(calDay(2026, 12, 8)) || !got.End.Equal(calDay(2026, 12, 10)) {
+		t.Fatal(got)
 	}
 }

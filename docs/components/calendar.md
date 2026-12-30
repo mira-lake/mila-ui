@@ -54,8 +54,13 @@ text with a persistent 3.5-DIP bottom dot (switching to `tok.Action.OnPrimary`
 on solid selected fills). Disabled current-day and current-unit cells keep
 normal `tok.Disabled.Text` styling and render the 3.5-DIP dot in
 `tok.Disabled.Icon`. Clicking the month heading opens a month grid.
-Two visible months share one navigation group in the second month's header. Both arrows move the displayed
-pair together; a narrow or zoomed single-month view retains that same group.
+Two visible months share one navigation group in the second month's header.
+The arrows move the pair together when both columns show days. Opening a
+month grid replaces just that column and keeps the panel and footer in place.
+The arrows now page through years for that column. The other calendar stays
+interactive. Choose its heading to switch columns or pick a day to resume day
+selection. Click the year or press Escape to restore both calendars. A second
+Escape dismisses the popover.
 There is no standalone current-date row below the grid.
 The clickable month title fits its text; header whitespace is not a click target.
 Title and current-date text actions use foreground-only hover/press feedback on
@@ -103,7 +108,10 @@ pointer movement, pointer press, or focus leaves the calendar (disabling the
 calendar or hiding the window also clears this transient navigation state).
 `ReadOnly` allows navigation but blocks selection. Disabling the returned `ui.Element` (via `.Disabled(...)`) or an ancestor blocks all actions.
 Opening a month's title in a two-month view focuses that month in its year grid.
-Choosing a month there navigates the view, including in read-only fields.
+Choosing a month there focuses a day in that month, including in read-only fields.
+The adjacent month follows the chosen column within the date bounds. While
+the month grid is open, it owns the single grid Tab stop. Narrowing the window
+keeps the active month in focus.
 The grid's roving Tab stop skips blocked days or whole units; changing constraints
 does not move focus away from a navigation button.
 

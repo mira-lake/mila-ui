@@ -94,6 +94,18 @@ func (st *State) ensureSignals() {
 	}
 }
 
+func (st *State) escapeZoom(k ui.KeyEvent) bool {
+	if k.Key != ui.KeyEscape || k.Mods != 0 || !st.nav.PairedZoom() {
+		return false
+	}
+	if !k.Repeat {
+		st.nav.CancelZoom()
+		st.nav.Focus = true
+		st.bump()
+	}
+	return true
+}
+
 func (st *State) syncZoom() {
 	if st == nil {
 		return

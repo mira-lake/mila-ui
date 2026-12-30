@@ -325,8 +325,12 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 					heading := tc.start.Format("January 2006")
 					calClick(t, tt.Tester, heading)
 					tt.Frame()
+					key := ui.KeyPageDown
+					if tc.navMonths < 0 {
+						key = ui.KeyPageUp
+					}
 					for range years {
-						calClick(t, tt.Tester, btn)
+						tt.Key(0, key)
 					}
 					calClick(t, tt.Tester, tc.start.Format("Jan"))
 					tt.Frame()

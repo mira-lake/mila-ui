@@ -455,6 +455,7 @@ func dateField(
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
 	pop.panel(func(panel ui.Element) {
+		panel.OnKey(state.calendar.escapeZoom)
 		panelLayoutMemo := buildDatePanelLayoutMemo(ctx, state, trig.anchor, pop.anchorLayout, presetsSource, cfg)
 		mount.BindLabel(panel, cfg.label)
 		panel.MaterialFunc(func() ui.Material {
@@ -631,11 +632,10 @@ func buildDatePanelLayoutMemo(
 			return panelWidthMetrics{}
 		}
 		ws := c.Size().Get()
-		zoom := state.calendar.zoom()
 		metrics := calendarLayoutMetrics()
 		mode := calendarcore.Mode(cfg.mode)
 		edge, panelW, padH, innerW, wideFooter := calendarcore.DatePopoverPanelMetrics(
-			ws.Width, ws.Height, cfg.months, mode, zoom, cfg.confirm, metrics,
+			ws.Width, ws.Height, cfg.months, mode, cfg.confirm, metrics,
 		)
 		return panelWidthMetrics{
 			edge:       edge,
@@ -643,7 +643,7 @@ func buildDatePanelLayoutMemo(
 			padH:       padH,
 			innerW:     innerW,
 			wideFooter: wideFooter,
-			zoom:       zoom,
+			zoom:       calendarcore.VisibleMonths(cfg.months, ws.Width, mode) == 1 && state.calendar.zoom(),
 			vh:         ws.Height,
 		}
 	}, func(a, b panelWidthMetrics) bool { return a == b })

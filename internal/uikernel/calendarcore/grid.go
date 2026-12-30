@@ -18,16 +18,11 @@ const (
 )
 
 // VisibleMonths resolves whether one or two months are displayed side by side.
-func VisibleMonths(requested int, width float32, mode Mode, zoom bool) int {
-	if requested == 2 && width >= TwoMonthMinWidth && mode < ModeMonth && !zoom {
+func VisibleMonths(requested int, width float32, mode Mode) int {
+	if requested == 2 && width >= TwoMonthMinWidth && mode < ModeMonth {
 		return 2
 	}
 	return 1
-}
-
-// IsDayGrid reports whether mode and zoom display a day-cell calendar grid.
-func IsDayGrid(mode Mode, zoom bool) bool {
-	return mode < ModeMonth && !zoom
 }
 
 // DayGrid stores fixed-size day grid buffers populated without heap allocation.

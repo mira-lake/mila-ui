@@ -25,16 +25,12 @@ func testCalendarMetrics() CalendarMetrics {
 }
 
 func TestDayGridUnitGridAndCellRoles(t *testing.T) {
-	if VisibleMonths(2, 700, ModeRange, false) != 2 ||
-		VisibleMonths(2, 699, ModeRange, false) != 1 ||
-		VisibleMonths(2, 900, ModeMonth, false) != 1 ||
-		VisibleMonths(2, 900, ModeDay, true) != 1 {
+	if VisibleMonths(2, 700, ModeRange) != 2 ||
+		VisibleMonths(2, 699, ModeRange) != 1 ||
+		VisibleMonths(2, 900, ModeMonth) != 1 ||
+		VisibleMonths(2, 900, ModeDay) != 2 {
 		t.Fatal("VisibleMonths mismatch")
 	}
-	if !IsDayGrid(ModeDay, false) || IsDayGrid(ModeDay, true) || IsDayGrid(ModeMonth, false) {
-		t.Fatal("IsDayGrid mismatch")
-	}
-
 	// Nil and non-positive guards.
 	BuildDayGrid(utcDay(2026, time.March, 1), 1, ModeDay, Value{}, Constraints{}, time.Sunday, nil)
 	var g DayGrid
@@ -468,10 +464,12 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 
 func TestPopoverGeometry(t *testing.T) {
 	m := testCalendarMetrics()
-	if CalendarContentHeight(ModeQuarter, false, m) <= 0 ||
-		CalendarContentHeight(ModeMonth, false, m) <= 0 ||
-		CalendarContentHeight(ModeDay, false, m) <= 0 {
-		t.Fatal("CalendarContentHeight non-positive")
+	if CalendarContentHeight(ModeQuarter, false, m) != 132 ||
+		CalendarContentHeight(ModeMonth, false, m) != 236 ||
+		CalendarContentHeight(ModeYear, false, m) != 236 ||
+		CalendarContentHeight(ModeDay, true, m) != 236 ||
+		CalendarContentHeight(ModeDay, false, m) != 272 {
+		t.Fatal("single calendar dimensions changed")
 	}
 	if DatePopoverFooterHeight(false, ModeDay, false, m) != 0 {
 		t.Fatal("non-confirm footer should be 0")
@@ -494,11 +492,11 @@ func TestPopoverGeometry(t *testing.T) {
 	if DatePopoverNaturalHeight(true, ModeRange, 40, false, false, m) <= DatePopoverNaturalHeight(false, ModeDay, 0, false, false, m) {
 		t.Fatal("natural height with presets and footer should be taller")
 	}
-	edge, panelW, padH, innerW, wide := DatePopoverPanelMetrics(900, 700, 2, ModeRange, false, true, m)
+	edge, panelW, padH, innerW, wide := DatePopoverPanelMetrics(900, 700, 2, ModeRange, true, m)
 	if edge != 12 || panelW != 624 || padH != 16 || innerW != 590 || !wide {
 		t.Fatalf("panel metrics wide = edge:%v panelW:%v padH:%v innerW:%v wide:%v, want 12 624 16 590 true", edge, panelW, padH, innerW, wide)
 	}
-	nanEdge, nanPanelW, nanPadH, nanInnerW, nanWide := DatePopoverPanelMetrics(float32(math.NaN()), -10, 1, ModeDay, false, false, m)
+	nanEdge, nanPanelW, nanPadH, nanInnerW, nanWide := DatePopoverPanelMetrics(float32(math.NaN()), -10, 1, ModeDay, false, m)
 	if nanEdge != 0 || nanPanelW != 0 || nanPadH != 0 || nanInnerW != 1 || nanWide {
 		t.Fatalf("panel metrics NaN/neg = %v %v %v %v %v, want 0 0 0 1 false", nanEdge, nanPanelW, nanPadH, nanInnerW, nanWide)
 	}

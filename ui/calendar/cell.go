@@ -36,6 +36,7 @@ type calendarCellStyleKey struct {
 	previewStart bool
 	today        bool
 	outside      bool
+	subdued      bool
 	disabled     bool
 	readOnly     bool
 	keyNav       bool
@@ -73,6 +74,7 @@ func (c *calendarCellStyleCache) attr(tok *theme.Tokens, stamp uint64, sn calend
 		today:        sn.today,
 		outside:      sn.outside && (sn.role == calendarcore.CellNormal || sn.role == calendarcore.CellPreviewMiddle),
 		disabled:     sn.disabled,
+		subdued:      sn.subdued,
 		readOnly:     sn.readOnly,
 		keyNav:       sn.keyNav,
 		edgeCol:      edgeCol,
@@ -132,6 +134,7 @@ type calendarCellSnap struct {
 	previewStart bool
 	today        bool
 	outside      bool
+	subdued      bool
 	disabled     bool
 	readOnly     bool
 	keyNav       bool
@@ -260,6 +263,8 @@ func calendarCellColors(tok *theme.Tokens, native *ui.Theme, cfg calendarCellSna
 			todayDot = tok.Action.InlineText
 		} else if cfg.outside {
 			fg = tok.Text.Tertiary
+		} else if cfg.subdued && !hovered && !pressed {
+			fg = tok.Text.Secondary
 		}
 		switch {
 		case pressed:

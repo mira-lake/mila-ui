@@ -21,6 +21,7 @@ type CalendarNav struct {
 	Mode              Mode
 	Zoom              bool
 	zoomColumn        int
+	zoomMonth         time.Time
 	windowMonths      int
 	Focus             bool
 	KeyNav            bool
@@ -128,9 +129,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, headi
 		}
 	}
 	n.windowMonths = max(1, months)
-	if n.Zoom && months <= 1 {
-		n.zoomColumn = 0
-	}
+
 	day := DateNumber(v.Start)
 	d := v.Start
 	if d.IsZero() {
@@ -158,6 +157,9 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, headi
 	} else if loc != n.ObservedLocation {
 		n.Month = CivilIn(n.Month, loc)
 		n.Cursor = CivilIn(n.Cursor, loc)
+		if n.Zoom {
+			n.zoomMonth = CivilIn(n.zoomMonth, loc)
+		}
 	}
 	n.ObservedLocation = loc
 }
@@ -521,35 +523,66 @@ func PageMonthDelta(mode Mode, zoom bool, delta int) int {
 	return delta
 }
 
+// UnitColumn returns the visible unit grid column, or -1 for days only.
+// Remember the original column across a temporary window contraction.
+func (n *CalendarNav) UnitColumn() int {
+	if n.Zoom {
+		return min(n.zoomColumn, max(0, n.windowMonths-1))
+	}
+	if n.Mode >= ModeMonth {
+		return 0
+	}
+	return -1
+}
+
+// PageMonth is the header paging anchor. Year browsing leaves the visible
+// day window anchored at Month until a month is chosen.
+func (n *CalendarNav) PageMonth() time.Time {
+	if n.Zoom {
+		return n.zoomMonth
+	}
+	return n.Month
+}
+
+func (n *CalendarNav) shiftPage(months int) {
+	if n.Zoom {
+		n.zoomMonth = ShiftMonth(n.zoomMonth, months)
+	} else {
+		n.Month = ShiftMonth(n.Month, months)
+	}
+}
+
 // StepPage advances Month and Cursor by one header page step when permitted.
 func (n *CalendarNav) StepPage(mode Mode, cons Constraints, months, delta int) bool {
-	if !CanStepPage(n.Month, mode, n.Zoom, cons, months, delta) {
+	if !CanStepPage(n.PageMonth(), mode, n.Zoom, cons, months, delta) {
 		return false
 	}
 	shift := PageMonthDelta(mode, n.Zoom, delta)
-	n.Cursor = ShiftMonth(n.Cursor, shift)
-	n.Month = ShiftMonth(n.Month, shift)
+	if !n.PairedZoom() {
+		n.Cursor = ShiftMonth(n.Cursor, shift)
+	}
+	n.shiftPage(shift)
 	return true
 }
 
 // StepUnitPage advances Month by a year (or 12 years in ModeYear) from a unit
 // grid keyboard shortcut when permitted.
 func (n *CalendarNav) StepUnitPage(mode Mode, cons Constraints, delta int) bool {
-	if !CanStepPage(n.Month, mode, n.Zoom, cons, 1, delta) {
+	if !CanStepPage(n.PageMonth(), mode, n.Zoom, cons, 1, delta) {
 		return false
 	}
 	years := delta
 	if mode == ModeYear {
 		years *= 12
 	}
-	n.Month = ShiftMonth(n.Month, 12*years)
+	n.shiftPage(12 * years)
 	n.UnitFocus = true
 	n.EnterKeyNav()
 	return true
 }
 
 func (n *CalendarNav) leaveZoom(month time.Time, cons Constraints) {
-	first := ShiftMonth(month, -n.zoomColumn)
+	first := ShiftMonth(month, -n.UnitColumn())
 	if !cons.Max.IsZero() {
 		lastStart := ShiftMonth(MonthStart(CivilIn(cons.Max, month.Location())), 1-max(1, n.windowMonths))
 		if DateNumber(first) > DateNumber(lastStart) {
@@ -563,24 +596,37 @@ func (n *CalendarNav) leaveZoom(month time.Time, cons Constraints) {
 		}
 	}
 	n.Month = first
-	n.Zoom = false
+	n.CancelZoom()
 }
 
 // ToggleZoom toggles month-zoom view anchored at month.
 func (n *CalendarNav) ToggleZoom(month time.Time, column int, cons Constraints) {
-	if n.Zoom {
-		n.leaveZoom(n.Month, cons)
+	if n.Zoom && column == n.UnitColumn() {
+		if n.windowMonths > 1 {
+			n.CancelZoom()
+		} else {
+			n.leaveZoom(n.zoomMonth, cons)
+		}
 		return
 	}
 	n.zoomColumn = column
 	n.Zoom = true
 
-	n.Month = month
-	if !SameDate(MonthStart(n.Cursor), month) {
+	n.zoomMonth = month
+	if n.windowMonths <= 1 && !SameDate(MonthStart(n.Cursor), month) {
 		n.Cursor = month
 	}
 	n.UnitCursor = int(month.Month()) - 1
 	n.UnitFocus = true
+}
+
+// PairedZoom reports whether one column still shows days during zoom.
+func (n *CalendarNav) PairedZoom() bool { return n.Zoom && n.windowMonths == 2 }
+
+// CancelZoom restores the day window without applying a browsed year.
+func (n *CalendarNav) CancelZoom() {
+	n.Zoom = false
+	n.UnitFocus = false
 }
 
 // SelectZoomMonth exits zoom mode onto month day d and schedules day focus.

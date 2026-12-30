@@ -18,6 +18,7 @@ import (
 
 type calendarUnitSnap struct {
 	visible  bool
+	paired   bool
 	label    string
 	selected bool
 	current  bool
@@ -78,7 +79,7 @@ func buildCalendarUnits(
 	var pageEpoch uint64
 	readers.WatchInt(func() int {
 		g := calMemo.Get().grid
-		if g == nil || g.dayGrid {
+		if g == nil || g.unitColumn < 0 {
 			return 0
 		}
 		return g.unitGrid.Dates[0].Year()
@@ -86,7 +87,7 @@ func buildCalendarUnits(
 
 	isQuarter := ui.NewMemo(func() bool {
 		g := calMemo.Get().grid
-		return g != nil && !g.dayGrid && g.unitGrid.Columns == 2
+		return g != nil && g.unitColumn >= 0 && g.unitGrid.Columns == 2
 	})
 
 	// Inherited disabling can precede the grid snapshot by one frame.
@@ -117,7 +118,7 @@ func buildCalendarUnits(
 						unitSnap := readers.MemoFunc(func() calendarUnitSnap {
 							sn := calMemo.Get()
 							g := sn.grid
-							if g == nil || g.dayGrid || idx >= g.unitGrid.Count {
+							if g == nil || g.unitColumn < 0 || idx >= g.unitGrid.Count {
 								return calendarUnitSnap{}
 							}
 							label := g.monthNames[idx]
@@ -131,6 +132,7 @@ func buildCalendarUnits(
 							}
 							return calendarUnitSnap{
 								visible:  true,
+								paired:   g.months == 2,
 								label:    label,
 								selected: g.unitGrid.Selected[idx],
 								current:  g.unitGrid.Current[idx],
@@ -203,11 +205,16 @@ func mountCalendarUnitButton(
 	b.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		un := unitSnap.Get()
+		height := calendarUnitRowHeight
+		if un.paired {
+			m := calendarLayoutMetrics()
+			height = (calendarcore.CalendarContentHeight(calendarcore.ModeDay, false, m) - m.ControlHeightSmall - 4*m.SpaceMicro) / 4
+		}
 		base := s.Of(
 			s.Width(cellW),
 			s.MinWidth(0),
 			s.Shrink(1),
-			s.Height(calendarUnitRowHeight),
+			s.Height(height),
 		)
 		if un.disabled && !un.selected {
 			return base
@@ -353,7 +360,7 @@ func mountCalendarUnitButton(
 }
 
 func (g *calendarGridSnap) enabledUnit(idx int) (time.Time, bool) {
-	if g == nil || g.state == nil || g.dayGrid || g.disabled || idx < 0 || idx >= g.unitGrid.Count || !g.unitGrid.Enabled[idx] {
+	if g == nil || g.state == nil || g.unitColumn < 0 || g.disabled || idx < 0 || idx >= g.unitGrid.Count || !g.unitGrid.Enabled[idx] {
 		return time.Time{}, false
 	}
 	return g.unitGrid.Dates[idx], true
@@ -367,7 +374,7 @@ func bindCalendarUnitKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], idx
 		}
 		sn := calMemo.Peek()
 		g := sn.grid
-		if g == nil || g.state == nil || g.disabled || g.dayGrid {
+		if g == nil || g.state == nil || g.disabled || g.unitColumn < 0 {
 			return false
 		}
 		right := 1

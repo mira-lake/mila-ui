@@ -179,7 +179,7 @@ func (h *calendarHeaderSlots) bindNavigation(el ui.Element, slot *handlepool.Slo
 			return
 		}
 		target := g.pageFallback()
-		if slot == &h.today && g.dayGrid {
+		if slot == &h.today && g.unitColumn < 0 {
 			target = &h.title
 		}
 		if target == &h.title && g.mode >= Month && g.unitGrid.Enabled[g.state.nav.UnitCursor] {
@@ -230,8 +230,8 @@ func buildCalendarHeader(
 		case g.mode == Year:
 			base := calendarcore.YearGridStart(month.Year())
 			return fmt.Sprintf("%d – %d", base, base+11)
-		case g.mode >= Month || g.zoom:
-			return strconv.Itoa(month.Year())
+		case g.unitColumn == index:
+			return strconv.Itoa(g.pageMonth.Year())
 		default:
 			if index >= 0 && index < len(g.monthTitles) {
 				return g.monthTitles[index]
@@ -262,6 +262,15 @@ func buildCalendarHeader(
 					Size:    button.Small,
 				},
 			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
+			// Keep the original hit area when the shorter year replaces the title.
+			var titleWidth float32
+			heading.Style(s.Dynamic(func() s.Attr {
+				g := gridMemo.Get()
+				if g.months == 2 && g.unitColumn == index && titleWidth > 0 {
+					return s.Width(titleWidth)
+				}
+				return s.Attr{}
+			}))
 			header := gridMemo.Peek().header
 			if index == 0 {
 				header.title.Bind(heading)
@@ -280,6 +289,7 @@ func buildCalendarHeader(
 					return
 				}
 				month := ShiftMonth(g.navMonth, index)
+				titleWidth = heading.Bounds().W
 				g.state.nav.ToggleZoom(month, index, g.cons)
 				g.state.bump()
 			})
@@ -312,7 +322,13 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 		return icons.ChevronRight()
 	}
 	arrowBtn := button.Button(
-		func() string { return calendarTextFor(ctx.Value(), labelKey) },
+		func() string {
+			label := calendarTextFor(ctx.Value(), labelKey)
+			if g := gridMemo.Get(); g.zoom && g.months == 2 {
+				return fmt.Sprintf("%s · %s %d", label, calendarTextFor(ctx.Value(), "ReelYear"), g.pageMonth.Year()+delta)
+			}
+			return label
+		},
 		button.Options{
 			Icon: arrowIcon,
 			Style: button.Style{
@@ -465,7 +481,7 @@ func bindCalendarDayKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], slot
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		sn := calMemo.Peek()
 		g := sn.grid
-		if g == nil || g.state == nil || !g.dayGrid || g.disabled || g.grid.Hidden[slot] {
+		if g == nil || g.state == nil || !g.daySlot(slot) || g.disabled {
 			return false
 		}
 		var nav calendarcore.DayNavKey

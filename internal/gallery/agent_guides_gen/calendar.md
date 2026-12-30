@@ -39,6 +39,7 @@ Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside 
 ## Layout & Sizing
 
 - `DateRangePickerOptions.Months: 2` (and `Options.Months: 2`) displays two side-by-side months and collapses automatically to one month in viewports narrower than 700 DIP.
+- With two months visible, each heading opens a month grid in its own column. The arrows page through years there. The other column still accepts day picks. Choosing a month restores consecutive months within the date bounds. Escape returns to days before dismissing the popover.
 
 ## Related & Next Hop
 

@@ -436,8 +436,8 @@ func TestDateRangePickerPresetFromMonthZoomRestoresTwoMonthWidth(t *testing.T) {
 	calClick(t, tt.Tester, "November 2026")
 	tt.Frame()
 	popupZoomed, _ := tt.AccessByRole(ui.RolePopup, "Period")
-	if popupZoomed.Bounds.W >= popupWide.Bounds.W-100 {
-		t.Fatalf("expected month zoom popup to narrow: wide=%.1f zoomed=%.1f", popupWide.Bounds.W, popupZoomed.Bounds.W)
+	if popupZoomed.Bounds != popupWide.Bounds {
+		t.Fatalf("month zoom moved popup: wide=%.1f zoomed=%.1f", popupWide.Bounds.W, popupZoomed.Bounds.W)
 	}
 	calClick(t, tt.Tester, "October")
 	tt.Frame()
