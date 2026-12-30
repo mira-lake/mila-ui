@@ -61,11 +61,11 @@ func executionCard(eb *execBinding, width float32) {
 			}
 			return w < execPopoverWideWidth
 		})
-		renderPanelContent(eb, narrow.Get, false)
+		renderPanelContent(eb, narrow.Get, nil)
 	})
 }
 
-func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.Element {
+func renderPanelContent(eb *execBinding, narrow func() bool, pickerEscape *mount.EscapePress) ui.Element {
 	c := eb.ctx
 	state := eb.state
 	hasModels := eb.hasModels
@@ -101,6 +101,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 		state.Refresh()
 	}
 
+	var searchEscape mount.EscapePress
 	searchExpanded := func() bool {
 		state.changes.Get()
 		return hasModels && (state.searchOpen || strings.TrimSpace(state.Query) != "")
@@ -130,7 +131,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 	}
 
 	container.Ref(&state.panelRoot).Focusable().TabStop(false).FocusRing(false)
-	if inPopover && !eb.disabledNow() && !ui.Untrack(searchExpanded) {
+	if pickerEscape != nil && !eb.disabledNow() && !ui.Untrack(searchExpanded) {
 		container.AutoFocus()
 	}
 	if hasModels {
@@ -189,7 +190,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 			}))
 			attachTypeToSearch(rail)
 			rail.Children(func() {
-				renderExecutionModels(eb, container, rail, narrow, searchExpanded)
+				renderExecutionModels(eb, container, rail, narrow, searchExpanded, &searchEscape)
 			})
 
 			separate()
@@ -216,14 +217,17 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 			return false
 		}
 		if searchExpanded() {
+			searchEscape.Take()
 			state.collapseSearch()
-		} else if inPopover {
+		} else if pickerEscape != nil {
+			pickerEscape.Take()
 			state.Dismiss()
 		} else {
 			return false
 		}
 		return true
 	})
+	searchEscape.Bind(container)
 	return container
 }
 

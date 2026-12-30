@@ -159,3 +159,68 @@ func TestButtonRepeatedGetters(t *testing.T) {
 	}
 	h.Frame()
 }
+
+func TestChoiceActivationDuringHostUpdates(t *testing.T) {
+	for _, name := range []string{"Toggle", "Mode"} {
+		t.Run(name, func(t *testing.T) {
+			on, busy, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+			changes := 0
+			h := testkit.New(t, func() {
+				style := button.Style{Busy: busy.Get}
+				var b ui.Element
+				if name == "Toggle" {
+					b = button.ToggleButton(on, "Fast", button.Options{Style: style})
+				} else {
+					b = button.ModeButton(on, [2]button.ButtonMode{{Label: prop.Str("Plan")}, {Label: prop.Str("Build")}}, style)
+				}
+				b.Disabled(disabled).OnChange(func() { changes++ })
+			}, testkit.WithReduceMotion(true))
+			pt := h.MustAccessByRole(ui.RoleToggleButton, "").Bounds.Center()
+			for i := 1; i <= 3; i++ {
+				h.ClickAt(pt)
+				if changes != i {
+					t.Fatalf("click %d: changes=%d", i, changes)
+				}
+			}
+			h.Key(0, ui.KeySpace)
+			if changes != 4 {
+				t.Fatalf("Space: changes=%d", changes)
+			}
+			h.Key(0, ui.KeyEnter)
+			if changes != 5 || !on.Peek() {
+				t.Fatalf("Enter: changes=%d on=%t", changes, on.Peek())
+			}
+			before := changes
+			for _, stop := range []*ui.Signal[bool]{disabled, busy} {
+				stop.Set(true)
+				h.Frame()
+				h.ClickAt(pt)
+				h.Key(0, ui.KeySpace)
+				h.Key(0, ui.KeyEnter)
+				stop.Set(false)
+				h.Frame()
+				if changes != before {
+					t.Fatal("unavailable button changed")
+				}
+			}
+			h.Press(pt, 0)
+			on.Set(!on.Peek())
+			h.Frame()
+			h.Release(pt)
+			if changes != before || on.Peek() {
+				t.Fatal("pointer reversed host update")
+			}
+			h.KeyPress(0, ui.KeySpace)
+			on.Set(!on.Peek())
+			h.Frame()
+			h.KeyRelease(0, ui.KeySpace)
+			if changes != before || !on.Peek() {
+				t.Fatal("Space reversed host update")
+			}
+			h.ClickAt(pt)
+			if changes != before+1 {
+				t.Fatal("fresh click did not toggle once")
+			}
+		})
+	}
+}

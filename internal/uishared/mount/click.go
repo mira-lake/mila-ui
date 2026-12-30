@@ -40,6 +40,20 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	bindGuardedClick(el, childClick, allow, onClick)
 }
 
+// BindGuardedToggle ignores repeated activation keys and drops a release
+// when the requested state has already been applied during the press.
+func BindGuardedToggle(b ui.Element, current func() bool, toggle func()) {
+	blocked := GuardTargetRelease(b, func() func() bool {
+		before := current()
+		return func() bool { return current() == before }
+	})
+	b.OnKey(RepeatActivation).OnClick(func() {
+		if !blocked() {
+			toggle()
+		}
+	})
+}
+
 // BindFocusedClick also requires that a button which took focus on press
 // still owns it at release. Passive overlays may own the input observation
 // while the button underneath still owns the native pointer gesture.

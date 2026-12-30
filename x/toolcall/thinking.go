@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -218,7 +219,8 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 						toggle := button.Button(toggleLabel, button.Options{
 							Icon:  icons.Languages,
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Tooltip(toggleLabel).Key("thinking-translation-toggle").OnClick(toggleView)
+						}).Tooltip(toggleLabel).Key("thinking-translation-toggle")
+						mount.BindGuardedToggle(toggle, showingTranslated, toggleView)
 						buttonface.BindToggle(toggle, showingTranslated)
 						toggle.Style(s.Dynamic(func() s.Attr {
 							if showingTranslated() {

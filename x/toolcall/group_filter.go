@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -165,6 +166,7 @@ func (st *GroupState) reconcileCheckedSigs() {
 }
 
 func mountToolGroupFilters(
+	disclosure *mount.HandoffOnRemoval,
 	state *GroupState,
 	filters func() []GroupFilter,
 	hasActiveFilters ui.Reader[bool],
@@ -190,35 +192,6 @@ func mountToolGroupFilters(
 			return cardcore.FilterStripMarginStart(compactGroup.Get())
 		}),
 	).HitTest(paintutil.NoHit)
-
-	// Checked signals are reconciled by Group and OnAction.
-	var ordered []cardcore.OrderedFilter
-	groups := func() []toolbar.Group {
-		if empty() {
-			ordered = nil
-			return nil
-		}
-		_ = state.ensureFilterSig().Get()
-		coreFilters := state.copyCoreFilters(filters())
-		ordered = cardcore.OrderFilters(ordered, coreFilters, state.core.Filter())
-		items := make([]toolbar.Item, len(ordered))
-		for i, f := range ordered {
-			sig := state.checkedSigs[f.ID]
-			b := badge.Item{Count: f.Count, Max: badge.NoMax, Tone: badge.Neutral}
-			items[i] = toolbar.Item{
-				ID:      f.ID,
-				Label:   f.Label,
-				Checked: sig,
-				Pinned:  f.Pinned,
-				Variant: toolbar.VariantFilter,
-				Badge:   &b,
-			}
-		}
-		if len(items) == 0 {
-			return nil
-		}
-		return []toolbar.Group{{ID: "categories", Items: items}}
-	}
 
 	opts := toolbar.Options{
 		Label:           filterLabel,
@@ -253,15 +226,46 @@ func mountToolGroupFilters(
 	}
 
 	slot.Children(func() {
-		ui.Box().Style(
-			s.Width(s.Fill),
-			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
-			s.MinWidth(0),
-		).HitTest(paintutil.NoHit).Hidden(empty).Children(func() {
-			ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
-				tbOpts := opts
-				tbOpts.FontSize = fontSize
-				toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(paintutil.NoHit)
+		ui.Show(hasActiveFilters.Get, func() {
+			// Checked signals are reconciled by Group and OnAction.
+			var ordered []cardcore.OrderedFilter
+			groups := func() []toolbar.Group {
+				_ = state.ensureFilterSig().Get()
+				coreFilters := state.copyCoreFilters(filters())
+				ordered = cardcore.OrderFilters(ordered, coreFilters, state.core.Filter())
+				items := make([]toolbar.Item, len(ordered))
+				for i, f := range ordered {
+					sig := state.checkedSigs[f.ID]
+					b := badge.Item{Count: f.Count, Max: badge.NoMax, Tone: badge.Neutral}
+					items[i] = toolbar.Item{
+						ID:      f.ID,
+						Label:   f.Label,
+						Checked: sig,
+						Pinned:  f.Pinned,
+						Variant: toolbar.VariantFilter,
+						Badge:   &b,
+					}
+				}
+				if len(items) == 0 {
+					return nil
+				}
+				return []toolbar.Group{{ID: "categories", Items: items}}
+			}
+
+			strip := ui.Box().Style(
+				s.Width(s.Fill),
+				s.MaxWidth(cardcore.FilterStripWidth(1e6)),
+				s.MinWidth(0),
+			).HitTest(paintutil.NoHit)
+			if disclosure != nil {
+				disclosure.WatchWithin(strip)
+			}
+			strip.Children(func() {
+				ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
+					tbOpts := opts
+					tbOpts.FontSize = fontSize
+					toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(paintutil.NoHit)
+				})
 			})
 		})
 	})

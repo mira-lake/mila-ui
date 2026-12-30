@@ -50,7 +50,7 @@ type toolCallHeaderParams struct {
 	hasFilters       bool
 	hasActiveFilters ui.Reader[bool]
 	compactGroup     ui.Reader[bool]
-	filters          func()
+	filters          func(*mount.HandoffOnRemoval)
 	o                Options
 	env              toolCallActivityEnv
 }
@@ -133,7 +133,12 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		if singleCall {
 			layout.mountCallSummary(colors, anim.summary, actions, env)
 		} else {
-			layout.mountGroupSummary(head, p.failureText, env.tokens, p.filters)
+			layout.mountGroupSummary(head, p.failureText, env.tokens)
+			if p.filters != nil {
+				p.filters(actions.disclosure)
+			} else {
+				ui.Spacer()
+			}
 		}
 		pill := layout.mountPill(colors, env.tokens, anim.status)
 		if singleCall && o.Icon != nil && o.Name != nil {

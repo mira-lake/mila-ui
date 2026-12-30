@@ -283,6 +283,8 @@ func renderExecutionPopover(trigger ui.Element, eb *execBinding) {
 		return w > 0 && w < narrowBreak
 	})
 
+	var pickerEscape mount.EscapePress
+	pickerEscape.Bind(trigger)
 	surface.PopoverWith(trigger, eb.state.open, surface.PopoverOptions{
 		Placement: placement,
 		Width:     defaultW,
@@ -303,7 +305,7 @@ func renderExecutionPopover(trigger ui.Element, eb *execBinding) {
 			}))
 		},
 	}, func() {
-		renderPanelContent(eb, narrow.Get, true)
+		renderPanelContent(eb, narrow.Get, &pickerEscape)
 	})
 }
 
