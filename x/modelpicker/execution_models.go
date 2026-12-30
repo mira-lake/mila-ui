@@ -63,7 +63,7 @@ func sameModelList(a, b *modelList) bool {
 		sameExecutionModels(a.models, b.models)
 }
 
-func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func() bool, searchExpanded func() bool) {
+func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func() bool, searchExpanded func() bool, searchEscape *mount.EscapePress) {
 	state := eb.state
 	placeholder := func() string { return eb.searchPlaceholder() }
 	catalog := new(executionCatalog)
@@ -150,7 +150,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		}
 	})
 	rail.OnShortcut(0, ui.KeyDown, func() { step(1) }).OnShortcut(0, ui.KeyUp, func() { step(-1) })
-	ui.Show(searchExpanded, func() { renderExecutionSearch(eb, placeholder, submit, step) }, func() {
+	ui.Show(searchExpanded, func() { renderExecutionSearch(eb, placeholder, submit, step, searchEscape) }, func() {
 		ui.Dynamic(func() {
 			state.changes.Get()
 			models := eb.models.Get()
@@ -192,7 +192,7 @@ func execSearchInputStyle(tok *theme.Tokens) style.Attr {
 	return style.Of(style.FontSize(tok.Typography.Label), style.SelectionColor(tok.Selection.TextSurface))
 }
 
-func renderExecutionSearch(eb *execBinding, placeholder func() string, submit func(), step func(int)) {
+func renderExecutionSearch(eb *execBinding, placeholder func() string, submit func(), step func(int), searchEscape *mount.EscapePress) {
 	state := eb.state
 	tokens := eb.gate.Tokens
 
@@ -238,7 +238,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		keys.OnShortcut(inp.Element, 0, ui.KeyUp, func() { step(-1) })
 		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, func() {
 			if eb.guard() {
-				eb.searchEscape.Take()
+				searchEscape.Take()
 				collapseSearch()
 			}
 		})

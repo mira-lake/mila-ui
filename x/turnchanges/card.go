@@ -400,6 +400,8 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 	t.rtl = mount.WatchRTL(c, t.root)
 	t.tokens = paintutil.ObserveTheme(t.root)
 	t.dis = trackDisabled(t.root)
+	var cardEscape mount.EscapePress
+	cardEscape.Bind(t.root)
 	t.root.Children(func() {
 		mount.KeyedBool(func() bool { return t.vis.Get().Disclosable }, func(disclosable bool) {
 			t.mountHeader(disclosable)
@@ -409,7 +411,7 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 				t.header.Focus()
 			}
 		})
-		ui.Show(func() bool { return t.expanded() }, func() { t.mountBody() })
+		ui.Show(func() bool { return t.expanded() }, func() { t.mountBody(&cardEscape) })
 	})
 	return t.root
 }
@@ -517,7 +519,7 @@ func (t *turnCard) disclosure(preview bool) ui.Element {
 		}), s.Enter(s.Opacity(0), cut), s.Exit(s.Opacity(0), cut), motion.Animate(tr, false))
 }
 
-func (t *turnCard) mountBody() {
+func (t *turnCard) mountBody(cardEscape *mount.EscapePress) {
 	t.body = t.disclosure(false)
 	t.focused = ""
 	t.body.OnKey(func(k ui.KeyEvent) bool {
@@ -525,8 +527,13 @@ func (t *turnCard) mountBody() {
 			return false
 		}
 		t.change(func(st *State) { st.Expanded = false })
+		if !t.state.Expanded {
+			cardEscape.Take()
+		}
 		return true
 	})
+	var previewEscape mount.EscapePress
+	previewEscape.Bind(t.body)
 	t.body.Children(func() {
 		keys := func() []string {
 			all := t.snapshot.Get().keys
@@ -552,7 +559,7 @@ func (t *turnCard) mountBody() {
 			return false
 		})
 		t.watchFocus()
-		ui.For(keys, func(key string) string { return key }, func(key string) { t.row(key) })
+		ui.For(keys, func(key string) string { return key }, func(key string) { t.row(key, &previewEscape) })
 		ui.Show(func() bool { return t.vis.Get().HasOverflow || t.o.OnOpenAll != nil }, func() { t.footer() })
 	})
 }

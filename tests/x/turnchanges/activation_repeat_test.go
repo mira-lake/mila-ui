@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/x/turnchanges"
 )
 
@@ -55,7 +56,9 @@ func TestHeldEnterDoesNotOpenReplacementFile(t *testing.T) {
 
 func TestHeldEscapeClosesPreviewOnly(t *testing.T) {
 	st := turnchanges.State{Expanded: true}
+	hostEscapes := 0
 	h := fileKeyboardStart(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { hostEscapes++ })
 		turnchanges.Card(&st, []turnchanges.FileChange{{Path: "a.go"}},
 			turnchanges.Options{
 				RenderPreview: func(turnchanges.FileChange) {
@@ -81,5 +84,66 @@ func TestHeldEscapeClosesPreviewOnly(t *testing.T) {
 	h.Key(0, ui.KeyEscape)
 	if st.Expanded {
 		t.Fatal("fresh Escape did not fold card")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if hostEscapes != 2 {
+		t.Fatalf("host received %d Escape events", hostEscapes)
+	}
+}
+
+func TestHeldEscapeSurvivesPreviewRemoval(t *testing.T) {
+	st := turnchanges.State{Expanded: true}
+	files := ui.NewSignalFunc([]turnchanges.FileChange{{Path: "a.go"}, {Path: "b.go"}}, nil)
+	h := fileKeyboardStart(t, func() {
+		turnchanges.Card(&st, files, turnchanges.Options{
+			RenderPreview: func(turnchanges.FileChange) { ui.Button("Inspect") },
+			OnStateChange: func(next turnchanges.State) {
+				st = next
+				if !st.FileExpanded("a.go") {
+					files.Set(files.Peek()[1:])
+				}
+				st.Refresh()
+			},
+		})
+	})
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Inspect") {
+		t.Fatal("preview did not take focus")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	if !st.Expanded || !h.Focused("b.go") {
+		t.Fatal("expected focus on remaining file")
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if !st.Expanded {
+		t.Fatal("held Escape folded card after file removal")
+	}
+}
+
+func TestHeldEscapeFoldsCardInsideDialog(t *testing.T) {
+	open := ui.NewSignal(true)
+	st := turnchanges.State{Expanded: true}
+	h := testkit.New(t, func() {
+		surface.Dialog(open, surface.DialogOptions{}, func() {
+			turnchanges.Card(&st, []turnchanges.FileChange{{Path: "a.go"}}, turnchanges.Options{OnOpenFile: func(turnchanges.FileChange) {}})
+		}, nil, nil)
+	}, testkit.WithReduceMotion(true))
+	h.MustFocus("a.go")
+	h.KeyPress(0, ui.KeyEscape)
+	if st.Expanded || !open.Peek() {
+		t.Fatal("expected only card to fold")
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if !open.Peek() {
+		t.Fatal("held Escape dismissed dialog")
+	}
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Fatal("fresh Escape did not dismiss dialog")
 	}
 }
