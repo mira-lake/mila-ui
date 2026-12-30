@@ -369,14 +369,24 @@ func buildTreeTable(
 		}
 		if open {
 			if recursive {
+				continueWalk := true
 				walkEnabledBranches(rowID, func(id string, node *treetablecore.Node) bool {
+					if !continueWalk {
+						return false
+					}
 					st.SetExpanded(id, true)
-					if node.Status == treetablecore.LoadUnloaded {
+					if node.Status == treetablecore.LoadUnloaded && o.OnLoad != nil {
+						openSeq := st.openSeq
 						dispatchLoad(id)
+						// A load may collapse the branch or move focus away from the table.
+						continueWalk = mount.FocusedEnabled(tbl.Rows.Element, effDis) && st.openSeq == openSeq
 						return false
 					}
 					return true
 				}, nil)
+				if !continueWalk {
+					return
+				}
 			} else {
 				st.SetExpanded(rowID, true)
 				if n.Status == treetablecore.LoadUnloaded {

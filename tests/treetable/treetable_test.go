@@ -728,3 +728,76 @@ func TestRecursiveLoadStopsWhenDisabled(t *testing.T) {
 		t.Fatalf("loads=%v b expanded=%v", loads, st.IsExpanded("b"))
 	}
 }
+
+func TestRecursiveLoadRechecksHost(t *testing.T) {
+	mod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		mod = ui.Alt
+	}
+
+	for _, kind := range []string{"continue", "pointer", "collapse_all", "signal_disable", "signal_hide"} {
+		t.Run(kind, func(t *testing.T) {
+			st, err := treetable.NewState([]treetable.Row{{
+				ID:    "root",
+				Label: "root",
+				Children: []treetable.Row{
+					{ID: "a", HasChildren: true},
+					{ID: "b", HasChildren: true},
+				},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+
+			locked := ui.NewSignal(false)
+			show := ui.NewSignal(true)
+			var jobs []string
+			load := func(q treetable.Request) {
+				jobs = append(jobs, q.ID)
+				if q.ID == "a" {
+					switch kind {
+					case "collapse_all":
+						st.CollapseAll()
+					case "signal_disable":
+						locked.Set(true)
+					case "signal_hide":
+						show.Set(false)
+					}
+				}
+			}
+
+			h := testkit.New(t, func() {
+				ui.Show(show, func() {
+					treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
+						ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+						OnLoad:     load,
+					}).Style(s.Size(s.Fill)).Disabled(locked)
+				})
+			}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
+
+			if kind == "pointer" {
+				h.SetLocale("en")
+				h.Frame()
+				p := h.MustAccessByRole(ui.RoleDisclosure, "Expand root").Bounds.Center()
+				h.Press(p, mod)
+				h.Release(p)
+			} else {
+				clickTreeRow(t, h.Tester, "root")
+				h.Key(mod, ui.KeyRight)
+			}
+
+			if kind == "continue" || kind == "pointer" {
+				if !reflect.DeepEqual(jobs, []string{"a", "b"}) || !st.IsExpanded("b") {
+					t.Fatalf("loads=%v", jobs)
+				}
+				return
+			}
+			if len(jobs) != 1 || st.IsExpanded("b") {
+				t.Fatalf("kind=%s jobs=%d root=%v b=%v loadB=%v",
+					kind, len(jobs), st.IsExpanded("root"),
+					st.IsExpanded("b"), st.LoadState("b"))
+			}
+		})
+	}
+}
