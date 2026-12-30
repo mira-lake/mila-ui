@@ -39,7 +39,14 @@ func renderCompanionConfigPopover(
 	orderListLabel := panelchrome.PropTextOr(labels.OrderListLabel, "Companion card order")
 	globalDisable := panelchrome.PropTextOr(labels.GlobalDisable, "Disable docked panel globally")
 
-	surface.PopoverWith(anchor, state.config, surface.PopoverOptions{
+	config := state.config
+	publish := func() {
+		if onPrefsChange != nil {
+			onPrefsChange(prefs.Clone())
+			config.Set(state.ConfigOpen)
+		}
+	}
+	surface.PopoverWith(anchor, config, surface.PopoverOptions{
 		Placement: surface.PlacementBelowEnd,
 		Width:     overlayW,
 		NoPadding: true,
@@ -118,9 +125,7 @@ func renderCompanionConfigPopover(
 									defer state.content.Refresh()
 									if value.Peek() != prefs.IsVisible(cardID) {
 										prefs.SetVisible(cardID, value.Peek())
-										if onPrefsChange != nil {
-											onPrefsChange(prefs.Clone())
-										}
+										publish()
 									}
 								})
 							},
@@ -144,9 +149,7 @@ func renderCompanionConfigPopover(
 							return
 						}
 						prefs.applySubsetMove(ordered, move.From, move.To)
-						if onPrefsChange != nil {
-							onPrefsChange(prefs.Clone())
-						}
+						publish()
 					},
 				}).Key("companion-cfg-reorder")
 			})
@@ -181,9 +184,7 @@ func renderCompanionConfigPopover(
 									state.overlay.Set(false)
 								}
 							}
-							if onPrefsChange != nil {
-								onPrefsChange(prefs.Clone())
-							}
+							publish()
 						}
 					})
 				})

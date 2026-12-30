@@ -106,9 +106,10 @@ Keep one State per original attempt occurrence and window; sender and receiver
 must not share it. In a changing list, use a stable occurrence ID with
 `ui.For` and keep the reading state and observation signal with that occurrence. The `Expanded` signal and native `Scroll` state
 remain independent of status changes. Nil State keeps instructions open with a
-static heading and no disclosure control. Hidden
-folded content retains native selection/scroll but cannot receive input. Native
-Enter/Space toggles disclosure; Escape folds and returns focus to the header.
+static heading and no disclosure control. Folding retains the scroll position
+and prevents input to hidden content. Native text selection can be lost when
+the body loses focus or the card folds. Enter or Space toggles disclosure.
+Escape folds the card and returns focus to the header.
 Disclosure is immediate, so status changes do not animate the message layout.
 Hover brightens the disclosure chevron without adding a separate header fill or
 elevation; the card stays one continuous surface. Native keyboard focus remains
