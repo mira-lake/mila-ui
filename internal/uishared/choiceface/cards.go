@@ -221,7 +221,7 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 		index := ui.NewMemoFunc(func() *cardIndex { return indexOpts(readLive(), true) }, nil)
 		if g.Choose != nil {
 			ui.Watch(index.Get, func(idx, _ *cardIndex) {
-				if !g.isDisabledSync() {
+				if group.FocusWithin() && !g.isDisabledSync() {
 					HandoffDisabledRadio(idx.ids, g.radios, func(id string) bool {
 						o := idx.byID[id]
 						return o.Disabled || o.DisabledReason != ""
@@ -432,8 +432,11 @@ func HandoffDisabledRadio(ids []string, radios map[string]ui.Element, disabled f
 		for d := 1; d < len(ids); d++ {
 			for _, j := range [2]int{i + d, i - d} {
 				if j >= 0 && j < len(ids) && !disabled(ids[j]) && radios[ids[j]].Valid() {
-					radios[ids[j]].Focus()
-					return
+					peer := radios[ids[j]]
+					peer.Focus()
+					if peer.Focused() || !radios[id].Focused() {
+						return
+					}
 				}
 			}
 		}

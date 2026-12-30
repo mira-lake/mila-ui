@@ -378,7 +378,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	radios := make(map[string]ui.Element)
 	if writable && options.Live != nil {
 		ui.Watch(st.tableVer.Get, func(_, _ uint64) {
-			if !avail.Peek().Disabled {
+			if group.FocusWithin() && !avail.Peek().Disabled {
 				tbl := st.peekTable()
 				choiceface.HandoffDisabledRadio(tbl.order, radios, func(id string) bool { return tbl.list[tbl.byID[id]].Disabled })
 			}

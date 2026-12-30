@@ -64,3 +64,21 @@ func TestDisabledChoiceHandsOffFocus(t *testing.T) {
 		t.Fatal("Shift+Tab did not leave group")
 	}
 }
+
+func TestDisabledChoiceSkipsPeerStillEnabling(t *testing.T) {
+	sel, lock := ui.NewSignal("A"), ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(sel, func() []radiocard.Option {
+			return []radiocard.Option{
+				{ID: "A", Label: "A"},
+				{ID: "B", Label: "B", Disabled: lock.Get()},
+				{ID: "C", Label: "C", Disabled: !lock.Get()},
+			}
+		}, radiocard.Options{OnChange: func(string) { lock.Set(true) }})
+	}, testkit.WithSize(640, 260))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyRight)
+	if sel.Peek() != "B" || !h.Focused("A") && !h.Focused("C") {
+		t.Fatalf("lost focus during availability change, selection=%q", sel.Peek())
+	}
+}
