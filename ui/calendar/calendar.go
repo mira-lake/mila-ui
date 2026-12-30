@@ -146,7 +146,7 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 }
 
 type calendarHeaderSlots struct {
-	previous, next, today, title handlepool.Slot
+	previous, next, today, title, secondTitle handlepool.Slot
 }
 
 type calendarGridSnap struct {
@@ -473,6 +473,15 @@ func buildCalendarGridMemo(
 			rangeStartAllowed: coreMode == calendarcore.ModeRange && calendarcore.HasActiveRangeStart(val, cons),
 		}
 
+		// A focused heading represents its month when the grid contracts.
+		if windowMonths == 1 && header.secondTitle.Valid() {
+			switch {
+			case ui.Untrack(header.secondTitle.Element().Focused):
+				state.nav.SetCursor(ShiftMonth(state.nav.Month, 1))
+			case ui.Untrack(header.title.Element().Focused):
+				state.nav.SetCursor(state.nav.Month)
+			}
+		}
 		state.nav.Sync(val, today, coreMode, windowMonths)
 		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
 		state.labels.setLocale(locale)
@@ -922,6 +931,7 @@ func bindCalendarFocus(
 					}
 				}
 			}
+			g.header.title.Focus()
 		} else {
 			idx := g.state.nav.UnitCursor
 			if idx >= 0 && idx < calendarcore.MaxUnitCells && g.state.nav.ConsumeUnitFocus(idx) {

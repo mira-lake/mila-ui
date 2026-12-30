@@ -218,12 +218,12 @@ func buildCalendarHeader(
 					Variant: button.Quiet,
 					Size:    button.Small,
 				},
-			}).Disabled(headingDisabled)
+			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
 			header := gridMemo.Peek().header
 			if index == 0 {
 				header.title.Bind(heading)
 			} else {
-				header.bindAction(heading, nil)
+				header.bindAction(heading, &header.secondTitle)
 			}
 			styleCalendarHeaderText(heading, tokens, headingDisabled,
 				s.Shrink(1),
@@ -278,8 +278,15 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 				IconOnly: true,
 			},
 		},
-	).Disabled(arrowDis)
+	)
 	header := gridMemo.Peek().header
+	// Hand off before native disabling clears focus and its input modality.
+	readers.WatchBool(arrowDis, func(disabled, _ bool) {
+		if disabled && arrowBtn.Focused() && !gridMemo.Peek().disabled {
+			header.title.Focus()
+		}
+	})
+	arrowBtn.Disabled(arrowDis)
 	if back {
 		header.bindAction(arrowBtn, &header.previous)
 	} else {

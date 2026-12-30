@@ -863,29 +863,26 @@ func mountDateFieldFooter(
 
 	ui.Column().BaseStyle(dateFooterColBase).Children(func() {
 		divider.Divider(divider.Options{Hairline: true, Decorative: true})
-		ui.Show(wideFooterMemo, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
-				ui.Show(hasSummary, func() {
-					ui.Text(summaryMemo.Get).Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.FontFeatures("tnum"),
-						paintutil.MutedCaption(tokens),
-					)
-				}, func() {
-					ui.Box().Style(s.Grow(1), s.MinWidth(0))
-				})
-				renderActions()
-			})
-		}, func() {
+		// Keep the focused actions mounted across layout changes.
+		ui.Row().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+			if wideFooterMemo.Get() {
+				return s.Of(s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceControl))
+			}
+			return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(theme.SpaceTight))
+		})).Children(func() {
 			ui.Show(hasSummary, func() {
 				ui.Text(summaryMemo.Get).Style(
+					s.Dynamic(func() s.Attr {
+						if wideFooterMemo.Get() {
+							return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						}
+						return s.Attr{}
+					}),
 					s.FontFeatures("tnum"),
 					paintutil.MutedCaption(tokens),
 				)
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(renderActions)
+			renderActions()
 		})
 	})
 }
