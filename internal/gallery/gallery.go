@@ -20,6 +20,7 @@ import (
 // State holds the demonstration data for one gallery window.
 type State struct {
 	window         *galleryWindow
+	planReview     *planReviewDemo
 	Composers      composerFamily
 	ModelSelectors modelSelectorFamily
 	QuotaPools     quotaPoolFamily

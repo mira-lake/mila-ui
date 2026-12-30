@@ -53,6 +53,8 @@ func (s *State) browserOriginalSize() {
 		s.composerOriginalSize()
 	case composerConversationID:
 		s.composerConversationOriginalSize()
+	case "plan-review":
+		s.planReviewOriginalSize()
 	case shellLayoutID:
 		s.shellLayoutOriginalSize(shellPlatformWindows)
 	case shellLayoutMacID:

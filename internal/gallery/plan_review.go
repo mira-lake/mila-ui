@@ -10,7 +10,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
+	"github.com/mira-lake/mila-ui/x/shell"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/planreview"
 )
@@ -21,7 +28,7 @@ func planReviewEntry() CatalogEntry {
 		sections: func(st *State) documentDetail {
 			l := planLanguage(i18n.IsChineseLocale(st.locale))
 			return documentDetail{Stages: []documentStage{
-				{ID: "review", Inset: 8, Title: l.t("Review a proposal", "从计划到执行"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.workflow(w) }) }},
+				{ID: "review", OriginalSizeKey: "plan-review-original-size", DirectStage: true, Title: l.t("Review a proposal", "从计划到执行"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.workflow(st, w, false) }) }},
 				{ID: "states", Title: l.t("Review states", "审阅状态"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.states() }) }},
 			}, Code: compiledExample("PlanReview-01")}
 		}}
@@ -62,16 +69,53 @@ func planReviewPreview(locale string) {
 	planreview.Card(&planreview.State{}, planreview.CardOptions{Plan: func() *planreview.Plan { return &p }})
 }
 
-func (l planLanguage) workflow(w float32) {
+func (st *State) planReviewOriginalSize() {
+	c := ui.Current()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		st.originalSizeHeader("plan-review-original-size-back")
+		localizedPlanDemo(func(l planLanguage) { l.workflow(st, c.Size().Peek().Width, true) })
+	})
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !c.ShortcutRepeated() {
+			st.closeOriginalSize()
+		}
+	})
+}
+
+type planReviewDemo struct {
+	lang   planLanguage
+	turns  *ui.Signal[[]*planTurn]
+	open   *ui.Signal[*planTurn]
+	cancel func()
+}
+
+func (l planLanguage) workflow(st *State, w float32, full bool) {
+	const (
+		sidebarBreakpoint = 1010
+		splitBreakpoint   = 716
+		planShare         = .45
+	)
 	c := ui.Current()
 	restart := ui.NewSignal(0)
 	ui.DynamicOn(restart.Get, func(int) {
-		open := ui.NewSignal[*planTurn](nil)
-		var turns *ui.Signal[[]*planTurn]
-		var cancel func()
+		// The gallery remounts a detail when it moves into the full window.
+		demo := st.planReview
+		if demo == nil || demo.lang != l || st.Browser.ModuleStageOnly {
+			demo = &planReviewDemo{lang: l, open: ui.NewSignal[*planTurn](nil)}
+			if !st.Browser.ModuleStageOnly {
+				st.planReview = demo
+			}
+		}
+		open := demo.open
 		ui.OnCleanup(func() {
-			if cancel != nil {
-				cancel()
+			if st.planReview == demo {
+				if !full && st.Browser.OriginalSizeOpen || full && st.Browser.RestoreOriginalSizeFocus {
+					return
+				}
+				st.planReview = nil
+			}
+			if demo.cancel != nil {
+				demo.cancel()
 			}
 		})
 		write := func(p planreview.Plan) *planTurn {
@@ -80,10 +124,10 @@ func (l planLanguage) workflow(w float32) {
 			p.Phase = planreview.Writing
 			p.Markdown = strings.Join(parts[:min(2, len(parts))], "\n\n")
 			t := &planTurn{plan: ui.NewSignal(&p)}
-			if turns == nil {
-				turns = ui.NewSignalFunc([]*planTurn{t}, nil)
+			if demo.turns == nil {
+				demo.turns = ui.NewSignalFunc([]*planTurn{t}, nil)
 			} else {
-				turns.Set(append(turns.Peek(), t))
+				demo.turns.Set(append(demo.turns.Peek(), t))
 			}
 			i := 2
 			var next func()
@@ -94,64 +138,154 @@ func (l planLanguage) workflow(w float32) {
 				if i >= len(parts) {
 					update.Phase = planreview.Ready
 				} else {
-					cancel = c.After(240*time.Millisecond, next)
+					demo.cancel = c.After(240*time.Millisecond, next)
 				}
 				t.plan.Set(&update)
 			}
-			cancel = c.After(320*time.Millisecond, next)
+			demo.cancel = c.After(320*time.Millisecond, next)
 			return t
 		}
-		write(l.sample())
-		ui.Row().Style(s.Width(s.Fill), s.Height(640), s.Gap(theme.SpaceControl)).Children(func() {
-			chat := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).FollowEnd()
-			chat.Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
-					ui.Text(l.t("Can we resume a large export after a network outage?", "大文件导出时如果断网，能接着下载吗？")).Style(theme.TextRoleStyle(theme.TextSubheading))
-					ui.For(turns.Get, func(t *planTurn) string { return t.plan.Peek().Version }, func(t *planTurn) {
-						planreview.Card(&t.state, planreview.CardOptions{Plan: t.plan.Get, OnOpen: func() { open.Set(t) }, OnDecide: func(d planreview.Decision) {
-							p := *t.plan.Peek()
-							p.Phase = planreview.Submitting
-							t.plan.Set(&p)
-							cancel = c.After(720*time.Millisecond, func() {
-								result := p
-								result.Phase = planreview.Decided
-								result.Result = l.t("Execution started", "已开始执行")
-								switch d.Action {
-								case planreview.Reject:
-									result.Result = l.t("Rejected", "已拒绝")
-								case planreview.NewSession:
-									result.Result = l.t("Started in a new session", "已在新会话中开始执行")
-								case planreview.Revise:
-									result.Phase = planreview.Replaced
-									result.Result = l.t("Revision requested", "已要求修改")
-								}
-								t.plan.Set(&result)
-								if d.Action == planreview.Revise {
-									fresh := l.sample()
-									fresh.Version = fmt.Sprintf("v%d", len(turns.Peek())+1)
-									fresh.Markdown = d.Markdown + "\n\n" + l.t("## Recovery drill\n\nSimulate two consecutive disconnects. Verify that no bytes are written twice.", "## 断网演练\n\n模拟两次连续断网，确认恢复后不会重复写入。")
-									latest := write(fresh)
-									if open.Peek() == t {
-										open.Set(latest)
-									}
-								}
-							})
-						}})
-					})
-					button.ActionGroup().Children(func() {
-						button.Button(l.t("Replay", "重新演示"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { restart.Set(restart.Peek() + 1) })
-					})
-				})
-			})
-			ui.DynamicOn(open.Get, func(t *planTurn) {
-				if t == nil {
-					return
-				}
-				surface.InfoCard().Style(s.Padding(0), s.Width(s.Percent(50)), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
-					planreview.Panel(&t.state, planreview.PanelOptions{Plan: t.plan.Get, OnClose: func() { open.Set(nil) }})
-				})
-			})
+		if demo.turns == nil {
+			write(l.sample())
+		}
+		turns := demo.turns
+		stage := ui.Column().Key("plan-window").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
+		if full {
+			stage.Style(s.Grow(1))
+		} else {
+			stage.Style(s.Height(720), theme.Style(func(t *theme.Tokens) s.Attr {
+				return s.Of(s.BorderWidth(1), s.BorderColor(t.PanelBorder()), s.Radius(t.Radius.Panel))
+			}))
+		}
+		size := stage.Size()
+		width := func() float32 {
+			if actual := size.Get().Width; actual > 0 {
+				return actual
+			}
+			return w
+		}
+		sidebar := ui.NewSignal(float32(176))
+		initial := w
+		if w >= sidebarBreakpoint {
+			initial -= sidebar.Peek()
+		}
+		tool := ui.NewSignal(initial * planShare)
+		navToggle := ui.NewSignal(false)
+		navClosed := func() bool { return (width() < sidebarBreakpoint) != navToggle.Get() }
+		ui.Watch(width, func(next, prev float32) {
+			if (next < sidebarBreakpoint) != (prev < sidebarBreakpoint) {
+				navToggle.Set(false)
+			}
 		})
+		availableWidth := func() float32 {
+			if navClosed() {
+				return width()
+			}
+			return width() - sidebar.Get()
+		}
+		ui.Watch(availableWidth, func(next, prev float32) { tool.Set(next * planShare) })
+		overlay := func() bool {
+			return availableWidth() < splitBreakpoint
+		}
+		panel := func() {
+			ui.DynamicOn(open.Get, func(t *planTurn) {
+				if t != nil {
+					planreview.Panel(&t.state, planreview.PanelOptions{Plan: t.plan.Get, OnClose: func() { open.Set(nil) }})
+				}
+			})
+		}
+		body := func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup)).Children(func() {
+				speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Can we resume a large export after a network outage?", "大文件导出时如果断网，能接着下载吗？")), MaxWidth: 348})
+				speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Yes. We can resume from a saved checkpoint.", "可以。网络恢复后，从上次保存的位置接着下载。")), Alignment: speechbubble.Start, Unframed: true})
+				ui.For(turns.Get, func(t *planTurn) string { return t.plan.Peek().Version }, func(t *planTurn) {
+					planreview.Card(&t.state, planreview.CardOptions{Plan: t.plan.Get, OnOpen: func() { open.Set(t) }, OnDecide: func(d planreview.Decision) {
+						p := *t.plan.Peek()
+						p.Phase = planreview.Submitting
+						t.plan.Set(&p)
+						demo.cancel = c.After(720*time.Millisecond, func() {
+							result := p
+							result.Phase = planreview.Decided
+							result.Result = l.t("Execution started", "已开始执行")
+							switch d.Action {
+							case planreview.Reject:
+								result.Result = l.t("Rejected", "已拒绝")
+							case planreview.NewSession:
+								result.Result = l.t("Started in a new session", "已在新会话中开始执行")
+							case planreview.Revise:
+								result.Phase = planreview.Replaced
+								result.Result = l.t("Revision requested", "已要求修改")
+							}
+							t.plan.Set(&result)
+							if d.Action == planreview.Revise {
+								fresh := l.sample()
+								fresh.Version = fmt.Sprintf("v%d", len(turns.Peek())+1)
+								fresh.Markdown = d.Markdown + "\n\n" + l.t("## Recovery drill\n\nSimulate two consecutive disconnects. Verify that no bytes are written twice.", "## 断网演练\n\n模拟两次连续断网，确认恢复后不会重复写入。")
+								latest := write(fresh)
+								if open.Peek() == t {
+									open.Set(latest)
+								}
+							}
+						})
+					}})
+				})
+			})
+		}
+		stage.Children(func() {
+			shell.Layout(shell.Options{
+				RailWidth: theme.BorderWidthBase, TitleBarHeight: 40, NavigationWidth: sidebar, NavigationReset: 176, NavigationMin: 146, NavigationMax: 240, NavigationClosed: navClosed,
+				ToolWidth: tool, ToolReset: initial * planShare, ToolMin: 320, ToolMaxRatio: .58, ConversationMin: 380,
+				ToolClosed: func() bool { return open.Get() == nil || overlay() },
+			}, shell.Slots{
+				TitleBar: func() {
+					l.titleBar(func() { navToggle.Set(!navToggle.Peek()) }, func() {
+						if st.planReview == demo {
+							st.planReview = nil
+						}
+						restart.Set(restart.Peek() + 1)
+					})
+				},
+				Navigation: func() { l.sessions() },
+				Conversation: func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas }))).Children(func() {
+						var canvas sessioncanvas.State
+						canvas.FollowLatest()
+						sessioncanvas.Canvas(&canvas, sessioncanvas.Options{
+							MaxWidth: 600, BodyPaddingX: theme.SpaceGroup, BodyPaddingTop: theme.SpaceSection, Body: body,
+							BottomDock: func() {
+								input := composer.NewState()
+								ui.OnCleanup(func() { input.Close() })
+								hint := prop.Str(l.t("Message", "输入消息"))
+								composer.Composer(input, composer.Options{Label: hint, Placeholder: hint, MinLines: 1, MaxLines: 3, DisableExpand: true, DisablePlanMode: true, SubmitDisabled: prop.Flag(true)})
+							},
+						}).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+						ui.Show(func() bool { return overlay() && open.Get() != nil }, func() {
+							ui.Column().Key("plan-overlay").Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(95)), s.MaxWidth(480), s.ZIndex(5), s.BorderWidth(0, 0, 0, 1), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.PanelBorder() }))).Children(panel)
+						})
+					})
+				},
+				Tool: func() { ui.Show(func() bool { return !overlay() }, panel) },
+			}).Style(s.Width(s.Fill), s.Height(s.Fill))
+		})
+	})
+}
+
+func (l planLanguage) titleBar(toggle, replay func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceTight), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle }))).Children(func() {
+		quiet := button.Style{Variant: button.Quiet, Size: button.Small}
+		button.IconButton(l.t("Toggle conversations", "展开或收起会话列表"), icons.PanelLeft(), quiet).Key("plan-sessions").OnClick(toggle)
+		ui.Text(l.t("Conversation", "对话")).Style(theme.TextRoleStyle(theme.TextLabel), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		button.Button(l.t("Replay", "重新演示"), button.Options{Icon: icons.RotateCcw, Style: quiet}).OnClick(replay)
+	})
+}
+
+func (l planLanguage) sessions() {
+	label := l.t("Conversations", "会话")
+	ui.Column().Role(ui.RoleNavigation).Label(label).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(theme.SpaceMicro), s.Padding(theme.SpaceGroup, theme.SpaceTight), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle }))).Children(func() {
+		ui.Text(label).Style(theme.TextRoleStyle(theme.TextCaption), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted })))
+		for i, name := range []string{l.t("Resume downloads", "断网续传"), l.t("Export queue", "导出队列排序"), l.t("Cache cleanup", "清理过期缓存"), l.t("Retry limits", "重试次数上限")} {
+			list.Row(list.Item{ID: name, Title: name, Icon: icons.MessageSquare()}, list.RowOptions{Selected: prop.Flag(i == 0)})
+		}
 	})
 }
 
@@ -176,7 +310,7 @@ func (l planLanguage) states() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						planreview.Card(st, planreview.CardOptions{Plan: func() *planreview.Plan { return &p }, OnDecide: func(planreview.Decision) {}})
 					})
-					surface.InfoCard().Style(s.Padding(0), s.Width(s.Percent(50)), s.MinWidth(0), s.Height(420)).Children(func() {
+					ui.Column().Style(s.Width(s.Percent(50)), s.MinWidth(0), s.Height(420)).Children(func() {
 						planreview.Panel(st, planreview.PanelOptions{Plan: func() *planreview.Plan { return &p }})
 					})
 				})
