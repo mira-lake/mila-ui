@@ -174,8 +174,9 @@ func TestRecorderInPlaceCallbacksRunAfterConstruction(t *testing.T) {
 func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	phase := ui.NewSignal(recorder.Idle)
 	starts, confirms, cancels := 0, 0, 0
+	escapes := 0
 	h := testkit.New(t, func() {
-		ui.Row().Style(s.Padding(20)).Children(func() {
+		ui.Row().Style(s.Padding(20)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
 			recorder.Recorder(recorder.Options{
 				Expansion: recorder.InPlace,
 				Size:      recorder.SizeSmall,
@@ -199,7 +200,9 @@ func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	if starts != 1 || phase.Peek() != recorder.Recording || !h.Focused("Finish recording") {
 		t.Fatalf("Enter did not start or retain focus: starts=%d phase=%v focused=%t", starts, phase.Peek(), h.Focused("Finish recording"))
 	}
-	h.Key(0, ui.KeyEscape)
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
 	if cancels != 1 || phase.Peek() != recorder.Idle || !h.Focused("Start recording") {
 		t.Fatalf("Escape did not cancel recording: cancels=%d phase=%v focused=%t", cancels, phase.Peek(), h.Focused("Start recording"))
 	}
@@ -213,6 +216,13 @@ func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	h.Key(0, ui.KeyEscape)
 	if cancels != 2 || phase.Peek() != recorder.Idle || !h.Focused("Start recording") {
 		t.Fatalf("Escape did not cancel processing: cancels=%d phase=%v focused=%t", cancels, phase.Peek(), h.Focused("Start recording"))
+	}
+	if escapes != 0 {
+		t.Fatal("held Escape reached host")
+	}
+	h.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatal("fresh Escape did not reach host")
 	}
 }
 

@@ -31,6 +31,7 @@ func mountTreeSelect(
 	multi := multiple != nil
 	alive := true
 
+	var escape mount.EscapePress
 	openSig := ui.NewSignal(false).OwnedWrite()
 	activeIDSig := ui.NewSignal("").OwnedWrite()
 	scroll := newPopupScroll()
@@ -425,7 +426,7 @@ func mountTreeSelect(
 				}
 				closePopup(false)
 			})
-			trigger.OnKey(mount.RepeatActivation).OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
+			trigger.OnKey(func(k ui.KeyEvent) bool { return escape.Handle(k) || mount.RepeatActivation(k) }).OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
 			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
 			var hideClearTab ui.Reader[bool]
@@ -517,6 +518,7 @@ func mountTreeSelect(
 					if !alive || !openSig.Peek() {
 						return
 					}
+					escape.Take()
 					ret := available == nil || available()
 					closePopup(ret)
 				})
