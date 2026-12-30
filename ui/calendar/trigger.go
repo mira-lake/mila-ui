@@ -29,6 +29,7 @@ type triggerOptions struct {
 
 type triggerMount struct {
 	anchor   ui.Element
+	row      ui.Element
 	tokens   ui.Reader[*theme.Tokens]
 	disabled ui.Reader[bool]
 }
@@ -46,8 +47,7 @@ func mountDateTrigger(
 	tokens := paintutil.ObserveTheme(root)
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 	disSig := ui.NewSignal(false).OwnedWrite()
-	var anchor ui.Element
-	var disSentinel ui.Element
+	var anchor, triggerRow, disSentinel ui.Element
 	var anchorDis ui.Reader[bool]
 
 	effDis := readers.Pair[bool]{
@@ -81,7 +81,7 @@ func mountDateTrigger(
 			return o.clearable && o.hasValue != nil && o.hasValue() && !disSig.Get()
 		})
 
-		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
+		triggerRow = ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
 			btnLabel := o.buttonLabel
 			if btnLabel == nil {
 				btnLabel = o.label
@@ -175,11 +175,13 @@ func mountDateTrigger(
 	ui.OnCleanup(func() {
 		captionSig.Set(ui.Element{})
 		anchor = ui.Element{}
+		triggerRow = ui.Element{}
 		disSentinel = ui.Element{}
 	})
 
 	return triggerMount{
 		anchor:   anchor,
+		row:      triggerRow,
 		tokens:   tokens,
 		disabled: effDis,
 	}
@@ -272,6 +274,7 @@ type popupLifecycle struct {
 	openSig     *ui.Signal[bool]
 	closeEpoch  func() uint64
 	isPresented func() bool
+	triggerRow  ui.Element
 	onBegin     func()
 	onClose     func()
 	onDiscard   func()
@@ -280,12 +283,29 @@ type popupLifecycle struct {
 // bindDatePopup coordinates a picker's state open signal, PopoverBase open
 // signal, session generation, anchor availability watch, and anchor layout.
 func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycle) popupBinding {
+	c := ui.Current()
 	popupOpenSig := ui.NewSignal(false).OwnedWrite()
 	sessionSig := ui.NewSignal(uint64(0)).OwnedWrite()
 	var activeGen uint64
 	var sessionSeq uint64
 	var openedClosed uint64
+	var panelEl ui.Element
 	alive := mount.Alive()
+
+	// Close when keyboard focus leaves both the panel and its trigger for
+	// another control, while blank clicks and window blurs leave it open.
+	dismissOnFocusLeave := func() {
+		if !*alive || !popupOpenSig.Peek() || !c.WindowActive().Peek() ||
+			(panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)) || (anchor.Valid() && ui.Untrack(anchor.Focused)) {
+			return
+		}
+		if ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
+			popupOpenSig.Set(false)
+		}
+	}
+	if lc.triggerRow.Valid() {
+		lc.triggerRow.OnFocusLeave(dismissOnFocusLeave)
+	}
 
 	readers.WatchUint64(func() uint64 {
 		open := lc.openSig.Get()
@@ -337,9 +357,14 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 		var escape mount.EscapePress
 		escape.Trigger(anchor, popupOpenSig.Peek)
 		ui.PopoverBase(anchor, popupOpenSig, func(el ui.Element) {
+			panelEl = el
 			escape.Panel(el)
+			el.OnFocusLeave(dismissOnFocusLeave)
 			// Discard the draft after the popover captures focus for return.
 			ui.OnCleanup(func() {
+				if panelEl == el {
+					panelEl = ui.Element{}
+				}
 				if *alive && activeGen != 0 && !lc.openSig.Peek() {
 					activeGen = 0
 					lc.onClose()

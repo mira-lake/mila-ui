@@ -432,6 +432,7 @@ func dateField(
 		openSig:     state.openSig,
 		closeEpoch:  func() uint64 { return state.closeEpoch },
 		isPresented: func() bool { return state.presented },
+		triggerRow:  trig.row,
 		onBegin: func() {
 			var anchor time.Time
 			if cfg.seedAnchor != nil {

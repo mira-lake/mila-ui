@@ -263,6 +263,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		openSig:     state.openSig,
 		closeEpoch:  func() uint64 { return state.closeEpoch },
 		isPresented: func() bool { return state.wasOpen },
+		triggerRow:  trig.row,
 		onBegin: func() {
 			reqFocus := state.reel.core.RequestFocus
 			state.reel.core = calendarcore.ReelState{RequestFocus: reqFocus}
