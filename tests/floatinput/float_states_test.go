@@ -495,7 +495,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Title")
 		inner := ui.Rect{X: field.Bounds.X + 14, Y: field.Bounds.Y + 2, W: field.Bounds.W - 28, H: field.Bounds.H - 4}
-		restInk, _ := floatInkBounds(h.Image(), inner, tok.Surface.Canvas)
+		restInk, _ := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 
 		if err := h.Click("Title"); err != nil {
 			t.Fatal(err)
@@ -529,7 +529,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		h.SetReduceMotion(true)
 		field, _ := h.AccessByRole(ui.RoleTextField, "Host")
 		inner := ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y + 2, W: field.Bounds.W - 20, H: field.Bounds.H - 4}
-		restInk, _ := floatInkBounds(h.Image(), inner, tok.Surface.Canvas)
+		restInk, _ := floatInkBounds(h.Image(), inner, tok.FieldSurface())
 		if err := h.Click("Host"); err != nil {
 			t.Fatal(err)
 		}

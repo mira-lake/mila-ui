@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestFloatInputInsideWhiteAndNotchTransparentAcrossModes(t *testing.T) {
+func TestFloatInputInsideAndNotchSurfacesAcrossModes(t *testing.T) {
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
@@ -44,11 +44,11 @@ func TestFloatInputInsideWhiteAndNotchTransparentAcrossModes(t *testing.T) {
 			img := h.Image()
 			inset := testkit.ColorFromStyle(tok.Surface.Inset)
 			dis := testkit.ColorFromStyle(tok.Disabled.Surface)
-			canvas := testkit.ColorFromStyle(tok.Surface.Canvas)
+			wantNotch := testkit.ColorFromStyle(tok.Surface.Canvas)
 			filled := testkit.ColorFromStyle(theme.Composite(tok.FilledSurface(), tok.Surface.Canvas))
 			wantEdit := inset
 			if mode == theme.AppearanceLight {
-				wantEdit = white
+				wantEdit, wantNotch = white, white
 			}
 
 			sample := func(label string) color.RGBA {
@@ -69,8 +69,8 @@ func TestFloatInputInsideWhiteAndNotchTransparentAcrossModes(t *testing.T) {
 			if got := sample("InsideDis"); got != dis {
 				t.Errorf("%s Inside disabled = %v, want Disabled.Surface %v", mode, got, dis)
 			}
-			if got := sample("NotchEdit"); got != canvas {
-				t.Errorf("%s Notch editable = %v, want transparent canvas %v", mode, got, canvas)
+			if got := sample("NotchEdit"); got != wantNotch {
+				t.Errorf("%s Notch editable = %v, want %v", mode, got, wantNotch)
 			}
 		})
 	}

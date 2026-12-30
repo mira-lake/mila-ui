@@ -89,7 +89,9 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 			f.Edge = themerecipe.FilledEdge(tok, f.FocusWithin)
 		}
 	default:
-		if !notched {
+		if notched {
+			f.Background = themerecipe.EditableTriggerSurface(tok, s.Transparent)
+		} else {
 			f.Background = tok.FieldSurface()
 		}
 	}

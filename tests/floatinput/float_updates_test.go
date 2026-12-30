@@ -67,7 +67,7 @@ func TestFloatInputRevealGlyphFollowsSize(t *testing.T) {
 	ink := func(h *testkit.Harness) ui.Rect {
 		t.Helper()
 		bounds := h.MustAccessByRole(ui.RoleButton, "Show password").Bounds
-		r, ok := floatInkBounds(h.Image(), bounds, h.Tokens().Peek().Surface.Canvas)
+		r, ok := floatInkBounds(h.Image(), bounds, h.Tokens().Peek().FieldSurface())
 		if !ok {
 			t.Fatal("missing reveal icon")
 		}

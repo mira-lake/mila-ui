@@ -200,7 +200,7 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 		t.Fatalf("expected closed top border at rest in %v", notchMidBorder)
 	}
 	restInner := ui.Rect{X: field.Bounds.X + 4, Y: field.Bounds.Y + 2, W: field.Bounds.W - 8, H: field.Bounds.H - 4}
-	restInk, ok := floatInkBounds(h.Image(), restInner, tok.Surface.Canvas)
+	restInk, ok := floatInkBounds(h.Image(), restInner, tok.FieldSurface())
 	if !ok {
 		t.Fatal("resting FloatNotch label painted no pixels")
 	}
@@ -276,7 +276,7 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 	if !inputContainsColor(h.Image(), notchMidBorder, tok.Border.Control) {
 		t.Fatalf("top border did not close after clearing value: %v", notchMidBorder)
 	}
-	returnedInk, ok := floatInkBounds(h.Image(), restInner, tok.Surface.Canvas)
+	returnedInk, ok := floatInkBounds(h.Image(), restInner, tok.FieldSurface())
 	if !ok || absf(returnedInk.Y-restInk.Y) > 1 {
 		t.Fatalf("clearing FloatNotch did not return label to center: rest=%v got=%v", restInk, returnedInk)
 	}
@@ -761,10 +761,7 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 				placeholderBand.Y = field.Bounds.Y + 24
 				placeholderBand.H = 22
 			}
-			bg := tok.Surface.Canvas
-			if tc.style == floatinput.Inside {
-				bg = tok.FieldSurface()
-			}
+			bg := tok.FieldSurface()
 			if floatDiffPixels(h.Image(), hNoPH.Image(), placeholderBand) == 0 {
 				t.Fatal("placeholder did not appear after floating")
 			}
@@ -813,10 +810,7 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 			}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
-			bg := tok.Surface.Canvas
-			if tc.style == floatinput.Inside {
-				bg = tok.FieldSurface()
-			}
+			bg := tok.FieldSurface()
 			field, ok := h.AccessByRole(ui.RoleTextField, "项目名称")
 			if !ok {
 				t.Fatal("missing CJK field")
