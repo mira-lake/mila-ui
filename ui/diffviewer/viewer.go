@@ -319,11 +319,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	disabledSize := indicator.Size()
 	v.root.OnKey(func(k ui.KeyEvent) bool {
 		v.checkComposition()
-		if k.Key != ui.KeyEscape || k.Mods != 0 || !v.live() || v.composing || d.DraggingLines() {
-			return false
-		}
-		// BarOpen can include a detached side after changing layouts.
-		if len(v.panels.find.Peek())+len(v.panels.line.Peek()) != 0 {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || !v.live() || v.composing || d.DraggingLines() || v.panels.open() {
 			return false
 		}
 		if _, ok := d.SelectedLines(); !ok {

@@ -69,6 +69,11 @@ func (p *panels) init() {
 	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
 }
 
+// BarOpen can include a detached side after changing layouts.
+func (p *panels) open() bool {
+	return len(p.find.Peek())+len(p.line.Peek()) != 0
+}
+
 // Only a docked find strip reserves space above the editor content.
 func (p *panels) floating() bool {
 	return len(p.line.Get()) > 0 || len(p.find.Get()) > 0 && p.findInset.Get() == 0

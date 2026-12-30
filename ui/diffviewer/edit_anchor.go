@@ -54,7 +54,7 @@ func (v *viewer) keepEditLine(compensate bool) {
 	a := &v.panels.editAnchor
 	// With wrapping, LineTop cannot identify the caret's visual row.
 	if !d.Editable || d.FitContent || d.Wrap || !v.stage.FocusWithin() || v.panels.blocked.Peek() ||
-		v.panels.jump != nil || d.BarOpen() || d.DraggingLines() ||
+		v.panels.jump != nil || v.panels.open() || d.DraggingLines() ||
 		d.ActiveSide() != editor.DiffNew {
 		*a = editAnchor{}
 		return

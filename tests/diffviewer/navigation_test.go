@@ -813,3 +813,33 @@ func TestDiffViewerTopEditSkipsRedundantPlacement(t *testing.T) {
 		t.Fatalf("annotation key reads on top edits: %d then %d", first, second)
 	}
 }
+
+func TestUnifiedJumpAfterSplitFind(t *testing.T) {
+	tail := strings.Repeat("context\n", 60)
+	d := editor.DiffState{Old: editor.NewBuffer(strings.Repeat("old\n", 40) + tail), New: editor.NewBuffer(strings.Repeat("new\n", 40) + tail)}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 200}) }, 920, 440)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	for _, label := range []string{"Unified view", "Close find"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.Layout != editor.DiffUnified || d.Expanded() {
+		t.Fatal("expected a folded unified diff")
+	}
+	if err := tt.Focus("New text"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyG)
+	tt.Type("80")
+	tt.Key(0, ui.KeyEnter)
+	for range 4 {
+		tt.Frame()
+	}
+	y := d.LineTop(editor.DiffNew, 79) - d.ScrollY()
+	if !d.Expanded() || d.CursorPos().Line != 79 || y < 0 || y >= d.ViewportHeight() {
+		t.Fatalf("expanded=%v cursor=%v y=%g", d.Expanded(), d.CursorPos(), y)
+	}
+}

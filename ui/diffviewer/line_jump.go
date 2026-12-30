@@ -83,7 +83,7 @@ func (v *viewer) showLine(y float64) {
 func (v *viewer) finishJump() {
 	d, j := v.d, v.panels.jump
 	v.panels.jump = nil
-	if !v.canJump() || d.BarOpen() || d.ScrollY() != j.scroll ||
+	if !v.canJump() || v.panels.open() || d.ScrollY() != j.scroll ||
 		v.config.Peek().paneGen != j.paneGen || d.FitContent != j.fit || d.IgnoreWhitespace != j.ignoreWS ||
 		d.Old.Version() != j.oldVersion || d.New.Version() != j.newVersion ||
 		d.ActiveSide() != j.side || d.CursorPos() != j.target {
