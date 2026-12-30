@@ -221,7 +221,17 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		})
 	}
 
-	actions := func(epoch uint64) (func() bool, func(), func(bool), func(string, bool)) {
+	cancel := func(epoch uint64, keyboard bool) bool {
+		if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || !st.editing || st.source != peekSource() {
+			return false
+		}
+		st.Cancel()
+		st.focus = true
+		st.showFocus = keyboard
+		st.publish()
+		return true
+	}
+	actions := func(epoch uint64) (func() bool, func(), func(), func(string, bool)) {
 		current := func() bool {
 			return alive && st.epoch == epoch && st.source == peekSource()
 		}
@@ -238,14 +248,10 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			st.editing, st.focus, st.selectAll, st.sawFocus, st.showFocus = true, true, true, false, false
 			st.publish()
 		}
-		cancel := func(keyboard bool) {
-			if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || !st.editing || st.source != peekSource() {
-				return
+		cancelEdit := func() {
+			if cancel(epoch, true) {
+				escape.Take()
 			}
-			st.Cancel()
-			st.focus = true
-			st.showFocus = keyboard
-			st.publish()
 		}
 		confirm := func(value string, keyboard bool) {
 			if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || !st.editing {
@@ -278,7 +284,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			st.sync(peekSource())
 			st.publish()
 		}
-		return current, begin, cancel, confirm
+		return current, begin, cancelEdit, confirm
 	}
 
 	actionLabel := func(key string) string {
@@ -364,8 +370,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 					epoch := k >> 2
 					editing := (k & 2) != 0
 					emptyRead := (k & 1) != 0
-					current, begin, cancel, confirm := actions(epoch)
-					cancelEdit := func() { escape.Take(); cancel(true) }
+					current, begin, cancelEdit, confirm := actions(epoch)
 					readingName := !editing && !multiline
 					var editorEl ui.Element
 					var input *editorInput
@@ -634,8 +639,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 						epoch := k >> 2
 						editing := (k & 2) != 0
 						writable := (k & 1) != 0
-						_, begin, cancel, confirm := actions(epoch)
-						cancelEdit := func() { escape.Take(); cancel(true) }
+						_, begin, cancelEdit, confirm := actions(epoch)
 						style := button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
@@ -667,7 +671,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								style,
 							).Disabled(!writable).Style(s.Width(28), s.Height(28))
 							cancelBtn.OnClick(func() {
-								cancel(ui.Untrack(cancelBtn.FocusVisible))
+								cancel(epoch, ui.Untrack(cancelBtn.FocusVisible))
 							}).OnShortcut(0, ui.KeyEscape, cancelEdit)
 							guardActionRepeat(cancelBtn)
 						} else if writable {
