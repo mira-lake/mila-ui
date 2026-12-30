@@ -414,6 +414,9 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 				v.stage.Children(func() {
 					mount.KeyedUint64(func() uint64 { return v.config.Get().paneGen }, func(uint64) {
 						ui.Dynamic(func() {
+							// A layout change moves the editor to a different child position.
+							editing := d.Editable && !d.EditableOriginal && (d.OnGutterButton == nil || d.RenderGutterButton == nil) &&
+								ui.Untrack(v.input.FocusWithin) && v.c.FocusTakesText() && !ui.Untrack(v.panels.independent.FocusWithin)
 							input := editor.DiffView(d)
 							readers.Untrack(func() {
 								input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
@@ -425,6 +428,9 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 									}
 									return s.Of(s.Height(s.Fill), s.MinHeight(0), s.Shrink(1))
 								}))
+								if editing {
+									d.Focus()
+								}
 								v.input = input
 								v.bindPanels(input, disabledSize)
 								v.paintGutter(input)

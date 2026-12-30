@@ -20,12 +20,13 @@ type panelRenderers struct {
 	line       func(ui.Element, *editor.GoToLineBar)
 	separator  func(ui.Element, *editor.DiffSeparator)
 	annotation func(editor.DiffAnnotation)
+	actions    func(ui.Element, editor.DiffLineAction)
 }
 
 // A source may also be mounted in a full viewer. Unwrap only the hooks
 // still owned by that viewer, leaving later host replacements intact.
 func hostRenderers(d *editor.DiffState) panelRenderers {
-	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
+	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation, d.RenderLineActions}
 	if v := mountedViewer(d); v != nil {
 		p := &v.panels
 		if codechrome.SameFunc(r.find, p.installed.find) {
@@ -39,6 +40,9 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 		}
 		if codechrome.SameFunc(r.annotation, p.installed.annotation) {
 			r.annotation = p.host.annotation
+		}
+		if codechrome.SameFunc(r.actions, p.installed.actions) {
+			r.actions = p.host.actions
 		}
 	}
 	return r
@@ -54,6 +58,7 @@ type panels struct {
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
 	stripID         uint64
+	independent     ui.Element
 	resetScope      bool
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
@@ -258,6 +263,7 @@ func (v *viewer) install() {
 			ui.OnCleanup(func() { delete(v.panels.separators, ds) })
 		}
 		if render := v.panels.host.separator; render != nil {
+			v.independentInput(sep)
 			render(sep, ds)
 		} else {
 			renderSeparator(v, sep, ds)
@@ -270,11 +276,17 @@ func (v *viewer) install() {
 			slot.Children(func() { render(a) })
 		}
 	}
+	if render := v.panels.host.actions; render != nil {
+		d.RenderLineActions = func(bar ui.Element, a editor.DiffLineAction) {
+			v.independentInput(bar)
+			render(bar, a)
+		}
+	}
 	v.hunk.render = hunk
 	d.RenderHunkActions = func(el ui.Element, a *editor.DiffHunkActions) {
 		v.observeHunk(el, a)
 	}
-	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
+	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation, d.RenderLineActions}
 	installedHunk := d.RenderHunkActions
 	v.release = func() {
 		if !v.installed {
@@ -282,7 +294,7 @@ func (v *viewer) install() {
 		}
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
-		d.RenderAnnotation = r.annotation
+		d.RenderAnnotation, d.RenderLineActions = r.annotation, r.actions
 		v.detach(owner)
 		// Preserve the resolved default for callers that started without a
 		// theme. Restore an explicit host palette only while we own the slot.
@@ -342,6 +354,7 @@ func (v *viewer) independentInput(slot ui.Element) {
 	})
 	ui.Watch(slot.FocusWithin, func(in, _ bool) {
 		if in {
+			v.panels.independent = slot
 			v.composing = false
 		}
 	})

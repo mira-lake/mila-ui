@@ -9,6 +9,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 )
 
+func editingView(t *testing.T) (*ui.Tester, *editor.DiffState) {
+	old := "package config\n\ntype Options struct {\n Name string\n Timeout int\n}\n\nfunc Default() Options {\n return Options{\n Name: preview,\n Timeout: 10,\n }\n}\n\nfunc Enabled() bool {\n return false\n}\n"
+	next := strings.NewReplacer("10", "30", "false", "true").Replace(old)
+	d := &editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(next), Editable: true, KeepScrollbars: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(d, diffviewer.Options{Controls: true, CopyNew: true, Height: 340}) }, 880, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+	return tt, d
+}
+
 func clickEditingTool(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	if err := tt.Click(name); err != nil {
@@ -140,5 +150,66 @@ func TestReplaceDenseOldMatches(t *testing.T) {
 	clickEditingTool(t, tt, "Replace current")
 	if !tt.HasText("2 of 50,001") {
 		t.Fatal("expected one native navigation step")
+	}
+}
+
+func TestLayoutLeavesAuxiliaryInputAlone(t *testing.T) {
+	for _, field := range []string{"annotation", "line action", "Find text", "Replacement text", "Go to line"} {
+		t.Run(field, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("a\nb\n"), New: editor.NewBuffer("a\nc\n"), Editable: true}
+			note := ui.NewSignal("hello")
+			render := func() { ui.TextInput(note).Label(field) }
+			switch field {
+			case "annotation":
+				d.Annotations = []editor.DiffAnnotation{{Side: editor.DiffNew, Line: 1, Height: 30, Key: "note"}}
+				d.RenderAnnotation = func(editor.DiffAnnotation) { render() }
+			case "line action":
+				d.LineActions = []editor.DiffLineAction{{Side: editor.DiffNew, Line: 1, Key: "action"}}
+				d.RenderLineActions = func(bar ui.Element, _ editor.DiffLineAction) { bar.Children(render) }
+			}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 300}) }, 880, 500)
+			tt.SetLocale("en")
+			switch field {
+			case "Find text", "Replacement text":
+				clickEditingTool(t, tt, "Find in code")
+				if field == "Replacement text" {
+					clickEditingTool(t, tt, "Find and replace")
+				}
+			case "Go to line":
+				clickEditingTool(t, tt, field)
+			}
+			if err := tt.Focus(field); err != nil {
+				t.Fatal(err)
+			}
+			clickEditingTool(t, tt, "Unified view")
+			tt.Type("!")
+			if d.New.String() != "a\nc\n" {
+				t.Fatalf("typed into document: %q", d.New.String())
+			}
+		})
+	}
+}
+
+func TestEditingLayoutRoundTrip(t *testing.T) {
+	tt, d := editingView(t)
+	pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+	tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + 90})
+	tt.Key(ui.Cmd, ui.KeyEnd)
+	if d.CursorPos().Line != 17 {
+		t.Fatal(d.CursorPos())
+	}
+	before := d.New.String()
+	for i, text := range []string{"abc", "def", "ghi", "jkl"} {
+		if i == 2 {
+			clickEditingTool(t, tt, "Find in code")
+			tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + 90})
+			tt.Key(ui.Cmd, ui.KeyEnd)
+		}
+		clickEditingTool(t, tt, "Unified view")
+		tt.Type(text)
+		before += text
+		if d.New.String() != before {
+			t.Fatalf("lost input at %v: %q", d.CursorPos(), d.New.String())
+		}
 	}
 }
