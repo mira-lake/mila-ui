@@ -320,7 +320,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(gen uint64) {
-			openedClosed := state.closeEpoch
 			innerOpts := o.DateReelOptions
 			innerOpts.ShowCancel = true
 			if innerOpts.CancelLabel == nil {
@@ -349,10 +348,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				}
 			}
 			sameSession := func() bool {
-				return gen == pop.activeGen() &&
-					state.owner == ownerToken &&
-					state.closeEpoch == openedClosed &&
-					state.openPeek()
+				return state.owner == ownerToken && pop.current(gen)
 			}
 			popupLive := func() bool {
 				return sameSession() &&

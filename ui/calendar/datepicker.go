@@ -476,13 +476,8 @@ func dateField(
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(openedGen uint64) {
-			openedClosed := state.closeEpoch
 			sameSession := func() bool {
-				return state.owner == ownerToken &&
-					openedGen != 0 &&
-					openedGen == pop.activeGen() &&
-					state.closeEpoch == openedClosed &&
-					state.openPeek()
+				return state.owner == ownerToken && pop.current(openedGen)
 			}
 			edit := func() bool {
 				if !sameSession() {
