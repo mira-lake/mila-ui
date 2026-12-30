@@ -565,3 +565,30 @@ func TestRelativeTimeLocaleNormalization(t *testing.T) {
 		t.Fatalf("trimmed English locale = %q, want now", got)
 	}
 }
+
+func TestRelativeTimeEscapeFromTrigger(t *testing.T) {
+	event := constTime(time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC))
+	escapes := 0
+	h := testkit.New(t, func() {
+		ui.Row().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+			timer.RelativeTime(event, event, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+		})
+	}, testkit.WithSize(560, 240))
+	h.Key(0, ui.KeyTab)
+	for range 2 {
+		h.Key(0, ui.KeyEnter)
+		if b := h.MustAccessByRole(ui.RoleButton, "Event"); !b.Focused || !b.Expanded {
+			t.Fatal("expected an open detail with focus on its trigger")
+		}
+		h.KeyPress(0, ui.KeyEscape)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.KeyRelease(0, ui.KeyEscape)
+		if b := h.MustAccessByRole(ui.RoleButton, "Event"); b.Expanded || !b.Focused || escapes != 0 {
+			t.Fatal("held Escape should close only the detail")
+		}
+	}
+	h.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatal("fresh Escape did not reach the host")
+	}
+}
