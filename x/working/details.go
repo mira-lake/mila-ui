@@ -186,7 +186,10 @@ func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, 
 	escape.Bind(anchor)
 	basisOpen := ui.NewSignal(false)
 	ui.Show(open, func() {
-		surface.PopoverWith(anchor, open, surface.PopoverOptions{MaxHeight: metricsDetailPopoverMaxHeight}, func() {
+		surface.PopoverWith(anchor, open, surface.PopoverOptions{
+			MaxHeight: metricsDetailPopoverMaxHeight,
+			Configure: func(panel ui.Element) { escape.Panel(panel) },
+		}, func() {
 			rtl := mount.WatchRTL(c, anchor)
 			// Leave room for the native overlay scrollbar.
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingEnd(func() float32 {
