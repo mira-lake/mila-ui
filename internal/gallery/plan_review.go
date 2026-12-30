@@ -53,7 +53,7 @@ func (l planLanguage) sample() planreview.Plan {
 	title := l.t("Resume interrupted exports", "导出中断后继续下载")
 	return planreview.Plan{ID: "exports", Version: "v1", Title: title, Phase: planreview.Ready, AllowReject: true, Choices: []planreview.Choice{{Action: planreview.NewSession}},
 		Markdown: "# " + title + "\n\n" + l.t("Save progress after each chunk. On reconnect, resume from the last verified byte and skip completed chunks.", "每写完一段就保存进度。网络恢复后，从上一次校验通过的位置继续，不重复下载已完成的部分。") + "\n\n" +
-			l.t("## 1. Record progress\n\nKeep the original file. Keep the original file.\n\n- Store the file ID, offset and checksum.\n  - Write to a temporary file first.\n  - Rename after verification.\n- Show the last successful checkpoint.", "## 1. 记录进度\n\n保留原文件。保留原文件。\n\n- 保存文件标识、偏移和校验值。\n  - 先写进临时文件。\n  - 校验通过后再重命名。\n- 显示最近一次成功保存的位置。") + "\n\n" +
+			l.t("## 1. Record progress\n\nKeep the original file.\n\n- Store the file ID, offset and checksum.\n  - Write to a temporary file first.\n  - Rename after verification.\n- Show the last successful checkpoint.", "## 1. 记录进度\n\n保留原文件。\n\n- 保存文件标识、偏移和校验值。\n  - 先写进临时文件。\n  - 校验通过后再重命名。\n- 显示最近一次成功保存的位置。") + "\n\n" +
 			l.t("## 2. Recover safely\n\n| Event | Response |\n| --- | --- |\n| Offline | Wait for connection |\n| File changed | Ask before restarting |\n| Disk full | Keep partial output |", "## 2. 恢复下载\n\n| 情况 | 处理方式 |\n| --- | --- |\n| 离线 | 等待恢复连接 |\n| 文件变化 | 询问是否重新开始 |\n| 空间不足 | 保留已写入的内容 |") + "\n\n" +
 			"```go\nif saved.ID == file.ID {\n    return resume(saved.Offset)\n}\nreturn confirmRestart()\n```\n\n" +
 			l.t("## 3. Verify the result\n\n- [x] Prepare a large sample file\n- [ ] Disconnect halfway and reconnect twice\n- [ ] Compare the checksums with a fresh export\n\n## 4. Roll out gradually\n\nStart with a single queue. Monitor retries and completion time for a day. Stop if failures increase.\n\n[Recovery checklist](#3-verify-the-result)", "## 3. 验证结果\n\n- [x] 准备大文件样本\n- [ ] 下载到一半断网，再连续重连两次\n- [ ] 与完整导出的文件比对校验值\n\n## 4. 分批启用\n\n先给一个队列开启，观察一天的重试次数和完成时间。若失败率上升，暂停扩大范围。\n\n[回看验证清单](#3-验证结果)")}
@@ -93,6 +93,7 @@ const (
 	editExport
 	checkExport
 	checkedExport
+	declinedExport
 )
 
 type planReviewDemo struct {
@@ -158,20 +159,13 @@ func (d *planReviewDemo) write(p planreview.Plan) *planTurn {
 func (d *planReviewDemo) decide(t *planTurn, choice planreview.Decision) {
 	l := d.lang
 	p := *t.plan.Peek()
-	p.Phase = planreview.Submitting
+	p.Phase, p.Action = planreview.Submitting, choice.Action
 	t.plan.Set(&p)
 	d.after(720*time.Millisecond, func() {
 		result := p
 		result.Phase = planreview.Decided
-		result.Result = l.t("Execution started", "已开始执行")
-		switch choice.Action {
-		case planreview.Reject:
-			result.Result = l.t("Rejected", "已拒绝")
-		case planreview.NewSession:
-			result.Result = l.t("Started in a new session", "已在新会话中开始执行")
-		case planreview.Revise:
+		if choice.Action == planreview.Revise {
 			result.Phase = planreview.Replaced
-			result.Result = l.t("Revision requested", "已要求修改")
 		}
 		t.plan.Set(&result)
 		switch choice.Action {
@@ -216,7 +210,7 @@ func (d *planReviewDemo) conversation() {
 		d.tool(readProgress, read, "progress.go", l.t("Each chunk has a checksum.", "每个分块都有校验值。"), icons.FileText(), toolcall.IconInspect)
 		d.tool(searchOffsets, l.t("Search", "搜索"), "lastOffset", l.t("The queue stores the last verified offset.", "队列保存了上一次校验通过的位置。"), icons.Search(), toolcall.IconInspect)
 		ui.Show(func() bool { return d.step.Get() >= reviewProposal }, func() {
-			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Yes. We can resume from a saved checkpoint.", "可以。网络恢复后，从上次保存的位置接着下载。")), Alignment: speechbubble.Start, Unframed: true})
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(l.t("Yes. We can resume from a saved checkpoint.", "可以。网络恢复后，从上次保存的位置接着下载。")), Alignment: speechbubble.Start, Unframed: true}).Style(s.Padding(theme.SpaceMicro, 0))
 		})
 		ui.For(d.turns.Get, func(t *planTurn) string { return t.plan.Peek().Version }, func(t *planTurn) {
 			planreview.Card(&t.state, planreview.CardOptions{
@@ -239,10 +233,19 @@ func (d *planReviewDemo) check() {
 		if step == checkExport {
 			o.Attention = prop.Flag(true)
 			o.Status = prop.Str(l.t("Needs approval", "等待审批"))
-			o.Actions = []approval.Action{{Key: "plan-allow", Label: l.t("Allow", "允许"), Primary: true, OnClick: func() {
-				d.approval.SetOpen(true)
-				d.step.Set(checkedExport)
-			}}}
+			finish := func(next planStep) func() {
+				return func() {
+					d.approval.SetOpen(true)
+					d.step.Set(next)
+				}
+			}
+			o.Actions = []approval.Action{
+				{Key: "plan-deny", Label: l.t("Reject", "拒绝"), OnClick: finish(declinedExport)},
+				{Key: "plan-allow", Label: l.t("Allow", "允许"), Primary: true, OnClick: finish(checkedExport)},
+			}
+		} else if step == declinedExport {
+			o.Status = prop.Str(l.t("Rejected", "已拒绝"))
+			o.Note = prop.Str(l.t("Command skipped. No tests were run.", "已跳过命令，未运行测试。"))
 		} else {
 			o.Succeeded = prop.Flag(true)
 			o.Status = prop.Str(l.t("Passed", "已通过"))
@@ -421,14 +424,14 @@ func (l planLanguage) states() {
 					st.Restore(&p, planreview.Decision{ID: p.ID, Version: p.Version, Overall: l.t("Add a test for low disk space.", "补一项磁盘空间不足的测试。")})
 				})
 			case 3:
-				p.Phase = planreview.Submitting
+				p.Phase, p.Action = planreview.Submitting, planreview.Execute
 			case 4:
 				p.Error = l.t("Could not send. Try again.", "提交失败，请重试。")
 			case 5:
-				p.Phase = planreview.Decided
+				p.Phase, p.Action = planreview.Decided, planreview.Execute
 				p.Result = l.t("Executed", "已执行")
 			case 6:
-				p.Phase = planreview.Replaced
+				p.Phase, p.Action = planreview.Replaced, planreview.Revise
 				p.Result = l.t("Revision requested", "已要求修改")
 			case 7:
 				p.Choices = append(p.Choices, planreview.Choice{Action: "pilot", Label: l.t("Pilot", "小范围试用"), Description: l.t("Enable for one queue", "只给一个队列启用")}, planreview.Choice{Action: "all", Label: l.t("Full rollout", "全部启用"), Description: l.t("Enable for all queues", "给所有队列启用")})

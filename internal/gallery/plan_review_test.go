@@ -67,6 +67,17 @@ func TestPlanReviewWorkflow(t *testing.T) {
 	if tt.HasText("Both reconnect tests passed.") || st.planReview.step.Peek() != readExport || st.planReview.open.Peek() != nil {
 		t.Fatal("replay retained the prior execution")
 	}
+	wait()
+	click("Run plan")
+	wait()
+	click("Reject")
+	if !tt.HasText("Command skipped. No tests were run.") || tt.HasText("Both reconnect tests passed.") {
+		t.Fatal("missing rejected command result")
+	}
+	click("Replay")
+	if tt.HasText("Command skipped. No tests were run.") {
+		t.Fatal("retained rejected command")
+	}
 	discarded := st.planReview
 	click("Replay")
 	tt.Advance(500 * time.Millisecond)
