@@ -33,8 +33,8 @@ func openInlineDraft(state *State, prefs *Prefs, source threadcore.ChangeFileIde
 		}
 		if strings.TrimSpace(d.text) != "" || (d.ChangeFileIdentity == source && d.side == side && d.start == lo && d.end == hi) {
 			if input := state.draftInputHandle; input.Valid() {
-				input.Focus()
-				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+				input.Focus(ui.FocusOptions{PreventScroll: true})
+				input.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, NearestContainer: true})
 			} else {
 				data := derefChangesData(panelchrome.PeekPtr(state.source))
 				file, ok := findChangeFile(data.Files, d.Path, d.Staged, d.AllowStaging)
@@ -506,6 +506,11 @@ func renderInlineDraftCard(state *State, o Options) {
 		}
 	}
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
+		if d.focusPending {
+			// Include the clearance below the card without changing the annotation height.
+			ui.Box().Style(s.Position(s.Absolute), s.Insets(0, 0, -theme.SpaceTight)).
+				AccessHidden(true).IgnoreInput(true).ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		}
 		ui.Column().Key("draft-card").Style(
 			s.Width(s.Fill),
 			s.Height(s.Fill),
