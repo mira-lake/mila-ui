@@ -40,82 +40,16 @@ func (d *paletteDialog) revealIfUnseen() bool {
 }
 
 func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
-	c := ui.Current()
-	alive := mount.Alive()
 	gate := overlay.TrackAvailability(el, nil, nil)
-	var press struct {
-		pointerActive, primaryDown, awaitingRelease, clearPosted bool
-		generation                                               uint64
-	}
-	scheduleClear := func() {
-		if press.clearPosted {
-			return
-		}
-		press.clearPosted = true
-		c.Post(func() {
-			press.clearPosted = false
-			if *alive && !press.awaitingRelease {
-				press.pointerActive = false
-				press.primaryDown = false
-			}
-		})
-	}
-	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				press.awaitingRelease = true
-			case ui.InputPointerUp:
-				if !ev.Canceled {
-					press.awaitingRelease = false
-				}
-			}
-		}
+	// Leave touch drags available to the result list even on tall rows.
+	blocked := mount.GuardPassiveRelease(el, func() func() bool {
+		gen := d.generation
+		return func() bool { return gen == d.generation }
 	})
-	el.OnPress(func(down bool) {
-		if onPress != nil {
-			onPress(down)
-		}
-		if !down && press.awaitingRelease {
-			press.primaryDown = false
-			press.awaitingRelease = false
-			scheduleClear()
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			press.pointerActive = true
-			press.primaryDown = ev.Button == 0
-			press.generation = d.generation
-		case ui.PointerCancel:
-			press.pointerActive = false
-			press.primaryDown = false
-			press.awaitingRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				press.primaryDown = false
-			}
-			scheduleClear()
-		}
-	})
-	el.OnKey(func(k ui.KeyEvent) bool {
-		press.pointerActive = false
-		press.primaryDown = false
-		press.awaitingRelease = false
-		return k.Repeat && k.Mods == 0 && k.Key == ui.KeyEnter
-	})
+	mount.ObservePress(el, onPress)
+	el.OnKey(mount.RepeatEnter)
 	el.OnClick(func() {
-		if press.pointerActive {
-			press.pointerActive = false
-			ok := press.primaryDown && press.generation == d.generation && (!obsMounted || !press.awaitingRelease)
-			press.primaryDown = false
-			press.awaitingRelease = false
-			if !ok {
-				return
-			}
-		}
-		if gate.Peek().InView {
+		if !blocked() && gate.Peek().InView {
 			action()
 		}
 	})
