@@ -134,6 +134,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 	disSentinel := paintutil.DisabledProbe(root)
 
 	var groupRow ui.Element
+	var escape mount.EscapePress
 	var activeInput *editorInput
 	alive := true
 	sawInView := false
@@ -364,6 +365,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 					editing := (k & 2) != 0
 					emptyRead := (k & 1) != 0
 					current, begin, cancel, confirm := actions(epoch)
+					cancelEdit := func() { escape.Take(); cancel(true) }
 					readingName := !editing && !multiline
 					var editorEl ui.Element
 					var input *editorInput
@@ -445,7 +447,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								begin()
 								return true
 							}
-							return false
+							return escape.Handle(ke)
 						})
 						editorEl = el
 					} else if multiline {
@@ -462,7 +464,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								input.preedit = overlay.TrackPreeditOn(ta, editorHub, func(ev ui.InputEvent, isMarked bool) {
 									input.observePreedit(ev, isMarked)
 								})
-								input.bindKeys(ta.Element, func(fn func(ui.TextKey) bool) { ta.OnTextKey(fn) }, st, true, current, cancel, confirm)
+								input.bindKeys(ta.Element, func(fn func(ui.TextKey) bool) { ta.OnTextKey(fn) }, st, true, current, cancelEdit, confirm)
 							} else {
 								bindReadClick(c, ta.Element, true, func() bool {
 									a, b := ta.TextSelection()
@@ -480,7 +482,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 										begin()
 										return writable
 									}
-									return false
+									return escape.Handle(ke)
 								})
 							}
 							ta.Element.
@@ -510,7 +512,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							input.preedit = overlay.TrackPreeditOn(in, editorHub, func(ev ui.InputEvent, isMarked bool) {
 								input.observePreedit(ev, isMarked)
 							})
-							input.bindKeys(in.Element, func(fn func(ui.TextKey) bool) { in.OnTextKey(fn) }, st, false, current, cancel, confirm)
+							input.bindKeys(in.Element, func(fn func(ui.TextKey) bool) { in.OnTextKey(fn) }, st, false, current, cancelEdit, confirm)
 							in.Element.
 								Style(editorStyle).
 								Label(readLabel).
@@ -633,6 +635,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 						editing := (k & 2) != 0
 						writable := (k & 1) != 0
 						_, begin, cancel, confirm := actions(epoch)
+						cancelEdit := func() { escape.Take(); cancel(true) }
 						style := button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
@@ -645,7 +648,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 									func() string { return actionLabel("editableTextConfirm") },
 									icons.Check(),
 									style,
-								).Disabled(!writable).Style(s.Width(28), s.Height(28)).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
+								).Disabled(!writable).Style(s.Width(28), s.Height(28)).OnShortcut(0, ui.KeyEscape, cancelEdit)
 								return applyBtn
 							}
 							if in != nil {
@@ -665,7 +668,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							).Disabled(!writable).Style(s.Width(28), s.Height(28))
 							cancelBtn.OnClick(func() {
 								cancel(ui.Untrack(cancelBtn.FocusVisible))
-							}).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
+							}).OnShortcut(0, ui.KeyEscape, cancelEdit)
 							guardActionRepeat(cancelBtn)
 						} else if writable {
 							editBtn := button.IconButton(

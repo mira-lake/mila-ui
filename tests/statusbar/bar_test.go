@@ -558,7 +558,9 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	}
 
 	// 1st Escape: dismisses tooltip only, preserves pin, does not hit host.
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("1st Escape should close bar tooltip")
@@ -568,7 +570,9 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	}
 
 	// 2nd Escape: clears shared pin, does not hit host.
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	tt.Frame()
 	if insp.Pinned() != "" || hostEscapes != 0 {
 		t.Fatalf("2nd Escape should clear pin without hitting host; pinned=%q hostEscapes=%d", insp.Pinned(), hostEscapes)
@@ -585,7 +589,7 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	var inspA, inspB statusbar.Inspection
 	sibTT := testkit.New(t, func() {
 		theme.WithReducedMotion(reduced, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Column().OnShortcut(0, ui.KeyEscape, func() { hostEscapes++ }).Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				statusbar.Legend([]statusbar.Status{{ID: "a-err", Label: "Alpha Err", Tone: statusbar.ToneDanger}}, statusbar.LegendOptions{
 					Inspection: &inspA,
 				}).Key("group-a")
@@ -600,7 +604,16 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	sibTT.MustClick("Beta Err")
 	sibTT.MustClick("Alpha Err")
 	sibTT.Frame()
+	sibTT.KeyPress(0, ui.KeyEscape)
+	sibTT.KeyRepeat(0, ui.KeyEscape)
+	sibTT.KeyRelease(0, ui.KeyEscape)
+	if hostEscapes != 1 {
+		t.Error("held Escape reached the legend host")
+	}
 	sibTT.Key(0, ui.KeyEscape)
+	if hostEscapes != 2 {
+		t.Error("fresh Escape did not reach host")
+	}
 	sibTT.Frame()
 	if inspA.Pinned() != "" {
 		t.Fatalf("Escape while focused in group A should clear inspA, got %q", inspA.Pinned())

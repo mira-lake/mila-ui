@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -130,17 +131,22 @@ func mountBarLegendWithTable(c *ui.Context, o LegendOptions, tableFor func(ui.Re
 
 	// Scope Escape strictly to this legend root and only while a legend
 	// spotlight or pin can actually be dismissed, leaving host overlays intact.
+	var escape mount.EscapePress
 	root.OnKey(func(ev ui.KeyEvent) bool {
+		if escape.Handle(ev) {
+			return true
+		}
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
 		}
 		if !barAvailable(availability.Peek()) {
 			return false
 		}
-		if !insp.dismissiblePeek() {
+		if !insp.dismissiblePeek() || !insp.dismiss() {
 			return false
 		}
-		return insp.dismiss()
+		escape.Take()
+		return true
 	})
 
 	visibleIDsMemo := ui.NewMemoFunc(func() []string {

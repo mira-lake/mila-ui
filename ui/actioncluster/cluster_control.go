@@ -13,6 +13,7 @@ import (
 // One control belongs to one trigger mount. Only the currently open menu
 // contributes focus targets, removed by its row and branch cleanups.
 type clusterControl struct {
+	escapePress      mount.EscapePress
 	alive            bool
 	open             *ui.Signal[bool]
 	st               clusterState
@@ -186,6 +187,7 @@ func (ctrl *clusterControl) dismiss(returnFocus bool) {
 }
 
 func (ctrl *clusterControl) escape() {
+	ctrl.escapePress.Take()
 	ctrl.armHoverSuppress()
 	ctrl.dismiss(true)
 }

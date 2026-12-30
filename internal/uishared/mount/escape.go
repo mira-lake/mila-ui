@@ -14,11 +14,25 @@ type EscapePress struct{ taken bool }
 func (p *EscapePress) Take() { p.taken = true }
 
 func (p *EscapePress) Bind(target ui.Element) {
+	target.OnKey(func(k ui.KeyEvent) bool { return p.Handle(k) })
+}
+
+// Handle allows a host-owned target to unregister the handler when the control unmounts.
+func (p *EscapePress) Handle(k ui.KeyEvent) bool {
+	if k.Key == ui.KeyEscape && !k.Repeat {
+		p.taken = false
+	}
+	return p.taken && RepeatEscape(k)
+}
+
+// Trigger handles popovers that can leave focus on their own button.
+func (p *EscapePress) Trigger(target ui.Element, open *ui.Signal[bool]) {
 	target.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && !k.Repeat {
-			p.taken = false
+		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() {
+			p.Take()
+			return k.Repeat
 		}
-		return p.taken && RepeatEscape(k)
+		return p.Handle(k)
 	})
 }
 

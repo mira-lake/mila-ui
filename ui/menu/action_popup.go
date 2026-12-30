@@ -212,6 +212,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		bindPropLabel(panel, p.label)
 		menuHeader(tokens, p.title, p.detail, p.headerIcon)
 	}
+	o.anchor.escape.Panel(panel)
 	holdHub := &menuHoldPanelHub{}
 	panel.OnKey(func(ev ui.KeyEvent) bool { return holdHub.onKey(ev) })
 	panel.OnPressOutside(func() { holdHub.onPressOutside() })

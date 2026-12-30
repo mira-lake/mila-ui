@@ -409,6 +409,9 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		}
 	}, func(a, b pickerSyncSnap) bool { return a == b })
 
+	var escape mount.EscapePress
+	escape.Trigger(trigger, popOpen)
+	escClose := func() { escape.Take(); ctrl.closePicker(false, false, true) }
 	// Open state uses MyGo's anchored ui.AttachTo layer for native panel hit
 	// blocking, anchored bidirectional Tab order, auto-flip placement, and
 	// child context-menu teardown on close.
@@ -502,7 +505,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				}
 				ctrl.cancelActiveDrags()
 				if escapeDraftResolved(st, colSig.Peek(), nativeTheme(tokens.Peek())) {
-					ctrl.closePicker(false, false, true)
+					escClose()
 				}
 			})
 
@@ -526,7 +529,6 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 						return ctrl.registerDragCancel(fn)
 					}
 					escCancel := func() { ctrl.cancelActiveDrags() }
-					escClose := func() { ctrl.closePicker(false, false, true) }
 
 					ownerBox := ui.Column().DimDisabled(false).Style(
 						s.Width(s.Fill),

@@ -121,7 +121,8 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		OnAction:         o.OnAction,
 	}
 
-	bindContextKeys(target, anchorAvail, popupOpen, byKey)
+	var escape mount.EscapePress
+	bindContextKeys(target, anchorAvail, popupOpen, byKey, &escape)
 
 	ui.Show(popupOpen, func() {
 		// Dispose the old layer and return its focus before the new layer
@@ -134,7 +135,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 					return
 				}
 			}
-			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard, drag: drag}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
+			buildPopupInternal(c, parts, source, opts, popupNavigation{escape: &escape, focusFirst: keyboard, drag: drag}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 		})
 
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{
@@ -150,7 +151,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 // Route context keys along the focus chain so the nearest enabled
 // binding wins, independent of mounting order. Native context menus
 // still receive unclaimed keys after bubbling.
-func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.Signal[bool]) {
+func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.Signal[bool], escape *mount.EscapePress) {
 	c := ui.Current()
 	// A pointer opening can return focus outside the context target.
 	ui.Watch(open.Get, func(shown, wasShown bool) {
@@ -166,6 +167,9 @@ func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.S
 		})
 	})
 	overlay.RegisterKey(c, target, func(k ui.KeyEvent) bool {
+		if escape.Handle(k) {
+			return true
+		}
 		if !(k.Key == ui.KeyContextMenu && k.Mods == 0 || k.Key == ui.KeyF10 && k.Mods == ui.Shift) || !available() {
 			return false
 		}

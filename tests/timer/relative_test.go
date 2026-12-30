@@ -363,7 +363,9 @@ func TestRelativeTimeEscapeDismissesFocusedDetail(t *testing.T) {
 	if got := tt.Clipboard(); got != "2032-06-18 12:00:00 +00:00 UTC" {
 		t.Fatalf("reverse Tab did not reach the first detail's copy action: %q", got)
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	first, _ = tt.AccessByRole(ui.RoleButton, "First event")
 	second, _ = tt.AccessByRole(ui.RoleButton, "Second event")
 	if first.Expanded || !first.Focused || !second.Expanded {

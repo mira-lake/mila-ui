@@ -12,6 +12,7 @@ import (
 
 // desired distinguishes session writes from native transitions.
 type actionAnchor struct {
+	escape         mount.EscapePress
 	drag           *overlay.MenuDrag
 	open           *ui.Signal[bool]
 	byKey          *ui.Signal[bool]
@@ -113,7 +114,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	a := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
 	sess.button = a
 	m := ui.MenuBase(a.open)
-	trigger := m.Trigger.OnKey(mount.RepeatActivation)
+	trigger := m.Trigger.OnKey(func(k ui.KeyEvent) bool { return a.escape.Handle(k) || mount.RepeatActivation(k) })
 	a.drag = overlay.BindMenuDrag(trigger, true)
 	sess.buttonFocus = func() {
 		if trigger.Valid() {
@@ -240,7 +241,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 			popup.mountContext(parts, catcher, gen, dir, host.tokens, keyboard)
 		})
 	})
-	bindContextKeys(target, gen.available, gen.open, gen.byKey)
+	bindContextKeys(target, gen.available, gen.open, gen.byKey, &gen.escape)
 	ui.Show(gen.open, func() { gen.watchTarget(target) })
 	ui.Watch(gen.unavailable.Get, func(_, _ bool) {
 		if current() {
