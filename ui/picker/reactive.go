@@ -216,6 +216,23 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 	if !el.Valid() || onClick == nil {
 		return
 	}
+	if !trackInFrame {
+		// Leave touch drags available to the enclosing scroll view.
+		blocked := mount.GuardPassiveRelease(el)
+		el.OnClick(func() {
+			if blocked() {
+				return
+			}
+			if extraAllow != nil && !extraAllow() {
+				return
+			}
+			if dis != nil && dis.syncNow() {
+				return
+			}
+			onClick()
+		})
+		return
+	}
 	c := ui.Current()
 	alive := true
 
