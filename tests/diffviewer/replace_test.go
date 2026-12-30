@@ -275,3 +275,32 @@ func TestReplaceAcrossBackgroundComparison(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceAllLeavesOnlyOldMatches(t *testing.T) {
+	for _, action := range []string{"button", "keyboard"} {
+		t.Run(action, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("cat cat"), New: editor.NewBuffer("cat"), Editable: true, ExpandUnchanged: true}
+			h := replaceViewer(t, &d, nil, false)
+			if !h.HasText("3 of 3") {
+				t.Fatal(h.Texts())
+			}
+			if action == "keyboard" {
+				if err := h.Focus("Replace all"); err != nil {
+					t.Fatal(err)
+				}
+				h.Key(0, ui.KeyEnter)
+			} else if err := h.Click("Replace all"); err != nil {
+				t.Fatal(err)
+			}
+			if d.New.String() != "dog" || !h.HasText("2 matches") {
+				t.Fatalf("replacement=%q status=%v", d.New.String(), h.Texts())
+			}
+			if err := h.Click("Next match"); err != nil {
+				t.Fatal(err)
+			}
+			if !h.HasText("1 of 2") {
+				t.Fatal(h.Texts())
+			}
+		})
+	}
+}

@@ -536,7 +536,19 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		if layout.reader || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
-		ui.Text(f.Status()).Role(ui.RoleStatus).Tooltip(f.Status()).Style(statusStyle...)
+		status := f.Status().Get
+		if layout.docked != nil {
+			status = ui.NewMemo(func() string {
+				text := f.Status().Get()
+				// A split diff can lose every editable match while the old
+				// side still has results. No remaining match is selected.
+				if n, current := f.Matches(); n > 0 && current >= n {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavMatches", map[string]any{"count": n})
+				}
+				return text
+			}).Get
+		}
+		ui.Text(status).Role(ui.RoleStatus).Tooltip(status).Style(statusStyle...)
 		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
 		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
 		if layout.reader {
