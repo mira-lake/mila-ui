@@ -37,7 +37,7 @@ func BenchmarkProjectFieldRows(b *testing.B) {
 	}
 }
 
-func BenchmarkSelectValueByIDCollision(b *testing.B) {
+func BenchmarkSelectTargetValueCollision(b *testing.B) {
 	for _, n := range []int{1000, 5000} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			fields := testFieldCatalog{
@@ -64,9 +64,9 @@ func BenchmarkSelectValueByIDCollision(b *testing.B) {
 			b.ResetTimer()
 			for range b.N {
 				var st State
-				_, _, _, ok := st.SelectValueByID(cc, &fields, "target", "v1")
+				_, _, _, ok := st.SelectTargetValue(ConditionKey{}, cc, &fields, "target", "v1")
 				if !ok {
-					b.Fatal("SelectValueByID failed")
+					b.Fatal("SelectTargetValue failed")
 				}
 			}
 		})

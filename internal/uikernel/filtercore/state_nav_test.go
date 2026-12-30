@@ -90,44 +90,44 @@ func TestStateEmitAndFocusRecovery(t *testing.T) {
 	}
 }
 
-func TestSelectValueByIDAndRemoveCondition(t *testing.T) {
+func TestSelectTargetValueAndRemoveCondition(t *testing.T) {
 	fs := sampleFields()
 	var s State
 
 	// Unknown field, disabled option, unknown option, non-choice, unary,
 	// non-primary existing operator, and duplicate field must all be rejected.
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "missing", "p1"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "missing", "p1"); ok {
 		t.Fatal("accepted unknown field")
 	}
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "noop", "x"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "noop", "x"); ok {
 		t.Fatal("accepted field with no operator")
 	}
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "project", "p3"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "project", "p3"); ok {
 		t.Fatal("accepted disabled option")
 	}
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "project", "absent"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "project", "absent"); ok {
 		t.Fatal("accepted absent option")
 	}
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "tags", "t1"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "tags", "t1"); ok {
 		t.Fatal("accepted Multiple field in toolbar leaf dispatch")
 	}
-	if _, _, _, ok := s.SelectValueByID(conds(), &fs, "unary", "x"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, conds(), &fs, "unary", "x"); ok {
 		t.Fatal("accepted unary field in toolbar leaf dispatch")
 	}
 	nonPrimary := conds(Condition{ID: "p", Field: "project", Operator: "neq", Values: []string{"p1"}})
-	if _, _, _, ok := s.SelectValueByID(nonPrimary, &fs, "project", "p2"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, nonPrimary, &fs, "project", "p2"); ok {
 		t.Fatal("overwrote existing condition with non-primary operator")
 	}
 	dupField := conds(
 		Condition{ID: "a", Field: "project", Operator: "eq", Values: []string{"p1"}},
 		Condition{ID: "b", Field: "project", Operator: "eq", Values: []string{"p2"}},
 	)
-	if _, _, _, ok := s.SelectValueByID(dupField, &fs, "project", "p1"); ok {
+	if _, _, _, ok := s.SelectTargetValue(ConditionKey{}, dupField, &fs, "project", "p1"); ok {
 		t.Fatal("accepted duplicate field in toolbar leaf dispatch")
 	}
 
 	// First addition uses field ID when unused.
-	next, fl, ol, ok := s.SelectValueByID(nilConds(), &fs, "project", "p1")
+	next, fl, ol, ok := s.SelectTargetValue(ConditionKey{}, nilConds(), &fs, "project", "p1")
 	if !ok || fl != "Project" || ol != "Atlas" || len(next) != 1 || next[0].ID != "project" || next[0].Operator != "eq" || !slices.Equal(next[0].Values, []string{"p1"}) {
 		t.Fatalf("first select: next=%+v fl=%q ol=%q ok=%v", next, fl, ol, ok)
 	}
@@ -137,7 +137,7 @@ func TestSelectValueByIDAndRemoveCondition(t *testing.T) {
 		Condition{ID: "legacy-id", Field: "missing", Operator: "eq"},
 		Condition{ID: "kept-id", Field: "project", Operator: "eq", Values: []string{"p1"}},
 	)
-	next, _, _, ok = s.SelectValueByID(existing, &fs, "project", "p2")
+	next, _, _, ok = s.SelectTargetValue(ConditionKey{}, existing, &fs, "project", "p2")
 	if !ok || len(next) != 2 || next[0].ID != "legacy-id" || next[1].ID != "kept-id" || !slices.Equal(next[1].Values, []string{"p2"}) {
 		t.Fatalf("replace select: %+v", next)
 	}
@@ -147,7 +147,7 @@ func TestSelectValueByIDAndRemoveCondition(t *testing.T) {
 		Condition{ID: "project", Field: "title", Operator: "contains", Text: "x"},
 		Condition{ID: "condition-1", Field: "due", Operator: "on", Text: "2026-01-01"},
 	)
-	next, _, _, ok = s.SelectValueByID(colliding, &fs, "project", "p1")
+	next, _, _, ok = s.SelectTargetValue(ConditionKey{}, colliding, &fs, "project", "p1")
 	if !ok || len(next) != 3 || next[2].ID != "condition-2" {
 		t.Fatalf("collision serial ID: %+v", next)
 	}
@@ -286,7 +286,7 @@ func TestClickMenuNavigationPointerAndScroll(t *testing.T) {
 	moveActive(rows, nil, 1)
 }
 
-func TestSelectValueByIDGeneratesIDWhenFieldIDEmpty(t *testing.T) {
+func TestSelectTargetValueGeneratesIDWhenFieldIDEmpty(t *testing.T) {
 	fields := testFieldCatalog{{
 		ID:        "",
 		Label:     "Empty Field",
@@ -295,12 +295,12 @@ func TestSelectValueByIDGeneratesIDWhenFieldIDEmpty(t *testing.T) {
 		Options:   []Option{{ID: "a", Label: "Alpha"}},
 	}}
 	var s State
-	next, _, _, ok := s.SelectValueByID(nil, &fields, "", "a")
+	next, _, _, ok := s.SelectTargetValue(ConditionKey{}, nil, &fields, "", "a")
 	if !ok || len(next) != 1 {
-		t.Fatalf("SelectValueByID = (%+v, %v)", next, ok)
+		t.Fatalf("SelectTargetValue = (%+v, %v)", next, ok)
 	}
 	if next[0].ID == "" {
-		t.Fatalf("SelectValueByID assigned empty condition ID for empty field ID: %+v", next[0])
+		t.Fatalf("SelectTargetValue assigned empty condition ID for empty field ID: %+v", next[0])
 	}
 }
 

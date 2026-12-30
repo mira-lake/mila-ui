@@ -53,32 +53,27 @@ func TestFavoriteSetSyncAndZeroAllocSteadyState(t *testing.T) {
 	var nilFav *FavoriteSet
 	nilFav.Sync(1, func(int) string { return "/a" }, StylePOSIX)
 	nilFav.Reset()
-	if nilFav.Version() != 0 || nilFav.Contains("/a", false) || !nilFav.Contains("", true) {
+	if nilFav.Contains("/a", false) || !nilFav.Contains("", true) {
 		t.Fatal("nil FavoriteSet contract mismatch")
 	}
 
 	var favs FavoriteSet
 	paths := []string{"/work/alpha", "/work/beta"}
 	favs.Sync(len(paths), func(i int) string { return paths[i] }, StylePOSIX)
-	v1 := favs.Version()
 	if !favs.Contains("/work/alpha", false) || favs.Contains("/work/ALPHA", false) || favs.Contains("", false) {
 		t.Fatal("unexpected POSIX favorite lookup")
 	}
 
-	// Steady-state sync must not bump version or allocate.
 	allocs := testing.AllocsPerRun(50, func() {
 		favs.Sync(len(paths), func(i int) string { return paths[i] }, StylePOSIX)
 	})
-	if favs.Version() != v1 {
-		t.Fatal("unchanged FavoriteSet bumped version")
-	}
 	if allocs != 0 {
 		t.Fatalf("steady-state FavoriteSet.Sync allocs = %v, want 0", allocs)
 	}
 
-	// Switching style updates version and keys.
+	// Switching style updates keys.
 	favs.Sync(len(paths), func(i int) string { return paths[i] }, StyleWindows)
-	if favs.Version() == v1 || !favs.Contains(`\work\alpha`, false) {
+	if !favs.Contains(`\work\alpha`, false) {
 		t.Fatal("Windows style switch did not rebuild favorite set")
 	}
 

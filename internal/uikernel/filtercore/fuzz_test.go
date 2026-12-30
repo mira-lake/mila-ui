@@ -157,9 +157,9 @@ func FuzzStateSyncSelectAndMenuNav(f *testing.F) {
 				fid := fs[fi].ID
 				optID := "p" + strconv.Itoa(int(arg%4)+1)
 				hint := ComputeFieldHint(&fs, fi, cc, "Unavailable", &s.Scratch)
-				if next, _, _, ok := s.SelectValueByID(cc, &fs, fid, optID); ok {
+				if next, _, _, ok := s.SelectTargetValue(ConditionKey{}, cc, &fs, fid, optID); ok {
 					if hint.Disabled {
-						t.Fatalf("SelectValueByID(%q, %q) succeeded while field hint was disabled (%+v)", fid, optID, hint)
+						t.Fatalf("SelectTargetValue(%q, %q) succeeded while field hint was disabled (%+v)", fid, optID, hint)
 					}
 					// Selected condition for fid must pass predicate validation.
 					var found bool
@@ -167,12 +167,12 @@ func FuzzStateSyncSelectAndMenuNav(f *testing.F) {
 						if c.Field == fid {
 							found = true
 							if iss := predicateIssueWithFields(&fs, c, nil, &s.Scratch); iss != nil {
-								t.Fatalf("SelectValueByID(%q, %q) produced invalid condition %+v: %v", fid, optID, c, iss)
+								t.Fatalf("SelectTargetValue(%q, %q) produced invalid condition %+v: %v", fid, optID, c, iss)
 							}
 						}
 					}
 					if !found {
-						t.Fatalf("SelectValueByID(%q, %q) omitted target field", fid, optID)
+						t.Fatalf("SelectTargetValue(%q, %q) omitted target field", fid, optID)
 					}
 					conditions = next
 				}

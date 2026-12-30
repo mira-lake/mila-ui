@@ -114,7 +114,7 @@ func (s *State) Open() bool {
 	open := s.openSignal().Get()
 	// A handler may read before the menu watcher publishes this batch.
 	if s.env != nil {
-		return ui.Untrack(s.env.menuOpen)
+		return s.env.menuOpenNow()
 	}
 	return open
 }
@@ -222,6 +222,51 @@ func cloneFields(src []Field) []Field {
 	return out
 }
 
+func conditionEqual(a, b Condition) bool {
+	return a.ID == b.ID &&
+		a.Field == b.Field &&
+		a.Operator == b.Operator &&
+		a.Text == b.Text &&
+		(a.Values == nil) == (b.Values == nil) &&
+		slices.Equal(a.Values, b.Values)
+}
+
+func conditionsEqual(a, b []Condition) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !conditionEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func fieldEqual(a, b *Field) bool {
+	return a.ID == b.ID &&
+		a.Label == b.Label &&
+		a.Kind == b.Kind &&
+		a.DefaultOperator == b.DefaultOperator &&
+		a.Icon == b.Icon &&
+		(a.Operators == nil) == (b.Operators == nil) &&
+		slices.Equal(a.Operators, b.Operators) &&
+		(a.Options == nil) == (b.Options == nil) &&
+		slices.Equal(a.Options, b.Options)
+}
+
+func fieldsEqual(a, b []Field) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !fieldEqual(&a[i], &b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func (env *filterEnv) rememberFocus(key filtercore.ConditionKey) {
 	env.restoreFocus = true
 	env.restoreChip = key
@@ -252,7 +297,7 @@ func (env *filterEnv) maybeRestoreFocus() {
 	env.restoreFocus = false
 	stamp, key := env.restoreStamp, env.restoreChip
 	env.c.Post(func() {
-		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || ui.Untrack(env.menuOpen) ||
+		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || env.menuOpenNow() ||
 			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() {
 			return
 		}

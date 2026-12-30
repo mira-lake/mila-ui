@@ -4,14 +4,14 @@ packages: ["ui/pathpicker"]
 
 # Path Picker (`ui/pathpicker`)
 
-Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, and completion-backed `PathInput`) driven by host-owned asynchronous directory loading and folder creation callbacks.
+Select files and directories with host callbacks for asynchronous listing and folder creation.
 
 ## Use / Do Not Use
 
 - Use `pathpicker.PathPickerDialog` or `pathpicker.Browser` for full directory navigation, quick places (`Shortcuts`, `Favorites`, `Recent`), hidden-file filtering, and optional new-folder creation.
-- Use `pathpicker.PathInput` for compact form fields combining a single-line path editor, anchored autocomplete suggestions, and an optional browse button opening `PathPickerDialog`.
-- Do not expect `ui/pathpicker` to touch disk or remote RPCs directly; the host owns all filesystem listing and folder creation.
-- Do not mutate `pathpicker.State` from background goroutines; capture `ui.Current()` before starting async work and marshal `ApplyDirectoryResult` and `ApplyCreateResult` onto the original UI thread via `Context.Post` or `Window.Update`.
+- Use `pathpicker.PathInput` for a single-line field with anchored suggestions and an optional button opening `PathPickerDialog`.
+- The host handles disk and RPC access for listing and creation.
+- Capture `ui.Current()` before async work. Only mutate `pathpicker.State` on the original UI thread. Use `Context.Post` or `Window.Update` for `State.ApplyDirectoryResult` and `State.ApplyCreateResult` and guard against owner teardown.
 
 ## Entry Points & Forms
 
@@ -27,15 +27,14 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 - Retain one `*pathpicker.State` (or `pathpicker.NewState(initialPath)`) at a stable address per instance and window; wrap in `ui.DynamicOn` keyed by state pointer (or structural mode/policy options) when switching owners while mounted, and chain `.Key(...)` on the returned `ui.Element` in lists.
 - Call `State.Close()` when permanently retiring the picker state to invalidate outstanding request IDs, close `LoadRequest.Done`, and release transient overlay state; a closed `State` cannot be reused.
 - `State.OpenDialog()` ignores calls on a nil or closed state or while folder creation is pending. The Browse button stays disabled until creation finishes or is canceled.
-- Echo `LoadRequest.RequestID` and `CreateRequest.RequestID` back in `DirectoryResult` and `CreateResult` passed to `State.ApplyDirectoryResult` and `State.ApplyCreateResult` so stale, out-of-order, or post-`Close` replies are dropped automatically.
+- Echo `LoadRequest.RequestID` in `DirectoryResult` and `CreateRequest.RequestID` in `CreateResult`. The picker drops stale, out-of-order and post-`Close` replies.
 - Only an empty `DirectoryResult.Path` counts as omitted. A create reply without an ID cannot change an unsubmitted draft. Return a child path in `CreateResult.CreatedPath`, never a parent step.
 - Use `LoadRequest.Inline` and `CreateRequest.Inline` to scope any retained directory metadata to the requesting surface (inline suggestions or browser dialog).
 - Host owns filesystem/RPC I/O (`Options.OnLoadDirectory`, `Options.OnCreateDirectory`), favorite persistence (`Options.OnToggleFavorite`), and confirmed path adoption (`Options.OnConfirm`, `InputOptions.OnChange`).
 
 ## Key Contracts & Pitfalls
 
-- Call `State.ApplyDirectoryResult` and `State.ApplyCreateResult` strictly on the UI thread (`Context.Post` / `Window.Update`); guard callbacks against owner teardown.
-- `Options.Mode` defaults to `pathpicker.ModeDirectory`, `Options.CreatePolicy` defaults to `pathpicker.CreateExplicit`, and `Options.PathStyle` defaults to `pathpicker.PathStyleAuto`. Automatic navigation follows the target syntax. Relative paths without Windows markers inherit the active style, initially inferred from `Options.HomePath` and `Options.Shortcuts`.
+- Defaults are `pathpicker.ModeDirectory` for `Options.Mode`, `pathpicker.CreateExplicit` for `Options.CreatePolicy` and `pathpicker.PathStyleAuto` for `Options.PathStyle`. Auto follows the target syntax. Relative paths without Windows markers inherit the active style, initially inferred from `Options.HomePath` and `Options.Shortcuts`.
 - With `pathpicker.CreateExplicit` and `Options.OnCreateDirectory` in directory mode, Enter on a valid unmatched name in a loaded directory opens a draft in the browser or dialog. A second Enter requests creation. New Folder also accepts a valid, unused filter as the initial name. Compact suggestions do not open drafts.
 - A folder is starred when listed in `Options.Favorites` or marked by `Entry.Favorite`. Toggling a star keeps the row in place until refresh, a return to the directory, or reopening the picker.
 - Parent navigation stops at unresolved `..` steps. For missing directories, `pathpicker.CreateAuto` validates each folder name below the root.

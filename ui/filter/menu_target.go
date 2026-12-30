@@ -24,8 +24,8 @@ func (env *filterEnv) menuOwner() menuTarget {
 	return env.edit.Get()
 }
 
-func (env *filterEnv) menuOpen() bool {
-	return env.addOpen.Get() || env.edit.Get().chip()
+func (env *filterEnv) menuOpenNow() bool {
+	return env.addOpen.Peek() || env.edit.Peek().chip()
 }
 
 func (env *filterEnv) clearOpen() {

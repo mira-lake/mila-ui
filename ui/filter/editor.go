@@ -1,8 +1,6 @@
 package filter
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
@@ -238,7 +236,7 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 		return
 	}
 
-	wasOpen := ui.Untrack(env.menuOpen)
+	wasOpen := env.menuOpenNow()
 	wasFocusInRoot := ui.Untrack(env.root.FocusWithin)
 	addEl := env.addSlot.Peek()
 	wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
@@ -576,7 +574,7 @@ func mountEditor(
 			firstStyle = false
 			return
 		}
-		wasOpen := ui.Untrack(env.menuOpen)
+		wasOpen := env.menuOpenNow()
 		w := winSize.Peek().Width
 		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w)
 		if wasOpen {
@@ -586,7 +584,7 @@ func mountEditor(
 			// Return focus to the newly mounted trigger after DynamicOn swaps it,
 			// unless a new menu session opened or focus already moved cleanly.
 			c.Post(func() {
-				if !env.alive || env.menuSessionGen != sess || ui.Untrack(env.menuOpen) {
+				if !env.alive || env.menuSessionGen != sess || env.menuOpenNow() {
 					return
 				}
 				if ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
@@ -609,7 +607,7 @@ func mountEditor(
 			return
 		}
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
-		if ui.Untrack(env.menuOpen) {
+		if env.menuOpenNow() {
 			target := env.edit.Peek()
 			restore := target.chip() && (env.condsPending.Peek() || env.fieldsPending.Peek()) && env.menuHasFocus()
 			env.closeMenu(true, false)
@@ -621,7 +619,7 @@ func mountEditor(
 
 	var staleTap bool
 	var tapGeneration uint64
-	ui.Watch(env.menuOwner, func(owner, previous menuTarget) {
+	ui.Watch(func() menuTarget { return env.menuOwner() }, func(owner, previous menuTarget) {
 		open := owner != (menuTarget{})
 		if !env.alive {
 			return
@@ -965,49 +963,4 @@ func conditionByKey(conds []Condition, target filtercore.ConditionKey) (Conditio
 		}
 	}
 	return Condition{}, false
-}
-
-func conditionEqual(a, b Condition) bool {
-	return a.ID == b.ID &&
-		a.Field == b.Field &&
-		a.Operator == b.Operator &&
-		a.Text == b.Text &&
-		(a.Values == nil) == (b.Values == nil) &&
-		slices.Equal(a.Values, b.Values)
-}
-
-func conditionsEqual(a, b []Condition) bool {
-	if (a == nil) != (b == nil) || len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !conditionEqual(a[i], b[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func fieldEqual(a, b *Field) bool {
-	return a.ID == b.ID &&
-		a.Label == b.Label &&
-		a.Kind == b.Kind &&
-		a.DefaultOperator == b.DefaultOperator &&
-		a.Icon == b.Icon &&
-		(a.Operators == nil) == (b.Operators == nil) &&
-		slices.Equal(a.Operators, b.Operators) &&
-		(a.Options == nil) == (b.Options == nil) &&
-		slices.Equal(a.Options, b.Options)
-}
-
-func fieldsEqual(a, b []Field) bool {
-	if (a == nil) != (b == nil) || len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !fieldEqual(&a[i], &b[i]) {
-			return false
-		}
-	}
-	return true
 }

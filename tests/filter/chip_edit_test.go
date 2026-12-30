@@ -137,7 +137,10 @@ func TestChipEditKeysAndOutsideFocus(t *testing.T) {
 		t.Fatal("remove must follow chip")
 	}
 	click(t, h.Tester, ui.RoleButton, first)
-	h.ClickAt(ui.Point{X: 500, Y: 500})
+	outside := access(t, h.Tester, ui.RoleButton, "Outside").Bounds
+	blank := outside.Center()
+	blank.Y += outside.H
+	h.ClickAt(blank)
 	h.Advance(time.Second)
 	if st.Open() || !h.Focused(first) {
 		t.Fatal("outside dismissal lost focus")

@@ -153,8 +153,8 @@ func TestDuplicateOptionIDConsistency(t *testing.T) {
 			if gotIssue != IssueUnavailableValue {
 				t.Fatalf("ValidateConditions issue = %v, want IssueUnavailableValue", gotIssue)
 			}
-			if _, _, _, ok := st.SelectValueByID(conds(), &fs, "f", "dup"); ok {
-				t.Fatal("SelectValueByID accepted ambiguous duplicate option ID")
+			if _, _, _, ok := st.SelectTargetValue(ConditionKey{}, conds(), &fs, "f", "dup"); ok {
+				t.Fatal("SelectTargetValue accepted ambiguous duplicate option ID")
 			}
 			chips := ProjectChips(&fs, cc, "Unavailable", &st.Scratch)
 			if len(chips) != 1 || chips[0].RawSummary != "dup" || chips[0].DisplaySummary != "Unavailable" || chips[0].Issue != IssueUnavailableValue {
@@ -199,7 +199,7 @@ func TestDuplicateOptionIDConsistency(t *testing.T) {
 	}
 }
 
-func TestSelectValueByIDCollisionPreservesHoles(t *testing.T) {
+func TestSelectTargetValueCollisionPreservesHoles(t *testing.T) {
 	fs := testFieldCatalog{{
 		ID:        "target",
 		Label:     "Target",
@@ -220,13 +220,13 @@ func TestSelectValueByIDCollisionPreservesHoles(t *testing.T) {
 		})
 	}
 	var st State
-	next, _, _, ok := st.SelectValueByID(conds(items...), &fs, "target", "v1")
+	next, _, _, ok := st.SelectTargetValue(ConditionKey{}, conds(items...), &fs, "target", "v1")
 	if !ok || next[len(next)-1].ID != "condition-2" {
 		t.Fatalf("first collision ID = %q (ok=%v), want condition-2", next[len(next)-1].ID, ok)
 	}
 	// Remove target condition again, keep condition-2 occupied, next should skip to condition-21.
 	next[len(next)-1].Field = "other-2"
-	next2, _, _, ok := st.SelectValueByID(conds(next...), &fs, "target", "v1")
+	next2, _, _, ok := st.SelectTargetValue(ConditionKey{}, conds(next...), &fs, "target", "v1")
 	if !ok || next2[len(next2)-1].ID != "condition-21" {
 		t.Fatalf("second collision ID = %q (ok=%v), want condition-21", next2[len(next2)-1].ID, ok)
 	}

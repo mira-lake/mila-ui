@@ -241,15 +241,6 @@ func (s *State) nextID(values []Condition) string {
 	}
 }
 
-// SelectValueByID resolves fieldID and optionID against live fields and
-// conditions, re-verifies toolbar field editability (Choice kind, non-unary
-// primary operator, at most one same-field condition with compatible operator),
-// constructs only an explicit valid leaf choice, and preserves all other caller
-// predicates, including invalid conditions requiring host review.
-func (s *State) SelectValueByID(conditions ConditionCatalog, fields FieldCatalog, fieldID, optionID string) (next []Condition, fieldLabel, optionLabel string, ok bool) {
-	return s.SelectTargetValue(ConditionKey{}, conditions, fields, fieldID, optionID)
-}
-
 // SelectTargetValue resolves the target against live data before replacing its value.
 // A zero key retains field-level Add behavior.
 func (s *State) SelectTargetValue(key ConditionKey, conditions ConditionCatalog, fields FieldCatalog, fieldID, optionID string) (next []Condition, fieldLabel, optionLabel string, ok bool) {

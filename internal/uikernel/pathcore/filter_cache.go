@@ -74,10 +74,9 @@ func CanonicalPathKey(path string, style Style) string {
 // FavoriteSet tracks a normalized set of favorite paths with change detection
 // so steady-state frames incur zero allocations.
 type FavoriteSet struct {
-	paths   []string
-	style   Style
-	set     map[string]struct{}
-	version uint64
+	paths []string
+	style Style
+	set   map[string]struct{}
 }
 
 // Sync updates the favorite set when style or any path differs from the prior sync.
@@ -101,7 +100,6 @@ func (f *FavoriteSet) Sync(count int, pathAt func(int) string, style Style) {
 		return
 	}
 	f.style = style
-	f.version++
 	if count == 0 {
 		f.paths = nil
 		f.set = nil
@@ -130,14 +128,6 @@ func (f *FavoriteSet) Contains(pathKey string, entryFav bool) bool {
 	return ok
 }
 
-// Version returns the monotonic version incremented whenever the synced set changes.
-func (f *FavoriteSet) Version() uint64 {
-	if f == nil {
-		return 0
-	}
-	return f.version
-}
-
 // Reset releases retained favorite paths and lookup state.
 func (f *FavoriteSet) Reset() {
 	if f == nil {
@@ -146,7 +136,6 @@ func (f *FavoriteSet) Reset() {
 	f.paths = nil
 	f.set = nil
 	f.style = StyleAuto
-	f.version++
 }
 
 // CachedRow holds one filtered, ranked entry index together with any
