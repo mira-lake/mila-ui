@@ -145,8 +145,14 @@ func TestNoteEditInvalidation(t *testing.T) {
 			settleNote(tt)
 			tt.Type("!")
 			tt.Compose("pin", 3)
-			tt.Key(0, ui.KeyEscape)
-			tt.Key(ui.Ctrl, ui.KeyEnter)
+			for _, k := range []struct {
+				mods ui.Modifiers
+				key  ui.Key
+			}{{0, ui.KeyEscape}, {ui.Ctrl, ui.KeyEnter}, {ui.Super, ui.KeyEnter}} {
+				tt.Compose("pin", 3)
+				tt.KeyPress(k.mods, k.key)
+				tt.KeyRelease(k.mods, k.key)
+			}
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleTextField, "Edit note"); !ok || len(calls) > 0 {
 				t.Fatal("composition interrupted")
@@ -165,10 +171,19 @@ func TestNoteEditInvalidation(t *testing.T) {
 				tt.Frame()
 				clickCenter(t, tt, ui.RoleButton, "Add note")
 				settleNote(tt)
+				tt.Key(0, ui.KeyEscape)
+				settleNote(tt)
+				if _, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); ok {
+					t.Fatal("empty draft survived Escape")
+				}
+				tt.ClickAt(gutterPoint(t, tt, "second"))
+				tt.Frame()
+				clickCenter(t, tt, ui.RoleButton, "Add note")
+				settleNote(tt)
 				tt.Type("keep")
 				tt.Key(0, ui.KeyEscape)
 				settleNote(tt)
-				if field, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok || field.Value != "keep" || field.Focused {
+				if field, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok || field.Value != "keep" || field.Focused || !tt.Focused("New text") {
 					t.Fatalf("draft %+v", field)
 				}
 			default:
@@ -316,8 +331,13 @@ func TestNoteEditHeight(t *testing.T) {
 		settleNote(tt)
 		field, ok := tt.AccessByRole(ui.RoleTextField, "Edit note")
 		after := findAccessLineContaining(t, tt, "following")
-		if !ok || field.Bounds.W != body.W || field.Bounds.X != body.X || field.Bounds.H > 190 || lines < 10 && after.Y != before.Y {
+		if !ok || field.Bounds.W != body.W || field.Bounds.X != body.X || field.Bounds.Y != body.Y || field.Bounds.H > 190 || lines < 10 && after.Y != before.Y {
 			t.Errorf("%d lines: body %+v, editor %+v, following line moved from %v to %v", lines, body, field.Bounds, before.Y, after.Y)
+		}
+		tt.Key(0, ui.KeyEscape)
+		settleNote(tt)
+		if got := findAccessLineContaining(t, tt, "following"); got.Y != before.Y {
+			t.Errorf("after leaving editor: got %v, want %v", got.Y, before.Y)
 		}
 	}
 }

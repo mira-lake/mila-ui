@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -25,7 +24,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func openInlineDraft(state *State, prefs *Prefs, source threadcore.ChangeFileIdentity, oldText, newText string, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
+func openInlineDraft(state *State, o Options, source threadcore.ChangeFileIdentity, oldText, newText string, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
+	state.finishEdit(o)
+	if state.staleEdit != "" || !fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source) {
+		return
+	}
 	lo, hi := threadcore.NormalizeLineRange(start, end)
 	if d := state.draft; d != nil {
 		if d.stale {
@@ -46,7 +49,7 @@ func openInlineDraft(state *State, prefs *Prefs, source threadcore.ChangeFileIde
 				if !state.ShowFullFile[d.Path] && d.fullContext {
 					d.revealContext = true
 				}
-				state.revealChangeFile(prefs, file, d.fileKey)
+				state.revealChangeFile(o.Prefs, file, d.fileKey)
 				state.pendingScrollFileKey = d.fileKey
 				state.pendingScrollSource = d.ChangeFileIdentity
 				state.pendingScrollLine = d.end + 1
@@ -94,36 +97,33 @@ func validateInlineDraft(state *State, data Data, identities []threadcore.Change
 }
 
 func renderStaleDrafts(state *State, content ui.Reader[*changesViewSnap]) {
-	ui.Show(func() bool {
-		_ = content.Get()
-		return state.draft != nil && state.draft.stale
-	}, func() { renderStaleDraft(state, state.draft) })
-	ui.DynamicOn(func() *inlineDraft { _ = content.Get(); return state.staleEdit }, func(d *inlineDraft) {
-		if d != nil {
-			renderStaleDraft(state, d)
-		}
-	})
-}
-
-func renderStaleDraft(state *State, d *inlineDraft) {
 	c := ui.Current()
-	surface.Banner(surface.BannerOptions{
-		Message: i18n.Live(c, "annotationChanged"),
-		Wrap:    true,
-		Role:    ui.RoleStatus,
-		Actions: func() {
-			button.CopyButton(i18n.Live(c, "copy"), d.text, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
-			panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesCancel"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
-				if state.staleEdit == d {
-					state.staleEdit = nil
-					state.Refresh()
-				} else if state.draft == d {
-					clearInlineDraft(state)
-					state.Refresh()
-				}
-			})
-		},
-	}).Style(s.Width(s.Fill), s.NoShrink(true))
+	show := func(text func() string, clear func()) {
+		ui.DynamicOn(func() string { _ = content.Get(); return text() }, func(body string) {
+			if body == "" {
+				return
+			}
+			surface.Banner(surface.BannerOptions{
+				Message: i18n.Live(c, "annotationChanged"), Wrap: true, Role: ui.RoleStatus,
+				Actions: func() {
+					button.CopyButton(i18n.Live(c, "copy"), body, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
+					panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesCancel"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
+						if body == text() {
+							clear()
+							state.Refresh()
+						}
+					})
+				},
+			}).Style(s.Width(s.Fill), s.NoShrink(true))
+		})
+	}
+	show(func() string {
+		if d := state.draft; d != nil && d.stale {
+			return d.text
+		}
+		return ""
+	}, func() { clearInlineDraft(state) })
+	show(func() string { return state.staleEdit }, func() { state.staleEdit = "" })
 }
 
 func buildDraftNote(d *inlineDraft, body string) ReviewNote {
@@ -285,8 +285,7 @@ func renderLineSelectionBar(
 					return
 				}
 				defer state.Refresh()
-				state.finishEdit(o)
-				openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, sel.Side, sel.Start, sel.End)
+				openInlineDraft(state, o, source, file.OldText, file.NewText, fileKey, sel.Side, sel.Start, sel.End)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
@@ -342,8 +341,7 @@ func configureDiffAnnotations(
 				return
 			}
 			defer state.Refresh()
-			state.finishEdit(o)
-			openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, r.Side, r.Start, r.End)
+			openInlineDraft(state, o, source, file.OldText, file.NewText, fileKey, r.Side, r.Start, r.End)
 		}
 	} else {
 		entry.state.OnGutterButton = nil
@@ -396,7 +394,7 @@ func configureDiffAnnotations(
 		}
 		view := previous.view
 		if editable {
-			v := noteView{body: note.Body, blocked: state.staleEdit != nil}
+			v := noteView{body: note.Body, blocked: state.staleEdit != ""}
 			if e := state.edit; e != nil && e.card == key && e.source == source {
 				v.edit = e
 			}
@@ -529,32 +527,18 @@ func renderInlineDraftCard(state *State, o Options) {
 				}
 			})
 
-			preedit := overlay.TrackPreedit(ed, nil)
-			ed.OnTextKey(func(k ui.TextKey) bool {
-				composing := overlay.TextKeyComposing(k, preedit.Marked())
-				if k.Key == ui.KeyEnter && k.Mods&(ui.Ctrl|ui.Super) != 0 && k.Mods&(ui.Alt|ui.Shift) == 0 {
-					if composing {
-						return false
-					}
-					if o.OnAddNote != nil {
-						submit(o.OnAddNote)
-					} else {
-						submit(o.OnSendNoteNow)
-					}
-					return true
+			bindNoteKeys(ed, func() {
+				if o.OnAddNote != nil {
+					submit(o.OnAddNote)
+				} else {
+					submit(o.OnSendNoteNow)
 				}
-				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					if composing {
-						return false
-					}
-					if strings.TrimSpace(draft.Peek()) == "" {
-						cancel()
-					} else if entry := state.diffEntries[d.fileKey]; entry != nil {
-						entry.state.Focus()
-					}
-					return true
+			}, func() {
+				if strings.TrimSpace(draft.Peek()) == "" {
+					cancel()
+				} else if entry := state.diffEntries[d.fileKey]; entry != nil {
+					entry.state.Focus()
 				}
-				return false
 			})
 
 			if d.focusPending {
@@ -626,14 +610,13 @@ func renderChangesNotesTray(
 		).Children(func() {
 			// Keep the toolbar mounted across unrelated file and viewport updates.
 			type barKey struct {
-				first         *ReviewNote
 				total, active int
 				open, wide    bool
 			}
 			mount.KeyedAny(func() any {
 				snap := traySnap.Get()
 				notes := snap.data.Notes
-				return barKey{&notes[0], len(notes), clampNoteIndex(state.ActiveNoteIndex, len(notes)), state.NotesOpen, snap.panelWidth >= panelchrome.WideSplitThreshold}
+				return barKey{len(notes), clampNoteIndex(state.ActiveNoteIndex, len(notes)), state.NotesOpen, snap.panelWidth >= panelchrome.WideSplitThreshold}
 			}, func(value any) {
 				key := value.(barKey)
 				wide, total, activeIdx := key.wide, key.total, key.active
@@ -651,7 +634,22 @@ func renderChangesNotesTray(
 					data.Scope = changesActiveScope(data)
 					return state.applyNoteEdits(data)
 				}
-				formatted := func() string { return formatReviewNotes(latest().Notes) }
+				// Copy may commit an edit. Treat its own snapshot as the receipt baseline.
+				var baseline []ReviewNote
+				version := readers.VersionMemo(func() bool {
+					notes := traySnap.Get().data.Notes
+					if slices.EqualFunc(baseline, notes, func(a, b ReviewNote) bool {
+						return a.Path == b.Path && a.Line == b.Line && a.EndLine == b.EndLine && a.Body == b.Body
+					}) {
+						return false
+					}
+					baseline = notes
+					return true
+				})
+				formatted := func() string {
+					baseline = latest().Notes
+					return formatReviewNotes(baseline)
+				}
 				navDisabled := total <= 1
 
 				chevron := icons.ChevronUp()
@@ -691,7 +689,8 @@ func renderChangesNotesTray(
 					})
 
 					button.CopyButton(copyLabel, formatted, button.CopyButtonOptions{
-						SourceVersion: func() int { return 0 }, // A new notes slice remounts the toolbar.
+						SourceVersion: func() int { return int(version.Get()) },
+						RetainFocus:   true,
 						Style: button.Style{
 							Variant:  button.Quiet,
 							Size:     button.Compact,

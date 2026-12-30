@@ -117,7 +117,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		activeScope := changesActiveScope(d)
 		d.Scope = activeScope
 		if state.hasLastScope && state.lastScope != activeScope {
-			state.pruneNoteScopes(d)
 			state.cancelJump()
 			closeQuickJump(state)
 		}
@@ -139,6 +138,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		validateInlineDraft(state, d, identities, dupPaths)
 		state.syncRevisions(d, identities, dupPaths)
 		state.syncNoteEdit(d, dupPaths, idByKey, o)
+		state.pruneNoteScopes(d)
 		d = state.applyNoteEdits(d)
 
 		indexOnLeft := prefs.EffectiveIndexPosition() == IndexLeft
@@ -210,6 +210,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 	})
 	root.OnKey(func(k ui.KeyEvent) bool {
+		if mount.RepeatEscape(k) {
+			return true
+		}
 		if k.Key != ui.KeyP || (k.Mods != ui.Cmd && (ui.Ctrl == ui.Cmd || k.Mods != ui.Ctrl)) {
 			return false
 		}
@@ -232,6 +235,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 
 	readers.WatchChange(func() any { return filtered.Get() }, func() {
 		snap := content.Peek()
+		if e := state.edit; e != nil && !e.visible(*filtered.Peek(), prefs, state.NoiseGroupOpen) {
+			state.finishEdit(o)
+		}
 		if len(*filtered.Peek()) == 0 {
 			state.cancelJump()
 			state.pruneSnapshotState(snap.data.Files, snap.data.AllowStaging, snap.dupPaths, nil)

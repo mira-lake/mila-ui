@@ -116,7 +116,8 @@ type SelectionRef struct {
 
 // ReviewNote describes one caller-supplied review comment attached to a file and optional line range.
 type ReviewNote struct {
-	// ID uniquely identifies the review note within a snapshot.
+	// ID uniquely identifies the review note within a snapshot. Editable notes
+	// require stable IDs unique across all scopes of the panel.
 	ID string
 	// Path is the literal workspace-relative file path referenced by the note.
 	Path string
@@ -170,7 +171,7 @@ type Data struct {
 }
 
 // State retains caller-owned interactive state for one Panel instance.
-// Its zero value is ready to use; keep one instance per mounted panel and window.
+// Its zero value is ready to use. Never share a State between mounted panels or windows.
 type State struct {
 	updates panelchrome.Updates
 	// SelectedPath is the literal path of the currently focused or navigated file.
@@ -237,7 +238,7 @@ type State struct {
 	source               *ui.Signal[*Data]
 	noteSources          map[Scope]noteAnchors
 	edit                 *noteEdit
-	staleEdit            *inlineDraft
+	staleEdit            string
 	pendingNotes         map[Scope]map[noteKey]pendingBody
 	draft                *inlineDraft
 	draftInputHandle     ui.Element
@@ -346,9 +347,18 @@ type Options struct {
 	OnAddNote func(note ReviewNote)
 	// OnSendNoteNow reports a new inline review note sent directly to chat without queueing.
 	OnSendNoteNow func(note ReviewNote)
-	// OnEditNote reports a changed review note body by ID at most once when
-	// editing ends. The host publishes a new snapshot with the updated body.
-	// A nil callback or empty note ID hides the edit action.
+	// OnEditNote reports a changed, nonblank body at most once per edit,
+	// preserving whitespace. A nil callback or empty ID hides the pencil.
+	// Done, Escape and Ctrl/Cmd+Enter finish the edit. It also finishes before
+	// another edit or draft, hiding or folding the file, switching scopes,
+	// unmounting, sending notes or copying all notes.
+	//
+	// Look up the ID across scopes. A programmatic switch can already have
+	// selected another scope. Publish a fresh snapshot changing only Body,
+	// preserving the ID, path, line range, side, staging and source metadata.
+	// Until then the panel displays and sends the edited text. Repeating the
+	// original body cannot signal rejection. To reject an edit, publish a
+	// different body or remove the note before publishing it again.
 	OnEditNote func(id, body string)
 	// OnDeleteNote reports a user request to remove an existing saved review note by ID.
 	OnDeleteNote func(id string)

@@ -468,16 +468,18 @@ func (m *threadInfoChangesModel) addNote(note changespanel.ReviewNote) {
 }
 
 func (m *threadInfoChangesModel) editNote(id, body string) {
-	set := m.changes[changespanel.Scope(m.Scope.Peek())]
-	for i, note := range set.notes {
-		if note.ID == id {
-			set.notes[i].Body = body
-			m.Feedback.Set("edited note " + id)
-			if m.rev != nil {
-				m.rev.Set(m.rev.Peek() + 1)
+	// A scope switch can finish an edit in the previous queue.
+	for _, set := range m.changes {
+		for i, note := range set.notes {
+			if note.ID == id {
+				set.notes[i].Body = body
+				m.Feedback.Set("edited note " + id)
+				if m.rev != nil {
+					m.rev.Set(m.rev.Peek() + 1)
+				}
+				m.State.Refresh()
+				return
 			}
-			m.State.Refresh()
-			return
 		}
 	}
 }

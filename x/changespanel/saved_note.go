@@ -5,115 +5,132 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, saved savedAnnotation) ui.Element {
-	mountedSource := entry.source
-	// A superseded card can still receive input before the next layout.
-	current := func(body string) (ReviewNote, bool) {
-		item, ok := entry.savedNotes[k]
-		return item.note, ok && item.note.Body == body && entry.source == mountedSource && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), mountedSource)
+	source := entry.source
+	note := saved.note
+	current := func() bool {
+		_, ok := entry.savedNotes[k]
+		return ok && entry.source == source && state.diffEntries[entry.key] == entry && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
 	}
-	card := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.SpaceHairline, theme.SpaceTight))
-	card.Children(func() {
-		var last *noteEdit
-		render := func(v noteView) {
-			var remove, edit func()
-			if o.OnDeleteNote != nil && saved.note.ID != "" {
-				remove = func() {
-					if note, ok := current(v.body); ok {
-						o.OnDeleteNote(note.ID)
-					}
-				}
-			}
-			if saved.view != nil {
-				edit = func() {
-					note, ok := current(v.body)
-					if !ok || state.staleEdit != nil {
-						return
-					}
-					state.finishEdit(o)
-					state.edit = &noteEdit{
-						source:     mountedSource,
-						card:       k,
-						key:        noteIdentity(mountedSource.RootPath, note),
-						original:   v.body,
-						text:       ui.NewSignal(v.body),
-						focusInput: true,
-					}
-					state.Refresh()
-				}
-			}
-			renderInlineSavedNote(state, o, saved.note, v, edit, remove, last != nil && last.focusPencil)
-			last = v.edit
+	edit := func() {
+		if !current() {
+			return
 		}
-		if saved.view == nil {
-			render(noteView{body: saved.note.Body})
-		} else {
-			ui.DynamicOn(saved.view.Get, render)
+		state.finishEdit(o)
+		if !current() || state.staleEdit != "" {
+			return
 		}
-	})
-	return card
-}
-
-func renderInlineSavedNote(state *State, o Options, note ReviewNote, v noteView, onEdit, onDelete func(), focus bool) {
+		data := derefChangesData(panelchrome.PeekPtr(state.source))
+		data.Scope = changesActiveScope(data)
+		key := noteIdentity(source.RootPath, note)
+		target, ok := findSavedNote(state.applyNoteEdits(data), key)
+		if !ok {
+			return
+		}
+		state.edit = &noteEdit{
+			source:      source,
+			card:        k,
+			key:         key,
+			original:    target.Body,
+			text:        ui.NewSignal(target.Body),
+			focusInput:  true,
+			fullContext: state.ShowFullFile[note.Path],
+		}
+		state.Refresh()
+	}
+	remove := func() {
+		if current() {
+			o.OnDeleteNote(note.ID)
+		}
+	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	side := editor.DiffNew
 	if note.OldSide {
 		side = editor.DiffOld
 	}
-	rangeLabel := formatLineRangeLabelLive(c, side, note.Line, note.EndLine)
-
-	ui.Column().Style(
-		s.Width(s.Fill),
-		s.NoShrink(true),
-		s.MinWidth(0),
-		s.Padding(theme.SpaceMicro, theme.SpaceTight),
-		s.Gap(theme.SpaceHairline),
-		paintutil.SurfaceRaised(tokens),
-		s.BorderWidth(theme.BorderWidthBase),
-		paintutil.BorderBase(tokens),
-		paintutil.ControlRadius(tokens),
-		s.Overflow(s.Clip),
-	).Children(func() {
-		// Reuse the action row below the editor so switching modes costs no extra line.
-		var finish func()
-		if v.edit != nil {
-			finish = renderNoteEditor(state, o, v.edit)
-		}
-		ui.Row().Key("note-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-			if note.Line > 0 {
-				ui.Text(rangeLabel).Key("note-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
-			}
-			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
-			if finish != nil {
-				panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesDone"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Primary}}).Key("note-done"), finish)
-				return
-			}
-			if onEdit != nil {
-				pencil := button.IconButton(i18n.Live(c, "threadPanelChangesEditNote"), icons.Pencil(), button.Style{Variant: button.Quiet, Size: button.Mini}).Key("note-edit").Disabled(v.blocked)
-				panelchrome.BindClick(pencil, onEdit)
-				if focus {
-					panelchrome.FocusWhenMounted(pencil)
+	label := formatLineRangeLabelLive(c, side, note.Line, note.EndLine)
+	card := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.SpaceHairline, theme.SpaceTight))
+	return card.Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0),
+			s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceHairline),
+			paintutil.SurfaceRaised(tokens), s.BorderWidth(theme.BorderWidthBase),
+			paintutil.BorderBase(tokens), paintutil.ControlRadius(tokens), s.Overflow(s.Clip),
+		).Children(func() {
+			var restoreFocus bool
+			render := func(e *noteEdit) {
+				focus := restoreFocus
+				restoreFocus = false
+				finish := func() {
+					if e != nil && state.edit == e {
+						state.finishEdit(o)
+						restoreFocus = ui.Untrack(card.FocusWithin)
+					}
 				}
+				ui.Row().Key("note-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Text(label).Key("note-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
+					ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
+					if e != nil {
+						done := button.Button(i18n.Live(c, "threadPanelChangesDone"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Primary}}).Key("note-done")
+						panelchrome.BindClick(done.OnKey(mount.RepeatActivation), finish)
+						return
+					}
+					style := button.Style{Variant: button.Quiet, Size: button.Mini}
+					if saved.view != nil {
+						pencil := button.IconButton(i18n.Live(c, "threadPanelChangesEditNote"), icons.Pencil(), style).Key("note-edit").Disabled(func() bool { return saved.view.Get().blocked })
+						saved.bindAction(pencil, edit)
+						if focus {
+							panelchrome.FocusWhenMounted(pencil)
+						}
+					}
+					if o.OnDeleteNote != nil && note.ID != "" {
+						saved.bindAction(button.IconButton(i18n.Live(c, "threadPanelChangesDeleteNote"), icons.Trash2(), style).Key("note-delete"), remove)
+					}
+				})
+				if e != nil {
+					renderNoteEditor(e, finish)
+					return
+				}
+				body := prop.Str(note.Body)
+				if saved.view != nil {
+					body = func() string { return saved.view.Get().body }
+				}
+				ui.Text(body).Key("note-body").Style(panelchrome.PrimaryCaption(tokens), s.LineHeight(theme.LineHeightCaption), s.Width(s.Fill), s.MinWidth(0)).Selectable()
 			}
-			if onDelete != nil {
-				delLabel := i18n.Live(c, "threadPanelChangesDeleteNote")
-				panelchrome.BindClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Mini,
-				}).Key("note-delete"), onDelete)
+			if saved.view == nil {
+				render(nil)
+			} else {
+				ui.DynamicOn(func() *noteEdit { return saved.view.Get().edit }, render)
 			}
 		})
-		if v.edit != nil {
-			return
+	})
+}
+
+// An editable card survives body changes. Discard a press spanning a
+// replacement so it cannot edit or delete text the user has not seen.
+func (saved savedAnnotation) bindAction(b ui.Element, action func()) {
+	b.OnKey(mount.RepeatActivation)
+	if saved.view == nil {
+		panelchrome.BindClick(b, action)
+		return
+	}
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		body := saved.view.Peek().body
+		return func() bool { return saved.view.Peek().body == body }
+	})
+	panelchrome.BindClick(b, func() {
+		if !blocked() {
+			action()
 		}
-		ui.Text(v.body).Key("note-body").Style(panelchrome.PrimaryCaption(tokens), s.LineHeight(theme.LineHeightCaption), s.Width(s.Fill), s.MinWidth(0)).Selectable()
 	})
 }
