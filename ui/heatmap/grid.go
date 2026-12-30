@@ -408,6 +408,9 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 		cell.OnShortcut(0, ui.KeyLeft, func() { ctrl.moveWeek(date, -7) })
 		cell.OnShortcut(0, ui.KeyRight, func() { ctrl.moveWeek(date, 7) })
 		cell.OnKey(func(k ui.KeyEvent) bool {
+			if mount.RepeatActivation(k) || mount.RepeatEscape(k) {
+				return true
+			}
 			if k.Key != ui.KeyEscape || k.Mods != 0 {
 				return false
 			}

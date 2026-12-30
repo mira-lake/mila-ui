@@ -48,7 +48,9 @@ func TestMeterUsageEscapeBubblesToOuterExpandableCardBothLayouts(t *testing.T) {
 			}
 
 			// First Escape clears pinned inspection; outer card stays open.
-			tt.Key(0, ui.KeyEscape)
+			tt.KeyPress(0, ui.KeyEscape)
+			tt.KeyRepeat(0, ui.KeyEscape)
+			tt.KeyRelease(0, ui.KeyEscape)
 			tt.Frame()
 			if doc, _ := tt.AccessByRole(ui.RoleToggleButton, "Documents, 4.0 GB"); doc.Checked {
 				t.Fatal("first Escape did not clear pinned segment")

@@ -206,6 +206,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	})
 
 	if disclosable {
+		var escape mount.EscapePress
 		root.OnKey(func(ev ui.KeyEvent) bool {
 			if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
@@ -213,12 +214,14 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			if syncUnavailable() || !expanded.Peek() {
 				return false
 			}
+			escape.Take()
 			expanded.Set(false)
 			if trigger.Valid() {
 				trigger.Focus()
 			}
 			return true
 		})
+		escape.Bind(root)
 	}
 
 	root.Children(func() {
@@ -245,6 +248,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					s.Width(s.Fill),
 					s.NoShrink(true),
 				).Role(ui.RoleDisclosure).Expanded(expanded.Get)
+				trigger.OnKey(mount.RepeatActivation)
 				mount.BindLabel(trigger, o.Title)
 
 				trigger.OnHover(func(in bool) {

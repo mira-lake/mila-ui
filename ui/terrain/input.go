@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -184,6 +185,9 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 				m.moveHighlight(ev.Key)
 				m.cursorID, m.cursorDays = s.adopted.hours[m.Highlight].ID, s.adopted.days
 			case ui.KeyEnter, ui.KeySpace:
+				if mount.RepeatActivation(ev) {
+					return true
+				}
 				beginNavigation()
 				m.activate(s, m.annotationCell(false), o)
 			default:
