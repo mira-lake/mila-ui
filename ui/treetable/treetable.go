@@ -336,26 +336,34 @@ func buildTreeTable(
 		}
 	}
 
-	walkEnabledBranches := func(rootID string, preorder, postorder func(id string, node *treetablecore.Node) bool) {
+	walkEnabledBranches := func(rootID string, open bool) bool {
 		snapshot := st.snapshotSeq
-		var walk func(id string)
-		walk = func(id string) {
-			// A synchronous load can move the remaining children to a new tree.
+		var walk func(string) bool
+		walk = func(id string) bool {
 			node := st.tree.Node(id)
-			if !alive || isDisabledNow() || st.snapshotSeq != snapshot || node == nil || node.Disabled || !st.tree.Branch(id) {
-				return
+			if node == nil || node.Disabled || !st.tree.Branch(id) {
+				return true
 			}
-			if preorder != nil && !preorder(id, node) {
-				return
+			if open {
+				st.SetExpanded(id, true)
+				if node.Status == treetablecore.LoadUnloaded {
+					seq := st.openSeq
+					dispatchLoad(id)
+					// A synchronous load can collapse the branch or replace its siblings.
+					return alive && !isDisabledNow() && st.openSeq == seq && st.snapshotSeq == snapshot
+				}
 			}
 			for _, childID := range node.Children {
-				walk(childID)
+				if !walk(childID) {
+					return false
+				}
 			}
-			if postorder != nil {
-				postorder(id, node)
+			if !open {
+				st.SetExpanded(id, false)
 			}
+			return true
 		}
-		walk(rootID)
+		return walk(rootID)
 	}
 
 	expandBranch := func(key string, open, recursive bool) {
@@ -367,43 +375,21 @@ func buildTreeTable(
 		if n == nil || n.Disabled || !st.tree.Branch(rowID) {
 			return
 		}
-		if open {
-			if recursive {
-				continueWalk := true
-				walkEnabledBranches(rowID, func(id string, node *treetablecore.Node) bool {
-					if !continueWalk {
-						return false
-					}
-					st.SetExpanded(id, true)
-					if node.Status == treetablecore.LoadUnloaded && o.OnLoad != nil {
-						openSeq := st.openSeq
-						dispatchLoad(id)
-						// A load may collapse the branch or move focus away from the table.
-						continueWalk = mount.FocusedEnabled(tbl.Rows.Element, effDis) && st.openSeq == openSeq
-						return false
-					}
-					return true
-				}, nil)
-				if !continueWalk {
-					return
-				}
-			} else {
-				st.SetExpanded(rowID, true)
-				if n.Status == treetablecore.LoadUnloaded {
-					dispatchLoad(rowID)
-				}
-			}
-			st.markInteractiveExpand(key)
-			return
+		if !open {
+			st.clearRevealTarget(key)
 		}
-		st.clearRevealTarget(key)
 		if recursive {
-			walkEnabledBranches(rowID, nil, func(id string, _ *treetablecore.Node) bool {
-				st.SetExpanded(id, false)
-				return true
-			})
+			if !walkEnabledBranches(rowID, open) {
+				return
+			}
 		} else {
-			st.SetExpanded(rowID, false)
+			st.SetExpanded(rowID, open)
+			if open && n.Status == treetablecore.LoadUnloaded {
+				dispatchLoad(rowID)
+			}
+		}
+		if open {
+			st.markInteractiveExpand(key)
 		}
 	}
 

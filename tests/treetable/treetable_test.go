@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -729,74 +730,84 @@ func TestRecursiveLoadStopsWhenDisabled(t *testing.T) {
 	}
 }
 
-func TestRecursiveLoadRechecksHost(t *testing.T) {
-	mod := ui.Shift
-	if runtime.GOOS == "darwin" {
-		mod = ui.Alt
+func TestRecursiveLoadBatchesUpdates(t *testing.T) {
+	children := make([]treetable.Row, 150)
+	for i := range children {
+		children[i] = treetable.Row{ID: strconv.Itoa(i), HasChildren: true}
 	}
-
-	for _, kind := range []string{"continue", "pointer", "collapse_all", "signal_disable", "signal_hide"} {
+	for _, kind := range []string{"outside", "move-focus", "sorted", "unsorted", "collapse"} {
 		t.Run(kind, func(t *testing.T) {
-			st, err := treetable.NewState([]treetable.Row{{
-				ID:    "root",
-				Label: "root",
-				Children: []treetable.Row{
-					{ID: "a", HasChildren: true},
-					{ID: "b", HasChildren: true},
-				},
-			}})
+			st, err := treetable.NewState([]treetable.Row{{ID: "root", Label: "root", Children: children}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer st.Close()
-
-			locked := ui.NewSignal(false)
-			show := ui.NewSignal(true)
-			var jobs []string
-			load := func(q treetable.Request) {
-				jobs = append(jobs, q.ID)
-				if q.ID == "a" {
-					switch kind {
-					case "collapse_all":
-						st.CollapseAll()
-					case "signal_disable":
-						locked.Set(true)
-					case "signal_hide":
-						show.Set(false)
-					}
-				}
+			var loads, compares int
+			if kind == "sorted" {
+				st.SetSort(ui.SortOrder{Column: "name"})
 			}
-
 			h := testkit.New(t, func() {
-				ui.Show(show, func() {
-					treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
-						ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
-						OnLoad:     load,
-					}).Style(s.Size(s.Fill)).Disabled(locked)
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					outside := ui.Button("Outside")
+					host := ui.Column().Style(s.Size(s.Fill))
+					if kind == "outside" {
+						host.KeepFocus()
+					}
+					host.Children(func() {
+						treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260, Sortable: true}}, nil, treetable.Options{
+							ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+							Compare:    func(_, a, b string) int { compares++; return strings.Compare(a, b) },
+							OnLoad: func(q treetable.Request) {
+								loads++
+								if loads == 1 {
+									switch kind {
+									case "collapse":
+										st.CollapseAll()
+									case "move-focus":
+										outside.Focus()
+									}
+								}
+							},
+						}).Style(s.Size(s.Fill))
+					})
 				})
-			}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
-
-			if kind == "pointer" {
-				h.SetLocale("en")
-				h.Frame()
+			}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			mod := ui.Shift
+			if runtime.GOOS == "darwin" {
+				mod = ui.Alt
+			}
+			if kind == "outside" {
+				h.MustFocus("Outside")
+			} else {
+				clickTreeRow(t, h.Tester, "root")
+			}
+			compares = 0
+			before := h.Stats().Bindings
+			if kind == "outside" {
 				p := h.MustAccessByRole(ui.RoleDisclosure, "Expand root").Bounds.Center()
 				h.Press(p, mod)
 				h.Release(p)
 			} else {
-				clickTreeRow(t, h.Tester, "root")
 				h.Key(mod, ui.KeyRight)
 			}
-
-			if kind == "continue" || kind == "pointer" {
-				if !reflect.DeepEqual(jobs, []string{"a", "b"}) || !st.IsExpanded("b") {
-					t.Fatalf("loads=%v", jobs)
+			bindings := h.Stats().Bindings - before
+			if kind == "collapse" {
+				if loads != 1 || st.IsExpanded("root") || st.IsExpanded("1") {
+					t.Fatalf("continued after collapse: %d", loads)
 				}
 				return
 			}
-			if len(jobs) != 1 || st.IsExpanded("b") {
-				t.Fatalf("kind=%s jobs=%d root=%v b=%v loadB=%v",
-					kind, len(jobs), st.IsExpanded("root"),
-					st.IsExpanded("b"), st.LoadState("b"))
+			if loads != len(children) {
+				t.Fatalf("loaded %d branches", loads)
+			}
+			if (kind == "outside" || kind == "move-focus") && !h.Focused("Outside") {
+				t.Fatal("lost external focus")
+			}
+			// Leave headroom for ordinary layout variation, but reject a flush per load.
+			if kind == "sorted" && (compares == 0 || compares > 4*len(children)) || bindings > 200 {
+				t.Fatalf("recursive load repeated layout or sorting: comparisons=%d bindings=%d", compares, bindings)
 			}
 		})
 	}
