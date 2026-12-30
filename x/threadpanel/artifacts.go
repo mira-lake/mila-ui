@@ -524,19 +524,16 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 		return previewSnap.Get()
 	}, sameArtifactsPreviewBody)
 
-	syncPreviewKey := func(ps *artifactsPreviewSnap) {
+	ui.Watch(previewSnap.Get, func(ps, _ *artifactsPreviewSnap) {
 		if ps == nil || !ps.hasSelected {
 			return
 		}
 		previewKey := artifactRevisionKey{artifactID: ps.item.ID, revisionID: ps.activeID, valid: true}
 		if state.activePreviewKey.valid && state.activePreviewKey != previewKey {
+			resetArtifactCodePosition(&state.CodeState)
 			scrollState(&state.PreviewScroll).ScrollTo(0, 0)
 		}
 		state.activePreviewKey = previewKey
-	}
-	syncPreviewKey(previewSnap.Peek())
-	ui.Watch(previewSnap.Get, func(ps, _ *artifactsPreviewSnap) {
-		syncPreviewKey(ps)
 	})
 
 	hasSelected := ui.NewMemo(func() bool { return previewSnap.Get().hasSelected })
@@ -558,13 +555,18 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 
 		ui.ScrollView().Key("preview-scroll").TrackScroll(scrollState(&state.PreviewScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceGroup)).Children(func() {
-				mount.Keyed(bodySnap.Get, func(ps *artifactsPreviewSnap) {
-					if !ps.hasSelected {
-						return
+				mount.Session(func() (artifactRevisionKey, bool) {
+					ps := bodySnap.Get()
+					if normalizeArtifactKind(ps.item.Kind) != ArtifactKindData {
+						return artifactRevisionKey{}, ps.hasSelected
 					}
-					renderArtifactsPreviewBody(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, o)
-					mount.KeyedAny(func() any { snapshot.Get(); return state.ProvenanceOpen }, func(any) {
-						renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.siblings, readNow, ps.currentSession, o)
+					return artifactRevisionKey{artifactID: ps.item.ID, revisionID: ps.activeID, valid: true}, ps.hasSelected
+				}, func(artifactRevisionKey) {
+					mount.Keyed(bodySnap.Get, func(ps *artifactsPreviewSnap) {
+						renderArtifactsPreviewBody(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, o)
+						mount.KeyedAny(func() any { snapshot.Get(); return state.ProvenanceOpen }, func(any) {
+							renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.siblings, readNow, ps.currentSession, o)
+						})
 					})
 				})
 			})

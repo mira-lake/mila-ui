@@ -81,6 +81,14 @@ func resolveArtifactViewRevision(art *Artifact, readRev func() ArtifactRevision)
 	return rev, idx
 }
 
+func resetArtifactCodePosition(code *codeblock.State) {
+	if ui.Untrack(func() string { return code.Source() }) != "" {
+		code.Select(0, 0)
+		code.Editor().SetScrollX(0)
+		code.Editor().SetScrollY(0)
+	}
+}
+
 // ArtifactView renders a standalone workspace artifact tab: a 36-DIP header
 // with artifact title, version badge, and path above a centered reading column
 // dispatching Markdown docs, code/data blocks, or summary cards.
@@ -112,6 +120,19 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 	resolvedRev := ui.NewMemo(func() *artifactViewResolved {
 		rev, idx := resolveArtifactViewRevision(readArtifact(), o.Revision)
 		return &artifactViewResolved{rev: rev, idx: idx}
+	})
+	codeKey := func() artifactRevisionKey {
+		a := readArtifact()
+		if a == nil || a.Kind != ArtifactKindData {
+			return artifactRevisionKey{}
+		}
+		r := resolvedRev.Get()
+		return artifactRevisionKey{artifactID: a.ID, revisionID: revisionSelectID(r.rev, r.idx), valid: true}
+	}
+	ui.Watch(codeKey, func(_, prev artifactRevisionKey) {
+		if prev.valid {
+			resetArtifactCodePosition(&state.Code)
+		}
 	})
 	readRevTag := func() string {
 		r := resolvedRev.Get()
@@ -180,12 +201,14 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 									CopyCode:   true,
 								}).Key("artifact-view-md").Style(s.Width(s.Fill), s.MinWidth(0))
 							case 2:
-								codeblock.CodeBlock(&state.Code, readRevContent, codeblock.Options{
-									Title:    func() string { return pathBaseOrTitle(readRevPath(), readTitle()) },
-									Language: readRevLang,
-									Label:    readTitle,
-									Copy:     true,
-								}).Key("artifact-view-code")
+								mount.Session(func() (artifactRevisionKey, bool) { return codeKey(), true }, func(artifactRevisionKey) {
+									codeblock.CodeBlock(&state.Code, readRevContent, codeblock.Options{
+										Title:    func() string { return pathBaseOrTitle(readRevPath(), readTitle()) },
+										Language: readRevLang,
+										Label:    readTitle,
+										Copy:     true,
+									}).Key("artifact-view-code")
+								})
 							case 3:
 								ui.Column().Key("artifact-view-summary").Style(
 									s.Width(s.Fill),

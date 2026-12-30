@@ -146,6 +146,11 @@ type artifactRevisionKey struct {
 	valid      bool
 }
 
+// String keeps host identifiers out of element keys.
+func (k artifactRevisionKey) String() string {
+	return threadPanelHashKey("art-code-", k.artifactID, k.revisionID)
+}
+
 // ArtifactsOptions configures layout mode, accessibility label, and host intent
 // callbacks for ArtifactsPanel. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
