@@ -66,6 +66,11 @@ func TestFavoriteEchoReusesBothListings(t *testing.T) {
 		t.Fatal("favorite update rejected")
 	}
 	tt.Frame()
+	for _, state := range []*State{st, draft} {
+		if &state.entries[0] != &state.listing.entries[0] || !state.listing.itemAt(1).Entry.Favorite {
+			t.Error("reused row still points to the previous entry")
+		}
+	}
 	if !st.entries[1].Favorite || !draft.entries[1].Favorite || st.listing != inputRows || draft.listing != dialogRows {
 		t.Fatalf("favorite update rebuilt input=%t dialog=%t", st.listing != inputRows, draft.listing != dialogRows)
 	}

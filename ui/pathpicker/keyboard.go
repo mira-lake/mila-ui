@@ -126,10 +126,15 @@ func (sess *pickerSession) handleTextKey(
 	}
 	// Up / Down navigate selectable rows (and reopen a dismissed inline completion popover).
 	if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
+		current := sess.activeIdx
 		if isInlineInput && !state.popupOpen {
 			state.popupDismissed = false
 			state.dismissedText = ""
-			state.popupOpen = true
+			// Opening completion refreshes favorite order. Step from the
+			// edge of the refreshed list, ignoring the previous highlight.
+			state.changed()
+			sess = &h.syncView().sess
+			current = -1
 		}
 		if len(sess.items) == 0 {
 			return true
@@ -138,7 +143,7 @@ func (sess *pickerSession) handleTextKey(
 		if k.Key == ui.KeyUp {
 			delta = -1
 		}
-		next := pathcore.StepSelectableIndex(len(sess.items), sess.activeIdx, delta, func(i int) bool { return sess.items[i].Selectable })
+		next := pathcore.StepSelectableIndex(len(sess.items), current, delta, func(i int) bool { return sess.items[i].Selectable })
 		if next >= 0 {
 			sess.activeIdx = next
 			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.listing, next)

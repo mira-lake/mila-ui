@@ -228,5 +228,6 @@ func (s *State) reuseListing(entries []Entry, style pathcore.Style) bool {
 		return false
 	}
 	s.entries = entries
+	s.listing.entries = entries
 	return true
 }

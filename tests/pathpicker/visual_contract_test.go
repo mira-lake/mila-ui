@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -160,6 +161,52 @@ func TestPathInputFavoriteButtonMatchesBrowserAmberTransparentStyle(t *testing.T
 			if !testkit.RGBANear(insideCorner, outsideRow, 4) {
 				t.Fatalf("%s PathInput favorite button painted opaque resting background %v, want transparent matching row %v",
 					ac.Name, insideCorner, outsideRow)
+			}
+		})
+	}
+}
+
+func TestFavoritePlaceGlyph(t *testing.T) {
+	for _, surface := range []string{"rail", "strip", "completion"} {
+		t.Run(surface, func(t *testing.T) {
+			st := loadedWork(t, pathpicker.Entry{Name: "docs", IsDir: true})
+			icon := ui.NewSignal[*ui.SVG](nil)
+			value := ui.NewSignal("/work/")
+			h := newEnTester(t, func() {
+				o := pathpicker.Options{Favorites: func() []pathpicker.Place {
+					return []pathpicker.Place{{Label: "Saved", Path: "/work/docs", Icon: icon.Get()}}
+				}}
+				if surface == "completion" {
+					pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: o})
+					return
+				}
+				if surface == "strip" {
+					o.Width = 440
+				}
+				pathpicker.Browser(st, o)
+			}, 820, 600)
+			if surface == "completion" {
+				focusOmnibar(t, h)
+			}
+			pixels := func(glyph *ui.SVG) []byte {
+				icon.Set(glyph)
+				h.Frame()
+				h.Frame()
+				node, ok := h.AccessByRole(ui.RoleButton, "Saved")
+				if !ok {
+					t.Fatal("missing favorite place")
+				}
+				r := node.Bounds
+				img := h.Image()
+				var out []byte
+				for y := int(r.Y); y < int(r.Y+r.H); y++ {
+					out = append(out, img.Pix[img.PixOffset(int(r.X), y):img.PixOffset(int(r.X+r.W), y)]...)
+				}
+				return out
+			}
+			got := pixels(nil)
+			if bytes.Equal(got, pixels(icons.Star())) || !bytes.Equal(got, pixels(icons.StarFilled())) {
+				t.Fatal("favorite place should use the filled star")
 			}
 		})
 	}

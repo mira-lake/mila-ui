@@ -79,7 +79,13 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 			}
 			pressed.Set(false)
 		}
-		if kind == completionList && in && !rowDisabled.Peek() && !active.Peek() && h.allowed() {
+	})
+	// Reopening under a stationary pointer must not override a keyboard choice.
+	if kind == completionList {
+		row.OnPointerMove(func(_, _ float32) {
+			if rowDisabled.Peek() || active.Peek() || !h.allowed() {
+				return
+			}
 			if it, ok := peekItem(); ok && state.lastHoverPath != rowKey {
 				state.lastHoverPath = rowKey
 				state.activeRowPath = it.Entry.Path
@@ -88,8 +94,8 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 				state.activeRowManual = true
 				state.changed()
 			}
-		}
-	})
+		})
+	}
 	styleSelectableRow(h, row, active, pressed, rowDisabled)
 
 	row.Children(func() {
@@ -158,12 +164,12 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 		if h.opts.OnToggleFavorite != nil {
 			fav = ui.NewMemo(func() bool {
 				sess := h.view.Get().sess
-				_, i, ok := sess.itemByKey(rowKey)
+				item, i, ok := sess.itemByKey(rowKey)
 				if !ok || sess.listing != state.listing {
 					return false
 				}
 				idx := sess.items[i].Index
-				return state.cache.IsFavorite(sess.index.EntryKey(idx), state.entries[idx].Favorite)
+				return state.cache.IsFavorite(sess.index.EntryKey(idx), item.Entry.Favorite)
 			})
 		}
 		if browser {
@@ -407,9 +413,13 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 		}
 	})
 	ui.Show(showTip, func() {
+		ui.Watch(h.help.Get, func(open, _ bool) {
+			if open {
+				hideTip()
+			}
+		})
 		ui.AttachTo(btn, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6}, func(panel ui.Element) {
 			panel.Role(ui.RoleTooltip).Label(tip).IgnoreInput(true).Style(paintutil.LabelTipStyle(tokens))
-			panel.OverlayShortcut(0, ui.KeyEscape, hideTip)
 			ui.Text(tip)
 		})
 	})

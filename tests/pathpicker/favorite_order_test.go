@@ -248,3 +248,89 @@ func TestFavoriteKeepsScrolledListing(t *testing.T) {
 	}
 	t.Fatal("missing middle row")
 }
+
+func TestFavoriteTipAndKeyboard(t *testing.T) {
+	for _, action := range []string{"down", "up", "dialog", "browser help", "dialog help", "compact help"} {
+		t.Run(action, func(t *testing.T) {
+			entries := []pathpicker.Entry{{Name: "alpha", IsDir: true}, {Name: "beta", IsDir: true}, {Name: "omega", IsDir: true}}
+			if action == "browser help" || action == "dialog help" {
+				for i := range 6 {
+					entries = append(entries, pathpicker.Entry{Name: fmt.Sprintf("dir%d", i), IsDir: true})
+				}
+			}
+			st := loadedWork(t, entries...)
+			open, fav := ui.NewSignal(true), ui.NewSignal(false)
+			value := ui.NewSignal("/work/")
+			var confirmed string
+			o := pathpicker.Options{
+				Favorites: func() []pathpicker.Place {
+					if fav.Get() {
+						return []pathpicker.Place{{Path: "/work/omega"}}
+					}
+					return nil
+				},
+				OnToggleFavorite: func(_ string, on bool) { fav.Set(on) },
+				OnConfirm:        func(e pathpicker.ConfirmEvent) { confirmed = e.Path },
+			}
+			h := newEnTester(t, func() {
+				switch action {
+				case "dialog", "dialog help":
+					pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: o})
+				case "browser help":
+					pathpicker.Browser(st, o)
+				default:
+					pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: o})
+				}
+			}, 820, 600)
+			focusOmnibar(t, h)
+			h.MoveTo(centerOf(t, h, ui.RoleListItem, "omega"))
+			h.Frame()
+			h.ClickAt(centerOf(t, h, ui.RoleButton, "Add to favorites omega"))
+			h.Frame()
+			tip := func() bool {
+				_, ok := h.AccessByRole(ui.RoleTooltip, "Remove from favorites")
+				return ok
+			}
+			if !tip() {
+				t.Fatal("missing post-click tip")
+			}
+			if action == "browser help" || action == "dialog help" || action == "compact help" {
+				h.Key(0, ui.KeyF1)
+				if !h.HasText("Move selection") || tip() {
+					t.Errorf("help=%v tip=%v", h.HasText("Move selection"), tip())
+				}
+				h.Key(0, ui.KeyEscape)
+				if h.HasText("Move selection") || tip() || !open.Peek() {
+					t.Fatalf("unexpected layers after closing help: %v", h.Texts())
+				}
+				return
+			}
+			if action == "up" {
+				h.Key(0, ui.KeyDown)
+			}
+			h.Key(0, ui.KeyEscape)
+			if action == "dialog" {
+				if open.Peek() || tip() {
+					t.Fatal("one Escape must dismiss dialog and tip")
+				}
+				return
+			}
+			if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); ed.Expanded || tip() {
+				t.Fatal("one Escape must dismiss completion and tip")
+			}
+			key, want := ui.KeyDown, "omega"
+			if action == "up" {
+				h.MoveTo(ui.Point{X: 5, Y: 5})
+				key, want = ui.KeyUp, "beta"
+			}
+			h.Key(0, key)
+			if row, ok := h.AccessByRole(ui.RoleListItem, want); !ok || !row.Selected {
+				t.Errorf("want %s highlighted, selected %s", want, st.SelectedPath())
+			}
+			h.Key(0, ui.KeyEnter)
+			if confirmed != "/work/"+want {
+				t.Fatalf("confirmed %q, want %q", confirmed, want)
+			}
+		})
+	}
+}

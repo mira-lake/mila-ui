@@ -94,6 +94,10 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	nilCache.SetEntries(0, StylePOSIX, nil)
 	nilCache.UseIndex(EntryIndex{})
 	nilCache.Reset()
+	nilCache.ResetFavoriteOrder()
+	if nilCache.IsFavorite("/work", false) || !nilCache.IsFavorite("/work", true) {
+		t.Fatal("nil cache lost entry favorite")
+	}
 	nilCache.InvalidateCreateValidation()
 	if nilCache.EntryStyle() != StyleAuto ||
 		nilCache.ValidateCreateName("ok", StylePOSIX) != NameOK {
@@ -556,5 +560,67 @@ func TestFavoriteChangeReusesRankedRows(t *testing.T) {
 	next, _ := c.Filter("/work", FilterOptions{}, StylePOSIX, 1, func(int) string { return "/work/dir-9999" }, read)
 	if reads != 0 || c.FilterVersion() != version || &rows[0] != &next[0] {
 		t.Fatalf("favorite update refiltered listing: reads=%d", reads)
+	}
+}
+
+func TestFavoriteOrderAcrossReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir         string
+		indexStyle, style Style
+		entries           []EntryDescriptor
+	}{
+		{"style", "C:/work", StylePOSIX, StyleWindows, []EntryDescriptor{{Name: "Omega", Path: "C:/work/Omega", IsDir: true}}},
+		{"reverse style", "/work", StyleWindows, StylePOSIX, []EntryDescriptor{{Name: "Omega", Path: "/work/Omega", IsDir: true}}},
+		{"empty", "", StylePOSIX, StylePOSIX, []EntryDescriptor{{Name: "omega", IsDir: true}}},
+		{"aliases", "C:/work", StyleWindows, StyleWindows, []EntryDescriptor{{Name: "Demo", IsDir: true, Favorite: true}, {Name: "demo", IsDir: true}}},
+		{"duplicates", "/work", StylePOSIX, StylePOSIX, []EntryDescriptor{{Name: "demo", IsDir: true, Favorite: true}, {Name: "demo", IsDir: true}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entries := append(tc.entries, EntryDescriptor{Name: "alpha", IsDir: true})
+			var c FilterCache
+			read := func(i int) EntryDescriptor { return entries[i] }
+			load := func() []CachedRow {
+				c.SetEntries(len(entries), tc.indexStyle, read)
+				rows, _ := c.Filter(tc.dir, FilterOptions{}, tc.style, 0, nil, read)
+				return rows
+			}
+			old := load()
+			entries[0].Favorite = !entries[0].Favorite
+			if len(tc.entries) > 1 {
+				entries[1].Favorite = true
+			}
+			entries = append([]EntryDescriptor{{Name: "zeta", IsDir: true}}, entries...)
+			next := load()
+			for i, row := range old {
+				if next[i].Index != row.Index+1 || next[i].Favorite != row.Favorite {
+					t.Fatalf("ranks changed: %v -> %v", old, next)
+				}
+			}
+		})
+	}
+}
+
+func TestFavoriteOrderSkipsUnmatchedPaths(t *testing.T) {
+	var c FilterCache
+	read := func(i int) EntryDescriptor { return EntryDescriptor{Name: "docs", IsDir: true} }
+	c.SetEntries(1000, StylePOSIX, read)
+	for _, count := range []int{0, 1} {
+		allocs := testing.AllocsPerRun(5, func() {
+			c.ResetFavoriteOrder()
+			c.Filter("/work", FilterOptions{Query: "zzz"}, StylePOSIX, count, func(int) string { return "/work/docs" }, read)
+		})
+		if allocs > 50 {
+			t.Errorf("favorites=%d: %.0f allocations for no matches", count, allocs)
+		}
+	}
+}
+
+func TestRelativeFavoriteOrder(t *testing.T) {
+	var c FilterCache
+	read := func(i int) EntryDescriptor { return EntryDescriptor{Name: "docs", IsDir: true} }
+	c.SetEntries(1, StylePOSIX, read)
+	rows, _ := c.Filter(".", FilterOptions{}, StylePOSIX, 1, func(int) string { return "docs" }, read)
+	if !rows[0].Favorite {
+		t.Fatal("relative favorite missing")
 	}
 }

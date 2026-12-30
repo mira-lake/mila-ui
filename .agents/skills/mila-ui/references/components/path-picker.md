@@ -37,6 +37,7 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 - Call `State.ApplyDirectoryResult` and `State.ApplyCreateResult` strictly on the UI thread (`Context.Post` / `Window.Update`); guard callbacks against owner teardown.
 - `Options.Mode` defaults to `pathpicker.ModeDirectory`, `Options.CreatePolicy` defaults to `pathpicker.CreateExplicit`, and `Options.PathStyle` defaults to `pathpicker.PathStyleAuto`. Automatic navigation follows the target syntax. Relative paths without Windows markers inherit the active style, initially inferred from `Options.HomePath` and `Options.Shortcuts`.
 - With `pathpicker.CreateExplicit` and `Options.OnCreateDirectory` in directory mode, Enter on a valid unmatched name in a loaded directory opens a draft in the browser or dialog. A second Enter requests creation. New Folder also accepts a valid, unused filter as the initial name. Compact suggestions do not open drafts.
+- A folder is starred when listed in `Options.Favorites` or marked by `Entry.Favorite`. Toggling a star keeps the row in place until refresh, a return to the directory, or reopening the picker.
 - Parent navigation stops at unresolved `..` steps. For missing directories, `pathpicker.CreateAuto` validates each folder name below the root.
 - `Options.IconTint` defaults to `theme.DefaultTintPercent` (`40%`) for file and directory icons; disabled and non-selectable context rows remain monochrome.
 - `DialogOptions` defaults to 720 DIP width and 520 DIP `MaxHeight`, clamped to the active viewport.

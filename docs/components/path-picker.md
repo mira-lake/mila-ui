@@ -39,7 +39,7 @@ not consume a pending creation request.
 
 When handling `Options.OnToggleFavorite`, update `Options.Favorites` to
 reflect accepted changes. A folder also stays starred while its
-`Entry.Favorite` flag is set. Stars and shortcuts update immediately.
+`Entry.Favorite` flag is set. Stars and favorite places update immediately.
 The list keeps its order through filtering and same-directory updates.
 Refresh, revisit the directory or reopen the picker to sort favorites first.
 

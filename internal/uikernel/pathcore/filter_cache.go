@@ -192,6 +192,7 @@ type FilterCache struct {
 	index            EntryIndex
 	favorites        FavoriteSet
 	favoriteOrder    []bool
+	orderKeys        []string // Only needed when the filter and index use different path styles.
 	previousOrder    map[string]bool
 	sibling          siblingLookup
 	createValidation nameValidationCache
@@ -226,15 +227,25 @@ func (c *FilterCache) UseIndex(idx EntryIndex) {
 		c.ResetFavoriteOrder()
 	} else if c.favoriteOrder != nil {
 		c.previousOrder = make(map[string]bool, len(c.favoriteOrder))
+		old := c.cachedFilterKey
 		for i, fav := range c.favoriteOrder {
 			key := c.index.meta[i].pathKey
+			if c.orderKeys != nil {
+				key = c.orderKeys[i]
+			}
+			name := c.index.names[i]
 			if key == "" {
-				old := c.cachedFilterKey
-				key = CanonicalPathKey(Join(old.loadedDir, c.index.names[i], old.style), old.style)
+				_, key = resolveEntryPath(EntryDescriptor{Name: name}, "", old.loadedDir, old.style, true)
+			}
+			// Keep the first occurrence, using the raw name to distinguish
+			// aliases or rows without a resolvable path.
+			if _, exists := c.previousOrder[key]; exists || key == "" {
+				key += "\x00" + name
 			}
 			c.previousOrder[key] = fav
 		}
 		c.favoriteOrder = nil
+		c.orderKeys = nil
 	}
 	c.index = idx
 	c.hasFilterCache = false
@@ -359,14 +370,83 @@ func listingStyle(style, indexStyle Style, hint string) Style {
 
 // ResetFavoriteOrder starts a new visit on refresh or reopen.
 func (c *FilterCache) ResetFavoriteOrder() {
+	if c == nil {
+		return
+	}
 	c.favoriteOrder = nil
+	c.orderKeys = nil
 	c.previousOrder = nil
 	c.hasFilterCache = false
 }
 
 // IsFavorite returns live membership for a normalized path key.
 func (c *FilterCache) IsFavorite(key string, entryFavorite bool) bool {
+	if c == nil {
+		return entryFavorite
+	}
 	return c.favorites.Contains(key, entryFavorite)
+}
+
+// For synthesized paths compare the child names instead of joining the
+// entire directory, including rows that the query never displays.
+func (f *FavoriteSet) childNames(dir string, style Style) map[string]bool {
+	names := make(map[string]bool)
+	if dir == "" {
+		return names
+	}
+	prefix := appendSeparator(CanonicalPathKey(dir, style), style)
+	if prefix == "."+Separator(style) {
+		prefix = ""
+	}
+	for path := range f.set {
+		if name, ok := strings.CutPrefix(path, prefix); ok {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func (c *FilterCache) snapshotFavoriteOrder(dir string, style Style, read func(int) EntryDescriptor) {
+	c.favoriteOrder = make([]bool, len(c.index.meta))
+	if style != c.index.style {
+		c.orderKeys = make([]string, len(c.index.meta))
+	}
+	var children map[string]bool
+	for i, m := range c.index.meta {
+		entry := read(i)
+		path := m.pathKey
+		if c.orderKeys != nil {
+			path = CanonicalPathKey(entry.Path, style)
+			c.orderKeys[i] = path
+		}
+		if len(c.previousOrder) > 0 {
+			if entry.Path == "" {
+				_, path = resolveEntryPath(entry, "", dir, style, true)
+			}
+			key := path
+			if _, ok := c.previousOrder[key]; !ok {
+				key += "\x00" + entry.Name
+			}
+			if fav, ok := c.previousOrder[key]; ok {
+				c.favoriteOrder[i] = fav
+				delete(c.previousOrder, key)
+				continue
+			}
+		}
+		if path != "" || entry.Favorite || len(c.favorites.set) == 0 {
+			c.favoriteOrder[i] = c.IsFavorite(path, entry.Favorite)
+			continue
+		}
+		if children == nil {
+			children = c.favorites.childNames(dir, style)
+		}
+		name := entry.Name
+		if style == StyleWindows {
+			name = foldWindows(windowsSegment(name))
+		}
+		c.favoriteOrder[i] = children[name]
+	}
+	c.previousOrder = nil
 }
 
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
@@ -405,17 +485,7 @@ func (c *FilterCache) Filter(
 		c.ResetFavoriteOrder()
 	}
 	if c.favoriteOrder == nil {
-		c.favoriteOrder = make([]bool, len(c.index.meta))
-		for i, m := range c.index.meta {
-			desc := read(i)
-			_, path := resolveEntryPath(desc, m.pathKey, loadedDir, style, style == c.index.style)
-			fav, found := c.previousOrder[path]
-			if !found {
-				fav = c.IsFavorite(path, desc.Favorite)
-			}
-			c.favoriteOrder[i] = fav
-		}
-		c.previousOrder = nil
+		c.snapshotFavoriteOrder(loadedDir, style, read)
 	}
 	items, hiddenCount, indexByPath := filterIndex(c.index, loadedDir, opts, style, c.favoriteOrder, read)
 	if !sameExtensions {
