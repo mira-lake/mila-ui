@@ -87,9 +87,10 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 				h.Frame()
 				check("release", final, first, collapsed, final)
 
+				bounds := [2][2]float64{{0, final[1]}, {final[0], 100}}
 				for i, name := range []string{"Budget minimum", "Budget maximum"} {
 					a := sliderAccess(t, h, ui.RoleSlider, name)
-					if !a.Focusable || a.Focused != (name == selected) || a.Now != final[i] || a.Step != 5 || a.Min != 0 || a.Max != 100 {
+					if !a.Focusable || a.Focused != (name == selected) || a.Now != final[i] || a.Step != 5 || a.Min != bounds[i][0] || a.Max != bounds[i][1] {
 						t.Fatalf("endpoint %q: %+v", name, a)
 					}
 				}
