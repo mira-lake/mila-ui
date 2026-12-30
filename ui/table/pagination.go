@@ -176,6 +176,7 @@ func Pagination(o PageOptions) ui.Element {
 		s.Justify(s.SpaceBetween),
 		s.Align(s.Center),
 	)
+	mount.IgnoreInheritedRepeat(root)
 	if o.Busy != nil {
 		root.Busy(o.Busy)
 	}
@@ -248,10 +249,9 @@ func Pagination(o PageOptions) ui.Element {
 		})
 
 		button.ActionGroup().Style(s.NoShrink(true)).Children(func() {
-			var prev, next ui.Element
 			plan := planMemo.Peek()
 			if plan.ShowPrevious {
-				prev = button.Button(
+				prev := button.Button(
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
 					button.Options{
 						Style: button.Style{
@@ -259,14 +259,13 @@ func Pagination(o PageOptions) ui.Element {
 						},
 					},
 				).Disabled(func() bool { return planMemo.Get().PreviousDisabled })
-				mount.IgnoreInheritedRepeat(prev)
 				mount.BindGuardedClick(prev, func() bool {
 					return planFor(isDisabledNow(), true).CanPrevious
 				}, func() {
 					if o.OnPrevious != nil {
 						o.OnPrevious()
 						plan := planFor(isDisabledNow(), true)
-						handoffPageArrow(prev, next, plan.PreviousDisabled && plan.CanNext)
+						parkPageFocus(root, prev, plan.PreviousDisabled)
 					}
 				})
 			}
@@ -275,7 +274,7 @@ func Pagination(o PageOptions) ui.Element {
 			if plan.NextIsLoadMore {
 				nextKey = "paginationLoadMore"
 			}
-			next = button.LoadingButton(
+			next := button.LoadingButton(
 				func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), nextKey, nil)
 				},
@@ -285,14 +284,13 @@ func Pagination(o PageOptions) ui.Element {
 					},
 				},
 			).Disabled(func() bool { return planMemo.Get().NextDisabled })
-			mount.IgnoreInheritedRepeat(next)
 			mount.BindGuardedClick(next, func() bool {
 				return planFor(isDisabledNow(), true).CanNext
 			}, func() {
 				if o.OnNext != nil {
 					o.OnNext()
 					plan := planFor(isDisabledNow(), true)
-					handoffPageArrow(next, prev, plan.NextDisabled && plan.CanPrevious)
+					parkPageFocus(root, next, plan.NextDisabled)
 				}
 			})
 		})
@@ -348,6 +346,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 		}).
 		DimDisabled(false)
 
+	mount.IgnoreInheritedRepeat(root)
 	if o.Busy != nil {
 		root.Busy(o.Busy)
 	}
@@ -635,7 +634,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				func() {
 					dispatchAction(tablecore.PageNavPrevious, 0)
 					p := livePlan()
-					handoffPageArrow(prev, next, p.PrevDisabled && !p.NextDisabled)
+					parkPageFocus(root, prev, p.PrevDisabled)
 				},
 			)
 
@@ -863,7 +862,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				func() {
 					dispatchAction(tablecore.PageNavNext, 0)
 					p := livePlan()
-					handoffPageArrow(next, prev, p.NextDisabled && !p.PrevDisabled)
+					parkPageFocus(root, next, p.NextDisabled)
 				},
 			)
 		})
@@ -872,12 +871,11 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	return root
 }
 
-// Transfer only after a navigation intent. External updates must not redirect
-// an imminent key press to the opposite action.
-func handoffPageArrow(from, to ui.Element, transfer bool) {
-	if transfer && from.Focused() {
-		// On two-page lists the peer's disabled binding has not caught up yet.
-		to.Disabled(false).Focus()
+// Keep extra presses at the boundary from activating the opposite arrow.
+// Only make the navigation container focusable when it actually takes focus.
+func parkPageFocus(root, arrow ui.Element, disabled bool) {
+	if disabled && arrow.Focused() {
+		root.TabStop(false).FocusRing(false).Focus()
 	}
 }
 
@@ -898,7 +896,6 @@ func pageNavArrowButton(
 			Pill:     true,
 		},
 	}).Disabled(disabled)
-	mount.IgnoreInheritedRepeat(btn)
 	btn.FocusRingOffset(-2)
 	btn.Style(
 		s.Width(tablecore.PageNavSlotSize),
