@@ -3185,6 +3185,8 @@
   "threadPanelChangesCancel": "Cancel",
   "threadPanelChangesAddToQueue": "Add to queue",
   "threadPanelChangesSendNow": "Send now",
+  "threadPanelChangesEditNote": "Edit note",
+  "threadPanelChangesDone": "Done",
   "threadPanelChangesDeleteNote": "Delete note",
   "threadPanelChangesSendNotesCount": "Send to chat ({count})",
   "@threadPanelChangesSendNotesCount": {

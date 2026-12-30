@@ -3314,6 +3314,8 @@
   "threadPanelChangesCancel": "取消",
   "threadPanelChangesAddToQueue": "加入批注",
   "threadPanelChangesSendNow": "立即发送",
+  "threadPanelChangesEditNote": "编辑批注",
+  "threadPanelChangesDone": "完成",
   "threadPanelChangesDeleteNote": "删除批注",
   "threadPanelChangesSendNotesCount": "发回对话（{count}）",
   "@threadPanelChangesSendNotesCount": {

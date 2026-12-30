@@ -2,7 +2,6 @@ package changespanel
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,6 +74,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 
 	state.source = data
 	mount.Bind(state, func(s *State) {
+		s.finishEdit(o)
 		s.source = nil
 		s.cancelJump()
 		s.jumpOpen = false
@@ -117,15 +117,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		activeScope := changesActiveScope(d)
 		d.Scope = activeScope
 		if state.hasLastScope && state.lastScope != activeScope {
-			// Only selectable scopes can still have a suspended review queue.
-			if len(state.noteSources) > 0 {
-				scopes, _ := changesScopeList(d)
-				for scope := range state.noteSources {
-					if !slices.Contains(scopes, scope) {
-						delete(state.noteSources, scope)
-					}
-				}
-			}
+			state.pruneNoteScopes(d)
 			state.cancelJump()
 			closeQuickJump(state)
 		}
@@ -146,6 +138,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		}
 		validateInlineDraft(state, d, identities, dupPaths)
 		state.syncRevisions(d, identities, dupPaths)
+		state.syncNoteEdit(d, dupPaths, idByKey, o)
+		d = state.applyNoteEdits(d)
 
 		indexOnLeft := prefs.EffectiveIndexPosition() == IndexLeft
 		bodyMode := 1
@@ -245,10 +239,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	})
 	return root.Children(func() {
 		renderChangesTopBar(state, prefs, snapSig, filtered, o)
-		ui.Show(func() bool {
-			_ = content.Get()
-			return state.draft != nil && state.draft.stale
-		}, func() { renderStaleDraft(state, state.draft) })
+		renderStaleDrafts(state, content)
 
 		mount.KeyedInt(func() int {
 			mode := snapSig.Get().bodyMode
@@ -552,6 +543,7 @@ func renderChangesTopBar(
 			},
 			OnAction: func(id string) {
 				if o.OnScopeChange != nil {
+					state.finishEdit(o)
 					o.OnScopeChange(Scope(id))
 				}
 			},

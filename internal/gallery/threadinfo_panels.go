@@ -467,6 +467,21 @@ func (m *threadInfoChangesModel) addNote(note changespanel.ReviewNote) {
 	m.State.Refresh()
 }
 
+func (m *threadInfoChangesModel) editNote(id, body string) {
+	set := m.changes[changespanel.Scope(m.Scope.Peek())]
+	for i, note := range set.notes {
+		if note.ID == id {
+			set.notes[i].Body = body
+			m.Feedback.Set("edited note " + id)
+			if m.rev != nil {
+				m.rev.Set(m.rev.Peek() + 1)
+			}
+			m.State.Refresh()
+			return
+		}
+	}
+}
+
 func (m *threadInfoChangesModel) deleteNote(id string) {
 	set := m.changes[changespanel.Scope(m.Scope.Peek())]
 	kept := set.notes[:0]
@@ -597,6 +612,7 @@ func renderThreadInfoChangesPanel(m *threadInfoChangesModel, available, height f
 				OnSendNoteNow: func(note changespanel.ReviewNote) {
 					m.Feedback.Set(fmt.Sprintf("sent note (%s:%d): %s", note.Path, note.Line, note.Body))
 				},
+				OnEditNote:        m.editNote,
 				OnDeleteNote:      m.deleteNote,
 				OnSendNotes:       m.sendNotes,
 				OnOpenInWorkspace: func(path string) { m.Feedback.Set("open " + path) },

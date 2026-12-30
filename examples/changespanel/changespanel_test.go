@@ -36,7 +36,7 @@ func TestChangesPanelExamplesSmoke(t *testing.T) {
 					func(string) {}, func(string) {}, func(string) {}, func(string) {},
 					func(string, string, bool) {}, func(changespanel.SelectionRef) {},
 					func(changespanel.ReviewNote) {}, func(changespanel.ReviewNote) {},
-					func(string) {}, func([]changespanel.ReviewNote) {},
+					func(string, string) {}, func(string) {}, func([]changespanel.ReviewNote) {},
 					func(string) {}, func(string) {},
 				)
 			})

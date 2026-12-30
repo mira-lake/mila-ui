@@ -220,6 +220,7 @@ changespanel.Panel(&state.Changes, data, changespanel.Options{
 	OnAttachToChat:    attachSelection,
 	OnAddNote:         addNote,
 	OnSendNoteNow:     sendNote,
+	OnEditNote:        editNote,
 	OnDeleteNote:      deleteNote,
 	OnSendNotes:       sendNotesToChat,
 	OnOpenInWorkspace: openFile,

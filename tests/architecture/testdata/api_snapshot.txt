@@ -7794,6 +7794,7 @@ pkg x/changespanel
     field OnAttachToChat func(ref SelectionRef)
     field OnAddNote func(note ReviewNote)
     field OnSendNoteNow func(note ReviewNote)
+    field OnEditNote func(id string, body string)
     field OnDeleteNote func(id string)
     field OnSendNotes func(notes []ReviewNote)
   type Prefs struct

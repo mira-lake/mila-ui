@@ -93,6 +93,18 @@ func validateInlineDraft(state *State, data Data, identities []threadcore.Change
 	}
 }
 
+func renderStaleDrafts(state *State, content ui.Reader[*changesViewSnap]) {
+	ui.Show(func() bool {
+		_ = content.Get()
+		return state.draft != nil && state.draft.stale
+	}, func() { renderStaleDraft(state, state.draft) })
+	ui.DynamicOn(func() *inlineDraft { _ = content.Get(); return state.staleEdit }, func(d *inlineDraft) {
+		if d != nil {
+			renderStaleDraft(state, d)
+		}
+	})
+}
+
 func renderStaleDraft(state *State, d *inlineDraft) {
 	c := ui.Current()
 	surface.Banner(surface.BannerOptions{
@@ -102,7 +114,10 @@ func renderStaleDraft(state *State, d *inlineDraft) {
 		Actions: func() {
 			button.CopyButton(i18n.Live(c, "copy"), d.text, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
 			panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesCancel"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
-				if state.draft == d {
+				if state.staleEdit == d {
+					state.staleEdit = nil
+					state.Refresh()
+				} else if state.draft == d {
 					clearInlineDraft(state)
 					state.Refresh()
 				}
@@ -270,6 +285,7 @@ func renderLineSelectionBar(
 					return
 				}
 				defer state.Refresh()
+				state.finishEdit(o)
 				openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, sel.Side, sel.Start, sel.End)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
@@ -289,7 +305,13 @@ func renderLineSelectionBar(
 	})
 }
 
+type noteView struct {
+	blocked bool
+	body    string
+	edit    *noteEdit
+}
 type savedAnnotation struct {
+	view  *ui.Signal[noteView]
 	note  ReviewNote
 	index int
 }
@@ -320,6 +342,7 @@ func configureDiffAnnotations(
 				return
 			}
 			defer state.Refresh()
+			state.finishEdit(o)
 			openInlineDraft(state, o.Prefs, source, file.OldText, file.NewText, fileKey, r.Side, r.Start, r.End)
 		}
 	} else {
@@ -353,19 +376,37 @@ func configureDiffAnnotations(
 		}
 		// MyGo retains the mounted card and its actions for the life of the key.
 		noteRev := state.noteSources[data.Scope].complete(data.RootPath, note).Revision
+		bodyKey := note.Body
+		editable := o.OnEditNote != nil && note.ID != ""
+		if editable {
+			bodyKey = ""
+		}
 		identity := keyutil.HashKey(
 			fmt.Sprintf("note-%d-%d-%d-%d-%t-%t-", side, note.Line, endLine, origin.Kind, origin.AllowStaging, origin.Staged),
-			origin.RootPath, string(origin.Scope), origin.OldPath, file.Revision, noteRev, note.ID, note.Body,
+			origin.RootPath, string(origin.Scope), origin.OldPath, file.Revision, noteRev, note.ID, bodyKey,
 		)
 		key := fmt.Sprintf("%s-%d", identity, seen.Next(identity).Index)
 		if savedByKey == nil {
 			savedByKey = make(map[string]savedAnnotation)
 		}
 		height := changesInitialNoteHeight
-		if previous, ok := entry.savedNotes[key]; ok {
+		previous, ok := entry.savedNotes[key]
+		if ok {
 			height = entry.state.Annotations[previous.index].Height
 		}
-		savedByKey[key] = savedAnnotation{note: note, index: len(anns)}
+		view := previous.view
+		if editable {
+			v := noteView{body: note.Body, blocked: state.staleEdit != nil}
+			if e := state.edit; e != nil && e.card == key && e.source == source {
+				v.edit = e
+			}
+			if view == nil {
+				view = ui.NewSignal(v).OwnedWrite()
+			} else {
+				view.Set(v)
+			}
+		}
+		savedByKey[key] = savedAnnotation{view: view, note: note, index: len(anns)}
 		anns = append(anns, editor.DiffAnnotation{
 			Side:   side,
 			Line:   clampAnnotationLine(buf, anchorLine),
@@ -409,18 +450,7 @@ func configureDiffAnnotations(
 			return
 		}
 		if saved, ok := entry.savedNotes[k]; ok {
-			var remove func()
-			if o.OnDeleteNote != nil && saved.note.ID != "" {
-				mountedSource := entry.source
-				remove = func() {
-					// The previous card can still receive input until the next layout.
-					current, ok := entry.savedNotes[k]
-					if ok && entry.source == mountedSource && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), mountedSource) {
-						o.OnDeleteNote(current.note.ID)
-					}
-				}
-			}
-			card := renderInlineSavedNote(saved.note, remove)
+			card := renderSavedCard(state, o, entry, k, saved)
 			var size ui.Size
 			mount.WatchSize(card, &size, func(_, heightChanged bool) {
 				current, ok := entry.savedNotes[k]
@@ -436,46 +466,6 @@ func configureDiffAnnotations(
 		}
 	}
 	return commentChanged || !sameAnns
-}
-
-func renderInlineSavedNote(note ReviewNote, onDelete func()) ui.Element {
-	c := ui.Current()
-	tokens := theme.TokensOf()
-	side := editor.DiffNew
-	if note.OldSide {
-		side = editor.DiffOld
-	}
-	rangeLabel := formatLineRangeLabelLive(c, side, note.Line, note.EndLine)
-
-	return ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
-		ui.Column().Style(
-			s.Width(s.Fill),
-			s.NoShrink(true),
-			s.MinWidth(0),
-			s.Padding(theme.SpaceMicro, theme.SpaceTight),
-			s.Gap(theme.SpaceHairline),
-			paintutil.SurfaceRaised(tokens),
-			s.BorderWidth(theme.BorderWidthBase),
-			paintutil.BorderBase(tokens),
-			paintutil.ControlRadius(tokens),
-			s.Overflow(s.Clip),
-		).Children(func() {
-			ui.Row().Key("note-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-				if note.Line > 0 {
-					ui.Text(rangeLabel).Key("note-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
-				}
-				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
-				if onDelete != nil {
-					delLabel := i18n.Live(c, "threadPanelChangesDeleteNote")
-					panelchrome.BindClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
-						Variant: button.Quiet,
-						Size:    button.Mini,
-					}).Key("note-delete"), onDelete)
-				}
-			})
-			ui.Text(note.Body).Key("note-body").Style(panelchrome.PrimaryCaption(tokens), s.Width(s.Fill), s.MinWidth(0)).Selectable()
-		})
-	})
 }
 
 func renderInlineDraftCard(state *State, o Options) {
@@ -557,7 +547,11 @@ func renderInlineDraftCard(state *State, o Options) {
 					if composing {
 						return false
 					}
-					cancel()
+					if strings.TrimSpace(draft.Peek()) == "" {
+						cancel()
+					} else if entry := state.diffEntries[d.fileKey]; entry != nil {
+						entry.state.Focus()
+					}
 					return true
 				}
 				return false
@@ -651,7 +645,13 @@ func renderChangesNotesTray(
 				title := panelchrome.TextLive("threadPanelChangesNotes", map[string]any{"count": total})
 				copyLabel := i18n.Live(c, "threadPanelChangesCopyNotes")
 				sendLabel := panelchrome.TextLive("threadPanelChangesSendNotesCount", map[string]any{"count": total})
-				formatted := func() string { return formatReviewNotes(traySnap.Peek().data.Notes) }
+				latest := func() Data {
+					state.finishEdit(o)
+					data := derefChangesData(panelchrome.PeekPtr(state.source))
+					data.Scope = changesActiveScope(data)
+					return state.applyNoteEdits(data)
+				}
+				formatted := func() string { return formatReviewNotes(latest().Notes) }
 				navDisabled := total <= 1
 
 				chevron := icons.ChevronUp()
@@ -707,7 +707,7 @@ func renderChangesNotesTray(
 						},
 					}).Disabled(o.OnSendNotes == nil).Key("send-notes"), func() {
 						if o.OnSendNotes != nil {
-							data := traySnap.Peek().data
+							data := latest()
 							notes := slices.Clone(data.Notes)
 							for i, note := range notes {
 								notes[i] = state.noteSources[data.Scope].complete(data.RootPath, note)
@@ -814,8 +814,20 @@ func renderChangesNotesTray(
 											},
 										}).Style(s.Width(s.Fill), s.NoShrink(true))
 									}
-									if current.Body != "" {
-										ui.Text(current.Body).Style(panelchrome.PrimaryCaption(tokens), s.Width(s.Fill), s.MinWidth(0))
+									showBody := current.Body != ""
+									body := prop.Str(current.Body)
+									if e := state.edit; e != nil && e.key == noteIdentity(data.RootPath, current) {
+										showBody = true
+										body = func() string {
+											text := e.text.Get()
+											if strings.TrimSpace(text) == "" {
+												return e.original
+											}
+											return text
+										}
+									}
+									if showBody {
+										ui.Text(body).Style(panelchrome.PrimaryCaption(tokens), s.Width(s.Fill), s.MinWidth(0))
 									}
 								})
 							}

@@ -236,6 +236,9 @@ type State struct {
 	pendingScrollOld     bool
 	source               *ui.Signal[*Data]
 	noteSources          map[Scope]noteAnchors
+	edit                 *noteEdit
+	staleEdit            *inlineDraft
+	pendingNotes         map[Scope]map[noteKey]pendingBody
 	draft                *inlineDraft
 	draftInputHandle     ui.Element
 }
@@ -343,6 +346,10 @@ type Options struct {
 	OnAddNote func(note ReviewNote)
 	// OnSendNoteNow reports a new inline review note sent directly to chat without queueing.
 	OnSendNoteNow func(note ReviewNote)
+	// OnEditNote reports a changed review note body by ID at most once when
+	// editing ends. The host publishes a new snapshot with the updated body.
+	// A nil callback or empty note ID hides the edit action.
+	OnEditNote func(id, body string)
 	// OnDeleteNote reports a user request to remove an existing saved review note by ID.
 	OnDeleteNote func(id string)
 	// OnSendNotes reports a user request to send the current review notes snapshot to chat.

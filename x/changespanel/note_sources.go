@@ -262,3 +262,16 @@ func (s *State) syncNoteSources(
 	s.noteSources[data.Scope] = next
 	return indexed
 }
+
+func (state *State) pruneNoteScopes(d Data) {
+	// Only selectable scopes can still have a suspended review queue.
+	if len(state.noteSources) > 0 {
+		scopes, _ := changesScopeList(d)
+		for scope := range state.noteSources {
+			if !slices.Contains(scopes, scope) {
+				delete(state.noteSources, scope)
+				delete(state.pendingNotes, scope)
+			}
+		}
+	}
+}
