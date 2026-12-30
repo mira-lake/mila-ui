@@ -261,7 +261,7 @@ func attachInlineClearButton(
 }
 
 type popupBinding struct {
-	openSig      *ui.Signal[bool]
+	panel        func(func(ui.Element), ui.Placement)
 	sessionSig   *ui.Signal[uint64]
 	activeGen    func() uint64
 	act          func() bool
@@ -328,13 +328,21 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 		popupOpenSig.Set(true)
 	})
 
-	// Mirror PopoverBase-initiated dismissal (Escape / outside click) back to state.
-	readers.WatchBool(popupOpenSig.Get, func(open, prev bool) {
-		if *alive && !open && prev {
-			activeGen = 0
-			lc.onClose()
-		}
-	})
+	panel := func(build func(ui.Element), placement ui.Placement) {
+		var escape mount.EscapePress
+		escape.Bind(anchor)
+		ui.PopoverBase(anchor, popupOpenSig, func(el ui.Element) {
+			escape.Panel(el)
+			// Discard the draft after the popover captures focus for return.
+			ui.OnCleanup(func() {
+				if *alive && !popupOpenSig.Peek() {
+					activeGen = 0
+					lc.onClose()
+				}
+			})
+			build(el)
+		}, placement)
+	}
 
 	act := overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
 		Open:     popupOpenSig,
@@ -348,7 +356,7 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), disabled)
 
 	return popupBinding{
-		openSig:      popupOpenSig,
+		panel:        panel,
 		sessionSig:   sessionSig,
 		activeGen:    func() uint64 { return activeGen },
 		act:          act,

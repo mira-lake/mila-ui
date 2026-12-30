@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDatePickerHeldEnter(t *testing.T) {
@@ -83,6 +84,57 @@ func TestDateReelSingleConfirmationPerPress(t *testing.T) {
 		h.Key(0, ui.KeyEnter)
 		if confirms != 2 || hits != 0 {
 			t.Errorf("%s confirmations=%d shortcuts=%d", target, confirms, hits)
+		}
+	}
+}
+
+func TestDatePickerEscapeLayers(t *testing.T) {
+	for _, reel := range []bool{false, true} {
+		outer := ui.NewSignal(true)
+		var day calendar.DateFieldState
+		var wheel calendar.DateReelFieldState
+		value := ui.NewSignal(calDay(2026, 11, 12).Add(9 * time.Hour))
+		h := testkit.New(t, func() {
+			ui.Dialog(outer, func(ui.Element) {
+				if reel {
+					calendar.DateReelPicker(&wheel, value, calendar.DateReelPickerOptions{DateReelOptions: calendar.DateReelOptions{
+						Label: prop.Str("Due"), Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
+					}})
+				} else {
+					calendar.DateRangePicker(&day, ui.NewSignal(calendar.DateRange{}), calendar.DateRangePickerOptions{Label: prop.Str("Due")})
+				}
+			})
+		}, testkit.WithSize(800, 850))
+		h.SetLocale("en")
+		h.ClickAt(h.MustAccessByRole(ui.RolePopUpButton, "Due").Bounds.Center())
+		escape := func() {
+			h.KeyPress(0, ui.KeyEscape)
+			h.Advance(650 * time.Millisecond)
+			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
+		}
+		if reel {
+			p := h.MustAccessByRole(ui.RoleStepper, "Hour").Bounds.Center()
+			h.Press(p, 0)
+			p.Y -= 42
+			h.MoveTo(p)
+			h.Frame()
+			if wheel.Draft().Hour() != 10 {
+				t.Fatal("drag preview", wheel.Draft())
+			}
+			escape()
+			h.Release(p)
+			if !wheel.Open() || wheel.Draft().Hour() != 9 {
+				t.Fatal("drag cancellation", wheel.Open(), wheel.Draft())
+			}
+		}
+		escape()
+		if !outer.Peek() || day.Open() || wheel.Open() {
+			t.Errorf("reel=%v dialog=%v date=%v wheel=%v", reel, outer.Peek(), day.Open(), wheel.Open())
+		}
+		h.Key(0, ui.KeyEscape)
+		if outer.Peek() {
+			t.Error("fresh Escape did not close dialog")
 		}
 	}
 }

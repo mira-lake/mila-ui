@@ -282,7 +282,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
-	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
+	pop.panel(func(panel ui.Element) {
 		type reelPopMetrics struct {
 			panelW, room float32
 		}

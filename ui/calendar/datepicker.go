@@ -453,7 +453,7 @@ func dateField(
 	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
-	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
+	pop.panel(func(panel ui.Element) {
 		panelLayoutMemo := buildDatePanelLayoutMemo(ctx, state, trig.anchor, pop.anchorLayout, presetsSource, cfg)
 		mount.BindLabel(panel, cfg.label)
 		panel.MaterialFunc(func() ui.Material {
