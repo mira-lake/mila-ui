@@ -153,7 +153,7 @@ func buildTable[T any](read func() []T, live bool, initial []T, key func(T) stri
 				motion.ApplyTableRowMotion(tbl, reduce)
 				tbl.HeaderCell(p.headerCell(p.context, tbl.Element, o))
 			},
-			selection: func(v, rtl bool) { applySelectionStyle(tbl.Rows, *p.tokens.Peek(), v, rtl) },
+			selection: func(v, rtl bool) { applySelectionStyle(tbl.Rows, p.tokens.Peek(), v, rtl) },
 		}
 	})
 	return tbl
@@ -610,16 +610,16 @@ func (p *tablePresentation) style(table, rows ui.Element, o Options, isEmpty fun
 
 // ApplySelectionStyle configures row hover and selected-row styling on a native
 // ListElement (such as TableElement.Rows or TreeElement.Rows). When subtle is
-// true, it applies tok.Selection.Surface, tok.Selection.Text, and a leading
-// vertical selection mark in tok.Selection.Mark while reserving full-perimeter
-// borders for keyboard focus; when false, it restores native accent selection
-// styling. Passing a nil list is safe and returns subtle. Table calls it
-// automatically unless CellSelect is set.
+// true, rows use the supplied selection fill, text and leading mark. Mounted
+// rows retain those colors until focus or selection changes, using palette
+// colors for the opposite light or dark appearance when a color pair is
+// available. When false, it restores native accent selection. A nil list
+// returns subtle. Table calls it automatically unless CellSelect is set.
 func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle bool) bool {
-	return applySelectionStyle(list, tok, subtle, false)
+	return applySelectionStyle(list, &tok, subtle, false)
 }
 
-func applySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle, rtl bool) bool {
+func applySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok *theme.Tokens, subtle, rtl bool) bool {
 	if list == nil {
 		return subtle
 	}
@@ -629,19 +629,14 @@ func applySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok th
 		list.RowStyle(s.Of(hoverAttr, s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0))))
 		return false
 	}
-	// Native rows retain their ink across a live palette change. Keep the
-	// default text symbolic while preserving explicitly supplied selection ink.
-	selInk := tok.Selection.Text
-	if tok.Native != nil && selInk == tok.Native.Text {
-		selInk = s.Palette.Text
-	}
-	motion.ApplyListSelectionColors(list, tok.Selection.Surface, selInk)
+	fill, ink, mark := paintutil.ListSelectionPaint(tok)
+	motion.ApplyListSelectionColors(list, fill, ink)
 	list.RowStyle(s.Of(
 		hoverAttr,
 		s.Checked(
-			s.Background(tok.Selection.Surface),
+			s.Background(fill),
 			s.BorderWidth(0),
-			paintutil.LeadingSelectionMarkStyle(3, tok.Selection.Mark, rtl),
+			paintutil.LeadingSelectionMarkStyle(3, mark, rtl),
 		),
 	))
 	return true

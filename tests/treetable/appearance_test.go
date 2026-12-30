@@ -142,3 +142,30 @@ func TestTreeTableWithoutAdoptPreservesOverlayFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestTreeTableCurrentRowFollowsAppearance(t *testing.T) {
+	st := treeState(t)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
+			treetable.Options{Selectable: prop.True}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	clickTreeRow(t, h.Tester, "Platform")
+	h.Key(0, ui.KeyDown)
+	h.MoveTo(ui.Point{X: 390, Y: 285})
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		h.SetMode(mode)
+		h.Frame()
+		if st.CurrentID() != "api" || st.CheckState("api") != ui.CheckOff {
+			t.Fatal("expected API to remain current and unchecked")
+		}
+		b := h.MustAccessByRole(ui.RoleRow, "API").Bounds
+		tok := theme.Resolve(mode, false)
+		img := h.Image()
+		y := int(b.Y + b.H/2)
+		mark := theme.Resolve(theme.AppearanceBlack, false).Selection.Mark
+		if !tok.Native.Dark {
+			mark = tok.Native.Focus
+		}
+		assertTreeSelectionPixel(t, "leading mark", img.RGBAAt(int(b.X)+1, y), mark)
+	}
+}
