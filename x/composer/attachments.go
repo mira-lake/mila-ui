@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -474,13 +475,12 @@ func renderAttachmentErrorRow(state *State, files *dropzone.State, o resolvedOpt
 	})
 }
 
-func renderPreparingAttachmentChip(tok theme.Tokens, palette composerPalette, reduced bool) ui.Element {
+func renderPreparingAttachmentChip(tok theme.Tokens, reduced bool) ui.Element {
 	label := composerText("composerAttachmentPreparing", nil)
 
 	return ui.Row().
 		Style(style.Height(compactDockChipHeight), style.NoShrink(true), style.Padding(0, 6), style.Gap(4),
-			style.Align(style.Center), style.Radius(tok.Radius.Control), style.Background(palette.chipBg),
-			style.BorderWidth(1), style.BorderColor(palette.chipBorder)).
+			style.Align(style.Center), themerecipe.Chip(&tok)).
 		Role(ui.RoleStatus).Label(label).Children(func() {
 		renderSpin := func() {
 			muted := tok.Text.Muted

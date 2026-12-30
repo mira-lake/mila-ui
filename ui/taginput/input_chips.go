@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -55,8 +56,6 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 				s.Height(24),
 				s.Padding(0, 7),
 				s.Gap(5),
-				s.Radius(func() float32 { return tokens.Get().Radius.Small }),
-				s.BorderWidth(1),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					foc := chip.Valid() && chip.Focused()
@@ -65,21 +64,17 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 					hov := ed && hovered.Get()
 					prs := ed && pressed.Get()
 
-					bg := tok.Surface.Base
-					edge := tok.Border.Control
-					if dup || hov || prs {
-						bg = tok.Action.GhostHover
-						edge = tok.Text.Muted
-					}
-					if prs {
-						bg = tok.Action.GhostPressed
+					attrs := []s.Attr{themerecipe.Chip(tok), s.TextColor(tok.Text.Primary)}
+					switch {
+					case prs:
+						attrs = append(attrs, s.Background(tok.Action.GhostPressed), s.BorderColor(tok.Text.Muted))
+					case dup:
+						attrs = append(attrs, s.Background(tok.Action.GhostHover), s.BorderColor(tok.Text.Muted))
+					case hov:
+						attrs = append(attrs, s.BorderColor(tok.Border.Control))
 					}
 					if foc {
-						edge = tok.Focus.Ring
-					}
-					attrs := []s.Attr{
-						s.Background(bg),
-						s.BorderColor(edge),
+						attrs = append(attrs, s.BorderColor(tok.Focus.Ring))
 					}
 					if ed {
 						attrs = append(attrs, s.Cursor(s.CursorPointer))

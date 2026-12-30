@@ -395,3 +395,55 @@ func TestSuggestionSelectionPaint(t *testing.T) {
 	f.Key(0, ui.KeyUp)
 	check("beta", tok.Selection.Surface)
 }
+
+func TestChipFrameTracksInteractionWithoutResizing(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			state := taginput.NewState("")
+			values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+			invalid, disabled := ui.NewSignal(false), ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				taginput.Input(state, values, taginput.Options{Label: prop.Str("Tags"), Invalid: invalid.Get}).Disabled(disabled.Get)
+			}, testkit.WithSize(420, 160), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			tok := h.Tokens().Peek()
+			chip := h.MustAccessByRole(ui.RoleButton, "Remove alpha")
+			r := chip.Bounds
+			check := func(phase string, edge s.Color) {
+				t.Helper()
+				h.SettleFrames(2)
+				current := h.MustAccessByRole(ui.RoleButton, "Remove alpha")
+				if current.ID != chip.ID || current.Bounds != r || r.H != 24 {
+					t.Fatalf("%s: chip changed: %v -> %v", phase, r, current.Bounds)
+				}
+				img := h.Image()
+				x, y := int(r.X), int(r.Center().Y)
+				for dx, want := range map[int]s.Color{0: theme.Composite(edge, tok.Surface.Raised), 4: tok.Surface.Raised} {
+					p := img.RGBAAt(x+dx, y)
+					if s.RGB(p.R, p.G, p.B) != want {
+						t.Errorf("%s: chip at offset %d = %v, want %v", phase, dx, p, want)
+					}
+				}
+			}
+			check("idle", tok.Border.Subtle)
+			h.MoveTo(r.Center())
+			check("hover", tok.Border.Control)
+			h.MoveTo(ui.Point{})
+			if err := h.Click("Tags"); err != nil {
+				t.Fatal(err)
+			}
+			h.Key(0, ui.KeyLeft)
+			if !h.Focused("Remove alpha") {
+				t.Fatal("arrow did not focus chip")
+			}
+			check("focus", tok.Focus.Ring)
+			h.Key(0, ui.KeyRight)
+			invalid.Set(true)
+			check("invalid field", tok.Border.Subtle)
+			disabled.Set(true)
+			h.MoveTo(r.Center())
+			check("disabled", tok.Border.Subtle)
+		})
+	}
+}

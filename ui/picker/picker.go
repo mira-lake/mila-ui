@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -890,9 +891,10 @@ func forPopupRows(read func() *popupSnapshot, build func(popupDisplayRow)) {
 }
 
 func styleSelectChip(chip ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {
-	chip.Style(s.Background(func() s.Color { return tokens.Get().Selection.Surface }))
-	attachOLEDChipBorder(chip, tokens)
-	return chip
+	return chip.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		return s.Of(themerecipe.Chip(tok), s.TextColor(tok.Text.Primary))
+	}))
 }
 
 func releasePopupFocus(c *ui.Context, ownsFocus bool) {

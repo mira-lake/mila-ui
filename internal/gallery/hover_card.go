@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -111,7 +112,7 @@ func hoverCardButton[S ui.StringValue](label S, content func()) ui.Element {
 }
 
 // Inline reference chips have the same dimensions as compact attachments.
-func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG, tint hoverTint) ui.Element {
+func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG) ui.Element {
 	render := func(fn func()) ui.Element {
 		switch v := label.(type) {
 		case func() string:
@@ -123,7 +124,7 @@ func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG, tint hov
 		}
 	}
 	b := render(func() {
-		ui.Icon(icon).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(theme.Color(tint))).AccessHidden(true)
+		ui.Icon(icon).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(theme.Color(hoverSecondary))).AccessHidden(true)
 		switch v := label.(type) {
 		case func() string:
 			ui.Text(v).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true))
@@ -132,23 +133,24 @@ func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG, tint hov
 		}
 	}).Style(style.Height(26), style.Padding(0, 8), style.Gap(6), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-		bg, border := tok.Surface.Raised, tok.Border.Control
-		hover, hoverBorder := tok.Surface.Hover, tok.Border.Strong
+		var active style.Attr
+		hover, hoverBorder := tok.Surface.Hover, tok.Border.Control
 		pressed, pressedBorder := tok.Surface.Pressed, tok.Border.Strong
 		if d.Scope.ActiveID() == id {
-			bg, border = tok.Selection.Surface, tok.Selection.Border
-			hover, hoverBorder = bg, border
+			hover, hoverBorder = tok.Selection.Surface, tok.Selection.Border
+			active = style.Of(style.Background(hover), style.BorderColor(hoverBorder))
 		}
 		var focus style.Attr
 		if tok.Mode == theme.AppearanceBlack {
-			bg, hover, pressed = tok.Surface.Canvas, tok.Surface.Canvas, tok.Surface.Canvas
+			hover, pressed = tok.Surface.Canvas, tok.Surface.Canvas
+			active = style.Of(active, style.Background(tok.Surface.Canvas))
 			pressedBorder = tok.Action.SecondaryBorderPressed
 			focus = style.Focused(style.BorderColor(tok.Focus.Ring))
 			if tok.Focus.Width > theme.BorderWidthStrong {
 				focus = style.Of(focus, style.FocusVisible(style.Shadow(style.BoxShadow{Spread: tok.Focus.Width - 1, Inset: true, Color: tok.Focus.Ring})))
 			}
 		}
-		return style.Of(style.Radius(tok.Radius.Control), style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border), tok.Shadow.Subtle.Attr(),
+		return style.Of(themerecipe.Chip(tok), active,
 			style.Hover(style.Background(hover), style.BorderColor(hoverBorder)), style.Pressed(style.Background(pressed), style.BorderColor(pressedBorder)), focus)
 	}))
 
@@ -164,7 +166,7 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 				switch index {
 				case 0:
 
-					chip := d.triggerChip("preview-router", "internal/http/router.go", icons.Must("file-code"), hoverBrand)
+					chip := d.triggerChip("preview-router", "internal/http/router.go", icons.Must("file-code"))
 					hovercard.HoverCard(chip, hovercard.Options{
 						ID:    "preview-router",
 						Scope: &d.Scope,
@@ -189,7 +191,7 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 						{"preview-s0", "feat/hover-corridor", "terminal", hoverAccent},
 						{"preview-s1", "router.go", "file-code", hoverBrand},
 					} {
-						chip := d.triggerChip(item.id, item.label, icons.Must(item.icon), item.tint)
+						chip := d.triggerChip(item.id, item.label, icons.Must(item.icon))
 						titleKey := fmt.Sprintf("Row%dTitle", i*2)
 						bodyKey := fmt.Sprintf("Row%dBody", i*2)
 						hovercard.HoverCard(chip, hovercard.Options{
@@ -209,7 +211,7 @@ func renderHoverCardPreview(index int, d *hoverCardDemo) {
 					}
 				default:
 
-					chip := d.triggerChip("preview-manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
+					chip := d.triggerChip("preview-manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"))
 					hovercard.HoverCard(chip, hovercard.Options{
 						ID:        "preview-manifest",
 						Scope:     &d.Scope,
@@ -248,7 +250,7 @@ func renderHoverCardInline(d *hoverCardDemo) {
 			})
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center)).Children(func() {
-				fileChip := d.triggerChip("ref-file", "internal/http/router.go", icons.Must("file-code"), hoverBrand)
+				fileChip := d.triggerChip("ref-file", "internal/http/router.go", icons.Must("file-code"))
 				fileChip.OnClick(func() { activate("internal/http/router.go") })
 				galleryWithReducedOverlay(d.Reduced, func() {
 					hovercard.HoverCard(fileChip, hovercard.Options{
@@ -281,7 +283,7 @@ func renderHoverCardInline(d *hoverCardDemo) {
 					})
 				})
 
-				sessChip := d.triggerChip("ref-session", "overlay-focus-audit", icons.Must("terminal"), hoverAccent)
+				sessChip := d.triggerChip("ref-session", "overlay-focus-audit", icons.Must("terminal"))
 				sessChip.OnClick(func() { activate("overlay-focus-audit") })
 				galleryWithReducedOverlay(d.Reduced, func() {
 					hovercard.HoverCard(sessChip, hovercard.Options{
@@ -310,7 +312,7 @@ func renderHoverCardInline(d *hoverCardDemo) {
 					})
 				})
 
-				specChip := d.triggerChip("ref-spec", "surface.Popover", icons.Must("link-2"), hoverSecondary)
+				specChip := d.triggerChip("ref-spec", "surface.Popover", icons.Must("link-2"))
 				specChip.OnClick(func() { activate("ui/surface/surface.go") })
 				galleryWithReducedOverlay(d.Reduced, func() {
 					hovercard.HoverCard(specChip, hovercard.Options{
@@ -560,7 +562,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 			})
 
 			ui.Row().Style(style.Grow(1), style.MinWidth(220), style.Wrap(true), style.Gap(14), style.Padding(36, 20, 40, 20), style.Align(style.Center), style.Justify(style.Center), style.MinHeight(156)).Children(func() {
-				mBtn := d.triggerChip("manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"), hoverAccent)
+				mBtn := d.triggerChip("manifest", hoverCardText("ManifestTrigger"), icons.Must("sliders-horizontal"))
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {
 						placement := hoverCardPlacement(placeKey)
@@ -588,7 +590,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 					})
 				})
 
-				lBtn := d.triggerChip("verification-log", hoverCardText("LogTrigger"), icons.Must("scroll-text"), hoverBrand)
+				lBtn := d.triggerChip("verification-log", hoverCardText("LogTrigger"), icons.Must("scroll-text"))
 				const logLineCount = 8
 				galleryWithReducedOverlay(d.Reduced, func() {
 					ui.DynamicOn(d.Placement.Get, func(placeKey string) {

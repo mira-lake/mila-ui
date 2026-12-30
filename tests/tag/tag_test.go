@@ -1196,3 +1196,44 @@ func TestSubtleBorderlessTagPreservesBoundaryInPureBlack(t *testing.T) {
 		})
 	}
 }
+
+func TestClosableTagKeepsGeometryAcrossToneAndFocus(t *testing.T) {
+	tone := ui.NewSignal(tag.Neutral)
+	disabled := ui.NewSignal(false)
+	var chip ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(12)).Children(func() {
+			chip = tag.Tag("Draft", tag.Options{Tone: tone.Get, OnClose: func() {}}).Disabled(disabled.Get)
+		})
+	}, testkit.WithSize(240, 72), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	tok := h.Tokens().Peek()
+	initial := chip.Bounds()
+	closeAction := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
+	check := func(want s.Color) {
+		t.Helper()
+		h.Frame()
+		action := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
+		if chip.Bounds() != initial || initial.H != 24 || action.ID != closeAction.ID || action.Bounds != closeAction.Bounds {
+			t.Fatalf("chip or remove target changed: %v, %v", chip.Bounds(), action.Bounds)
+		}
+		if !h.AreaHasColor(ui.Rect{X: initial.X + 3, Y: initial.Center().Y, W: 2, H: 2}, want, 1) {
+			t.Errorf("tag face = %v, want %v", h.Image().RGBAAt(int(initial.X+4), int(initial.Center().Y)), want)
+		}
+	}
+	check(tok.Surface.Raised)
+	h.MoveTo(closeAction.Bounds.Center())
+	check(tok.Surface.Raised)
+	h.MoveTo(ui.Point{})
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Remove Draft") {
+		t.Fatal("close action did not receive focus")
+	}
+	check(tok.Surface.Raised)
+	tone.Set(tag.Danger)
+	check(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas))
+	tone.Set(tag.Neutral)
+	disabled.Set(true)
+	check(tok.Surface.Raised)
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -154,13 +155,17 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 		return o.Dot && readIcon() == nil && !readSpin()
 	}
 
-	resolveColors := func(tok theme.Tokens) (theme.Tone, tagFaceColors, tagFaceColors) {
+	resolveColors := func(tok theme.Tokens) (theme.Tone, tagFaceColors, tagFaceColors, bool) {
 		tk := readToneOrNeutral(o.Tone)
 		custom := paintutil.Color(tok.Native, readColorOrZero(o.Color))
 		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
 		colors := resolveTagColors(tok, tone, tk, custom, o.Variant, o.Borderless)
-		disColors := disabledTagColors(tok, colors, o.Variant)
-		return tone, colors, disColors
+		chip := o.OnClose != nil && tk == Neutral && custom.A == 0 && o.Variant == Subtle && !o.Borderless && !o.Pill
+		if chip {
+			colors.fg = tok.Text.Primary
+			colors.hoverBg, colors.pressBg = tok.Surface.Hover, tok.Surface.Pressed
+		}
+		return tone, colors, disabledTagColors(tok, colors, o.Variant), chip
 	}
 
 	var (
@@ -174,7 +179,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 		tokPtr := tokens.Get()
 		tok := *tokPtr
 
-		_, colors, disColors := resolveColors(tok)
+		_, colors, disColors, chip := resolveColors(tok)
 		inkChanged := cachedTokens != nil && (cachedFg != colors.fg || cachedDis != disColors.fg)
 		cachedTokens, cachedFg, cachedDis = tokPtr, colors.fg, disColors.fg
 		if inkChanged && repaintIcon != nil {
@@ -182,7 +187,13 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 		}
 		leading := readIcon() != nil || showDot()
 		m := resolveTagMetrics(o.Size, leading, o.OnClose != nil)
-		radius := tagRadius(tok, o.Pill)
+		var frame s.Attr
+		if chip {
+			frame = themerecipe.Chip(tokPtr)
+		} else {
+			frame = s.Of(s.Radius(tagRadius(tok, o.Pill)), s.Background(colors.bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(colors.edge),
+				s.Disabled(s.Background(disColors.bg), s.BorderColor(disColors.edge)))
+		}
 		var clipAttr s.Attr
 		if o.Pill && o.OnClose == nil {
 			clipAttr = s.Overflow(s.Clip)
@@ -198,16 +209,9 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 			s.Padding(s.Pad(m.padY, m.padEnd, m.padY, m.padStart).Logical()),
 			s.Gap(tagGap),
 			s.Align(s.Center),
-			s.Radius(radius),
-			s.Background(colors.bg),
+			frame,
 			s.TextColor(colors.fg),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(colors.edge),
-			s.Disabled(
-				s.Background(disColors.bg),
-				s.TextColor(disColors.fg),
-				s.BorderColor(disColors.edge),
-			),
+			s.Disabled(s.TextColor(disColors.fg)),
 			clipAttr,
 			shrinkAttr,
 		)
@@ -226,7 +230,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 						return cachedFg
 					}
 					var colors, disColors tagFaceColors
-					readers.Untrack(func() { _, colors, disColors = resolveColors(*tok) })
+					readers.Untrack(func() { _, colors, disColors, _ = resolveColors(*tok) })
 					if disabled {
 						return disColors.fg
 					}
@@ -237,7 +241,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 			)
 
 			tagLeadingDot(tokens, o.Dot && (o.Icon != nil || o.Spin != nil), showDot, func(tok theme.Tokens) s.Color {
-				tone, colors, _ := resolveColors(tok)
+				tone, colors, _, _ := resolveColors(tok)
 				if o.Variant == Solid {
 					return colors.fg
 				}
@@ -291,7 +295,11 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 
 			closeBtn.Style(s.Dynamic(func() s.Attr {
 				tok := *tokens.Get()
-				_, colors, disColors := resolveColors(tok)
+				_, colors, disColors, chip := resolveColors(tok)
+				ink := colors.fg
+				if chip {
+					ink = tok.Text.Muted
+				}
 				radius := tagRadius(tok, o.Pill)
 				return s.Of(
 					s.Size(s.Px(tagCloseSize), s.Px(tagCloseSize)),
@@ -299,8 +307,8 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 					s.Radius(theme.NestedRadius(radius, 2)),
 					s.Cursor(s.CursorPointer),
 					s.Background(s.Transparent),
-					s.TextColor(colors.fg),
-					s.Hover(s.Background(colors.hoverBg)),
+					s.TextColor(ink),
+					s.Hover(s.Background(colors.hoverBg), s.TextColor(colors.fg)),
 					s.Pressed(s.Background(colors.pressBg)),
 					s.Disabled(
 						s.Cursor(s.CursorDefault),

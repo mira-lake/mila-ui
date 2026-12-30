@@ -379,9 +379,13 @@ func mountTreeSelect(
 							s.Padding(0, 8),
 							s.Gap(8),
 							s.Align(s.Center),
-							s.Radius(func() float32 { return tokens.Get().Radius.Small }),
 						)
-						styleSelectChip(chip, tokens).Children(renderValueContent)
+						// Keep the summary's full text width by painting the stroke
+						// inside its bounds without reserving a layout border.
+						styleSelectChip(chip, tokens).Style(s.BorderWidth(0)).DrawOver(func(p *ui.Painter, r ui.Rect) {
+							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+							p.Border(r, tok.Border.Subtle, theme.BorderWidthBase, tok.Radius.Small)
+						}).Children(renderValueContent)
 						return
 					}
 					renderValueContent()

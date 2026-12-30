@@ -85,15 +85,17 @@ func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
 		})
 	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
 	tok := h.Tokens().Peek()
-	face := tok.FieldSurface()
-	wantSurface := color.RGBA{R: face.R, G: face.G, B: face.B, A: 255}
 	h.Frame()
 	h.Frame()
 
 	trigger := h.MustAccessByRole(ui.RolePopUpButton, "Scope")
 	img := h.Image()
 	midY := int(trigger.Bounds.Y + trigger.Bounds.H/2)
-	if got := img.RGBAAt(int(trigger.Bounds.X+trigger.Bounds.W)-2, midY); got != wantSurface {
-		t.Fatalf("chained RTL start-edge gap missing inside trigger %+v (frame=%+v): got=%v want=%v", trigger.Bounds, frameEl.Bounds(), got, wantSurface)
+	// The shadow reaches into the gap. Locate the stroke itself, four
+	// pixels from the logical start, to distinguish it from the 2px end.
+	right := int(trigger.Bounds.X + trigger.Bounds.W)
+	want := pickerPixel(theme.Composite(tok.Border.Subtle, tok.Surface.Raised))
+	if got := img.RGBAAt(right-5, midY); got != want {
+		t.Fatalf("chained RTL start inset inside trigger %+v (frame=%+v): got=%v want border=%v", trigger.Bounds, frameEl.Bounds(), got, want)
 	}
 }

@@ -566,6 +566,15 @@ func TestUploadFailureRetryChip(t *testing.T) {
 	lastAttempt.Fail("network timeout", true)
 	tt.Frame()
 
+	// The dock's neutral resting face must not mask upload failures.
+	retry := tt.MustAccessByRole(ui.RoleButton, "Retry trace.log")
+	x, y := int(retry.Bounds.Center().X), int(retry.Bounds.Center().Y)
+	tok := theme.TokensFor(theme.Theme(f.dark))
+	want := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Raised)
+	if got := tt.Image().RGBAAt(x, y-10); !colorNearRGB(got, want, 2) {
+		t.Errorf("failed chip face = %v, want %v", got, want)
+	}
+
 	if err := tt.Click("Retry trace.log"); err != nil {
 		t.Fatalf("click retry on failed attachment chip: %v", err)
 	}

@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -688,28 +687,4 @@ func attachStrongHighlightBorder(
 			bits:  bits,
 		}
 	}, canvas)
-}
-
-func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {
-	canvas, ok := paintutil.PassiveCanvas(chip, passiveOutlineStyle)
-	if !ok {
-		return
-	}
-	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		frame := themerecipe.DividerFrame(tok, tok.Selection.Border)
-		if frame.Width <= 0 {
-			return
-		}
-		p.Border(r, paintutil.Color(p.Theme(), frame.Color), frame.Width, tok.Radius.Small)
-	})
-	initialized := false
-	readers.WatchUint64(func() uint64 {
-		return paintutil.TokenStamp(tokens.Get())
-	}, func(_, _ uint64) {
-		if initialized && canvas.Valid() {
-			canvas.Repaint()
-		}
-		initialized = true
-	})
 }

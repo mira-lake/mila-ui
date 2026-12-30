@@ -1257,7 +1257,7 @@ func TestOLEDChipBorderFollowsThemeSmallRadius(t *testing.T) {
 	h.SetLocale("en")
 	h.Frame()
 
-	wantBorder := pickerPixel(tok.Selection.Border)
+	wantBorder := pickerPixel(tok.Border.Subtle)
 	// Locate the chip label and scan to the chip's top-left corner.
 	labelRect := h.MustFind("Same")
 	img := h.Image()

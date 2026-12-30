@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -140,7 +141,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 					}
 				}
 				if preparing {
-					trackChip(renderPreparingAttachmentChip(tok, palette, o.reduced))
+					trackChip(renderPreparingAttachmentChip(tok, o.reduced))
 				}
 				for i, sn := range state.att.pastedSnippets {
 					trackChip(renderPastedSnippetChip(state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette))
@@ -400,50 +401,42 @@ func (s *State) bindDockClick(el ui.Element, action func()) {
 }
 
 func renderDockChip(state *State, key string, tok theme.Tokens, palette composerPalette, spec dockChip) ui.Element {
-	bg, border, fg := palette.chipBg, palette.chipBorder, tok.Text.Primary
+	strokeElevation := tok.Traits.StrokeElevation
+	chip := ui.Row().
+		Key(key).
+		Style(s.Height(compactDockChipHeight), s.MaxWidth(144), s.Padding(1, 4), s.Gap(3),
+			themerecipe.Chip(&tok), s.Align(s.Center), s.NoShrink(true))
 	if spec.bg.A > 0 {
-		bg = spec.bg
+		chip.Style(s.Background(tok.RestingSurface(spec.bg)))
 	}
 	if spec.border.A > 0 {
-		border = spec.border
+		border := spec.border
+		if strokeElevation {
+			border = palette.chipBorder
+		}
+		chip.Style(s.BorderColor(border))
 	}
+	fg := tok.Text.Primary
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
-	bg = tok.RestingSurface(bg)
-	strokeElevation := tok.Traits.StrokeElevation
-	if strokeElevation {
-		border = palette.chipBorder
-		if spec.expanded != nil && spec.expanded.Peek() {
-			border = palette.chipActiveBorder
-		}
-	}
-	chip := ui.Row().
-		Key(key).
-		Style(s.Height(compactDockChipHeight), s.MaxWidth(144), s.Padding(1, 4), s.Gap(3), s.Radius(tok.Radius.Control),
-			s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center), s.NoShrink(true))
-	chip.Style(tok.Shadow.Subtle.Attr())
 	if spec.expanded != nil {
 		expandedBg := tok.RestingSurface(palette.chipHoverBg)
 		chip.Style(s.Dynamic(func() s.Attr {
-			exp := spec.expanded.Get()
+			if !spec.expanded.Get() {
+				return s.Attr{}
+			}
 			if strokeElevation {
-				if exp {
-					return s.BorderColor(palette.chipActiveBorder)
-				}
-				return s.BorderColor(palette.chipBorder)
+				return s.BorderColor(palette.chipActiveBorder)
 			}
 			if spec.border.A == 0 {
-				if exp {
-					return s.Of(s.Background(expandedBg), s.BorderColor(palette.chipActiveBorder))
-				}
-				return s.Of(s.Background(bg), s.BorderColor(border))
+				return s.Of(s.Background(expandedBg), s.BorderColor(palette.chipActiveBorder))
 			}
 			return s.Attr{}
 		}))
 	}
 	if !strokeElevation && spec.border.A == 0 {
-		chip.Style(s.Hover(s.BorderColor(palette.chipHoverBorder)))
+		chip.Style(s.Hover(s.BorderColor(tok.Border.Control)))
 	}
 	if spec.excluded {
 		chip.Style(ui.LiveOpacity(.44))
