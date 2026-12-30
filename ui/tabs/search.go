@@ -108,6 +108,7 @@ func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
 
 type tabSearchHost struct {
 	core          tabscore.SearchState
+	escape        mount.EscapePress
 	openView      tabItemList
 	recentView    recentEntryList
 	openSig       *ui.Signal[bool]
@@ -343,9 +344,8 @@ func renderTabSearchTrigger(st *tabsState) {
 		btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
 	}
 
-	st.bindButtonClick(btn, func() bool { return st.isDisabledPeek() }, func() {
-		st.search.toggle(st)
-	})
+	st.search.escape.Bind(btn)
+	st.bindButtonClick(btn, func() bool { return st.isDisabledPeek() }, func() { st.search.toggle(st) })
 
 	st.searchTriggerEl = btn
 	st.search.triggerInView = btn.InView(ui.InViewOptions{})
@@ -440,6 +440,7 @@ func mountTabSearchPopover(st *tabsState) {
 					}
 					return false
 				})
+				st.search.escape.Panel(panel)
 			},
 			OnDismiss: func() {
 				// Outside click / window dismiss closes the popover and clears
