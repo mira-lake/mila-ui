@@ -52,3 +52,34 @@ func TestHeldEnterDoesNotOpenReplacementFile(t *testing.T) {
 		t.Fatalf("one Enter opened %q", got)
 	}
 }
+
+func TestHeldEscapeClosesPreviewOnly(t *testing.T) {
+	st := turnchanges.State{Expanded: true}
+	h := fileKeyboardStart(t, func() {
+		turnchanges.Card(&st, []turnchanges.FileChange{{Path: "a.go"}},
+			turnchanges.Options{
+				RenderPreview: func(turnchanges.FileChange) {
+					ui.Button("Inspect")
+				},
+			})
+	})
+
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeyEscape)
+
+	if !st.Expanded || !h.Focused("a.go") {
+		t.Fatal("first Escape")
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+
+	if !st.Expanded {
+		t.Fatal("repeat closed card")
+	}
+
+	h.Key(0, ui.KeyEscape)
+	if st.Expanded {
+		t.Fatal("fresh Escape did not fold card")
+	}
+}

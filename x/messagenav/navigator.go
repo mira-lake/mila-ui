@@ -330,8 +330,10 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		return true
 	}
 
+	var escape mount.EscapePress
 	closePanel := func() {
 		if checkAvailable() {
+			escape.Take()
 			dismiss()
 		}
 	}
@@ -406,6 +408,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				return s.Of(attrs...)
 			}))
 
+		escape.Bind(anchor)
 		anchor.OnKey(mount.RepeatActivation)
 		mount.BindGuardedClick(anchor, func() bool {
 			return alive && !isDisabledNow() && !gate.Peek().Hidden

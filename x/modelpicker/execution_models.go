@@ -210,12 +210,13 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		})
 		readers.WatchUint64(state.changes.Get, func(_, _ uint64) { value.Set(state.Query) })
 		inp := input.SearchInput(value, input.SearchOptions{
-			Placeholder: placeholder,
-			HideIcon:    true,
-			Size:        button.Compact,
-			Appearance:  input.Borderless,
-			ReadOnly:    eb.gate.Disabled.Get,
-			OnClear:     collapseSearch,
+			DisableEscapeClear: true,
+			Placeholder:        placeholder,
+			HideIcon:           true,
+			Size:               button.Compact,
+			Appearance:         input.Borderless,
+			ReadOnly:           eb.gate.Disabled.Get,
+			OnClear:            collapseSearch,
 		})
 		inp.OnChange(func() { state.SetQuery(value.Peek()) })
 		inp.Style(style.Height(28), style.Dynamic(func() style.Attr { return execSearchInputStyle(tokens.Get()) }))
@@ -237,6 +238,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		keys.OnShortcut(inp.Element, 0, ui.KeyUp, func() { step(-1) })
 		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, func() {
 			if eb.guard() {
+				eb.searchEscape.Take()
 				collapseSearch()
 			}
 		})

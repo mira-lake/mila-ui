@@ -116,6 +116,8 @@ func (t *turnCard) row(key string) {
 	})
 	root.Children(func() {
 		mount.KeyedBool(r.canExpand.Get, func(canExpand bool) { r.bar(canExpand) })
+		var escape mount.EscapePress
+		escape.Bind(root)
 		var preview ui.Element
 		ui.Watch(r.open.Get, func(open, prev bool) {
 			if prev && !open && preview.Valid() && preview.FocusWithin() && !t.dis.isDisabled() && r.trigger.Valid() {
@@ -128,6 +130,7 @@ func (t *turnCard) row(key string) {
 				if k.Mods != 0 || k.Key != ui.KeyEscape {
 					return false
 				}
+				escape.Take()
 				t.change(func(st *State) { diffviewercore.SetFileExpanded(&st.ExpandedFile, key, false) })
 				return true
 			})

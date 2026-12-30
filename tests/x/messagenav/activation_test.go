@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/x/messagenav"
 )
 
@@ -66,5 +67,33 @@ func TestHeldEnterNavigatesOnce(t *testing.T) {
 				t.Fatalf("fresh Enter: navigations=%d", n)
 			}
 		})
+	}
+}
+
+func TestHeldEscapeClosesDirectoryOnly(t *testing.T) {
+	open := ui.NewSignal(true)
+	var st messagenav.NavigatorState
+	h := navigatorKeyboard(t, func() {
+		surface.Dialog(open, surface.DialogOptions{}, func() {
+			ui.Button("inside").AutoFocus()
+			messagenav.Navigator(&st, []messagenav.Entry{{ID: "a", Label: "One"}},
+				messagenav.NavigatorOptions{})
+		}, nil, nil)
+	})
+	h.Key(0, ui.KeyEnter)
+	if !st.Open() {
+		t.Fatal("setup")
+	}
+	holdKey(h, ui.KeyEscape)
+	if !open.Peek() {
+		t.Fatal("outer closed")
+	}
+
+	if st.Open() {
+		t.Fatal("directory stayed open")
+	}
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Fatal("fresh Escape did not dismiss dialog")
 	}
 }

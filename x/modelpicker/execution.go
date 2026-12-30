@@ -394,6 +394,7 @@ type execBinding struct {
 
 	anchorAvailable func() bool
 	scheduleSubmit  func(func())
+	searchEscape    mount.EscapePress
 	picker          bool
 	alive           *bool
 	mounted         *ui.Signal[uint64]

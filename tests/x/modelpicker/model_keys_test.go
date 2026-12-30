@@ -111,3 +111,31 @@ func TestOpeningPickerOrSearchDoesNotSubmit(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldEscapeClosesSearchOnly(t *testing.T) {
+	var ps p.State
+	g := modelKeyboardStart(t, func() {
+		p.Picker(&ps, p.Options{
+			ModelID: func() string { return "a" },
+			Models: func() []p.Model {
+				return []p.Model{{ID: "a", Label: "Alpha"}}
+			},
+		})
+	})
+	g.keys(ui.KeyTab, ui.KeyEnter, ui.KeyTab, ui.KeyEnter)
+	g.Type("a")
+	g.KeyPress(0, ui.KeyEscape)
+	if ps.Query != "" || !ps.Open {
+		t.Fatal("search")
+	}
+	g.KeyRepeat(0, ui.KeyEscape)
+	g.KeyRelease(0, ui.KeyEscape)
+	if !ps.Open {
+		t.Error("picker dismissed")
+	}
+
+	g.keys(ui.KeyEscape)
+	if ps.Open {
+		t.Fatal("fresh Escape did not dismiss picker")
+	}
+}

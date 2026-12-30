@@ -216,6 +216,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 			return false
 		}
 		if searchExpanded() {
+			eb.searchEscape.Take()
 			state.collapseSearch()
 		} else if inPopover {
 			state.Dismiss()
@@ -224,6 +225,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 		}
 		return true
 	})
+	eb.searchEscape.Bind(container)
 	return container
 }
 
