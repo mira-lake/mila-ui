@@ -46,3 +46,37 @@ func TestHeatmapReadoutReturnsOnRefocus(t *testing.T) {
 		t.Fatalf("keyboard readout tooltip did not reappear on reentry for %q", name)
 	}
 }
+
+func TestHeatmapDismissalEndsAfterFocusAndHoverLeave(t *testing.T) {
+	for _, hover := range []bool{false, true} {
+		var st heatmap.ActivityHeatmapState
+		mustReplace(t, &st, "2025-01-05", "2025-01-18", nil)
+		h := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+				ui.Button("after")
+			})
+		}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		const day = "2025-01-05 · 0"
+		p := h.MustAccessByRole(ui.RoleButton, day).Bounds.Center()
+		if hover {
+			h.MoveTo(p)
+		}
+		h.Key(0, ui.KeyEscape)
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("after") {
+			t.Fatal("focus did not leave the heatmap")
+		}
+		if _, ok := h.AccessByRole(ui.RoleTooltip, day); ok {
+			t.Fatal("blur reopened the readout")
+		}
+		if hover {
+			h.MoveTo(ui.Point{X: 510, Y: 310})
+		}
+		h.MoveTo(p)
+		if _, ok := h.AccessByRole(ui.RoleTooltip, day); !ok {
+			t.Errorf("hover after blur did not restore the readout (previous hover %v)", hover)
+		}
+	}
+}

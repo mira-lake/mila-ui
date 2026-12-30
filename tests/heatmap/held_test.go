@@ -11,20 +11,41 @@ import (
 func TestHeatmapHeldKeys(t *testing.T) {
 	var st heatmap.ActivityHeatmapState
 	mustReplace(t, &st, "2025-01-05", "2025-01-18", nil)
-	picks, outer := 0, 0
+	picks, presses, repeats := 0, 0, 0
 	h := testkit.New(t, func() {
-		ui.Column().OnShortcut(0, ui.KeyEscape, func() { outer++ }).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{OnSelect: func(heatmap.HeatmapDay) { picks++ }})
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			if ui.Current().ShortcutRepeated() {
+				repeats++
+			} else {
+				presses++
+			}
 		})
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{OnSelect: func(heatmap.HeatmapDay) { picks++ }})
 	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
-	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
-		h.KeyPress(0, key)
-		h.KeyRepeat(0, key)
-		h.KeyRelease(0, key)
-		h.Key(0, key)
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	const day = "2025-01-05 · 0"
+	if _, ok := h.AccessByRole(ui.RoleTooltip, day); !ok || picks != 2 {
+		t.Fatalf("readout %v, selections %d", ok, picks)
 	}
-	if picks != 2 || outer != 1 {
-		t.Fatalf("selections %d, parent escapes %d", picks, outer)
+	h.KeyPress(0, ui.KeyEscape)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, day); ok {
+		t.Fatal("Escape left the readout open")
+	}
+	h.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
+	if presses != 0 || repeats != 0 {
+		t.Fatal("dismissal reached the host")
+	}
+	h.KeyPress(0, ui.KeyEscape)
+	for range 3 {
+		h.KeyRepeat(0, ui.KeyEscape)
+	}
+	h.KeyRelease(0, ui.KeyEscape)
+	if presses != 1 || repeats != 3 {
+		t.Fatalf("idle Escape: %d presses, %d repeats", presses, repeats)
 	}
 }

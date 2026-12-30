@@ -106,6 +106,7 @@ func heatmapDateLabel(c *ui.Context, tok *theme.Tokens, date time.Time, locale, 
 }
 
 type heatmapController struct {
+	escape          mount.EscapePress
 	c               *ui.Context
 	st              *ActivityHeatmapState
 	o               ActivityHeatmapOptions
