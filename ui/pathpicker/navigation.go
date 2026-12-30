@@ -361,11 +361,8 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 		// Dotfiles visibility toggle.
 		ui.DynamicOn(dotMode.Get, func(mode uint8) {
 			hBtn := renderDotfilesToggle(h, mode == 2, disabled, false)
+			hBtn.OnKey(mount.RepeatActivation)
 			h.click(hBtn, func() {
-				// The toggle is replaced when its mode changes.
-				if hBtn.Focused() {
-					h.focus()
-				}
 				state.showHidden = !state.showHidden
 			})
 		})
@@ -385,6 +382,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 					style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, isNarrow
 				}
 				nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus, Style: style}).Disabled(func() bool { return !canNew.Get() }).Tooltip(label).KeepFocus()
+				nfBtn.OnKey(mount.RepeatActivation)
 				h.clickTarget(nfBtn, func() func() bool {
 					v := h.view.Peek()
 					dir, style := v.sess.parts.Dir, v.sess.style

@@ -315,7 +315,9 @@ func TestDirectoryToolsKeyboard(t *testing.T) {
 			}
 			tab(0, "Show hidden items")
 			tab(0, "New Folder")
-			h.Key(0, ui.KeyEnter)
+			h.KeyPress(0, ui.KeyEnter)
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyRelease(0, ui.KeyEnter)
 			h.Type("archive")
 			if draft, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || draft.Value != "archive" {
 				t.Fatal("expected an editable folder name")
@@ -328,12 +330,49 @@ func TestDirectoryToolsKeyboard(t *testing.T) {
 			tab(0, "New Folder")
 			tab(ui.Shift, "Show hidden items")
 			h.Key(0, ui.KeySpace)
-			if _, ok := h.AccessByRole(ui.RoleButton, "Hide dotfiles"); !ok {
-				t.Fatal("Space did not reveal hidden files")
-			}
-			if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused {
-				t.Fatal("hidden files toggle lost focus on replacement")
+			if !h.Focused("Hide dotfiles") {
+				t.Fatal("expected focus to stay on the hidden files toggle")
 			}
 		})
+	}
+}
+
+func TestHeldHiddenFilesToggle(t *testing.T) {
+	st := loadedWork(t)
+	confirms := 0
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			OnConfirm: func(pathpicker.ConfirmEvent) { confirms++ },
+		})
+	}, 800, 600)
+	focusOmnibar(t, h)
+	h.Key(0, ui.KeyTab)
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		h.KeyPress(0, key)
+		h.KeyRepeat(0, key)
+		h.KeyRelease(0, key)
+		if !st.ShowHidden() || !h.Focused("Hide dotfiles") || confirms != 0 {
+			t.Errorf("held %v: hidden=%v focused=%v confirms=%d", key, st.ShowHidden(), h.Focused("Hide dotfiles"), confirms)
+		}
+		h.Key(0, key)
+		if st.ShowHidden() || !h.Focused("Show hidden items") || confirms != 0 {
+			t.Errorf("fresh %v did not toggle back, confirms=%d", key, confirms)
+		}
+	}
+}
+
+func TestCompletionTabSkipsHiddenFilesToggle(t *testing.T) {
+	st := loadedWork(t, pathpicker.Entry{Name: "file.txt"})
+	value := ui.NewSignal("/work/")
+	h := newEnTester(t, func() {
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{})
+	}, 800, 600)
+	focusOmnibar(t, h)
+	if _, ok := h.AccessByRole(ui.RoleButton, "Show hidden items"); !ok {
+		t.Fatal("expected the completion toggle")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Browse") {
+		t.Fatal("Tab did not reach Browse")
 	}
 }
