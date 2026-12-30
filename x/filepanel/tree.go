@@ -80,7 +80,14 @@ func renderFilesTreePane(
 				query.Set(value)
 			}
 		})
-		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
+		ui.Watch(query.Get, func(q, prev string) {
+			state.Tree.SetQuery(q)
+			if q == "" && prev != "" && !snapReader.Peek().narrowTreeSwap {
+				if active := ui.Untrack(func() filetree.Item { return state.Tree.Active() }); active != (filetree.Item{}) {
+					state.Tree.SetSelected(active.ID)
+				}
+			}
+		})
 		// A host query can change while revealing a file. Only animate the
 		// clear affordance while the search field is in use.
 		var searchEl ui.Element
