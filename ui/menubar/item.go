@@ -290,25 +290,6 @@ func (b *menuBarState) mountTriggerPopup(
 	}
 
 	navigate := func(panel ui.Element, _ bool) {
-		// A command can retire the native return target while the popup owns focus.
-		at := b.snapMemo.Peek().byID[menuID]
-		handoff := mount.HandoffOnRemoval{Candidates: func() []ui.Element {
-			if !b.alive || !b.gate.Peek().CanAct() {
-				return nil
-			}
-			sn := b.snapMemo.Peek()
-			if sn.enabledKey(menuID) != "" {
-				return nil
-			}
-			for offset := range len(sn.keys) {
-				i := (at + offset) % len(sn.keys)
-				if peer := b.slots[sn.keys[i]]; !sn.menus[i].Disabled && peer.valid() {
-					return []ui.Element{peer.parts.Trigger}
-				}
-			}
-			return nil
-		}}
-		handoff.WatchWithin(panel)
 		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if !b.alive {
 				return

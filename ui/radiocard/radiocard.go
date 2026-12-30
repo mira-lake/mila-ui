@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -152,11 +151,7 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 		}
 
 		card := item.Input(func(blocked ui.Reader[bool]) ui.Element {
-			card := selected.input(id, blocked)
-			if selected.choose != nil {
-				mount.BindFocusedClick(card, func() bool { return !blocked.Peek() }, func() { selected.choose(id, card) })
-			}
-			return card
+			return selected.input(id, blocked)
 		})
 		progress := func() float32 {
 			if chosenReader.Get() {

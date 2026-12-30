@@ -282,12 +282,12 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 		p.layout.Set(clean)
 	})
 
-	// A host can rebuild the table as soon as the layout is published.
-	// Notify in the same handler, while this table still owns the drop.
-	var pending bool
+	// Stage only the notification. Publish the order in the same input
+	// batch as any width edits made by a header's pointer handler.
+	var pending, changed bool
 	p.dropHeader = func(version uint64, order []string) {
 		next := source.Peek()
-		changed := order != nil && version == p.orderVersion && slices.Equal(next.Order, saved.Order)
+		changed = order != nil && version == p.orderVersion && slices.Equal(next.Order, saved.Order)
 		pending = true
 		if !changed {
 			p.layout.Set(saved)
@@ -300,7 +300,6 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 		p.orderVersion++
 		p.layout.Notify()
 		source.Set(next)
-		table.SetChanged()
 	}
 	finish := func() {
 		pending = false
@@ -324,6 +323,9 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 	}, func() {
 		if pending {
 			finish()
+			if changed {
+				table.SetChanged()
+			}
 		}
 	})
 }
