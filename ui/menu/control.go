@@ -376,6 +376,8 @@ func renderSubmenuSearchBar(
 						})
 					}
 				})
+				// Both shortcuts share an input handler. Filter repeats before either runs.
+				in.Element.OnKey(mount.RepeatEscape)
 			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		})
 	})

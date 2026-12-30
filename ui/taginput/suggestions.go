@@ -116,7 +116,7 @@ func wireSuggestionPopup(
 	directory func() []string,
 	source ui.Reader[[]string],
 	editableMemo, ownUnavailMemo ui.Reader[bool],
-	composingNow func() bool,
+	composingNow func() bool, escape *mount.EscapePress,
 ) {
 	selected := selectedIdentities(edits.values)
 	keys := suggestionKeys(source, edits.draft, selected)
@@ -290,6 +290,7 @@ func wireSuggestionPopup(
 			}
 		case ui.KeyEscape:
 			if cb.open.Peek() {
+				escape.Take()
 				cb.close()
 				return true
 			}
@@ -364,6 +365,7 @@ func wireSuggestionPopup(
 				})
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
 					if cb.open.Peek() && !composingNow() {
+						escape.Take()
 						cb.close()
 					}
 				})
