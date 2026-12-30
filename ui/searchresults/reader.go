@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -163,7 +164,7 @@ func (v *panelView) tools() {
 		ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(func() s.Color { return v.divider() }))
 	}
 	hideBack := func() bool { return !v.narrow() && v.options.Preview != nil }
-	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack)
+	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack).OnKey(mount.RepeatActivation)
 	v.action(v.backButton, selectionAction, func(int) { v.back() })
 	ui.Show(func() bool { return !hideBack() }, separator)
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {

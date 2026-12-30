@@ -80,13 +80,8 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 		}
 		gen := vc.flightGenSig.Peek()
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
-			if !vc.ownerAvailableNow() {
-				// Swallow Escape while disabled so DialogBase's layerEscape
-				// cannot dismiss a disabled viewer.
-				return true
-			}
-			vc.dismissOpening(gen)
-			return true
+			// Let DialogBase arbitrate the first press with child popovers.
+			return k.Repeat || !vc.ownerAvailableNow() || !vc.state.core.IsCurrent(gen)
 		}
 		if !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() || !vc.allowViewerShortcuts() {
 			return false
@@ -382,6 +377,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			closeLabel := i18n.Live(c, "imageViewerClose")
 			closeBtn := overlaychrome.CloseButton(c, "imageViewerClose", dismiss).
 				Key("viewer-close").
+				OnKey(mount.RepeatActivation).
 				Style(s.NoShrink(true)).
 				AutoFocus(ui.FocusOptions{PreventScroll: true}).
 				Tooltip(func() string {

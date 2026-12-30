@@ -78,7 +78,7 @@ func (v *panelView) matches() {
 		if v.available() {
 			st.input.Focus()
 		}
-	}).OnKey(func(k ui.KeyEvent) bool {
+	}).OnKey(mount.RepeatEscape).OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 && k.Mods != ui.Alt {
 			return false
 		}

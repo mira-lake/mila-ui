@@ -62,7 +62,7 @@ func (v *panelView) searchBar() {
 			})
 		})
 		st.input = field.Element
-		field.Element.OnKey(mount.RepeatEnter)
+		field.Element.OnKey(mount.RepeatEnter).OnKey(mount.RepeatEscape)
 		disabled := ui.NewMemo(func() bool { return v.searchDisabled() })
 		ui.OnCleanup(func() {
 			if st.input == field.Element {
