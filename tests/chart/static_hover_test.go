@@ -16,19 +16,21 @@ func TestSparklineStaticAfterHover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	static := ui.NewSignal(false)
+	mounted, static := ui.NewSignal(true), ui.NewSignal(false)
 	var events []string
 
 	h := testkit.New(t, func() {
-		ui.DynamicOn(static.Get, func(v bool) {
-			chart.Sparkline(&st, chart.SparklineOptions{
-				Label:     prop.Str("Output speed"),
-				Unit:      prop.Str("tok/s"),
-				ShowValue: true,
-				Static:    v,
-				OnInspect: func(id string) {
-					events = append(events, id)
-				},
+		ui.Show(mounted, func() {
+			ui.DynamicOn(static.Get, func(v bool) {
+				chart.Sparkline(&st, chart.SparklineOptions{
+					Label:     prop.Str("Output speed"),
+					Unit:      prop.Str("tok/s"),
+					ShowValue: true,
+					Static:    v,
+					OnInspect: func(id string) {
+						events = append(events, id)
+					},
+				})
 			})
 		})
 	}, testkit.WithSize(360, 140), testkit.WithReduceMotion(true))
@@ -56,5 +58,18 @@ func TestSparklineStaticAfterHover(t *testing.T) {
 
 	if st.InspectedID() != "" || len(events) != 2 || events[len(events)-1] != "" {
 		t.Fatalf("Static switch after pointer hover missed OnInspect(\"\"): id=%q events=%v", st.InspectedID(), events)
+	}
+
+	static.Set(false)
+	h.Frame()
+	h.MoveTo(ui.Point{X: r.X + r.W - 4, Y: r.Y + r.H/2})
+	if st.InspectedID() != "p3" {
+		t.Fatalf("last point not inspected: %q", st.InspectedID())
+	}
+	static.Set(true)
+	mounted.Set(false)
+	h.Frame()
+	if st.InspectedID() != "" {
+		t.Fatalf("inspection survived static unmount: %q", st.InspectedID())
 	}
 }

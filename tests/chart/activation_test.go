@@ -32,4 +32,8 @@ func TestPlotRepeatAfterActivationClearsInspection(t *testing.T) {
 	if outer != 0 || len(hits) != 2 || hits[0] != "a" || hits[1] != "a" {
 		t.Fatalf("activations %v, parent submissions %d", hits, outer)
 	}
+	h.Key(0, ui.KeyEnter)
+	if outer != 1 || len(hits) != 2 {
+		t.Fatalf("Enter without a target: hits %v, parent submissions %d", hits, outer)
+	}
 }
