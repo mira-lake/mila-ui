@@ -98,8 +98,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 		}))
 	}
 
-	var escape mount.EscapePress
-	escape.Bind(m.Trigger)
+	env.escape.Bind(m.Trigger)
 	var restoreField string
 	readers.WatchBool(env.readNarrow, func(narrow, _ bool) {
 		parentAlign := s.End
@@ -114,7 +113,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 		}
 
 		m.Popup(func(panel ui.Element) {
-			escape.Panel(panel)
+			env.escape.Panel(panel)
 			env.cascadePanel = panel
 			stylePanel(panel, 248, false)
 			panel.Label(func() string { return env.label(env.labels.Add, "filterAddCondition") })

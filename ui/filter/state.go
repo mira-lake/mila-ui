@@ -222,35 +222,41 @@ func cloneFields(src []Field) []Field {
 	return out
 }
 
-func (env *filterEnv) watchRestoreAddFocus() {
+func (env *filterEnv) rememberFocus(key filtercore.ConditionKey) {
+	env.restoreFocus = true
+	env.restoreChip = key
+	env.restoreStamp = [2]uint64{env.s.dismissGen, env.menuSessionGen}
+}
+
+func (env *filterEnv) watchRestoreFocus() {
 	ui.Effect(func() {
 		add := env.addSlot.Get()
-		if env.c.Root().FocusWithin() && (!add.Valid() || !add.Focused()) && env.restoreAddFocus {
-			env.restoreAddFocus = false
+		inRoot := env.c.Root().FocusWithin()
+		onAdd := add.Valid() && add.Focused()
+		onChip := env.focusedChip.Occurrence > 0 && env.focusedChip == env.restoreChip
+		if env.restoreFocus && inRoot && !onAdd && !onChip {
+			env.restoreFocus = false
 		}
 	})
 	ui.AfterFrame(func() {
-		if env.restoreAddFocus && env.c.FocusInOverlay() {
-			env.restoreAddFocus = false
+		if env.restoreFocus && env.c.FocusInOverlay() {
+			env.restoreFocus = false
 		}
 	})
 }
 
-func (env *filterEnv) maybeRestoreAddFocus() {
-	if !env.alive || !env.restoreAddFocus || env.fieldsPending.Peek() || env.condsPending.Peek() {
+func (env *filterEnv) maybeRestoreFocus() {
+	if !env.alive || !env.restoreFocus || env.fieldsPending.Peek() || env.condsPending.Peek() {
 		return
 	}
-	env.restoreAddFocus = false
-	stamp := env.restoreAddStamp
+	env.restoreFocus = false
+	stamp, key := env.restoreStamp, env.restoreChip
 	env.c.Post(func() {
 		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || ui.Untrack(env.menuOpen) ||
-			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() ||
-			env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
+			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() {
 			return
 		}
-		if addEl := env.addSlot.Peek(); addEl.Valid() {
-			addEl.Focus()
-		}
+		env.focusTrigger(key)
 	})
 }
 
@@ -262,9 +268,10 @@ func watchSource[T any](env *filterEnv, read func() []T, loading *ui.Signal[bool
 		pending := true
 		defer func() {
 			if pending && !loading.Peek() {
-				if addEl := env.addSlot.Peek(); addEl.Valid() && ui.Untrack(addEl.Focused) {
-					env.restoreAddFocus = true
-					env.restoreAddStamp = [2]uint64{env.s.dismissGen, env.menuSessionGen}
+				if key := env.focusedChip; key.Occurrence > 0 {
+					env.rememberFocus(key)
+				} else if addEl := env.addSlot.Peek(); addEl.Valid() && ui.Untrack(addEl.Focused) {
+					env.rememberFocus(filtercore.ConditionKey{})
 				}
 			}
 			loading.Set(pending)
@@ -274,7 +281,7 @@ func watchSource[T any](env *filterEnv, read func() []T, loading *ui.Signal[bool
 	}, func() {
 		if !loading.Peek() {
 			apply(next)
-			env.maybeRestoreAddFocus()
+			env.maybeRestoreFocus()
 		}
 	})
 }

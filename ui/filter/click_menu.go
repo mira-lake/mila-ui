@@ -84,10 +84,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 		if env.isAddDisabled() || env.readHidden() {
 			return false
 		}
-		if target.chip() {
-			return env.edit.Get() == target
-		}
-		return env.addOpen.Get() && !env.readCascade()
+		return target.chip() || env.addOpen.Get() && !env.readCascade()
 	})
 
 	// Recompute placement only when discrete placement inputs change so pixel
@@ -97,6 +94,9 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 			return 0
 		}
 		rtl := env.rtl.Get()
+		if target.chip() {
+			return packClickPlaceKey(rtl, s.Start)
+		}
 		sz := winSize.Get()
 		if env.rootSize != nil {
 			_ = env.rootSize.Get()
@@ -104,7 +104,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 		align := s.Start
 		width := filtercore.ClickMenuWidth(sz.Width)
 		aBounds, rBounds := anchor.Bounds(), env.root.Bounds()
-		if !target.chip() && filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
+		if filtercore.ClickMenuFitsEnd(aBounds.X, aBounds.W, rBounds.X, rBounds.W, width, rtl) {
 			align = s.End
 		}
 		return packClickPlaceKey(rtl, align)

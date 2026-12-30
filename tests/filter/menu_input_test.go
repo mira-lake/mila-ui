@@ -181,17 +181,19 @@ func TestFilterOpenAcrossRemount(t *testing.T) {
 	var before, after bool
 	h := testkit.New(t, func() {
 		ui.Watch(st.Open, func(v, _ bool) { before = v })
-		ui.DynamicOn(gen.Get, func(int) { filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{}) })
+		ui.DynamicOn(gen.Get, func(int) {
+			filter.Editor(&st, editConditions(), fields(), filter.Options{OnChange: func([]filter.Condition) {}})
+		})
 		ui.Watch(st.Open, func(v, _ bool) { after = v })
 	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
-	for i := 1; i <= 2; i++ {
-		click(t, h.Tester, ui.RoleButton, "Add filter")
+	for i, name := range []string{"Add filter", statusChip, "Add filter", statusChip} {
+		click(t, h.Tester, ui.RoleButton, name)
 		if !before || !after {
 			t.Errorf("mount %d before %v after %v", i, before, after)
 		}
 		h.Key(0, ui.KeyRight)
-		gen.Set(i)
+		gen.Set(i + 1)
 		h.Frame()
 		if before || after || st.Open() {
 			t.Errorf("menu still open after remount %d", i)

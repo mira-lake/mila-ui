@@ -1,6 +1,7 @@
 package filter_test
 
 import (
+	"bytes"
 	"image/color"
 	"reflect"
 	"strings"
@@ -93,8 +94,9 @@ func TestChipEditSwitchAndCommit(t *testing.T) {
 
 func TestChipEditKeysAndOutsideFocus(t *testing.T) {
 	var st filter.State
-	changes := 0
+	changes, escapes := 0, 0
 	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			filter.Editor(&st, editConditions(), fields(), filter.Options{OnChange: func([]filter.Condition) { changes++ }})
 			button.Button("Outside", button.Options{}).Style(s.AlignSelf(s.End))
@@ -113,9 +115,21 @@ func TestChipEditKeysAndOutsideFocus(t *testing.T) {
 		if !st.Open() || changes != 0 {
 			t.Fatalf("key %v opened and committed", key)
 		}
-		h.Key(0, ui.KeyEscape)
-		if st.Open() {
-			t.Fatal("Escape left menu open")
+		h.KeyPress(0, ui.KeyEscape)
+		h.KeyRepeat(0, ui.KeyEscape)
+		h.KeyRelease(0, ui.KeyEscape)
+		if escapes != 0 || st.Open() {
+			t.Fatal("Escape leaked or left menu open")
+		}
+	}
+	for i, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyEnd)
+		h.KeyPress(0, key)
+		h.KeyRepeat(0, key)
+		h.KeyRelease(0, key)
+		if changes != i+1 || st.Open() || !h.Focused(first) {
+			t.Fatalf("held confirmation %v: changes=%d open=%t", key, changes, st.Open())
 		}
 	}
 	h.Key(0, ui.KeyTab)
@@ -242,15 +256,33 @@ func TestChipEditDisplayOnly(t *testing.T) {
 			}
 			h := testkit.New(t, func() { filter.Editor(&st, conds, fs, opts).Disabled(mode == "disabled") }, testkit.WithSize(960, 560), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
-			h.ClickAt(ui.Point{X: 40, Y: 20})
+			var summary, remove ui.AccessInfo
+			for _, node := range h.AccessAll() {
+				if node.Role == ui.RoleText && strings.Contains(node.Name, " · ") {
+					summary = node
+				}
+				if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Remove ") {
+					remove = node
+				}
+			}
+			if summary.Name == "" || remove.Name == "" {
+				t.Fatalf("missing static summary or remove action: %v", h.AccessAll())
+			}
+			absent(t, h.Tester, ui.RoleButton, summary.Name)
+			before := h.Image()
+			h.MoveTo(summary.Bounds.Center())
+			h.Advance(200 * time.Millisecond)
+			if !bytes.Equal(before.Pix, h.Image().Pix) {
+				t.Error("hover changed display-only chip")
+			}
+			h.ClickAt(summary.Bounds.Center())
 			if st.Open() {
 				t.Fatal("display-only chip opened")
 			}
 			if mode != "readonly" && mode != "disabled" {
 				h.Key(0, ui.KeyTab)
-				h.Key(0, ui.KeyEnter)
-				if st.Open() {
-					t.Fatal("display-only chip took focus")
+				if !h.Focused(remove.Name) {
+					t.Fatal("Tab did not reach remove")
 				}
 			}
 		})
@@ -329,5 +361,54 @@ func TestChipEditReactiveFieldRemoval(t *testing.T) {
 	h.Frame()
 	if st.Open() || !h.Focused("Add filter") {
 		t.Fatal("missing field left menu or focus on stale chip")
+	}
+}
+
+func TestChipEditReactiveUpdates(t *testing.T) {
+	for _, mode := range []string{"reorder", "disable", "deferred", "reselect"} {
+		t.Run(mode, func(t *testing.T) {
+			var st filter.State
+			values := ui.NewSignalFunc(editConditions(), nil)
+			disabled := ui.NewSignal(false)
+			var proposal []filter.Condition
+			calls := 0
+			h := testkit.New(t, func() {
+				filter.Editor(&st, values, fields(), filter.Options{OnChange: func(next []filter.Condition) { proposal = next; calls++ }}).Disabled(disabled)
+			}, testkit.WithSize(960, 560), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			click(t, h.Tester, ui.RoleButton, statusChip)
+			switch mode {
+			case "reorder":
+				next := editConditions()
+				next[0], next[1] = next[1], next[0]
+				values.Set(next)
+			case "disable":
+				disabled.Set(true)
+			case "deferred":
+				click(t, h.Tester, ui.RoleMenuItemRadio, "Idle")
+				if st.Open() || calls != 1 || !h.Focused(statusChip) {
+					t.Fatal("proposed change appeared before host adoption")
+				}
+				values.Set(proposal)
+				h.Frame()
+				access(t, h.Tester, ui.RoleButton, "Run status · Idle")
+				return
+			case "reselect":
+				click(t, h.Tester, ui.RoleMenuItemRadio, "Running")
+				if calls != 0 || st.Open() {
+					t.Fatal("reselect from chip must only dismiss")
+				}
+				pick(t, h.Tester, "Run status", "Running")
+				if calls != 1 || !reflect.DeepEqual(proposal, editConditions()) {
+					t.Fatal("reselect from Add must emit")
+				}
+				return
+			}
+			h.SettleFrames(2)
+			if st.Open() || calls != 0 {
+				t.Fatalf("external update: open=%t calls=%d", st.Open(), calls)
+			}
+			absent(t, h.Tester, ui.RoleMenuItemRadio, "Idle")
+		})
 	}
 }

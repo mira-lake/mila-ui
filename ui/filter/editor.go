@@ -116,22 +116,24 @@ type filterEnv struct {
 	gate           *overlay.AvailabilityGate
 	readHidden     func() bool
 
-	condsSnap       []Condition
-	fieldsSnap      []Field
-	fieldsSource    uint64
-	removeBtns      map[filtercore.ConditionKey]ui.Element
-	clearBtn        ui.Element
-	clickPanel      ui.Element
-	cascadePanel    ui.Element
-	cascadeChild    ui.Element
-	menuSessionGen  uint64
-	stageGen        uint64
-	menuOpenStamp   sourceStamp
-	menuOpenConds   []Condition
-	menuWasOpen     bool
-	restoreAddFocus bool
-	restoreAddStamp [2]uint64
-	alive           bool
+	condsSnap      []Condition
+	fieldsSnap     []Field
+	fieldsSource   uint64
+	chips          map[filtercore.ConditionKey]*chipButtons
+	focusedChip    filtercore.ConditionKey
+	clearBtn       ui.Element
+	clickPanel     ui.Element
+	cascadePanel   ui.Element
+	cascadeChild   ui.Element
+	menuSessionGen uint64
+	stageGen       uint64
+	menuOpenStamp  sourceStamp
+	menuOpenConds  []Condition
+	menuWasOpen    bool
+	restoreFocus   bool
+	restoreChip    filtercore.ConditionKey
+	restoreStamp   [2]uint64
+	alive          bool
 }
 
 func (env *filterEnv) captureSource() sourceStamp {
@@ -221,19 +223,6 @@ func (env *filterEnv) bumpData() {
 	env.dataVer.Set(env.dataVer.Peek() + 1)
 }
 
-func (env *filterEnv) registerRemoveButton(key filtercore.ConditionKey, el ui.Element) {
-	if env.removeBtns == nil {
-		env.removeBtns = make(map[filtercore.ConditionKey]ui.Element)
-	}
-	env.removeBtns[key] = el
-}
-
-func (env *filterEnv) unregisterRemoveButton(key filtercore.ConditionKey, el ui.Element) {
-	if cur, ok := env.removeBtns[key]; ok && cur == el {
-		delete(env.removeBtns, key)
-	}
-}
-
 func (env *filterEnv) handleDismiss() {
 	if !sourceReady(env.readConditions) {
 		return
@@ -255,7 +244,8 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 	wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
 	wasClearFocused := env.clearBtn.Valid() && ui.Untrack(env.clearBtn.Focused)
 	var focusedRemoveKey filtercore.ConditionKey
-	for k, btn := range env.removeBtns {
+	for k, chip := range env.chips {
+		btn := chip.remove
 		if btn.Valid() && ui.Untrack(btn.Focused) {
 			focusedRemoveKey = k
 			break
@@ -268,6 +258,7 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 		env.closeMenu(true, env.menuHasFocus())
 	}
 
+	env.recoverChipFocus()
 	env.bumpData()
 
 	if env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
@@ -320,20 +311,33 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 	}
 	env.clearOpen()
 	if returnFocus {
-		env.focusTrigger(target)
+		env.focusTrigger(target.key)
 	}
 }
 
-func (env *filterEnv) openClickMenu(target menuTarget, field string, last bool) {
+func (env *filterEnv) openClickMenu(target menuTarget, last bool) {
 	if env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 		return
 	}
-	if !env.menuWasOpen {
-		env.menuWasOpen = true
-		env.menuSessionGen++
+	live := readers.UntrackValue(env.readConditions)
+	var field string
+	if target.chip() {
+		if !env.canChange() || !conditionsEqual(live, env.condsSnap) || !fieldsEqual(readers.UntrackValue(env.readFields), env.fieldsSnap) {
+			return
+		}
+		var editable bool
+		field, editable = env.editableField(target.key)
+		if !editable {
+			return
+		}
+		// The editor replaces this detached snapshot on every source change.
+		env.menuOpenConds = env.condsSnap
+	} else {
+		env.menuOpenConds = cloneConditions(live)
 	}
+	env.menuWasOpen = true
+	env.menuSessionGen++
 	env.menuOpenStamp = env.captureSource()
-	env.menuOpenConds = cloneConditions(readers.UntrackValue(env.readConditions))
 	env.suppressExitSig.Set(false)
 	env.s.core.Begin(last)
 	if target.chip() {
@@ -347,26 +351,29 @@ func (env *filterEnv) openClickMenu(target menuTarget, field string, last bool) 
 	env.bumpMenu()
 }
 
+type changeFocus struct {
+	chip, remove filtercore.ConditionKey
+}
+
 // Mutation actions supply detached snapshots. Finish the editor's response
 // before handing ownership to the host, which can reuse or edit the slice.
-func (env *filterEnv) emit(next []Condition, announcement string, focusRemove filtercore.ConditionKey, stamp sourceStamp) {
+func (env *filterEnv) emit(next []Condition, announcement string, focus changeFocus, stamp sourceStamp) {
 	if !env.sourceMatches(stamp) {
 		return
 	}
 	if !sourceReady(env.readConditions) || env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
-	target := env.edit.Peek()
 	addFocusable := len(env.fieldsSnap) != 0 && env.addSlot.Peek().Valid()
 	env.resetMenuSession()
 	env.suppressExitSig.Set(false)
-	focusAddNow := env.s.core.CommitEmit(announcement, focusRemove, addFocusable)
+	focusAddNow := env.s.core.CommitEmit(announcement, focus.remove, addFocusable)
 	env.clearOpen()
 	if msg := env.s.core.TakeAnnouncement(); msg != "" {
 		env.c.Announce(msg)
 	}
 	if focusAddNow {
-		env.focusTrigger(target)
+		env.focusTrigger(focus.chip)
 	}
 	env.onChange(next)
 	if env.alive && env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
@@ -382,8 +389,8 @@ func (env *filterEnv) restoreRemoveFocus() {
 	if env.focusElsewhere() || env.isDisabledNow() || !env.gate.Peek().CanAct() || !sourceReady(env.readConditions) {
 		return
 	}
-	if btn := env.removeBtns[key]; btn.Valid() {
-		btn.Focus()
+	if chip := env.chips[key]; chip != nil && chip.remove.Valid() {
+		chip.remove.Focus()
 	} else if add := env.addSlot.Peek(); add.Valid() && len(env.fieldsSnap) != 0 {
 		add.Focus()
 	}
@@ -408,7 +415,7 @@ func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStam
 		env.closeMenu(false, true)
 		return
 	}
-	env.emit(proposal, fieldLabel+": "+optLabel, filtercore.ConditionKey{}, stamp)
+	env.emit(proposal, fieldLabel+": "+optLabel, changeFocus{chip: target.key}, stamp)
 }
 
 func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel string, stamp sourceStamp) {
@@ -423,7 +430,7 @@ func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel st
 	if fieldLabel == "" {
 		fieldLabel = key.ID
 	}
-	env.emit(fromCoreConditions(next), env.label(env.labels.Remove, "filterRemove")+": "+fieldLabel, neighbor, stamp)
+	env.emit(fromCoreConditions(next), env.label(env.labels.Remove, "filterRemove")+": "+fieldLabel, changeFocus{remove: neighbor}, stamp)
 }
 
 // Editor renders controlled finite facets with click-through or cascading menus.
@@ -603,7 +610,12 @@ func mountEditor(
 		}
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
 		if ui.Untrack(env.menuOpen) {
+			target := env.edit.Peek()
+			restore := target.chip() && (env.condsPending.Peek() || env.fieldsPending.Peek()) && env.menuHasFocus()
 			env.closeMenu(true, false)
+			if restore {
+				env.rememberFocus(target.key)
+			}
 		}
 	})
 
@@ -660,6 +672,7 @@ func mountEditor(
 				env.closeMenu(true, env.menuHasFocus())
 			}
 			env.fieldsSource = env.s.dismissGen
+			env.recoverChipFocus()
 			env.bumpData()
 		})
 	}
@@ -675,7 +688,7 @@ func mountEditor(
 	}
 
 	if fieldsDyn || condsDyn {
-		env.watchRestoreAddFocus()
+		env.watchRestoreFocus()
 	}
 
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
@@ -830,7 +843,7 @@ func mountEditor(
 					if env.addOpen.Peek() {
 						env.closeMenu(false, false)
 					} else {
-						env.openClickMenu(menuTarget{anchor: add}, "", false)
+						env.openClickMenu(menuTarget{anchor: add}, false)
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
@@ -839,10 +852,10 @@ func mountEditor(
 					}
 					switch ev.Key {
 					case ui.KeyDown:
-						env.openClickMenu(menuTarget{anchor: add}, "", false)
+						env.openClickMenu(menuTarget{anchor: add}, false)
 						return true
 					case ui.KeyUp:
-						env.openClickMenu(menuTarget{anchor: add}, "", true)
+						env.openClickMenu(menuTarget{anchor: add}, true)
 						return true
 					}
 					return false
@@ -900,7 +913,7 @@ func mountEditor(
 					return
 				}
 				stamp := env.captureSource()
-				env.emit(nil, env.label(env.labels.Clear, "filterClearAll"), filtercore.ConditionKey{}, stamp)
+				env.emit(nil, env.label(env.labels.Clear, "filterClearAll"), changeFocus{}, stamp)
 			})
 		})
 	})
@@ -922,7 +935,7 @@ func mountEditor(
 		env.condsSnap = nil
 		env.fieldsSnap = nil
 		env.menuOpenConds = nil
-		env.removeBtns = nil
+		env.chips = nil
 		if st.env == env {
 			st.env = nil
 			st.openSignal().Set(false)

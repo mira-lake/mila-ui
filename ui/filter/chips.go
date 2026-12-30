@@ -22,6 +22,24 @@ var chipTransition = &ui.Transition{
 	Pose:      true,
 }
 
+type chipButtons struct {
+	body, remove ui.Element
+}
+
+func (env *filterEnv) registerChip(key filtercore.ConditionKey) *chipButtons {
+	if env.chips == nil {
+		env.chips = make(map[filtercore.ConditionKey]*chipButtons)
+	}
+	buttons := new(chipButtons)
+	env.chips[key] = buttons
+	ui.OnCleanup(func() {
+		if env.chips[key] == buttons {
+			delete(env.chips, key)
+		}
+	})
+	return buttons
+}
+
 type chipSnapshot struct {
 	keys  []string
 	byKey map[string]filtercore.Chip
@@ -79,6 +97,7 @@ func renderFilterChips(env *filterEnv) {
 		}
 		return snap
 	})
+	expandedKey := ui.NewSelector(ui.NewMemo(func() filtercore.ConditionKey { return env.edit.Get().key }))
 	keys := func() []string { return projected.Get().keys }
 	chips.Children(func() {
 		ui.Show(func() bool { return len(keys()) == 0 }, func() {
@@ -151,7 +170,7 @@ func renderFilterChips(env *filterEnv) {
 			editable := func() bool {
 				return env.canChange() && readChip().Editable && !env.isDisabled() && !env.condsPending.Get() && !env.fieldsPending.Get()
 			}
-			expanded := func() bool { return env.edit.Get().key == key }
+			expanded := func() bool { return expandedKey.Is(key) }
 			chip := ui.Row().Style(
 				s.MaxWidth(s.Percent(100)),
 				s.MinWidth(0),
@@ -252,6 +271,7 @@ func renderFilterChips(env *filterEnv) {
 					)
 
 				}
+				buttons := env.registerChip(key)
 				ui.Show(editable, func() {
 					label := func() string {
 						cd := readChip()
@@ -272,7 +292,7 @@ func renderFilterChips(env *filterEnv) {
 						}
 						return s.Of(attrs...)
 					})).Description(func() string { return env.label(nil, "filterChangeValue") })
-					env.bindChip(menuTarget{anchor: chip, trigger: body, key: key})
+					env.bindChip(menuTarget{anchor: chip, key: key}, body, expanded)
 				}, func() {
 					ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(5), s.PaddingEnd(4)).Children(content)
 				})
@@ -288,11 +308,7 @@ func renderFilterChips(env *filterEnv) {
 				}).Description(chipDescription).Style(s.NoShrink(true))
 				removeBtn.Disabled(func() bool { return !env.canChange() || env.condsPending.Get() })
 
-				env.registerRemoveButton(key, removeBtn)
-				ui.OnCleanup(func() {
-					env.unregisterRemoveButton(key, removeBtn)
-				})
-
+				buttons.remove = removeBtn
 				removeBtn.OnKey(repeatActivation)
 				releaseBlocked := mount.GuardTargetRelease(removeBtn, func() func() bool {
 					stamp := env.captureSource()
@@ -319,9 +335,6 @@ func renderFilterChips(env *filterEnv) {
 				removeBtn.OnClick(func() {
 					if releaseBlocked() || !env.canChange() {
 						return
-					}
-					if env.edit.Peek().key == key {
-						env.closeMenu(false, false)
 					}
 					stamp := env.captureSource()
 					cd := projected.Peek().byKey[k]

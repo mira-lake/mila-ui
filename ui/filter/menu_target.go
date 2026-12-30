@@ -4,15 +4,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // A zero key opens the field picker. A chip owns a single value stage.
 type menuTarget struct {
-	anchor  ui.Element
-	trigger ui.Element
-	key     filtercore.ConditionKey
+	anchor ui.Element
+	shown  ui.Reader[bool]
+	key    filtercore.ConditionKey
 }
 
 func (t menuTarget) chip() bool { return t.key.Occurrence > 0 }
@@ -35,51 +33,69 @@ func (env *filterEnv) clearOpen() {
 	env.edit.Set(menuTarget{})
 }
 
-func (env *filterEnv) focusTrigger(target menuTarget) {
+func (env *filterEnv) focusTrigger(key filtercore.ConditionKey) {
 	if env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 		return
 	}
-	if target.chip() && target.trigger.Valid() && env.canEditChip(target.key) {
-		target.trigger.Focus()
-		return
+	if chip := env.chips[key]; chip != nil && chip.body.Valid() {
+		if _, ok := env.editableField(key); ok {
+			chip.body.Focus()
+			return
+		}
 	}
 	if add := env.addSlot.Peek(); add.Valid() {
 		add.Focus()
 	}
 }
 
-func (env *filterEnv) canEditChip(key filtercore.ConditionKey) bool {
-	v, ok := conditionByKey(env.condsSnap, key)
-	if !ok {
-		return false
-	}
+func (env *filterEnv) editableField(key filtercore.ConditionKey) (string, bool) {
 	fc := fieldCatalog(env.fieldsSnap)
 	cc := conditionCatalog(env.condsSnap)
-	_, _, editable := key.ValueContext(&fc, filtercore.FindFieldIndex(&fc, v.Field), &cc)
-	return editable
+	return key.EditableField(&fc, &cc)
 }
 
-func (env *filterEnv) bindChip(target menuTarget) {
-	body := target.trigger
-	env.escape.Bind(body)
-	body.HasPopup(ui.PopupMenu).Expanded(func() bool { return env.edit.Get() == target })
-	open := func() {
-		if env.isAddDisabledNow() || !env.gate.Peek().CanAct() || !env.canChange() {
+// Source watchers run before Show disposes the old button.
+func (env *filterEnv) recoverChipFocus() {
+	key := env.focusedChip
+	if chip := env.chips[key]; chip == nil || !ui.Untrack(chip.body.Focused) {
+		return
+	}
+	if _, ok := env.editableField(key); !ok {
+		env.focusTrigger(filtercore.ConditionKey{})
+	}
+}
+
+func (env *filterEnv) bindChip(target menuTarget, body ui.Element, expanded func() bool) {
+	key := target.key
+	buttons := env.chips[key]
+	buttons.body = body
+	body.OnFocus(func(focused bool) {
+		if focused {
+			env.focusedChip = key
+		} else if env.focusedChip == key {
+			env.focusedChip = filtercore.ConditionKey{}
+		}
+	})
+	ui.OnCleanup(func() {
+		if buttons.body != body {
 			return
 		}
+		buttons.body = ui.Element{}
+		if env.chips[key] == buttons && env.focusedChip == key {
+			env.focusedChip = filtercore.ConditionKey{}
+		}
+	})
+	// Record visibility with the chip so keyboard confirmation does not
+	// depend on the first paint of a newly mounted popup.
+	target.shown = target.anchor.InView(ui.InViewOptions{})
+	env.escape.Bind(body)
+	body.HasPopup(ui.PopupMenu).Expanded(expanded)
+	open := func() {
 		if env.edit.Peek() == target {
 			env.closeMenu(false, true)
 			return
 		}
-		live := readers.UntrackValue(env.readConditions)
-		if !conditionsEqual(live, env.condsSnap) || !fieldsEqual(readers.UntrackValue(env.readFields), env.fieldsSnap) {
-			return
-		}
-		v, ok := conditionByKey(live, target.key)
-		if !ok {
-			return
-		}
-		env.openClickMenu(target, v.Field, false)
+		env.openClickMenu(target, false)
 	}
 	blocked := mount.GuardTargetRelease(body, func() func() bool { return env.captureConditions() })
 	body.OnClick(func() {
@@ -106,14 +122,11 @@ func mountChipMenu(env *filterEnv) {
 		if !target.chip() {
 			return
 		}
-		available := overlay.WatchAnchorWith(target.anchor, overlay.WatchAnchorOptions{
-			Disabled: env.effectiveDisabled,
-			Discard: func() {
-				if env.edit.Peek() == target {
-					env.closeMenu(true, false)
-				}
-			},
+		ui.Watch(target.shown.Get, func(inView, _ bool) {
+			if !inView && env.edit.Peek() == target {
+				env.closeMenu(true, false)
+			}
 		})
-		mountClickMenu(env, target, available)
+		mountClickMenu(env, target, func() bool { return target.anchor.Valid() && target.shown.Peek() && env.gate.Peek().CanAct() })
 	})
 }

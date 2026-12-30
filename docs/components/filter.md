@@ -5,7 +5,7 @@ Choose **Add filter → field → value** to add or replace a filter. To change
 one condition, click its icon or text. Both menu styles open just that
 field's options below the chip, with the current value checked. Choosing a
 different value preserves the condition's position, ID and operator and
-calls `OnChange` once. Choosing the current value just closes the menu.
+calls `OnChange` once. Choosing the current value in a chip menu just closes it.
 The separate × removes the condition.
 
 The gallery exposes three forms sharing the same condition data:
@@ -72,11 +72,12 @@ slice, a function or a reactive list source, including an initially pending
 across unmounts and remounts. Here the conditions signal
 updates the mounted editor. Call `editor.Dismiss()` (or remount via
 `ui.DynamicOn`) when switching datasets or explicitly resetting filters. Accept `OnChange`
-synchronously into host state. It receives a detached **complete snapshot** once
-per value selection, removal or clear. Opening, navigation, typeahead,
+synchronously into host state. It receives a detached **complete snapshot** once per
+committed change. Opening, navigation, typeahead,
 dismissal and external updates never emit. The menu has only transient field
 navigation; an incomplete predicate is never emitted as a committed change.
-Selecting the already selected value is still an explicit selection event.
+Reselecting the current value through **Add filter** still calls `OnChange`.
+Reselecting it through the chip closes the menu without a callback.
 
 The toolbar creates at most one condition per field. Replacing a value preserves
 its condition ID and position. New IDs use the field ID, with a collision-safe

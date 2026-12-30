@@ -316,6 +316,16 @@ func choiceOperand(fields FieldCatalog, index int, f FieldMeta, v Condition) boo
 	return ok && !op.Unary
 }
 
+// EditableField resolves one live chip and its value-taking operator together.
+func (k ConditionKey) EditableField(fields FieldCatalog, conditions ConditionCatalog) (string, bool) {
+	i := k.indexIn(conditions)
+	if i < 0 {
+		return "", false
+	}
+	v := conditions.ConditionAt(i)
+	return v.Field, editableChoice(fields, FindFieldIndex(fields, v.Field), v)
+}
+
 // ValueContext limits an edit to one chip. A zero key uses the Add menu's field rules.
 func (k ConditionKey) ValueContext(fields FieldCatalog, index int, conditions ConditionCatalog) (Condition, int, bool) {
 	if k.Occurrence == 0 {
