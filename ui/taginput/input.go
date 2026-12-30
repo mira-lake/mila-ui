@@ -322,7 +322,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		})
 	})
 
-	if cb != nil {
+	if cb == nil {
+		frame.OnClick(func() { kb.focusEditor() })
+	} else {
 		ownUnavailOrReadOnly := ui.NewMemo(func() bool { return readOnlyMemo.Get() || availability.Get().Hidden })
 		wireSuggestionPopup(c, cb, root, frame, tokens, edits, o.Suggestions, directory,
 			editableMemo, ownUnavailOrReadOnly, func() bool { return kb.composing() }, &kb.escape)

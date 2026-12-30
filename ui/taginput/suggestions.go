@@ -211,12 +211,17 @@ func wireSuggestionPopup(
 		syncHighlight(keys.Peek())
 	}
 
-	cb.input.OnClick(func() {
+	openFromClick := func() {
 		if !cb.open.Peek() && editableMemo.Peek() && edits.completion.Peek() && !composingNow() {
 			cb.start = 0
 			cb.activeKey.Set("")
 			cb.open.Set(true)
 		}
+	}
+	cb.input.OnClick(openFromClick)
+	field.OnClick(func() {
+		cb.input.Focus()
+		openFromClick()
 	})
 
 	cb.input.OnFocus(func(on bool) {

@@ -1572,3 +1572,31 @@ func TestHeldChipDeletionStopsBeforeDraft(t *testing.T) {
 		})
 	}
 }
+
+func TestWrappedTagWhitespaceFocus(t *testing.T) {
+	var state taginput.State
+	values := ui.NewSignalFunc([]string{"release", "web", "design-system", "review", "product"}, slices.Equal)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(250)).Children(func() {
+			taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags"), Suggestions: func() []string { return []string{"next"} }})
+		})
+	}, testkit.WithSize(320, 300))
+	h.SetLocale("en")
+	first := h.MustAccessByRole(ui.RoleButton, "Remove release").Bounds
+	last := h.MustAccessByRole(ui.RoleButton, "Remove product").Bounds
+	if last.Y <= first.Y {
+		t.Fatal("tags did not wrap")
+	}
+	h.ClickAt(ui.Point{X: 245, Y: first.Center().Y})
+	if !h.MustAccessByRole(ui.RoleComboBox, "Tags").Expanded {
+		t.Error("blank click did not open suggestions")
+	}
+	h.Type("next")
+	if state.Draft.Peek() != "next" || len(values.Peek()) != 5 {
+		t.Fatalf("draft=%q tags=%v", state.Draft.Peek(), values.Peek())
+	}
+	h.MustClick("Remove release")
+	if len(values.Peek()) != 4 {
+		t.Fatal("chip click did not remove exactly one tag")
+	}
+}
