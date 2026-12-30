@@ -1582,3 +1582,117 @@ func TestConversationReadingSize(t *testing.T) {
 		}
 	})
 }
+
+func TestMarkdownStreamLatestClickNearEnd(t *testing.T) {
+	d := newMarkdownReaderDemo(15)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(500)).Children(func() { renderMarkdownReader(15, d, true) })
+	}, 560, 460)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d.start()
+	tt.Frame()
+	for range 5 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	if d.StreamScroll.MaxY() <= 0 {
+		t.Fatalf("expected overflowing stream, maxY=%g", d.StreamScroll.MaxY())
+	}
+	center := d.List.Bounds().Center()
+	tt.Wheel(center, 0, -60, false, 0)
+	for range 16 {
+		tt.Advance(120 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	if !d.Done.Get() || !d.Reader.Revealed() {
+		t.Fatalf("stream did not complete: done=%t revealed=%t", d.Done.Get(), d.Reader.Revealed())
+	}
+	pill, ok := tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok {
+		t.Fatal("Latest output button missing before click")
+	}
+
+	// Click Latest output, let the spring glide ~0.8s, then click blank space.
+	tt.ClickAt(pill.Bounds.Center())
+	tt.Advance(800 * time.Millisecond)
+	blank := ui.Point{X: d.List.Bounds().X + d.List.Bounds().W - 24, Y: d.List.Bounds().Y + 24}
+	tt.ClickAt(blank)
+	tt.Advance(200 * time.Millisecond)
+	if _, reappeared := tt.AccessByRole(ui.RoleButton, "Latest output"); reappeared {
+		t.Fatalf("Latest output reappeared after clicking blank area near bottom: y=%g maxY=%g atEnd=%t",
+			d.StreamScroll.Y(), d.StreamScroll.MaxY(), d.List.AtEnd())
+	}
+	if !d.List.AtEnd() {
+		t.Fatalf("expected list to settle at end after click within 2 DIP: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+	}
+
+	// New output after settling at end continues following automatically.
+	d.Source.Set(d.Source.Peek() + "\nTrailing follow line.\n")
+	tt.Advance(time.Second)
+	if !d.List.AtEnd() {
+		t.Fatalf("follow broke after near-end click: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+	}
+
+	// Scrolling back up by 1 DIP uses native AtEnd: appending stays paused and shows Latest output.
+	tt.Wheel(center, 0, -1, true, 0)
+	tt.Frame()
+	if d.List.AtEnd() {
+		t.Fatalf("1 DIP upward wheel stayed at end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown {
+		t.Fatal("Latest output falsely appeared when scrolling up with no new content")
+	}
+	upOneY := d.StreamScroll.Y()
+	d.Source.Set(d.Source.Peek() + "\nextra\n")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.List.AtEnd() || math.Abs(float64(d.StreamScroll.Y()-upOneY)) > 1 {
+		t.Fatalf("1 DIP upward scroll was pulled to end on append: y %g -> %g maxY=%g atEnd=%t", upOneY, d.StreamScroll.Y(), d.StreamScroll.MaxY(), d.List.AtEnd())
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+		t.Fatal("Latest output missing after appending while 1 DIP above bottom")
+	}
+
+	// Clicking Latest output when already within 2 DIP settles immediately without leaving a lingering glide.
+	d.StreamScroll.ScrollTo(0, d.StreamScroll.MaxY()-1)
+	tt.Frame()
+	d.hasNewBelow.Set(true)
+	d.seenSourceLen = len(d.Source.Peek()) - 1
+	tt.Frame()
+	pill, ok = tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok {
+		t.Fatal("Latest output missing at 1 DIP above bottom")
+	}
+	tt.ClickAt(pill.Bounds.Center())
+	tt.ClickAt(blank)
+	tt.Frame()
+	if !d.List.AtEnd() {
+		t.Fatalf("near-end Latest output click did not settle at end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); shown {
+		t.Fatal("Latest output reappeared after near-end Latest output click")
+	}
+
+	// Interrupting a glide far from the bottom still stops and restores Latest output.
+	d.Source.Set(d.Source.Peek() + strings.Repeat("\nAnother trailing line.\n", 18))
+	tt.Frame()
+	tt.Wheel(center, 0, -d.StreamScroll.MaxY(), true, 0)
+	tt.Frame()
+	d.Source.Set(d.Source.Peek() + "\nUnread tail.\n")
+	tt.Frame()
+	pill, ok = tt.AccessByRole(ui.RoleButton, "Latest output")
+	if !ok {
+		t.Fatal("Latest output missing after scrolling to top")
+	}
+	tt.ClickAt(pill.Bounds.Center())
+	tt.Advance(40 * time.Millisecond)
+	tt.ClickAt(blank)
+	tt.Advance(300 * time.Millisecond)
+	if d.List.AtEnd() {
+		t.Fatalf("early mid-glide click should pause instead of jumping to end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
+	}
+	if _, shown := tt.AccessByRole(ui.RoleButton, "Latest output"); !shown {
+		t.Fatal("Latest output did not return after early mid-glide interruption")
+	}
+}

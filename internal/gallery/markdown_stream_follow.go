@@ -65,6 +65,11 @@ type streamPosition struct {
 	size             int
 }
 
+// Within 2 DIP of the end counts as settled for a smooth return to latest.
+func streamNearEnd(atEnd bool, y, maxY float32) bool {
+	return atEnd || maxY <= 0 || y >= maxY-2
+}
+
 func markdownStreamMessage(row ui.ListRow) ui.Element {
 	// List rows meet the scroll clip, so paint the ring inside the row.
 	tokens := theme.TokensOf()
@@ -75,32 +80,34 @@ func markdownStreamMessage(row ui.ListRow) ui.Element {
 func (d *markdownReaderDemo) syncStreamFollow(v streamPosition) {
 	if d.resumingFollow {
 		switch {
-		case v.atEnd || !v.scrolling:
-			target := min(d.resumeTarget, v.max)
-			if v.atEnd || v.max > 0 && v.y >= target-2 {
-				// Hand off to the list as soon as it reaches the end. A
-				// lingering glide must not scroll back to an older offset.
-				d.List.ScrollToEnd()
-				d.seenSourceLen = v.size
-				d.hasNewBelow.Set(false)
-			}
+		case streamNearEnd(v.atEnd, v.y, v.max):
+			// Hand off to the list as soon as it reaches the end. A
+			// lingering glide must not scroll back to an older offset.
+			d.List.ScrollToEnd()
 			d.resumingFollow, d.resumeTarget = false, 0
+			d.hasNewBelow.Set(false)
+			d.seenSourceLen = v.size
+			return
 		case v.max > d.resumeTarget:
 			d.resumeTarget = v.max
-			d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
+			d.StreamScroll.ScrollTo(0, v.max, ui.Smooth)
+			return
+		case v.scrolling:
+			return
 		}
+		d.resumingFollow, d.resumeTarget = false, 0
 	}
-	if v.atEnd || v.max <= 0 {
+	if v.atEnd {
 		d.hasNewBelow.Set(false)
 		d.seenSourceLen = v.size
-	} else if !d.resumingFollow && v.size > d.seenSourceLen {
+	} else if v.size > d.seenSourceLen {
 		d.hasNewBelow.Set(true)
 	}
 }
 
 func (d *markdownReaderDemo) jumpToLatest(reduced bool) {
 	d.hasNewBelow.Set(false)
-	if reduced || d.StreamScroll.MaxY() <= 0 {
+	if reduced || streamNearEnd(d.List.AtEnd(), d.StreamScroll.Y(), d.StreamScroll.MaxY()) {
 		d.resumingFollow = false
 		d.seenSourceLen = len(d.Source.Peek())
 		d.List.ScrollToEnd()
