@@ -591,3 +591,45 @@ func TestArtifactsPanelNarrowSingleClickActivation(t *testing.T) {
 	})
 }
 
+func TestArtifactsPanelNoMatchCopyDistinctFromEmpty(t *testing.T) {
+	data := sampleArtifactsData()
+	state := &threadpanel.ArtifactsState{}
+	opts := threadpanel.ArtifactsOptions{Width: 360}
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 360, 680, "en")
+
+	// Unmatched search query shows "No matching artifacts" rather than "No artifacts yet".
+	if err := tt.Focus("Filter artifacts…"); err != nil {
+		t.Fatalf("focus search: %v", err)
+	}
+	tt.Type("no-match-query")
+	tt.Frame()
+	if !tt.HasText("No matching artifacts") || tt.HasText("No artifacts yet") {
+		t.Fatalf("en unmatched search copy wrong: texts=%v", tt.Texts())
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("未找到匹配的产物") || tt.HasText("暂无产物") {
+		t.Fatalf("zh-Hans unmatched search copy wrong: texts=%v", tt.Texts())
+	}
+
+	// Clearing search restores the list normally.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !tt.HasText("Verification report") {
+		t.Fatalf("clearing search did not restore artifacts: texts=%v", tt.Texts())
+	}
+
+	// Truly empty dataset still uses the empty-panel copy.
+	emptyData := threadpanel.ArtifactsData{}
+	emptyState := &threadpanel.ArtifactsState{}
+	ett := newArtifactsTester(t, emptyState, &emptyData, &opts, theme.AppearanceDark, 360, 680, "en")
+	if !ett.HasText("No artifacts yet") {
+		t.Fatalf("empty dataset missing No artifacts yet: texts=%v", ett.Texts())
+	}
+	ett.SetLocale("zh-Hans")
+	ett.Frame()
+	if !ett.HasText("暂无产物") {
+		t.Fatalf("zh-Hans empty dataset missing 暂无产物: texts=%v", ett.Texts())
+	}
+}

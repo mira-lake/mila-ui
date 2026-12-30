@@ -360,8 +360,8 @@ func TestArtifactsPanelKindFilterSearchAndDeduplication(t *testing.T) {
 	state.Query = "no-such-deliverable-xyz"
 	state.Refresh()
 	tt.Frame()
-	if !tt.HasText("No artifacts yet") {
-		t.Fatalf("expected empty message on unmatched query, texts=%v", tt.Texts())
+	if !tt.HasText("No matching artifacts") {
+		t.Fatalf("expected no-match message on unmatched query, texts=%v", tt.Texts())
 	}
 }
 

@@ -360,6 +360,14 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 		}
 	}
 
+	emptyText := func() string {
+		key := "threadPanelArtifactsEmpty"
+		if len(listSource.Get().ordered) > 0 {
+			key = "threadPanelOverviewNoArtifacts"
+		}
+		return panelTextIn(c, key, nil)
+	}
+
 	hasItems := ui.NewMemo(func() bool { return len(listSnap.Get().items) > 0 })
 	ui.Show(hasItems, func() {
 		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
@@ -374,7 +382,7 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 							}
 							return ""
 						},
-						EmptyMessage:    panelTextLive("threadPanelArtifactsEmpty", nil),
+						EmptyMessage:    emptyText,
 						RevealActions:   true,
 						TrailingWidth:   float32(tw),
 						ActionsWidth:    artifactsRowActionsWidth,
@@ -396,7 +404,7 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 			})
 		})
 	}, func() {
-		renderEmptyPanelState(icons.Files(), i18n.Live(c, "threadPanelArtifactsEmpty"), nil)
+		renderEmptyPanelState(icons.Files(), emptyText, nil)
 	})
 	return hasItems
 }
