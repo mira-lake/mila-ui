@@ -362,6 +362,10 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 		ui.DynamicOn(dotMode.Get, func(mode uint8) {
 			hBtn := renderDotfilesToggle(h, mode == 2, disabled, false)
 			h.click(hBtn, func() {
+				// The toggle is replaced when its mode changes.
+				if hBtn.Focused() {
+					h.focus()
+				}
 				state.showHidden = !state.showHidden
 			})
 		})
@@ -376,7 +380,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 			creating := func() bool { h.view.Get(); return state.create.Open }
 			renderNewFolder := func(isNarrow bool) {
 				label := i18n.Live(c, "pathPickerNewFolder")
-				style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: creating, NoTabStop: true}
+				style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: creating}
 				if kind == browserList {
 					style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, isNarrow
 				}
@@ -479,11 +483,11 @@ func renderPathPickerHelpTip(h *binding, triggerSize float32) ui.Element {
 	return el
 }
 
-func renderDotfilesToggle(h *binding, autoRevealed bool, disabled func() bool, compact bool) ui.Element {
+func renderDotfilesToggle(h *binding, autoRevealed bool, disabled func() bool, popover bool) ui.Element {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	size := button.Compact
-	if compact {
+	if popover {
 		size = button.Mini
 	}
 	hiddenIcon := icons.EyeOff()
@@ -497,7 +501,7 @@ func renderDotfilesToggle(h *binding, autoRevealed bool, disabled func() bool, c
 	}
 	hiddenTip := i18n.Live(c, tipKey)
 	hBtn := button.Button(".", button.Options{Icon: func() *ui.SVG { return hiddenIcon }, Style: button.Style{
-		Variant: button.Quiet, Size: size, Selected: prop.Flag(state.showHidden), NoTabStop: true,
+		Variant: button.Quiet, Size: size, Selected: prop.Flag(state.showHidden), NoTabStop: popover,
 	}}).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus()
 	if disabled != nil {
 		hBtn.Disabled(disabled)

@@ -52,6 +52,10 @@ func TestRefreshKeepsKeyboardFocus(t *testing.T) {
 	var got string
 	h, ready, saves := keyboardBrowser(t, func(e pathpicker.ConfirmEvent) { got = e.Path })
 	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Refresh directory") {
+		t.Fatal("expected focus on refresh")
+	}
 	h.Key(0, ui.KeyEnter)
 	ready()
 	ed, _ := h.AccessByRole(ui.RoleComboBox, "")
@@ -283,6 +287,52 @@ func TestPathInputHeldEscapeInDialog(t *testing.T) {
 			h.Key(0, ui.KeyEscape)
 			if outer.Peek() {
 				t.Fatal("fresh Escape did not close the outer dialog")
+			}
+		})
+	}
+}
+
+func TestDirectoryToolsKeyboard(t *testing.T) {
+	for _, form := range []string{"browser", "dialog"} {
+		t.Run(form, func(t *testing.T) {
+			st := loadedWork(t, pathpicker.Entry{Name: "file.txt"})
+			open := ui.NewSignal(true)
+			opts := pathpicker.Options{Mode: pathpicker.ModeFile, OnCreateDirectory: func(pathpicker.CreateRequest) {}}
+			h := newEnTester(t, func() {
+				if form == "dialog" {
+					pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: opts})
+					return
+				}
+				pathpicker.Browser(st, opts)
+			}, 800, 600)
+			focusOmnibar(t, h)
+			tab := func(mods ui.Modifiers, name string) {
+				t.Helper()
+				h.Key(mods, ui.KeyTab)
+				if !h.Focused(name) {
+					t.Fatalf("expected focus on %q", name)
+				}
+			}
+			tab(0, "Show hidden items")
+			tab(0, "New Folder")
+			h.Key(0, ui.KeyEnter)
+			h.Type("archive")
+			if draft, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || draft.Value != "archive" {
+				t.Fatal("expected an editable folder name")
+			}
+			h.Key(0, ui.KeyEscape)
+			if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused {
+				t.Fatal("expected focus on path after cancel")
+			}
+			tab(0, "Show hidden items")
+			tab(0, "New Folder")
+			tab(ui.Shift, "Show hidden items")
+			h.Key(0, ui.KeySpace)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Hide dotfiles"); !ok {
+				t.Fatal("Space did not reveal hidden files")
+			}
+			if ed, _ := h.AccessByRole(ui.RoleComboBox, ""); !ed.Focused {
+				t.Fatal("hidden files toggle lost focus on replacement")
 			}
 		})
 	}
