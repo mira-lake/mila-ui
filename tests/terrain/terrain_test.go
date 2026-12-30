@@ -372,7 +372,9 @@ func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 	if s.Selected != "hour-16" {
 		t.Fatalf("peak button lost original hour: %q", s.Selected)
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	if s.Selected != "hour-16" {
 		t.Fatal("first Escape from peak button cleared prematurely")
 	}

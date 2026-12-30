@@ -312,7 +312,9 @@ func TestAreaChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 	if s.InspectedID() != "p" {
 		t.Fatal("keyboard did not inspect the first point")
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	if s.InspectedID() != "" || escapes != 0 {
 		t.Fatalf("Escape failed to clear inspection locally: selected %q, host calls %d", s.InspectedID(), escapes)
 	}

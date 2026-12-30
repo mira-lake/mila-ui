@@ -758,7 +758,9 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 	if !tt.HasText("System · 12.0k") {
 		t.Fatal("first grid press required an earlier hover frame")
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRepeat(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
 	tt.Advance(200 * time.Millisecond)
 	if !st.WindowExpanded() || tt.HasText("System · 12.0k") {
 		t.Fatal("Escape did not clear pinned inspection first")

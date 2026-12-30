@@ -177,6 +177,7 @@ func BindAction(el ui.Element, alive *bool, opts ActionOptions, onActivate func(
 // InspectionController wraps metercore.InspectionState with scalar revision
 // signals for fine-grained track, legend, and grid highlights.
 type InspectionController struct {
+	escape           mount.EscapePress
 	core             metercore.InspectionState
 	pinnedGen        *ui.Signal[uint64]
 	hoverFocusGen    *ui.Signal[uint64]
@@ -237,8 +238,12 @@ func (ic *InspectionController) Escape(unavailable func() bool) func(ui.KeyEvent
 		if ev.Mods != 0 || ev.Key != ui.KeyEscape || unavailable() {
 			return false
 		}
+		if ic.escape.Handle(ev) {
+			return true
+		}
 		hadPin := ic.core.HasPinned()
 		if hadPin {
+			ic.escape.Take()
 			ic.core.ClearPinned()
 			ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 		}

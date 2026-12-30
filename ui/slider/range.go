@@ -455,11 +455,11 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 
 			normLow, normHigh := slidercore.NormalizeRange(curLow, curHigh, minVal, maxVal)
 			if knobs[0].Valid() {
-				knobs[0].Range(minVal, maxVal, normLow)
+				knobs[0].Range(minVal, normHigh, normLow)
 				knobs[0].Step(accStep)
 			}
 			if knobs[1].Valid() {
-				knobs[1].Range(minVal, maxVal, normHigh)
+				knobs[1].Range(normLow, maxVal, normHigh)
 				knobs[1].Step(accStep)
 			}
 			group.Repaint()

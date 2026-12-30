@@ -251,6 +251,7 @@ func (in plotInput) bind(area ui.Element) {
 		}
 		move(ev.Window.X, ev.Window.Y, ev.Kind == ui.PointerPress, ev.Kind == ui.PointerRelease, ev.Pointer == ui.PointerTouch)
 	})
+	var escape mount.EscapePress
 	area.OnKey(func(key ui.KeyEvent) bool {
 		if key.Mods != 0 || !available() || !area.Focused() {
 			return false
@@ -266,16 +267,20 @@ func (in plotInput) bind(area ui.Element) {
 			if !held && in.owner.InspectedID() == "" {
 				return false
 			}
+			escape.Take()
 			ev.key = chartcore.KeyEscape
 		case ui.KeySpace, ui.KeyEnter:
 			if key.Key == ui.KeySpace && !in.spark {
 				return true
 			}
-			if in.activate == nil || key.Key == ui.KeyEnter && !in.hasEnterTarget() {
+			if in.activate == nil {
 				return false
 			}
-			if key.Repeat {
+			if mount.RepeatActivation(key) {
 				return true
+			}
+			if key.Key == ui.KeyEnter && !in.hasEnterTarget() {
+				return false
 			}
 			ev.enter = true
 		default:
@@ -291,6 +296,7 @@ func (in plotInput) bind(area ui.Element) {
 		dispatch(ev)
 		return true
 	})
+	escape.Bind(area)
 }
 
 func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled ui.Reader[bool], paint *lineChartPaint, reading func() string) {
