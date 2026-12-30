@@ -703,6 +703,19 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 
 	root := panelchrome.PanelFrame()
 	gate := overlay.TrackAvailability(root, nil, nil)
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if !isSaveShortcut(k) {
+			return false
+		}
+		d := panelchrome.PeekPtr(doc)
+		return handleSaveShortcut(
+			c, gate, o.OnSave, d.ready(), readers.PeekBool(o.ReadOnly) || d != nil && d.ReadOnly, resolveDocumentKind(d),
+			state.save.queue, state.inputPending(), func(key docSyncKey) {
+				state.saveDocument(&o, key)
+				state.Refresh()
+			},
+		)
+	})
 	state.reveal.bindHost(c, tokens, gate)
 	rootPath, scope := o.RootPath, o.ScopeKey
 	state.save.bindHost(gate, &state.updates, true, prefs, o.ReadOnly, o.OnSave, func(key docSyncKey, receipt bool) (*Document, bool) {

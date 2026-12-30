@@ -367,6 +367,15 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		cmdShiftAlt := k.Mods == ui.Cmd|ui.Shift|ui.Alt || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl|ui.Shift|ui.Alt)
 
 		switch {
+		case isSaveShortcut(k):
+			snap := snapMemo.Peek()
+			return snap != nil && handleSaveShortcut(
+				c, gate, o.OnSave, snap.data.Document.ready(), snap.readOnly, snap.kind,
+				state.save.queue, state.inputPending(), func(key docSyncKey) {
+					state.saveDocument(key, o.OnSave)
+					state.Refresh()
+				},
+			)
 		case cmdMod && k.Key == ui.KeyP:
 			snap := snapMemo.Peek()
 			if !snap.wide && snap.data.Document == nil && len(snap.data.Tree) == 0 {

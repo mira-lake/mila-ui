@@ -251,6 +251,32 @@ func (s *State) saveEditor() saveEditor {
 	return saveEditor{code: &s.Code, md: &s.Markdown, edits: &s.fileEdits}
 }
 
+func isSaveShortcut(k ui.KeyEvent) bool {
+	return k.Key == ui.KeyS && (k.Mods == ui.Cmd || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl))
+}
+
+func handleSaveShortcut(
+	c *ui.Context,
+	gate *overlay.AvailabilityGate,
+	onSave func(SaveRequest, func(string, error)),
+	ready, readOnly bool,
+	kind Kind,
+	queue *saveSession,
+	inputPending bool,
+	trigger func(docSyncKey),
+) bool {
+	if a := gate.Peek(); a.Hidden || a.Disabled || c.FocusInOverlay() || onSave == nil {
+		return false
+	}
+	if !ready || readOnly || kind == KindBinary || queue == nil || queue.reload || !queue.hasDocument() {
+		return false
+	}
+	if !inputPending && queue.editorDirty() {
+		trigger(queue.key)
+	}
+	return true
+}
+
 func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string, error))) {
 	if !s.inputPending() {
 		s.save.submit(key, explicitSave, send)

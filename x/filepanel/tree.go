@@ -92,7 +92,13 @@ func renderFilesTreePane(
 				Size:        button.Small,
 			})
 			searchEl = field.OnKey(func(k ui.KeyEvent) bool {
-				if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter || !field.Focused() || field.Composing() {
+				if !field.Focused() {
+					return false
+				}
+				if field.Composing() {
+					return isSaveShortcut(k)
+				}
+				if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyEnter {
 					return false
 				}
 				return filetreecore.EnterResults(&state.Tree, tree.ID(), k.Key == ui.KeyEnter, k.Repeat)
