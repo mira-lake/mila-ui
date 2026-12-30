@@ -612,6 +612,10 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			tt.SetLocale(lang)
 			tt.Frame()
 
+			for _, key := range []string{"TryOnRadiusLabel", "TryOnMaterialLabel", "TryOnTintLabel", "TryOnLayoutLabel"} {
+				assertRecessedTrack(t, tt, foundationCopy(lang, key))
+			}
+
 			// All 4 Light presets, 4 Dark presets, and Pure Black (OLED) must render side by side.
 			for _, hex := range []string{"#f7f6f2", "#f3f1ec", "#eaeff5", "#fffcf0", "#1e1e1c", "#0e0e10", "#1a1917", "#11161d", "#000000"} {
 				if !tt.HasText(hex) {

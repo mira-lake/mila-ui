@@ -9,6 +9,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func assertRecessedTrack(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	// The comparison card also contains a clipped copy of the same group.
+	for _, group := range tt.AccessAll() {
+		if group.Role != ui.RoleRadioGroup || group.Name != label || group.Bounds.W == 0 {
+			continue
+		}
+		r := group.Bounds
+		img := tt.Image()
+		x, y := int(r.Center().X), int(r.Y)
+		if track, host := img.RGBAAt(x, y+2), img.RGBAAt(x, y-2); track.R >= host.R {
+			t.Errorf("%q track %v should be darker than card %v at %v", label, track, host, r)
+		}
+		return
+	}
+	t.Fatalf("missing visible segment group %q", label)
+}
+
 func TestBrowserHomeOverviewComparisonAndNavigation(t *testing.T) {
 	s := New()
 	defer s.Close()
@@ -69,6 +87,7 @@ func TestBrowserHomeOverviewComparisonAndNavigation(t *testing.T) {
 		y := int(slider.Bounds.Y + slider.Bounds.H/2)
 		return img.RGBAAt(int(slider.Bounds.X+32), y).R, img.RGBAAt(int(slider.Bounds.X+slider.Bounds.W-32), y).R
 	}
+	assertRecessedTrack(t, tt, galleryText("zh-Hans", "homeRange"))
 	lightR, darkR := sample()
 	if lightR <= darkR || darkR == 0 {
 		t.Fatalf("light/dark comparison pixels unexpected: light=%v dark=%v", lightR, darkR)

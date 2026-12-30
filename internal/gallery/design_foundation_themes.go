@@ -404,7 +404,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					}
 				}, segmented.Options{
 					Label: liveFoundation("TryOnRadiusLabel"),
-					Size:  button.Small,
+					Size:  button.Small, Recessed: true,
 					OnChange: func(id string) {
 						s.setRadiusStyle(foundationRadiusFromID(id))
 					},
@@ -427,7 +427,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					}
 				}, segmented.Options{
 					Label: liveFoundation("TryOnMaterialLabel"),
-					Size:  button.Small,
+					Size:  button.Small, Recessed: true,
 					OnChange: func(id string) {
 						if id == "translucent" {
 							s.setPanelMaterial(uitheme.PanelTranslucent)
@@ -450,7 +450,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					}
 				}, segmented.Options{
 					Label: liveFoundation("TryOnTintLabel"),
-					Size:  button.Small,
+					Size:  button.Small, Recessed: true,
 					OnChange: func(id string) {
 						s.setAppearanceTint(foundationTintFromID(id))
 					},
@@ -467,7 +467,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 						}
 					}, segmented.Options{
 						Label: liveFoundation("TryOnLayoutLabel"),
-						Size:  button.Small,
+						Size:  button.Small, Recessed: true,
 					}).Key("layout-seg")
 				})
 			})

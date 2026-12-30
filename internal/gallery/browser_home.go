@@ -269,7 +269,7 @@ func homeActivity(period *ui.Signal[string], points *ui.Signal[bool], plot, peer
 					{ID: "week", Label: galleryText(c.Locale(), "homeWeek")},
 					{ID: "all", Label: galleryText(c.Locale(), "homePeriod")},
 				}
-			}, segmented.Options{Label: browserLabel("homeRange"), Size: button.Small})
+			}, segmented.Options{Label: browserLabel("homeRange"), Size: button.Small, Recessed: true})
 			ui.Spacer()
 			ui.Text(browserLabel("homePoints")).Style(paintutil.SecondaryCaption(t))
 			toggle.Switch(points, toggle.SwitchOptions{Label: browserLabel("homePoints")})
