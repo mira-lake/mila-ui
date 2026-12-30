@@ -142,8 +142,9 @@ var reelPickerTriggerBase = s.Of(
 )
 
 // DateReelPicker renders a native popup trigger button paired with a PopoverBase
-// hosting DateReel. Opening seeds the draft from value; Cancel, Escape, and
-// outside clicks close without mutating value and restore focus to the trigger.
+// hosting DateReel. Opening seeds the draft from value. Cancel and Escape
+// dismiss the popup and refocus the trigger. An outside press can focus its
+// target. All three dismissals leave value unchanged.
 // A nil state uses component-local fallback state scoped to the mounted picker.
 // A nil value uses component-local committed state scoped to the mounted picker
 // so callback-only usage retains confirmed moments.
