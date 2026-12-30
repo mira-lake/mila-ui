@@ -215,17 +215,21 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 	}, func() *ui.SVG { return readIcon(item().Read) }, noIntent)
 	bindActivate(mark, true, func() uint64 {
 		return v.state.snapshot.Peek().rows[r.id].readRevision
-	}, canAct(mark), func() {
+	}, canAct(mark), v.clicks.Guard(mark, rowActionKey{rowKey: r.key}, func() bool {
 		if current, ok := v.state.visible(r); ok && !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Read: !current.Read})
+			return true
 		}
-	})
+		return false
+	}))
 	dismiss := icon(func() string { return v.labels.Get().dismiss }, icons.X, noIntent)
-	bindActivate(dismiss, true, nil, canAct(dismiss), func() {
+	bindActivate(dismiss, true, nil, canAct(dismiss), v.clicks.Guard(dismiss, rowActionKey{rowKey: r.key, remove: true}, func() bool {
 		if !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Remove: true})
+			return true
 		}
-	})
+		return false
+	}))
 	row.view = icon(func() string {
 		if action := item().Action; action != "" {
 			return action

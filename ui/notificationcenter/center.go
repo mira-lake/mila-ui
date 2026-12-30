@@ -179,6 +179,11 @@ func Center(state *State, o Options) ui.Element {
 	return tr.anchor
 }
 
+type rowActionKey struct {
+	rowKey string
+	remove bool
+}
+
 type inbox struct {
 	state                    *State
 	opts                     Options
@@ -188,6 +193,7 @@ type inbox struct {
 	live                     func() bool
 	anchor, filter, viewport ui.Element
 	rows                     map[*rowState]*rowView
+	clicks                   mount.RowClicks[rowActionKey]
 	scroll                   *ui.ScrollState
 	reveal                   *rowState
 	follow                   *ui.FrameLoop
