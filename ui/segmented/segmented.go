@@ -3,6 +3,7 @@ package segmented
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -375,6 +376,14 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 
 	slots := make(map[string]ui.Element)
 	radios := make(map[string]ui.Element)
+	if writable && options.Live != nil {
+		ui.Watch(st.tableVer.Get, func(_, _ uint64) {
+			if !avail.Peek().Disabled {
+				tbl := st.peekTable()
+				choiceface.HandoffDisabledRadio(tbl.order, radios, func(id string) bool { return tbl.list[tbl.byID[id]].Disabled })
+			}
+		})
+	}
 	motionState := newThumbMotion(group, slots)
 
 	var pressCancelGen uint64
