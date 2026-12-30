@@ -202,6 +202,9 @@ func bindReelDrumKeys(
 	abortDrag func() bool,
 ) {
 	drum.OnKey(func(ev ui.KeyEvent) bool {
+		if mount.RepeatEnter(ev) {
+			return true
+		}
 		sn := ctrl.snapMemo.Peek()
 		if sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {
 			return false

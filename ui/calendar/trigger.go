@@ -149,6 +149,7 @@ func mountDateTrigger(
 					return current == open && closed == epoch
 				}
 			})
+			anchor.OnKey(mount.RepeatActivation)
 			anchor.OnClick(func() {
 				if !blocked() && triggerEnabled() && onToggle != nil {
 					onToggle()

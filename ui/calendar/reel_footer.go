@@ -412,6 +412,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 }
 
 func (ctrl *reelCardCtrl) bindGuardedFooterClick(btn ui.Element, capture func() func() bool, run func(*reelCardSnap)) {
+	btn.OnKey(mount.RepeatActivation)
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
 			return func() bool { return false }
