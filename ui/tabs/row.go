@@ -113,6 +113,16 @@ func renderTabRow(st *tabsState, key string) {
 	primaryForID := row.id != "" && key == "tab:"+row.id
 	if primaryForID {
 		st.tabRows[row.id] = row
+		if st.searchOpts != nil && !st.hasAdd {
+			// Let the strip focus a replacement tab before falling back to search.
+			handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
+				if !st.inputEnabled() {
+					return nil
+				}
+				return []ui.Element{st.searchTriggerEl}
+			}}
+			handoff.Watch(row.tab)
+		}
 		if panel := st.panelElems[row.id]; panel.Valid() && row.tab.Valid() {
 			row.tab.Controls(panel)
 		}

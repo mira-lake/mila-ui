@@ -119,3 +119,30 @@ func TestSearchClickDuringOtherTabUpdate(t *testing.T) {
 		t.Fatalf("selected %q", selected.Peek())
 	}
 }
+
+func TestLastTabRemovalReturnsFocusToSearch(t *testing.T) {
+	for _, overflow := range []tabs.TabOverflowMode{tabs.TabOverflowScroll, tabs.TabOverflowCompress} {
+		rows := ui.NewSignalFunc(gestureItems()[:2], nil)
+		selected := ui.NewSignal("a")
+		h := searchFromBefore(t, func() {
+			tabs.Tabs(selected, rows, tabs.Options{
+				Overflow: overflow,
+				OnClose:  func(string) { rows.Set(rows.Peek()[1:]) },
+				Search:   &tabs.TabSearchOptions{Label: prop.Str("Find"), EnableShortcut: true},
+			})
+		})
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyDelete)
+		if !h.Focused("Bravo") {
+			t.Fatalf("overflow=%v: search took focus from the remaining tab", overflow)
+		}
+		h.Key(0, ui.KeyDelete)
+		if len(rows.Peek()) != 0 || !h.MustAccessByRole(ui.RoleButton, "Find").Focused {
+			t.Fatalf("overflow=%v: closing the last tab did not focus search", overflow)
+		}
+		h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+		if !h.MustAccessByRole(ui.RoleTextField, "Find").Focused {
+			t.Fatalf("overflow=%v: search shortcut did not focus the field", overflow)
+		}
+	}
+}
