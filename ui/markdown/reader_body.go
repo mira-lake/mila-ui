@@ -388,7 +388,7 @@ func (m *readerBodyMount) buildFindBarSlot() {
 	readers.WatchBool(find.st.findOpenSignal().Get, func(open, wasOpen bool) {
 		if wasOpen && !open && find.isCurrentOwner() && find.bar.Valid() && ui.Untrack(find.bar.FocusWithin) && find.canFocus() {
 			if root, _ := m.currentView(); root.Valid() {
-				root.Focus(ui.FocusOptions{PreventScroll: true})
+				readerFocusTarget(root).Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		}
 	})

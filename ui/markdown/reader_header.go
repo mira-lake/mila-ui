@@ -75,7 +75,7 @@ func (m *readerBodyMount) buildHeader() {
 				handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
 					if m.find.canFocus() && ui.Untrack(m.readStreaming) {
 						if v := st.viewSignal().Peek(); v != nil {
-							return []ui.Element{v.Element}
+							return []ui.Element{readerFocusTarget(v.Element)}
 						}
 					}
 					return nil

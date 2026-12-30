@@ -87,12 +87,17 @@ func TestFindNavigationFocus(t *testing.T) {
 }
 
 func TestFenceRemovalFocus(t *testing.T) {
+	t.Run("copy only", func(t *testing.T) { testFenceRemovalFocus(t, false) })
+	t.Run("with find", func(t *testing.T) { testFenceRemovalFocus(t, true) })
+}
+
+func testFenceRemovalFocus(t *testing.T, find bool) {
 	var st markdown.State
 	src := ui.NewSignal("~~~go\nfirst\n~~~")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			ui.Button("Before").AutoFocus()
-			markdown.Reader(&st, src, markdown.ReaderOptions{CopyCode: true, Find: true, Height: 145})
+			markdown.Reader(&st, src, markdown.ReaderOptions{CopyCode: true, Find: find, Height: 145})
 			ui.Button("After")
 		})
 	})
@@ -113,6 +118,9 @@ func TestFenceRemovalFocus(t *testing.T) {
 		t.Fatal("Tab did not continue past reader")
 	}
 
+	if !find {
+		return
+	}
 	src.Set("~~~go\nsecond\n~~~")
 	h.SettleFrames(4)
 	h.MustClick("Find in document")
