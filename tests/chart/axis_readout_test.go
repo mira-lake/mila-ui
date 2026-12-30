@@ -273,6 +273,7 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 	}
 	v, _ = tt.Find("Output")
 	value, ok = tt.Find("42")
+	x = v.X + v.W/2
 	if !ok || x < v.X || x > value.X+value.W {
 		t.Fatalf("click x %g must fall inside the moved readout row from %+v to %+v", x, v, value)
 	}

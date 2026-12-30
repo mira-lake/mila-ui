@@ -558,3 +558,134 @@ func TestLineChartRemovalDuringInspection(t *testing.T) {
 		t.Fatalf("inspected=%q events=%q", state.InspectedID(), events)
 	}
 }
+
+func inspectionPlot(t *testing.T, reduced bool) (*ui.Tester, *chart.LineChartState, ui.Rect) {
+	t.Helper()
+	var s chart.LineChartState
+	var snap chart.LineChartSnapshot
+	for i := range 24 {
+		id := fmt.Sprint(i)
+		snap.Points = append(snap.Points, chart.LineChartPoint{ID: id, Label: id, X: float64(i)})
+	}
+	for k := range 3 {
+		values := make([]float64, 24)
+		for i := range values {
+			values[i] = float64(20 + k*30 + i%5)
+		}
+		values[15] = math.NaN()
+		snap.Series = append(snap.Series, chart.LineChartSeries{ID: fmt.Sprint(k), Label: fmt.Sprint(k), Values: values})
+	}
+	if err := s.Replace(snap); err != nil {
+		t.Fatal(err)
+	}
+	build := func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Inspection"), HideLegend: true, Height: 260})
+	}
+	newView := newPlotTester
+	if reduced {
+		newView = newReducedPlotTester
+	}
+	tt := newView(t, build, 820, 400)
+	tt.Advance(time.Second)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Inspection")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	return tt, &s, plot.Bounds
+}
+
+func TestTrendReadoutSweep(t *testing.T) {
+	tt, s, r := inspectionPlot(t, true)
+	gap := (r.W - 8) * .028
+	left := false
+	for _, step := range []int{1, -1} {
+		flips := 0
+		if step < 0 {
+			tt.PressButton(ui.Point{X: r.X + .975*r.W, Y: r.Y + r.H/2}, 0, 1)
+		}
+		for j := range 24 {
+			i := j
+			if step < 0 {
+				i = 23 - j
+			}
+			x := r.X + r.W*(.025+.95*float32(i)/23)
+			// Cross the midpoint by just two pixels on the forward pass.
+			pointerX := x
+			if step > 0 && (i == 11 || i == 12) {
+				pointerX = r.X + r.W/2 + float32(2*i-23)
+			}
+			tt.MoveTo(ui.Point{X: pointerX, Y: r.Y + r.H/2})
+			panel, ok := tt.AccessByRole(ui.RoleScroll, "")
+			b := panel.Bounds
+			if !ok || s.InspectedID() != fmt.Sprint(i) || math.Abs(float64(b.Y-r.Y-4)) > 1 {
+				t.Fatalf("point %d selected %q panel %v in %v", i, s.InspectedID(), b, r)
+			}
+			if left != (b.X < x) {
+				left = !left
+				flips++
+			}
+			d := b.X - x
+			if left {
+				d = x - b.X - b.W
+			}
+			if math.Abs(float64(d-gap)) > 1 || flips > 1 || step > 0 && i <= 12 && left || pending(tt) {
+				t.Fatalf("point %d step %d gap %v want %v flips %d panel %v pending %v", i, step, d, gap, flips, b, pending(tt))
+			}
+		}
+	}
+	tt.ReleaseButton(ui.Point{X: r.X + .025*r.W, Y: r.Y + r.H/2}, 0)
+}
+
+func TestTrendReadoutKeyboardRetarget(t *testing.T) {
+	tt, s, r := inspectionPlot(t, false)
+	x := func(i int) float32 { return r.X + r.W*(.025+.95*float32(i)/23) }
+	gap := (r.W - 8) * .028
+	read := func(i int) ui.Rect {
+		t.Helper()
+		panel, ok := tt.AccessByRole(ui.RoleScroll, "")
+		if !ok || s.InspectedID() != fmt.Sprint(i) {
+			t.Fatalf("want %d got %q panel %v", i, s.InspectedID(), panel.Bounds)
+		}
+		return panel.Bounds
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	if b := read(0); math.Abs(float64(b.X-x(0)-gap)) > 1 || pending(tt) {
+		t.Fatalf("initial placement %v pending %v", b, pending(tt))
+	}
+	tt.Key(0, ui.KeyRight)
+	first := read(1)
+	tt.Advance(16 * time.Millisecond)
+	mid := read(1)
+	if first.X < x(1)+9 || mid.X <= first.X || mid.X >= x(1)+gap || mid.Y != first.Y {
+		t.Fatalf("first %v mid %v target %v", first, mid, x(1)+gap)
+	}
+	tt.Key(0, ui.KeyRight)
+	if b := read(2); b.X < x(2)+9 {
+		t.Fatalf("retarget covered the inspected point: %v", b)
+	}
+	tt.Advance(theme.DurationPress)
+	if b := read(2); math.Abs(float64(b.X-x(2)-gap)) > 1 || pending(tt) {
+		t.Fatalf("retarget did not settle: %v pending %v", b, pending(tt))
+	}
+	s.Inspect("17")
+	tt.Frame()
+	tt.Key(0, ui.KeyRight)
+	if b := read(18); math.Abs(float64(x(18)-b.X-b.W-gap)) > 1 || pending(tt) {
+		t.Fatalf("side switch did not snap: %v", b)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if b := read(17); b.X+b.W > x(17)-9 {
+		t.Fatalf("flipped back at the boundary: %v", b)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if pending(tt) {
+		t.Fatal("hidden readout still animating")
+	}
+	s.Inspect("17")
+	tt.Frame()
+	if b := read(17); math.Abs(float64(b.X-x(17)-gap)) > 1 {
+		t.Fatalf("reopened on the wrong side: %v", b)
+	}
+}

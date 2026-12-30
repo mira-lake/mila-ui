@@ -90,67 +90,6 @@ func gapSnapshot(n, count int) TrendSnapshot {
 	return d
 }
 
-func gapReadout(t testing.TB) (*TrendReadoutIndex, func()) {
-	var s TrendState
-	if _, err := s.Replace(gapSnapshot(4096, 16), false); err != nil {
-		t.Fatal(err)
-	}
-	xs, _ := s.XPositions()
-	var idx TrendReadoutIndex
-	w := float32(400)
-	return &idx, func() {
-		w = 801 - w
-		idx.Place(&s, &s, nil, xs, NewLinear(0, 2), 0, w, 120, Rect{W: w, H: 120}, 80, 40, 10, nil)
-	}
-}
-
-func TestReadoutGapReuse(t *testing.T) {
-	idx, rebuild := gapReadout(t)
-	rebuild()
-	rebuild()
-	first := &idx.gapXs[0]
-	rebuild()
-	if len(idx.gapXs) != 32768 || &idx.gapXs[0] != first {
-		t.Errorf("gap storage replaced, gaps %d", len(idx.gapXs))
-	}
-}
-
-func BenchmarkReadoutGapReuse(b *testing.B) {
-	_, rebuild := gapReadout(b)
-	rebuild()
-	for b.Loop() {
-		rebuild()
-	}
-}
-
-func TestIdleReadoutReleasesSnapshot(t *testing.T) {
-	var s TrendState
-	var idx TrendReadoutIndex
-	place := func() {
-		xs, _ := s.XPositions()
-		idx.Place(&s, &s, s.AreaGeometry(AreaStacked), xs, NewLinear(0, 2), 0, 400, 120, Rect{W: 400, H: 120}, 80, 40, 10, nil)
-	}
-	if _, err := s.Replace(gapSnapshot(4096, 2), false); err != nil {
-		t.Fatal(err)
-	}
-	place()
-	idx.DiscardStale(&s, s.AreaGeometry(AreaStacked))
-	if !idx.valid {
-		t.Fatal("discarded current snapshot")
-	}
-	if _, err := s.Replace(sampleTrendSnapshot(), false); err != nil {
-		t.Fatal(err)
-	}
-	idx.DiscardStale(&s, s.AreaGeometry(AreaStacked))
-	if idx.valid || idx.key.geometry != nil || idx.key.firstX != nil {
-		t.Error("retained old snapshot")
-	}
-	place()
-	if !idx.valid || idx.key.count != 3 {
-		t.Error("failed to rebuild")
-	}
-}
-
 func TestTrendMotionShrinksAfterFiltering(t *testing.T) {
 	var m TrendMotionState
 	for _, n := range []int{8192, 8} {
@@ -178,28 +117,4 @@ func BenchmarkTrendMotionShrink(b *testing.B) {
 		m.retarget(small, xs[:8], NewLinear(0, 2), nil, 1, false)
 	}
 	b.ReportMetric(float64(cap(m.Series[0].To)+cap(m.Series[0].From)+cap(m.previous)), "retained-points")
-}
-
-func BenchmarkIdleReadout(b *testing.B) {
-	var s, next TrendState
-	if _, err := s.Replace(gapSnapshot(4096, 2), false); err != nil {
-		b.Fatal(err)
-	}
-	if _, err := next.Replace(sampleTrendSnapshot(), false); err != nil {
-		b.Fatal(err)
-	}
-	xs, _ := s.XPositions()
-	g, g2 := s.AreaGeometry(AreaStacked), next.AreaGeometry(AreaStacked)
-	var idx TrendReadoutIndex
-	for b.Loop() {
-		idx.Place(&s, &s, g, xs, NewLinear(0, 2), 0, 400, 120, Rect{W: 400, H: 120}, 80, 40, 10, nil)
-		idx.DiscardStale(&next, g2)
-	}
-	var bytes int
-	if old := idx.key.geometry; old != nil {
-		for i := range old.Low {
-			bytes += 8 * (len(old.Low[i]) + len(old.High[i]))
-		}
-	}
-	b.ReportMetric(float64(bytes), "retained-matrix-bytes")
 }

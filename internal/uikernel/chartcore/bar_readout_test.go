@@ -27,45 +27,28 @@ func sampleBarInputs() ([]BarCategory, []TrendSeries, []BarTarget) {
 	return cats, series, targets
 }
 
-func TestTrendReadoutProtectsNearbyGapsAndCurves(t *testing.T) {
-	var s TrendState
-	data := TrendSnapshot{
-		Points: []TrendPoint{{ID: "a"}, {ID: "b", X: 1}, {ID: "c", X: 2}, {ID: "d", X: 3}, {ID: "e", X: 4}},
-		Series: []TrendSeries{{ID: "s", Values: []float64{5, 5, 5, math.NaN(), 5}}},
-	}
-	if _, err := s.Replace(data, false); err != nil {
-		t.Fatal(err)
-	}
-	plot := Rect{W: 800, H: 200}
-	xs := []float32{.1, .25, .4, .55, .9}
-	anchors, points := CollectTrendReadoutPoints(nil, nil, &s, nil, xs, NewLinear(0, 10), 2, plot.W, plot.H)
-	panel := PlaceTrendReadout(plot, 184, 112, xs[2]*plot.W, anchors, points)
-	if x := xs[3] * plot.W; panel.X <= x && x <= panel.X+panel.W {
-		t.Fatalf("readout %+v covered the break at %g", panel, x)
-	}
-	// Each corner contains a sample. Keep the two approaching curves
-	// around the crosshair visible when some overlap is inevitable.
-	points = []Point2D{{X: 60, Y: 100}, {X: 340, Y: 98}, {X: 460, Y: 102}, {X: 740, Y: 100}}
-	panel = PlaceTrendReadout(plot, 184, 112, 400, anchors, points)
-	if panel.X < 460 && panel.X+panel.W > 340 {
-		t.Fatalf("readout %+v obscured the neighboring curves", panel)
+func TestTrendReadoutSideAndClearance(t *testing.T) {
+	var p TrendReadout
+	plot := Rect{W: 800, H: 240}
+	// Keep the crosshair and its markers clear. Neighboring samples and
+	// breaks may sit under the panel so they never push it to a corner.
+	for i, x := range []float32{400, 593, 594, 593, 594, 207, 206} {
+		box := p.Place(plot, 184, 112, x, []float32{10, 90, 200})
+		if p.Left != (i >= 2 && i <= 5) || box.Y != 0 {
+			t.Fatalf("at %v got %v", x, box)
+		}
 	}
 }
 
-func TestTrendReadoutGapNeedsVisibleNeighbor(t *testing.T) {
-	var s TrendState
-	data := sampleTrendSnapshot()
-	data.Series = data.Series[:1]
-	for _, v := range []float64{100, 0, 10} {
-		data.Series[0].Values = []float64{100, math.NaN(), v}
-		if _, err := s.Replace(data, false); err != nil {
-			t.Fatal(err)
-		}
-		xs, _ := s.XPositions()
-		_, points := CollectTrendReadoutPoints(nil, nil, &s, nil, xs, NewLinear(0, 10), 1, 800, 200)
-		hasGap := len(points) > 0 && math.IsNaN(float64(points[0].Y))
-		if hasGap != (v <= 10) {
-			t.Fatalf("gap next to %g produced %v", v, points)
+func TestTrendReadoutNarrow(t *testing.T) {
+	var p TrendReadout
+	plot := Rect{X: 4, Y: 4, W: 240, H: 220}
+	for _, tc := range []struct{ x, y, wantX, wantY float32 }{
+		{100, 20, 60, 144}, {148, 190, 4, 4}, {48, 20, 60, 4},
+	} {
+		got := p.Place(plot, 184, 80, tc.x, []float32{tc.y})
+		if got != (Rect{X: tc.wantX, Y: tc.wantY, W: 184, H: 80}) {
+			t.Fatalf("at (%v,%v) got %v", tc.x, tc.y, got)
 		}
 	}
 }
@@ -523,14 +506,14 @@ func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
 		t.Fatalf("wrapping height (%g) should exceed non-wrapping height (%g)", hWrap, hWide)
 	}
 
-	// PlaceTrendReadout stays inside avail and avoids anchor/crosshair.
+	// TrendReadout.Place stays inside avail and avoids anchor/crosshair.
 	avail := Rect{X: 4, Y: 4, W: 300, H: 180}
-	pos := PlaceTrendReadout(avail, 120, 70, 220, []float32{40}, []Point2D{{X: 220, Y: 40}, {X: 50, Y: 140}})
+	pos := new(TrendReadout).Place(avail, 120, 70, 220, []float32{40})
 	if pos.X < avail.X || pos.Y < avail.Y || pos.X+pos.W > avail.X+avail.W || pos.Y+pos.H > avail.Y+avail.H {
-		t.Fatalf("PlaceTrendReadout escaped avail: %+v", pos)
+		t.Fatalf("TrendReadout.Place escaped avail: %+v", pos)
 	}
 	if pos.X+pos.W > 220 {
-		t.Fatalf("PlaceTrendReadout should flip left of right-half anchor: %+v", pos)
+		t.Fatalf("TrendReadout.Place should flip left of right-half anchor: %+v", pos)
 	}
 
 	// PlaceBarFloatingReadout vertical & horizontal & docking.

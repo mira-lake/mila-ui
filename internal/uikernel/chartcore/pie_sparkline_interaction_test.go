@@ -665,11 +665,13 @@ func TestHotPathsZeroAllocations(t *testing.T) {
 
 	avail := Rect{X: 4, Y: 4, W: 300, H: 180}
 	anchors := []float32{40, 90}
-	curves := []Point2D{{X: 20, Y: 40}, {X: 150, Y: 80}, {X: 260, Y: 30}}
+	var panel TrendReadout
+	var x float32
 	if n := testing.AllocsPerRun(100, func() {
-		_ = PlaceTrendReadout(avail, 120, 60, 150, anchors, curves)
+		x = 300 - x
+		_ = panel.Place(avail, 120, 60, x, anchors)
 	}); n != 0 {
-		t.Errorf("PlaceTrendReadout allocated %g times", n)
+		t.Errorf("TrendReadout.Place allocated %g times", n)
 	}
 
 	barTops := []BarFootprint{{XLo: 0.1, XHi: 0.3, YHi: 0.8}, {XLo: 0.6, XHi: 0.9, YHi: 0.3}}
@@ -722,11 +724,10 @@ func TestHotPathsZeroAllocations(t *testing.T) {
 	}
 
 	ancBuf := make([]float32, 0, 8)
-	crvBuf := make([]Point2D, 0, 16)
 	if n := testing.AllocsPerRun(100, func() {
-		ancBuf, crvBuf = CollectTrendReadoutPoints(ancBuf, crvBuf, &ts, nil, txs, ty, 0, 200, 100)
+		ancBuf = tm.CollectSampledAnchors(ancBuf, 0, 1, 100)
 	}); n != 0 {
-		t.Errorf("CollectTrendReadoutPoints allocated %g times", n)
+		t.Errorf("CollectSampledAnchors allocated %g times", n)
 	}
 
 	crossBuf := make([]Span, 0, 8)

@@ -230,6 +230,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				}
 				guard = bindTrendMotion(area, effDisabled, reduced, pace, func() {
 					paint.core.StopMotion()
+					paint.readout.started = time.Time{}
 					start.clear()
 					if animatingReadout {
 						animatingReadout = false
@@ -237,15 +238,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 				})
 				advanceReadout := func() {
-					sel := s.core.SelectedIndex()
-					if sel >= 0 && paint.core.AnimatesSelected(sel) {
-						q := effectiveProgress(c.Now())
-						animatingReadout = q < 1
-						readoutTick.Set(readoutTick.Peek() + 1)
-					} else if animatingReadout {
-						animatingReadout = false
-						readoutTick.Set(readoutTick.Peek() + 1)
-					}
+					readoutTick.Set(readoutTick.Peek() + 1)
 				}
 				reading := func() string {
 					s.updates.cursor.Get()
@@ -396,7 +389,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					})
 					paint.layout = s.layoutRevision()
 					paint.drawMarkers(p, q, r, o, highlighted, selected, t)
-					if q < 1 {
+					if !paint.readout.started.IsZero() && guard.paused {
+						paint.readout.started = time.Time{}
+					}
+					if q < 1 || !paint.readout.started.IsZero() {
 						guard.onWake = nil
 						if animatingReadout {
 							guard.onWake = advanceReadout
@@ -428,7 +424,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					readoutCache.sync(s.core.TextStructRev())
 					selected := s.core.SelectedIndex()
 					if selected < 0 || d.status != "" {
-						paint.readoutIdx.DiscardStale(&s.core, d.geometry)
+						paint.readout = lineReadoutMotion{}
 						return nil
 					}
 					areaGeometry := d.geometry
@@ -443,7 +439,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						return lineReadoutBox{}
 					}
 					readoutTick.Get()
-					d := prepared.Get()
+					prepared.Get()
 					t := tokens.Get()
 					size := area.Size().Get()
 					plotBounds := ui.Rect{W: size.Width, H: size.Height}
@@ -462,21 +458,12 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					panelW := min(rm.readout.preferredWidth, avail.W)
 					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
-					xs, _ := s.core.XPositions()
-					anchorFrac := xs[rm.selected]
-					var customAnchors []float32
-					if q := effectiveProgress(c.Now()); q < 1 {
-						if paint.core.AnimatesSelected(rm.selected) {
-							animatingReadout = true
-						}
-						if sx, ok := paint.core.SelectedX(rm.selected, q); ok {
-							anchorFrac = sx
-						}
-						paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
-						customAnchors = paint.sampledAnchors
-					}
-					anchorX := anchorFrac * plotBounds.W
-					pos := paint.readoutIdx.Place(s, &s.core, d.geometry, xs, d.y, rm.selected, plotBounds.W, plotBounds.H, avail, panelW, panelH, anchorX, customAnchors)
+					now := c.Now()
+					q := effectiveProgress(now)
+					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
+					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
+					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorFrac*plotBounds.W, paint.sampledAnchors, q < 1 || guard.paused || guard.still())
+					animatingReadout = !paint.readout.started.IsZero() || q < 1 && paint.core.AnimatesSelected(rm.selected)
 					return lineReadoutBox{visible: true, pos: pos, maxHeight: avail.H}
 				})
 				readoutVisible := ui.NewMemo(func() bool {

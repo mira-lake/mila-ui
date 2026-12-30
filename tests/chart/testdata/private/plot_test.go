@@ -214,3 +214,18 @@ func TestTrendDisplayFrameReadout(t *testing.T) {
 		t.Error("settled readout kept scheduling frames")
 	}
 }
+
+func TestTrendReadoutMotionAllocations(t *testing.T) {
+	var m lineReadoutMotion
+	avail := chartcore.Rect{X: 4, Y: 4, W: 800, H: 240}
+	now := time.Unix(1, 0)
+	anchors := []float32{20, 60, 180}
+	step := 0
+	if n := testing.AllocsPerRun(100, func() {
+		step = 1 - step
+		now = now.Add(theme.DurationPress / 3)
+		m.place(now, step, avail, 184, 112, 320+float32(step)*70, anchors, false)
+	}); n != 0 {
+		t.Fatalf("retargeting allocated %g times per step", n)
+	}
+}

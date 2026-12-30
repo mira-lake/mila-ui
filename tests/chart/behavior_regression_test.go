@@ -398,12 +398,11 @@ func TestLineChartAnimationMarkerCrosshairReadoutAligned(t *testing.T) {
 		t.Fatalf("animated marker X (%.1f) separated from crosshair X (%.1f)", markerX, crossX)
 	}
 
-	// Readout panel must not cover the animated marker X.
-	if hasPanel {
-		pb := panelBounds
-		if markerX >= float64(pb.X)-2 && markerX <= float64(pb.X+pb.W)+2 && float64(midY) >= float64(pb.Y)-2 && float64(midY) <= float64(pb.Y+pb.H)+2 {
-			t.Fatalf("floating readout %+v overlapped animated marker at (%.1f, %d)", pb, markerX, midY)
-		}
+	// The panel must follow the currently painted marker, even while its
+	// destination is already on the other side of the plot.
+	gap := float64(panelBounds.X) - markerX
+	if !hasPanel || math.Abs(gap-float64((r.W-8)*.028)) > 3 {
+		t.Fatalf("readout %v detached from moving marker x=%.1f", panelBounds, markerX)
 	}
 }
 

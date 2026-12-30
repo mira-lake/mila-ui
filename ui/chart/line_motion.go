@@ -32,7 +32,7 @@ type lineChartPaint struct {
 	painted        []float32
 	unordered      bool
 	visuals        []linePaintVisual
-	readoutIdx     chartcore.TrendReadoutIndex
+	readout        lineReadoutMotion
 	sampledAnchors []float32
 	crossSegs      []chartcore.Span
 	thTops         []float32
@@ -249,4 +249,45 @@ func (m *lineChartPaint) resolveColors(native *ui.Theme, t *theme.Tokens, s *Lin
 			vis.toneStamp = stamp
 		}
 	}
+}
+
+// Keep one destination per mount. Data transitions already supply interpolated
+// anchors, so only a change of inspection between adjacent samples eases.
+type lineReadoutMotion struct {
+	placement chartcore.TrendReadout
+	index     int
+	target    chartcore.Rect
+	x, from   float32
+	started   time.Time
+}
+
+func (m *lineReadoutMotion) place(now time.Time, selected int, avail chartcore.Rect, w, h, x float32, anchors []float32, still bool) chartcore.Rect {
+	left := m.placement.Left
+	box := m.placement.Place(avail, w, h, x, anchors)
+	if still || selected != m.index || box != m.target {
+		m.started = time.Time{}
+		adjacent := selected == m.index+1 || selected == m.index-1
+		if !still && adjacent && left == m.placement.Left && box.Y == avail.Y && m.target.Y == box.Y && m.target.W > 0 {
+			// Bound travel in both directions by the spare gap around the
+			// marker, including the first frame after a rapid reversal.
+			gap := max(box.X-x, x-box.X-box.W)
+			travel := max(0, gap-10)
+			lo := max(avail.X, box.X-travel)
+			hi := min(avail.X+avail.W-box.W, box.X+travel)
+			m.from = max(lo, min(hi, m.x))
+			if m.from != box.X {
+				m.started = now
+			}
+		}
+	}
+	m.index, m.target = selected, box
+	if !m.started.IsZero() {
+		if elapsed := now.Sub(m.started); elapsed < theme.DurationPress {
+			box.X = m.from + (box.X-m.from)*ui.EaseOut(max(0, float32(elapsed)/float32(theme.DurationPress)))
+		} else {
+			m.started = time.Time{}
+		}
+	}
+	m.x = box.X
+	return box
 }

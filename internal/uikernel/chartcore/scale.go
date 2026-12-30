@@ -23,11 +23,6 @@ const maxGeneratedTicks = 4096
 // Rect is an axis-aligned rectangle in device-independent coordinates.
 type Rect = kernelbase.Rect
 
-// Point2D is a two-dimensional coordinate in device-independent pixels.
-type Point2D struct {
-	X, Y float32
-}
-
 // Span is a normalized stretch along one plot axis, where 0 is the start
 // (left or bottom) and 1 is the end (right or top).
 type Span struct {

@@ -497,7 +497,7 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}
 	})
 
-	t.Run("line-chart-flips-to-clear-opposite-side-when-preferred-side-covered-by-curve", func(t *testing.T) {
+	t.Run("line-chart-stays-beside-crosshair-over-neighboring-curves", func(t *testing.T) {
 		var s chart.LineChartState
 		// Preferred side for p2 (x≈0.4) is right, where two series span both top (95) and bottom (5),
 		// leaving the right side covered while the left side (p0, p1 at mid ~50) has clean top/bottom space.
@@ -537,8 +537,8 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 			t.Fatal("missing floating readout panel")
 		}
 		anchorX := plot.Bounds.X + float32(0.025+0.95*2.0/5.0)*plot.Bounds.W
-		if panel.Bounds.X+panel.Bounds.W > anchorX {
-			t.Fatalf("expected readout to flip left away from curve-covered right side: panel=%+v anchorX=%.1f plot=%+v", panel.Bounds, anchorX, plot.Bounds)
+		if panel.Bounds.X < anchorX+16 || panel.Bounds.X > anchorX+20 || panel.Bounds.Y != plot.Bounds.Y+4 {
+			t.Fatalf("neighboring curves displaced readout: panel=%+v anchorX=%.1f plot=%+v", panel.Bounds, anchorX, plot.Bounds)
 		}
 	})
 

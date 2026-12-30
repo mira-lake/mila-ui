@@ -33,6 +33,7 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 - Hiding a series via `LineChartState.SetSeriesVisible` removes it from both the stack and the `chart.AreaNormalized` denominator.
 - `LineChartThreshold.Value` always uses Y-axis units—meaning fractions `0..1` when `AreaChartOptions.Mode` is `chart.AreaNormalized`—and is drawn only when finite and within the displayed domain (`AreaNormalized` ignores `Range`).
 - Hover and arrows update `LineChartOptions.OnInspect`. A click or `Enter` on the inspected point calls `LineChartOptions.OnActivate` once. Without inspection, the host can handle `Enter`.
+- The readout follows the selected point near the top of the plot. It starts on the right and switches sides only when space runs out. Clearing inspection resets the preference.
 - The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 ## Related & Next Hop

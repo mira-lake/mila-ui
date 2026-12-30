@@ -410,9 +410,8 @@ func TestTrendClipPathsAndMotion(t *testing.T) {
 	if (LineMarkerBounds(Rect{})) != (Rect{}) {
 		t.Fatal("empty rect LineMarkerBounds should be empty")
 	}
-	anchors, curvePts := CollectTrendReadoutPoints(nil, nil, &ts, g, xsPts, ySc, 0, 200, 100)
-	if len(anchors) != 2 || len(curvePts) < 2 {
-		t.Fatalf("CollectTrendReadoutPoints = anchors %d curve %d", len(anchors), len(curvePts))
+	if anchors := motion.CollectSampledAnchors(nil, 0, 1, 100); len(anchors) != 2 {
+		t.Fatalf("sampled anchors %v", anchors)
 	}
 }
 
@@ -491,74 +490,6 @@ func BenchmarkClipOutlierPaths4096(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				ClipAreaPaths(&fillSink, &strokeSink, r, xs, ys, lows, nil, tc.c, 2)
-			}
-		})
-	}
-}
-
-func BenchmarkTrendReadoutPlacement(b *testing.B) {
-	for _, n := range []int{36, 4096, 65536} {
-		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			var st TrendState
-			pts := make([]TrendPoint, n)
-			series := make([]TrendSeries, 3)
-			for k := range series {
-				series[k] = TrendSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: make([]float64, n)}
-			}
-			for i := range n {
-				pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
-				for k := range series {
-					series[k].Values[i] = 50 + 30*math.Sin(float64(i)*0.02+float64(k))
-				}
-			}
-			_, err := st.Replace(TrendSnapshot{Points: pts, Series: series}, false)
-			if err != nil {
-				b.Fatal(err)
-			}
-			xs, _ := st.XPositions()
-			y := NewLinear(0, 100)
-			avail := Rect{X: 4, Y: 4, W: 632, H: 232}
-			var index TrendReadoutIndex
-			b.ReportAllocs()
-			idx := 0
-			for b.Loop() {
-				sel := idx % n
-				idx++
-				_ = index.Place(&st, &st, nil, xs, y, sel, 640, 240, avail, 184, 96, xs[sel]*640, nil)
-			}
-		})
-	}
-}
-
-func TestTrendReadoutIndexPlacementSanity(t *testing.T) {
-	for _, n := range []int{16, 200, 1200} {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			var st TrendState
-			pts := make([]TrendPoint, n)
-			vals := make([]float64, n)
-			for i := range n {
-				pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
-				if i == n/3 {
-					vals[i] = math.NaN()
-				} else {
-					vals[i] = 50 + 25*math.Sin(float64(i)*0.08)
-				}
-			}
-			if _, err := st.Replace(TrendSnapshot{
-				Points: pts,
-				Series: []TrendSeries{{ID: "s0", Label: "Metric", Values: vals}},
-			}, false); err != nil {
-				t.Fatal(err)
-			}
-			xs, _ := st.XPositions()
-			y := NewLinear(0, 100)
-			avail := Rect{X: 4, Y: 4, W: 632, H: 232}
-			var index TrendReadoutIndex
-			for _, sel := range []int{0, n / 4, n / 3, n / 2, n - 1} {
-				got := index.Place(&st, &st, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
-				if got.X < avail.X-0.5 || got.X+got.W > avail.X+avail.W+0.5 || got.Y < avail.Y-0.5 || got.Y+got.H > avail.Y+avail.H+0.5 {
-					t.Fatalf("n=%d sel=%d placement %+v outside avail %+v", n, sel, got, avail)
-				}
 			}
 		})
 	}
@@ -785,50 +716,6 @@ func TestTrendMotionSettledReorderDoesNotTriggerSpuriousXAnimation(t *testing.T)
 	}
 }
 
-func TestTrendReadoutIndexMostlyHiddenParity(t *testing.T) {
-	const n = 256
-	pts := make([]TrendPoint, n)
-	vals := make([]float64, n)
-	for i := range n {
-		pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
-		vals[i] = 50 + 30*math.Sin(float64(i)*0.05)
-	}
-	// State A: 1 visible series. State B: 64 series with 63 hidden and only the last matching State A.
-	var stOne, stMany TrendState
-	if _, err := stOne.Replace(TrendSnapshot{
-		Points: pts,
-		Series: []TrendSeries{{ID: "vis", Label: "Vis", Values: vals}},
-	}, false); err != nil {
-		t.Fatal(err)
-	}
-	manySeries := make([]TrendSeries, 64)
-	for k := range 63 {
-		v := make([]float64, n)
-		for i := range n {
-			v[i] = float64((k*17 + i) % 100)
-		}
-		manySeries[k] = TrendSeries{ID: fmt.Sprintf("h%d", k), Label: fmt.Sprintf("H%d", k), Values: v}
-	}
-	manySeries[63] = TrendSeries{ID: "vis", Label: "Vis", Values: vals}
-	if _, err := stMany.Replace(TrendSnapshot{Points: pts, Series: manySeries}, false); err != nil {
-		t.Fatal(err)
-	}
-	for k := range 63 {
-		stMany.SetSeriesVisible(fmt.Sprintf("h%d", k), false)
-	}
-	xs, _ := stOne.XPositions()
-	y := NewLinear(0, 100)
-	avail := Rect{X: 4, Y: 4, W: 632, H: 232}
-	var idxOne, idxMany TrendReadoutIndex
-	for _, sel := range []int{0, 64, 128, 255} {
-		a := idxOne.Place(&stOne, &stOne, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
-		b := idxMany.Place(&stMany, &stMany, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
-		if a != b {
-			t.Fatalf("sel=%d placement mismatch: 1-series=%+v vs 64-series(63 hidden)=%+v", sel, a, b)
-		}
-	}
-}
-
 func TestClipAreaPathsWideOutlierPositionBoundedAllocs(t *testing.T) {
 	const n = 4096
 	y := NewLinear(0, 1)
@@ -866,46 +753,6 @@ func TestClipAreaPathsWideOutlierPositionBoundedAllocs(t *testing.T) {
 	if allocsFirst > 128 {
 		t.Fatalf("single wide outlier at index 0 allocated %.0f objects (want <= 128)", allocsFirst)
 	}
-}
-
-func BenchmarkTrendReadoutRebuildMostlyHidden(b *testing.B) {
-	run := func(b *testing.B, nPts, nSeries, hiddenCount int) {
-		var st TrendState
-		pts := make([]TrendPoint, nPts)
-		series := make([]TrendSeries, nSeries)
-		for k := range nSeries {
-			vals := make([]float64, nPts)
-			for i := range nPts {
-				vals[i] = 50 + 30*math.Sin(float64(i)*0.02+float64(k))
-			}
-			series[k] = TrendSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
-		}
-		for i := range nPts {
-			pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
-		}
-		if _, err := st.Replace(TrendSnapshot{Points: pts, Series: series}, false); err != nil {
-			b.Fatal(err)
-		}
-		for k := range hiddenCount {
-			st.SetSeriesVisible(fmt.Sprintf("s%d", k), false)
-		}
-		xs, _ := st.XPositions()
-		y := NewLinear(0, 100)
-		avail := Rect{X: 4, Y: 4, W: 632, H: 232}
-		var index TrendReadoutIndex
-		b.ReportAllocs()
-		step := 0
-		for b.Loop() {
-			step++
-			// Vary plotW slightly to force cold rebuild without reallocating snapshot data.
-			w := float32(640 + step%2)
-			_ = index.Place(&st, &st, nil, xs, y, nPts/2, w, 240, avail, 184, 96, xs[nPts/2]*w, nil)
-		}
-	}
-	b.Run("8x1_rebuild", func(b *testing.B) { run(b, 8, 1, 0) })
-	b.Run("36x3_rebuild", func(b *testing.B) { run(b, 36, 3, 0) })
-	b.Run("32768x1_visible", func(b *testing.B) { run(b, 32768, 1, 0) })
-	b.Run("32768x64_hidden63", func(b *testing.B) { run(b, 32768, 64, 63) })
 }
 
 func BenchmarkClipAreaWideOutlier4096(b *testing.B) {

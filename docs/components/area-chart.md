@@ -92,6 +92,11 @@ When input changes the inspection, `OnInspect` receives the selected ID or
 an empty string if the selection cleared. Click and Enter call `OnActivate`
 with the original point ID. Holding Enter activates once. With no point under
 inspection, Enter passes to the host. Space leaves the point as a readout.
+The readout follows the selected point along the top of the plot. It starts
+to the right of the cursor and keeps its side until it runs out of room.
+On narrow plots it can move to the bottom to keep the selected marks visible.
+Clearing inspection resets the side preference.
+
 The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 Keyboard focus shows the navigation hint. The shared readout wraps rows on
 narrow plots and scrolls vertically when needed. The plot’s accessible value

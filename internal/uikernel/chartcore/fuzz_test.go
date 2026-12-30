@@ -194,9 +194,9 @@ func FuzzSparklineAndReadout(f *testing.F) {
 
 		if kernelbase.PosFinite32(w) && kernelbase.PosFinite32(h) && kernelbase.IsFinite64(float64(anchorX)) && w <= 1e5 && h <= 1e5 {
 			avail := Rect{X: 0, Y: 0, W: w, H: h}
-			pos := PlaceTrendReadout(avail, min(w, 120), min(h, 60), anchorX, []float32{h * 0.5}, nil)
+			pos := new(TrendReadout).Place(avail, min(w, 120), min(h, 60), anchorX, []float32{h * 0.5})
 			if pos.X < avail.X-1e-3 || pos.Y < avail.Y-1e-3 || pos.X+pos.W > avail.X+avail.W+1e-3 || pos.Y+pos.H > avail.Y+avail.H+1e-3 {
-				t.Fatalf("PlaceTrendReadout escaped avail %+v: got %+v", avail, pos)
+				t.Fatalf("TrendReadout.Place escaped avail %+v: got %+v", avail, pos)
 			}
 		}
 	})

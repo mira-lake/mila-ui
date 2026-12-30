@@ -60,7 +60,7 @@ func TestProjectionLimits(t *testing.T) {
 func TestReadoutProjection(t *testing.T) {
 	nan := float32(math.NaN())
 	r := Rect{W: 500, H: 300}
-	if v := PlaceTrendReadout(r, nan, 20, 50, nil, nil); v != (Rect{}) {
+	if v := new(TrendReadout).Place(r, nan, 20, 50, nil); v != (Rect{}) {
 		t.Error(v)
 	}
 	if v := PlaceBarFloatingReadout(r, 500, Span{}, true, 200, func(float32) float32 { return nan }, nil); v.Fits {
@@ -78,13 +78,11 @@ func TestReadoutProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var idx TrendReadoutIndex
-	xs := []float32{.5}
-	for _, clamp := range []bool{false, true} {
-		idx.Place(&s, &s, nil, xs, Linear{Hi: 1, Clamp: clamp}, 0, 500, 300, r, 100, 50, 250, nil)
-	}
-	if len(idx.points) != 1 {
-		t.Errorf("stale projected points %v", idx.points)
+	for _, hi := range []float64{1, 2} {
+		m.Prepare(time.Time{}, 0, &s, &s, []float32{.5}, NewLinear(0, hi), true, nil)
+		if a := m.CollectSampledAnchors(nil, 0, 1, 300); (len(a) == 1) != (hi == 2) {
+			t.Errorf("domain maximum %v projected anchors %v", hi, a)
+		}
 	}
 }
 
@@ -355,28 +353,6 @@ func TestReleaseChecksPaintedID(t *testing.T) {
 	in.Unordered = true
 	if got := StepTrendSelection(&p, 1, []float32{1, 0}, strconv.Itoa, in); got.Activated != "" {
 		t.Error(got)
-	}
-}
-
-func TestReadoutGridBoundary(t *testing.T) {
-	var prev Rect
-	for _, n := range []int{512, 513} {
-		data := TrendSnapshot{Points: make([]TrendPoint, n), Series: []TrendSeries{{ID: "s", Values: make([]float64, n)}}}
-		for i := range data.Points {
-			data.Points[i] = TrendPoint{ID: strconv.Itoa(i), X: float64(i)}
-			data.Series[0].Values[i] = float64(i) / float64(n-1)
-		}
-		var s TrendState
-		if _, err := s.Replace(data, false); err != nil {
-			t.Fatal(err)
-		}
-		xs, _ := s.XPositions()
-		var idx TrendReadoutIndex
-		got := idx.Place(&s, &s, nil, xs, NewLinear(0, 1), -1, 600, 240, Rect{W: 600, H: 240}, 140, 60, 300, nil)
-		if n > 512 && got != prev {
-			t.Fatalf("readout moved across indexing threshold: %v -> %v", prev, got)
-		}
-		prev = got
 	}
 }
 

@@ -353,15 +353,15 @@ func TestPieCompositionSectorAndMotionBoundaries(t *testing.T) {
 }
 
 func TestReadoutPlacementAndInteractionBoundaries(t *testing.T) {
-	// PlaceTrendReadout zero/invalid bounds and crowded anchors.
+	// TrendReadout.Place zero/invalid bounds and crowded anchors.
 	zeroAvail := Rect{X: 10, Y: 20, W: 0, H: 0}
-	if r := PlaceTrendReadout(zeroAvail, 100, 60, 10, nil, nil); r.W != 0 || r.H != 0 {
-		t.Fatalf("zero avail PlaceTrendReadout = %+v", r)
+	if r := new(TrendReadout).Place(zeroAvail, 100, 60, 10, nil); r.W != 0 || r.H != 0 {
+		t.Fatalf("zero avail TrendReadout.Place = %+v", r)
 	}
 	avail := Rect{X: 0, Y: 0, W: 240, H: 140}
-	pos := PlaceTrendReadout(avail, 120, 60, 180, []float32{20, 70, 120}, []Point2D{{X: 40, Y: 20}, {X: 40, Y: 120}})
+	pos := new(TrendReadout).Place(avail, 120, 60, 180, []float32{20, 70, 120})
 	if pos.X < 0 || pos.Y < 0 || pos.X+pos.W > 240 || pos.Y+pos.H > 140 {
-		t.Fatalf("PlaceTrendReadout escaped avail: %+v", pos)
+		t.Fatalf("TrendReadout.Place escaped avail: %+v", pos)
 	}
 
 	// PlaceBarFloatingReadout: winW fallback when plot==Rect{}, horizontal above/below/plotH==0/too-tall,
@@ -610,7 +610,7 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 		t.Fatal("BuildAreaAndLinePaths nil lo failed")
 	}
 
-	// TrendMotionState: isolated points and CollectTrendReadoutPoints with zero plot.
+	// TrendMotionState: isolated points and empty plot bounds.
 	var tm TrendMotionState
 	_, _ = ts.Replace(TrendSnapshot{
 		Points: []TrendPoint{{ID: "p0", X: 0}, {ID: "p1", X: 1}, {ID: "p2", X: 2}},
@@ -624,8 +624,8 @@ func TestSparklineAndTrendClipMotionBoundaries(t *testing.T) {
 	if len(tm.Series[0].Isolated) != 1 || tm.Series[0].Isolated[0] != 1 {
 		t.Fatalf("Isolated = %v, want [1]", tm.Series[0].Isolated)
 	}
-	if a, c := CollectTrendReadoutPoints(nil, nil, &ts, nil, txs, ty, 1, 0, 100); len(a) != 0 || len(c) != 0 {
-		t.Fatalf("zero plotW CollectTrendReadoutPoints = (%v, %v)", a, c)
+	if a := tm.CollectSampledAnchors(nil, 1, 1, 0); len(a) != 0 {
+		t.Fatalf("zero height produced anchors %v", a)
 	}
 	// Owner switch resets motion state cleanly.
 	tm.Prepare(t0.Add(50*time.Millisecond), 200*time.Millisecond, "ownerB", &ts, txs, ty, true, ts.AreaGeometry(AreaOverlay))

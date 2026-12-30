@@ -88,6 +88,11 @@ or Enter on the inspected point. Holding Enter activates once. With no point
 under inspection, Enter passes to the host. The host decides whether to open
 details or apply a filter.
 
+The readout follows the selected point along the top of the plot. It starts
+to the right of the cursor and keeps its side until it runs out of room.
+On narrow plots it can move to the bottom to keep the selected marks visible.
+Clearing inspection resets the side preference.
+
 The horizontal axis runs left to right in every locale. Readout rows follow the host text direction.
 
 Legend controls are native pressed toggles: hover/focus highlights a series,
