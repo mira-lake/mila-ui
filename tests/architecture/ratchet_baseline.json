@@ -13,7 +13,7 @@
     },
     "component_appearance_branch": {
       "packages": {
-        "x/composer": 22,
+        "x/composer": 19,
         "x/contextmeter": 1,
         "x/modelpicker": 5,
         "x/session": 2,
@@ -24,7 +24,6 @@
     },
     "component_static_color_mix": {
       "packages": {
-        "x/composer": 6,
         "x/contextmeter": 1,
         "x/messagenav": 5,
         "x/quotapool": 9,

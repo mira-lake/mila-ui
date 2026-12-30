@@ -98,28 +98,6 @@ func semanticUsageTone(tok *theme.Tokens, tier usageTier) theme.Tone {
 	}
 }
 
-func resolveUsageTrack(
-	tok *theme.Tokens,
-	unknown, isHover, stroked, darkElevated bool,
-) s.Color {
-	switch {
-	case unknown && !stroked:
-		if isHover {
-			return tok.Border.Control
-		}
-		return tok.Border.Base
-	case !unknown && darkElevated:
-		if isHover {
-			return tok.Border.Strong
-		}
-		return tok.Border.Control
-	case isHover:
-		return tok.Border.Subtle
-	default:
-		return tok.Border.Hairline
-	}
-}
-
 func resolveUsageBorderSpec(
 	tok *theme.Tokens,
 	palette composerPalette,
@@ -171,19 +149,7 @@ func resolveUsageBorderSpec(
 		default:
 			activeColor = tok.Focus.Ring
 		}
-		// An explicit Plan tint owns the arc color in every style; the arc length
-		// still traces remaining quota.
-		if planTintAmount > 0 {
-			planArc := palette.plan.Mark
-			if stroked || hc {
-				planArc = palette.plan.Text
-			}
-			if planTintAmount < 1 {
-				activeColor = activeColor.MixOklab(planArc, planTintAmount)
-			} else {
-				activeColor = planArc
-			}
-		}
+		activeColor = themerecipe.FocusedPlanArc(tok, activeColor, planTintAmount)
 		return usageSpec{
 			TrackColor:  themerecipe.FocusedPerimeterTrack(tok, activeColor, palette.surface),
 			TrackWidth:  focusWidth,
@@ -192,68 +158,11 @@ func resolveUsageBorderSpec(
 		}
 	}
 
-	// Standard stroked-elevation (pure black) canvases stay quiet while unfocused
-	// so focusing produces a clear brightness jump; high contrast keeps control elevation.
-	darkElevated := (!stroked || hc) && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
-	track := resolveUsageTrack(tok, unknown, isHover, stroked, darkElevated)
+	track, activeColor := themerecipe.UsagePerimeter(tok, semanticUsageTone(tok, tier),
+		style == UsageBorderSemantic, unknown, depleted, isHover, planTintAmount)
 	if unknown {
-		return usageSpec{
-			TrackColor: track,
-			TrackWidth: theme.BorderWidthBase,
-		}
+		return usageSpec{TrackColor: track, TrackWidth: theme.BorderWidthBase}
 	}
-
-	var activeColor s.Color
-	switch style {
-	case UsageBorderSemantic:
-		tone := semanticUsageTone(tok, tier)
-		if stroked {
-			if isHover {
-				activeColor = tone.Mark.Mix(tok.Text.Primary, 0.14)
-			} else {
-				activeColor = tone.Mark
-			}
-		} else {
-			if isHover {
-				activeColor = tone.Border.Mix(tone.Mark, 0.85)
-			} else {
-				activeColor = tone.Border.Mix(tone.Mark, 0.68)
-			}
-		}
-	default:
-		// Keep the track at control contrast on elevated dark canvases while
-		// the arc brightens on interaction.
-		if darkElevated && !depleted && planTintAmount == 0 {
-			track = tok.Border.Control
-		}
-		switch {
-		case darkElevated && isHover:
-			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
-		case darkElevated:
-			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
-		case isHover && stroked:
-			// Step only partway toward Text.Secondary so hover stays well below Focus.Ring.
-			activeColor = tok.Text.Tertiary
-		case isHover:
-			activeColor = tok.Text.Secondary
-		default:
-			activeColor = tok.Text.Muted
-		}
-	}
-	// An explicit Plan tint owns the arc color in every style; the arc length
-	// still traces remaining quota.
-	if planTintAmount > 0 {
-		planArc := palette.plan.Border
-		if isHover {
-			planArc = palette.plan.Border.Mix(palette.plan.Mark, 0.65)
-		}
-		if planTintAmount < 1 {
-			activeColor = activeColor.MixOklab(planArc, planTintAmount)
-		} else {
-			activeColor = planArc
-		}
-	}
-
 	return usageSpec{
 		TrackColor:  track,
 		TrackWidth:  theme.BorderWidthBase,

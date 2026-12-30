@@ -387,6 +387,30 @@ func TestUsageBorderFocusedSemanticAndPlanKeepHueAndQuietZero(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 
+			if tc.highContrast {
+				rest := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+				if !closeRGB(rest.botPx, tok.Accent.Green.Text, 2) {
+					t.Errorf("resting plan arc = %v, want %v", rest.botPx, tok.Accent.Green.Text)
+				}
+				if rest.botCR < rest.topLeftCR*1.4 {
+					t.Errorf("plan arc %v and track %v too close", rest.botPx, rest.topLeftPx)
+				}
+				tt.MoveTo(card.Center())
+				tt.Frame()
+				hover := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
+				if hover.topLeftPx != rest.topLeftPx || hover.botCR < rest.botCR {
+					t.Errorf("hover lost separation: track %v to %v, arc %v to %v", rest.topLeftPx, hover.topLeftPx, rest.botPx, hover.botPx)
+				}
+				if tc.mode != theme.AppearanceLight && hover.botPx == rest.botPx {
+					t.Error("bright plan arc did not lift on hover")
+				}
+				tt.MoveTo(ui.Point{})
+				tt.Frame()
+				if leave := samplePerimeter(tt.Image(), tok.Surface.Canvas, card); leave != rest {
+					t.Errorf("pointer leave changed the resting perimeter: %v to %v", rest, leave)
+				}
+			}
+
 			click(t, tt, "Message composer")
 			tt.Frame()
 

@@ -217,12 +217,13 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 							}
 
 							darkElevated := (!app.stroked || app.highContrast) && app.darkCanvas
+							baseHover := isHover && !(app.highContrast && planAmt > 0)
 							switch {
-							case darkElevated && isHover:
+							case darkElevated && baseHover:
 								wantTrack = tok.Border.Strong
 							case darkElevated:
 								wantTrack = tok.Border.Control
-							case isHover:
+							case baseHover:
 								wantTrack = tok.Border.Subtle
 							default:
 								wantTrack = tok.Border.Hairline
@@ -238,11 +239,11 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									tone = tok.Status.Danger
 								}
 								switch {
-								case app.stroked && isHover:
+								case app.stroked && baseHover:
 									wantActive = tone.Mark.Mix(tok.Text.Primary, 0.14)
 								case app.stroked:
 									wantActive = tone.Mark
-								case isHover:
+								case baseHover:
 									wantActive = tone.Border.Mix(tone.Mark, 0.85)
 								default:
 									wantActive = tone.Border.Mix(tone.Mark, 0.68)
@@ -252,13 +253,13 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									wantTrack = tok.Border.Control
 								}
 								switch {
-								case darkElevated && isHover:
+								case darkElevated && baseHover:
 									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
 								case darkElevated:
 									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
-								case isHover && app.stroked:
+								case baseHover && app.stroked:
 									wantActive = tok.Text.Tertiary
-								case isHover:
+								case baseHover:
 									wantActive = tok.Text.Secondary
 								default:
 									wantActive = tok.Text.Muted
@@ -267,7 +268,12 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 
 							if planAmt > 0 {
 								planArc := pal.plan.Border
-								if isHover {
+								if app.highContrast {
+									planArc = pal.plan.Text
+									if isHover && app.darkCanvas && planAmt == 1 {
+										planArc = tok.Text.Primary.MixOklab(planArc, 0.90)
+									}
+								} else if isHover {
 									planArc = pal.plan.Border.Mix(pal.plan.Mark, 0.65)
 								}
 								if planAmt < 1 {

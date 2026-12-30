@@ -42,6 +42,101 @@ func FitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) 
 	return best
 }
 
+func usageTrack(
+	border theme.BorderTokens,
+	unknown, isHover, stroked, darkElevated bool,
+) s.Color {
+	switch {
+	case unknown && !stroked:
+		if isHover {
+			return border.Control
+		}
+		return border.Base
+	case !unknown && darkElevated:
+		if isHover {
+			return border.Strong
+		}
+		return border.Control
+	case isHover:
+		return border.Subtle
+	default:
+		return border.Hairline
+	}
+}
+
+// UsagePerimeter resolves the used track and remaining arc before focus.
+func UsagePerimeter(tok *theme.Tokens, tone theme.Tone, semantic, unknown, depleted, hovered bool, amount float32) (s.Color, s.Color) {
+	stroked, hc := tok.Traits.StrokeElevation, tok.HighContrast
+	// Keep standard pure black quiet until focus.
+	elevated := (!stroked || hc) && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
+	if unknown {
+		return usageTrack(tok.Border, true, hovered, stroked, elevated), s.Color{}
+	}
+
+	// A partial tint can fall on either side of the track. In high contrast
+	// hold both base colors steady and lift only a fully tinted bright arc.
+	hover := hovered && !(hc && amount > 0)
+	track := usageTrack(tok.Border, false, hover, stroked, elevated)
+	var arc s.Color
+	if semantic {
+		switch {
+		case stroked && hover:
+			arc = tone.Mark.Mix(tok.Text.Primary, 0.14)
+		case stroked:
+			arc = tone.Mark
+		case hover:
+			arc = tone.Border.Mix(tone.Mark, 0.85)
+		default:
+			arc = tone.Border.Mix(tone.Mark, 0.68)
+		}
+	} else {
+		if elevated && !depleted && amount == 0 {
+			track = tok.Border.Control
+		}
+		switch {
+		case elevated && hover:
+			arc = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
+		case elevated:
+			arc = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
+		case hover && stroked:
+			arc = tok.Text.Tertiary
+		case hover:
+			arc = tok.Text.Secondary
+		default:
+			arc = tok.Text.Muted
+		}
+	}
+	if amount <= 0 {
+		return track, arc
+	}
+	plan := tok.Accent.Green
+	ink := plan.Border
+	if hc {
+		ink = plan.Text
+		if hovered && amount == 1 {
+			bg := theme.Composite(track, tok.Surface.Canvas)
+			if theme.RelativeLuminance(ink) > theme.RelativeLuminance(bg) {
+				ink = tok.TintColor(ink, tok.Text.Primary, theme.TintPercent(90))
+			}
+		}
+	} else if hovered {
+		ink = plan.Border.Mix(plan.Mark, 0.65)
+	}
+	return track, tok.TintColor(ink, arc, theme.TintAmount(amount))
+}
+
+// FocusedPlanArc retains the focused quota hue across surface treatments.
+func FocusedPlanArc(tok *theme.Tokens, base s.Color, amount float32) s.Color {
+	if amount <= 0 {
+		return base
+	}
+	arc := tok.Accent.Green.Mark
+	if tok.Traits.StrokeElevation || tok.HighContrast {
+		arc = tok.Accent.Green.Text
+	}
+	return tok.TintColor(arc, base, theme.TintAmount(amount))
+}
+
 const (
 	focusedPerimeterTrackMix          float32 = 0.42
 	focusedPerimeterTrackStrokedMix   float32 = 0.67
