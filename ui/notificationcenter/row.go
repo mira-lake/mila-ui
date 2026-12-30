@@ -110,7 +110,7 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 	root.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 			b := button.StyleFace(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
-				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
+				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0), s.Pressed(s.Scale(1))).
 				Label(title).Description(func() string {
 				it := item()
 				unread := ""

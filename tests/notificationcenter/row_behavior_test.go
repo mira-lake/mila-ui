@@ -3,6 +3,7 @@ package notificationcenter_test
 import (
 	"image"
 	"image/color"
+	"math"
 	"runtime"
 	"testing"
 	"time"
@@ -273,4 +274,130 @@ func TestRemovingRowKeepsContentDuringExit(t *testing.T) {
 		t.Fatal("exited row retained retired icon after exit cleanup")
 	}
 	runtime.KeepAlive(tt)
+}
+
+func TestRowPressKeepsContentUnscaledWithBackground(t *testing.T) {
+	dark := ui.NewSignal(true)
+	s := notificationcenter.NewState()
+	if err := s.SetItems([]notificationcenter.Item{
+		{ID: "export", Tone: notificationcenter.Success, Title: "Export ready", Preview: "notes.pdf", Detail: "Saved to workspace.", Time: "18m"},
+		{ID: "other", Title: "Other notice", Preview: "summary", Time: "42m"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOpen(true)
+
+	tt := tester(t, func() {
+		c := ui.Current()
+		ui.Watch(dark.Get, func(isDark, _ bool) {
+			c.SetTheme(theme.Theme(isDark))
+		})
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(24)).Children(func() {
+			notificationcenter.Center(s, notificationcenter.Options{})
+		})
+	}, 640, 720, false)
+	tt.Advance(time.Second)
+
+	// iconLeftEdge finds the leftmost pixel of the green Success icon well
+	// (distinct from neutral hover/pressed backgrounds by green-minus-red chroma).
+	iconLeftEdge := func(img *image.RGBA, r ui.Rect) (int, bool) {
+		x0, x1 := int(r.X), int(r.X+44)
+		y0, y1 := int(r.Y+4), int(r.Y+r.H-4)
+		for x := x0; x < x1; x++ {
+			for y := y0; y < y1; y++ {
+				px := img.RGBAAt(x, y)
+				if int(px.G)-int(px.R) > 12 {
+					return x, true
+				}
+			}
+		}
+		return 0, false
+	}
+
+	// timeRightEdge finds the rightmost timestamp glyph pixel inside the
+	// trailing timestamp area, ignoring neutral background borders by checking
+	// distance from BOTH the hover and pressed backgrounds.
+	timeRightEdge := func(img *image.RGBA, r ui.Rect, bgA, bgB color.RGBA) (int, bool) {
+		x0, x1 := int(r.X+r.W-48), int(r.X+r.W)
+		y0, y1 := int(r.Y+10), int(r.Y+r.H-10)
+		far := func(px, bg color.RGBA) bool {
+			dr := int(px.R) - int(bg.R)
+			dg := int(px.G) - int(bg.G)
+			db := int(px.B) - int(bg.B)
+			return dr*dr+dg*dg+db*db > 24*24
+		}
+		for x := x1 - 1; x >= x0; x-- {
+			for y := y0; y < y1; y++ {
+				px := img.RGBAAt(x, y)
+				if far(px, bgA) && far(px, bgB) {
+					return x, true
+				}
+			}
+		}
+		return 0, false
+	}
+
+	checkPress := func(mode string) {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleButton, "Export ready")
+		if !ok {
+			t.Fatalf("%s: missing row", mode)
+		}
+		r := row.Bounds
+		// Move pointer onto the row's left-center (avoiding right action toolbar) and settle hover.
+		hoverPt := ui.Point{X: r.X + 80, Y: r.Y + r.H/2}
+		tt.MoveTo(hoverPt)
+		tt.Advance(200 * time.Millisecond)
+
+		// Sample empty row interior background between text and timestamp (near bottom of row).
+		bgSampleX := int(r.X + r.W/2)
+		bgSampleY := int(r.Y + r.H - 3)
+		hoverImg := tt.Image()
+		hoverBg := hoverImg.RGBAAt(bgSampleX, bgSampleY)
+		hoverMinL, okL := iconLeftEdge(hoverImg, r)
+		if !okL {
+			t.Fatalf("%s: failed to locate leading icon pixels", mode)
+		}
+
+		// Press and hold so any press scale spring settles completely.
+		tt.Press(hoverPt, 0)
+		tt.Advance(250 * time.Millisecond)
+		pressImg := tt.Image()
+		pressBg := pressImg.RGBAAt(bgSampleX, bgSampleY)
+		if pressBg == hoverBg {
+			t.Fatalf("%s: pressing row lost pressed background change (still %v)", mode, pressBg)
+		}
+		pressMinL, okL2 := iconLeftEdge(pressImg, r)
+		hoverMaxR, okR := timeRightEdge(hoverImg, r, hoverBg, pressBg)
+		pressMaxR, okR2 := timeRightEdge(pressImg, r, hoverBg, pressBg)
+		if !okL2 || !okR || !okR2 {
+			t.Fatalf("%s: missing icon/timestamp while pressed (okL2=%v okR=%v okR2=%v)", mode, okL2, okR, okR2)
+		}
+		if math.Abs(float64(pressMinL-hoverMinL)) > 1 || math.Abs(float64(pressMaxR-hoverMaxR)) > 1 {
+			t.Fatalf("%s: row content shrank while pressed: left %d->%d right %d->%d",
+				mode, hoverMinL, pressMinL, hoverMaxR, pressMaxR)
+		}
+
+		// Release outside the panel cancels expansion cleanly.
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		tt.Release(ui.Point{X: 4, Y: 4})
+		tt.Advance(200 * time.Millisecond)
+		if b, _ := tt.AccessByRole(ui.RoleButton, "Export ready"); b.Expanded {
+			t.Fatalf("%s: dragged-out press unexpectedly expanded row", mode)
+		}
+	}
+
+	checkPress("dark")
+	dark.Set(false)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	checkPress("light")
+
+	// Positive check: normal single click expands the row and shows detail on first click.
+	row, _ := tt.AccessByRole(ui.RoleButton, "Export ready")
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 80, Y: row.Bounds.Y + row.Bounds.H/2})
+	tt.Advance(250 * time.Millisecond)
+	if b, _ := tt.AccessByRole(ui.RoleButton, "Export ready"); !b.Expanded || !tt.HasText("Saved to workspace.") {
+		t.Fatal("normal single click did not expand row")
+	}
 }
