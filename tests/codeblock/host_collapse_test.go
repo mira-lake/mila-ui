@@ -17,7 +17,7 @@ func TestHostCollapseReturnsFocusToDisclosure(t *testing.T) {
 			ui.Shortcut(0, ui.KeyF8, func() { st.SetCollapsed(true) })
 			ui.Column().Children(func() {
 				before = ui.Button("Before")
-				codeblock.CodeBlock(&st, "code", codeblock.Options{Label: prop.Str("Reader"), Collapsible: true, Compact: compact})
+				codeblock.CodeBlock(&st, "code", codeblock.Options{Label: prop.Str("Reader"), Collapsible: true, Controls: true, Compact: compact})
 			})
 		}, testkit.WithSize(520, 360))
 		h.SetLocale("en")
@@ -26,18 +26,28 @@ func TestHostCollapseReturnsFocusToDisclosure(t *testing.T) {
 		if !h.Focused("Before") {
 			t.Fatal("collapse took outside focus")
 		}
-		h.Key(0, ui.KeyTab)
+		h.MustFocus("Expand code")
 		h.Key(0, ui.KeyEnter)
 		if st.Collapsed() {
 			t.Fatal("Enter did not expand the reader")
 		}
-		h.MustFocus("Reader")
-		h.Key(0, ui.KeyF8)
-		if !st.Collapsed() || !h.Focused("Expand code") {
-			t.Errorf("compact=%t: disclosure lost focus on host collapse", compact)
+		for _, source := range []string{"Reader", "Find in code", "Find text"} {
+			if source == "Find text" {
+				h.MustFocus("Reader")
+				h.Key(ui.Cmd, ui.KeyF)
+				if !h.Focused(source) {
+					t.Fatal("find query did not take focus")
+				}
+			} else {
+				h.MustFocus(source)
+			}
+			h.Key(0, ui.KeyF8)
+			if !st.Collapsed() || !h.Focused("Expand code") {
+				t.Fatalf("compact=%t: host collapse from %s lost focus", compact, source)
+			}
+			h.MustClick("Expand code")
 		}
 
-		h.MustClick("Expand code")
 		h.MustFocus("Reader")
 		h.MustClick("Collapse code")
 		if !st.Collapsed() || !h.Focused("Expand code") {
