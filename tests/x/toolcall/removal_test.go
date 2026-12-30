@@ -86,3 +86,47 @@ func TestRemovedFilterReturnsToDisclosure(t *testing.T) {
 		t.Fatal("header stole focus")
 	}
 }
+
+func TestCollapsedDetailReturnsToDisclosure(t *testing.T) {
+	for _, mode := range []string{"pointer", "keyboard", "elsewhere"} {
+		t.Run(mode, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					toolcall.ToolCall(open, toolcall.Options{Name: prop.Str("Question"), Detail: func() {
+						ui.Button("Answer").OnClick(func() { open.Set(false) })
+					}})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(640, 360))
+			h.MustFocus("Answer")
+			switch mode {
+			case "elsewhere":
+				h.MustFocus("After")
+				open.Set(false)
+				h.Frame()
+				if !h.Focused("After") {
+					t.Fatal("collapse stole focus")
+				}
+				return
+			case "keyboard":
+				h.Key(0, ui.KeyEnter)
+			case "pointer":
+				h.MustClick("Answer")
+			}
+			if open.Peek() {
+				t.Fatal("answer did not close detail")
+			}
+			for _, a := range h.AccessAll() {
+				if a.Role == ui.RoleDisclosure && a.Focused {
+					h.Key(0, ui.KeyTab)
+					if !h.Focused("After") {
+						t.Fatal("Tab skipped next control")
+					}
+					return
+				}
+			}
+			t.Fatal("collapse lost focus")
+		})
+	}
+}

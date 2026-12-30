@@ -6,6 +6,8 @@ Set `OnOpenSummary` to make the summary a focusable action. If a card switches f
 
 ## Status and disclosure
 
+When collapsing a row removes the focused control in `Detail`, focus returns to the header unless the user has moved it elsewhere. Put the reply button in `Detail` and call `expanded.Set(false)` after the host accepts the answer.
+
 Use `Busy` while work is running, `Attention` while a blocking decision halts progress, `SoftAttention` for a deferrable or optional prompt (neutral card border/surface, quiet neutral status pill, and a subdued amber indicator dot), and `Succeeded` when the host has a successful result. `Status` stays in the accessible header name. While the trailing action occupies the status slot, its tooltip uses the action's `Tooltip` or falls back to its `Label`. Supply `CompactStatus` for a shorter badge on narrow rows. Keep one `*ui.Signal[bool]` per invocation for disclosure. Text and boolean fields (`Name`, `Summary`, `Status`, `Elapsed`, `CompactStatus`, `Busy`, `Succeeded`, `Failed`, `Attention`, `HideStatusText`) accept `prop.Text` / `prop.Bool` getter closures directly (use `prop.Str` / `prop.True` / `prop.Flag` for static values or pass a signal getter for live updates). `HideStatusText` suppresses the visible label while retaining the accessible status. Narrow rows compress the summary first, then release `NameWidth` padding or degrade the title to icon-only before truncating the status badge or elapsed readout. The detail and action slots build their elements when mounted. Bind changing content inside the slots.
 
 ```go

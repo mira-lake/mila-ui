@@ -273,6 +273,9 @@ type Options struct {
 	Style Style
 
 	// Detail renders the collapsible body content when the card is expanded.
+	// When collapse removes a focused control, focus returns to the header
+	// unless the user has moved it elsewhere. Put the reply button in Detail
+	// and call expanded.Set(false) after the host accepts the answer.
 	Detail func()
 	// Actions renders a footer that remains visible while the detail is collapsed.
 	Actions func()
@@ -563,6 +566,10 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 							return 0.25 + 0.75*p
 						}),
 					)
+					if headerExpanded != nil {
+						handoff := mount.HandoffOnRemoval{Target: headTrigger, PreventScroll: true}
+						handoff.WatchWithin(body)
+					}
 					body.Children(o.Detail)
 				})
 			})
