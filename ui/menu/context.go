@@ -153,13 +153,17 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 func bindContextKeys(target ui.Element, available func() bool, open, byKey *ui.Signal[bool]) {
 	c := ui.Current()
 	// A pointer opening can return focus outside the context target.
-	var returning bool
-	ui.Watch(open.Get, func(shown, prev bool) { returning = prev && !shown })
-	overlay.RegisterKey(c, c.Root(), func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEnter && !k.Repeat {
-			returning = false
+	ui.Watch(open.Get, func(shown, wasShown bool) {
+		if shown || !wasShown {
+			return
 		}
-		return returning && mount.RepeatEnter(k)
+		var remove func()
+		remove = overlay.RegisterKey(c, c.Root(), func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter && !k.Repeat {
+				remove()
+			}
+			return mount.RepeatEnter(k)
+		})
 	})
 	overlay.RegisterKey(c, target, func(k ui.KeyEvent) bool {
 		if !(k.Key == ui.KeyContextMenu && k.Mods == 0 || k.Key == ui.KeyF10 && k.Mods == ui.Shift) || !available() {
