@@ -314,9 +314,13 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		if v.line != nil && v.panelMark == nil && st.Buffer != lastBuffer && ui.Untrack(v.input.FocusWithin) {
 			v.restoreLostFocus(v.input)
 		}
-		lastBuffer = st.Buffer
 		st.Theme = next.app.syntax
 		st.ReadOnly = next.ro
 		st.Refresh()
+		// Refresh mirrors the native options back to the bar, including the old scope flag.
+		if v.find != nil && st.Buffer != lastBuffer {
+			v.find.InSelection().Set(false)
+		}
+		lastBuffer = st.Buffer
 	})
 }
