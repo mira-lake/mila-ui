@@ -116,10 +116,16 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 // fallback seed day, active mode, and visible month count while preserving
 // browsed dates across location-only changes and keeping multi-month windows
 // stable when the new day already falls inside the visible span.
-func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
-	// Keep the cursor's month before the smaller grid clamps offscreen days.
-	if months == 1 && n.windowMonths > 1 && !n.Zoom && SameDate(MonthStart(n.Cursor), ShiftMonth(n.Month, 1)) {
-		n.Month = MonthStart(n.Cursor)
+func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, heading time.Time) {
+	// A focused heading chooses the surviving month, preserving a cursor
+	// already in that month. Apply this only once per contraction.
+	if months == 1 && n.windowMonths > 1 && !n.Zoom {
+		if !heading.IsZero() && !SameDate(MonthStart(n.Cursor), heading) {
+			n.Cursor = heading
+		}
+		if SameDate(MonthStart(n.Cursor), ShiftMonth(n.Month, 1)) {
+			n.Month = MonthStart(n.Cursor)
+		}
 	}
 	n.windowMonths = max(1, months)
 	if n.Zoom && months <= 1 {
@@ -160,7 +166,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
 func (n *CalendarNav) ResetForDraft(v Value, today time.Time, mode Mode) {
 	n.ObservedLocation = nil
 	n.ClearTransient()
-	n.Sync(v, today, mode, 1)
+	n.Sync(v, today, mode, 1, time.Time{})
 	n.UnitFocus = false
 	n.Focus = true
 }

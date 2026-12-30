@@ -473,16 +473,16 @@ func buildCalendarGridMemo(
 			rangeStartAllowed: coreMode == calendarcore.ModeRange && calendarcore.HasActiveRangeStart(val, cons),
 		}
 
-		// A focused heading represents its month when the grid contracts.
+		var heading time.Time
 		if windowMonths == 1 && header.secondTitle.Valid() {
 			switch {
 			case ui.Untrack(header.secondTitle.Element().Focused):
-				state.nav.SetCursor(ShiftMonth(state.nav.Month, 1))
+				heading = ShiftMonth(state.nav.Month, 1)
 			case ui.Untrack(header.title.Element().Focused):
-				state.nav.SetCursor(state.nav.Month)
+				heading = state.nav.Month
 			}
 		}
-		state.nav.Sync(val, today, coreMode, windowMonths)
+		state.nav.Sync(val, today, coreMode, windowMonths, heading)
 		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
 		state.labels.setLocale(locale)
 

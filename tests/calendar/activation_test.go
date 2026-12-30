@@ -45,6 +45,26 @@ func TestCalendarUnitActivation(t *testing.T) {
 	}
 }
 
+func TestCalendarCollapseKeepsHeadingDay(t *testing.T) {
+	for _, day := range []time.Time{calDay(2026, 11, 15), calDay(2026, 12, 16)} {
+		var state calendar.State
+		h := testkit.New(t, func() {
+			calendar.Calendar(&state, newCalValue(calendar.CalendarValue{}), calendar.Options{Months: 2, Today: constTime(calDay(2026, 11, 15))})
+		}, testkit.WithSize(900, 520))
+		h.SetLocale("en")
+		h.MustClick(day.Format("January 2, 2006"))
+		h.MustFocus(day.Format("January 2006"))
+		h.Resize(699, 520)
+		h.SettleFrames(2)
+		for range 3 {
+			h.Key(0, ui.KeyTab)
+		}
+		if !h.Focused(day.Format("January 2, 2006")) {
+			t.Errorf("lost day %v", day)
+		}
+	}
+}
+
 func TestCalendarEscapeFromTriggerOrDrag(t *testing.T) {
 	for _, kind := range []string{"date", "reel", "inline"} {
 		outer := ui.NewSignal(true)
