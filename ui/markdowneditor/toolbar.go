@@ -86,6 +86,11 @@ func (v *view) header() {
 			}
 		})
 		ui.Row().Style(s.NoShrink(true), s.Gap(trailingGap), s.Align(s.Center)).Children(func() {
+			if o.OnSave != nil && o.HideSaveWhenClean {
+				ui.Show(func() bool {
+					return !v.autoSave() && v.displayDirty()
+				}, func() { v.saveButton() })
+			}
 			if o.Leading != nil {
 				v.editControls(true)
 				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 16, Decorative: true}).Style(s.Margin(0, theme.SpaceHairline))
@@ -93,9 +98,9 @@ func (v *view) header() {
 			if o.Actions != nil {
 				slot(o.Actions, theme.SpaceMicro, s.NoShrink(true))
 			}
-			if o.OnSave != nil {
+			if o.OnSave != nil && !o.HideSaveWhenClean {
 				ui.Show(func() bool {
-					return !v.autoSave() && (!o.HideSaveWhenClean || v.displayDirty())
+					return !v.autoSave()
 				}, func() { v.saveButton() })
 			}
 			mount.KeyedBool(func() bool {

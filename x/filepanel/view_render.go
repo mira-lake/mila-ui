@@ -385,6 +385,18 @@ func renderFileViewStandard(
 
 			ui.Box().Style(style.Grow(1), style.MinWidth(0)).AccessHidden(true)
 
+			if saveCode != nil {
+				ui.Show(func() bool { return readCanSave() && !readAutoSaveActive() && dirtyState.Get() }, func() {
+					saveLabel := i18n.Live(c, "threadPanelFilesSave")
+					saveTip := func() string { return saveLabel() + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")" }
+					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
+						Variant: button.Primary,
+						Size:    button.Compact,
+					}).Key("save-code").KeepFocus().Tooltip(saveTip).
+						KeyShortcuts(ui.Cmd, ui.KeyS), saveCode)
+				})
+			}
+
 			ui.Show(editableCode, func() {
 				undoLabel := i18n.Live(c, "markdownEditorUndo")
 				undoTip := func() string { return undoLabel() + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")" }
@@ -417,18 +429,6 @@ func renderFileViewStandard(
 					Decorative:  true,
 				}).Key("code-divider").Style(style.Margin(0, theme.SpaceHairline))
 			})
-
-			if saveCode != nil {
-				ui.Show(func() bool { return readCanSave() && !readAutoSaveActive() && dirtyState.Get() }, func() {
-					saveLabel := i18n.Live(c, "threadPanelFilesSave")
-					saveTip := func() string { return saveLabel() + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")" }
-					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
-						Variant: button.Primary,
-						Size:    button.Compact,
-					}).Key("save-code").KeepFocus().Tooltip(saveTip).
-						KeyShortcuts(ui.Cmd, ui.KeyS), saveCode)
-				})
-			}
 
 			// A source edit can invalidate a preview without replacing the editor.
 			if kind == KindImage || kind == KindHTML {

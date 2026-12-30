@@ -292,6 +292,21 @@ func renderFilesRow2Header(
 					return o.OnSave != nil && !a.autoSaveActive && !a.readOnly && toolsReader.Get().dirty
 				})
 
+				ui.Show(showCodeSave.Get, func() {
+					onSave := o.OnSave
+					saveLabel := i18n.TextFor(a.locale, "threadPanelFilesSave", nil)
+					saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
+					state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
+						Variant: button.Primary,
+						Size:    button.Compact,
+					}).Key("save-file").KeepFocus().Tooltip(saveTip).
+						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
+						if q := state.save.queue; q != nil {
+							state.saveDocument(q.key, onSave)
+							state.Refresh()
+						}
+					})
+				})
 				ui.Show(editable, func() {
 					undoLabel := i18n.TextFor(a.locale, "markdownEditorUndo", nil)
 					undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
@@ -321,23 +336,8 @@ func renderFilesRow2Header(
 						state.focusCode = true
 					})
 
-					ui.Show(func() bool { return showCodeSave.Get() || a.showDualToggle }, func() {
+					ui.Show(func() bool { return a.showDualToggle }, func() {
 						renderFilesHeaderDivider("code-edit-divider")
-					})
-				})
-				ui.Show(showCodeSave.Get, func() {
-					onSave := o.OnSave
-					saveLabel := i18n.TextFor(a.locale, "threadPanelFilesSave", nil)
-					saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
-					state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
-						Variant: button.Primary,
-						Size:    button.Compact,
-					}).Key("save-file").KeepFocus().Tooltip(saveTip).
-						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
-						if q := state.save.queue; q != nil {
-							state.saveDocument(q.key, onSave)
-							state.Refresh()
-						}
 					})
 				})
 
@@ -466,6 +466,25 @@ func renderFilesMarkdownRow2Actions(
 	canUndo := func() bool { return !readOnly && toolsReader.Get().undo }
 	canRedo := func() bool { return !readOnly && toolsReader.Get().redo }
 
+	showSave := ui.NewMemo(func() bool {
+		return o.OnSave != nil && !autoSaveActive && toolsReader.Get().dirty
+	})
+	ui.Show(showSave.Get, func() {
+		onSave := o.OnSave
+		saveLabel := i18n.TextFor(locale, "markdownEditorSave", nil)
+		saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
+		state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
+			Variant: button.Primary,
+			Size:    button.Compact,
+		}).Key("md-save").KeepFocus().Tooltip(saveTip).
+			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
+			defer state.Refresh()
+			if !readOnly && !state.composing() && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
+				state.saveDocument(state.mdSyncedKey, onSave)
+			}
+		})
+	})
+
 	undoLabel := i18n.TextFor(locale, "markdownEditorUndo", nil)
 	undoTip := undoLabel + " (" + panelchrome.ShortcutHint("⌘Z", "Ctrl+Z") + ")"
 	state.bindEditorAction(button.IconButton(undoLabel, icons.Undo2(), button.Style{
@@ -506,25 +525,6 @@ func renderFilesMarkdownRow2Actions(
 	})
 
 	renderFilesHeaderDivider("md-edit-divider")
-
-	showSave := ui.NewMemo(func() bool {
-		return o.OnSave != nil && !autoSaveActive && toolsReader.Get().dirty
-	})
-	ui.Show(showSave.Get, func() {
-		onSave := o.OnSave
-		saveLabel := i18n.TextFor(locale, "markdownEditorSave", nil)
-		saveTip := saveLabel + " (" + panelchrome.ShortcutHint("⌘S", "Ctrl+S") + ")"
-		state.bindEditorAction(button.IconButton(saveLabel, icons.Save(), button.Style{
-			Variant: button.Primary,
-			Size:    button.Compact,
-		}).Key("md-save").KeepFocus().Tooltip(saveTip).
-			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
-			defer state.Refresh()
-			if !readOnly && !state.composing() && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
-				state.saveDocument(state.mdSyncedKey, onSave)
-			}
-		})
-	})
 
 	if compactMode {
 		isSource := func() bool { return toolsReader.Get().mode == markdowneditor.ModeSource }
