@@ -905,6 +905,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 		// without overwriting ToastViewportBase's native v.OnHover callback.
 		v.Children(func() {
 			ui.Box().
+				KeepFocus().
 				AccessHidden(true).
 				Hidden(func() bool { return len(vp.cardsSig.Get()) == 0 }).
 				Style(

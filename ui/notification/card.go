@@ -300,7 +300,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 	var actionBtn, closeBtn ui.Element
 
+	// Keep presses on card chrome, padding, and non-action copy from moving
+	// focus out of an active host input while leaving ActionButton unchanged.
+	ui.Box().KeepFocus().AccessHidden(true).Style(s.Position(s.Absolute), s.Insets(0))
+
 	row := ui.Row().
+		PassThrough(true).
 		IgnoreInput(tucked).
 		AccessHidden(tucked).
 		Style(s.Dynamic(func() s.Attr {
@@ -339,6 +344,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	row.Children(func() {
 		// Leading semantic icon plinth (hidden for Plain).
 		iconWell := ui.Box().
+			KeepFocus().
 			AccessHidden(true).
 			Hidden(func() bool {
 				icon := notificationIcon(readNotice().Tone)
@@ -372,6 +378,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		// Compact spacer when plain tone is rendered in a narrow card so text
 		// starts cleanly below the absolute close control.
 		ui.Box().
+			KeepFocus().
 			AccessHidden(true).
 			Hidden(func() bool {
 				if !vp.compact.Get() {
@@ -382,7 +389,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			}).
 			Style(s.Height(closeSize), s.NoShrink(true))
 
-		content := ui.Column().Style(s.Dynamic(func() s.Attr {
+		content := ui.Column().PassThrough(true).Style(s.Dynamic(func() s.Attr {
 			if vp.compact.Get() {
 				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(cardContentGap), s.Width(s.Fill))
 			}
@@ -391,7 +398,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		content.Children(func() {
 			// Reserve the close button's column for the title only. The close
 			// button stays after the action in native keyboard order.
-			heading := ui.Row().Style(s.Dynamic(func() s.Attr {
+			heading := ui.Row().KeepFocus().Style(s.Dynamic(func() s.Attr {
 				icon := notificationIcon(readNotice().Tone)
 				titleMinH := closeSize
 				if icon != nil {
@@ -418,6 +425,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			})
 
 			ui.Text(func() string { return readNotice().Description }).
+				KeepFocus().
 				Hidden(func() bool { return readNotice().Description == "" }).
 				Style(
 					s.Width(s.Fill),
@@ -481,7 +489,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			}
 		})
 
-		cb := parts.CloseButton()
+		cb := parts.CloseButton().KeepFocus()
 		if clock != nil {
 			bindManagedNoticeButton(c, vp, cb, clock, cardSeq, parts.Dismiss)
 		} else {
