@@ -117,9 +117,6 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 			if o.OnFieldMount != nil {
 				o.OnFieldMount(field)
 			}
-			if o.AutoFocus && field != nil && field.Valid() {
-				field.Focus()
-			}
 			if field != nil && field.Valid() {
 				field.OnKey(func(k ui.KeyEvent) bool {
 					if !alive {
@@ -153,6 +150,10 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					}
 					return false
 				})
+				mount.IgnoreInheritedRepeat(field.Element)
+				if o.AutoFocus {
+					field.Focus()
+				}
 			}
 
 			closeBtn := smallIcon("codeBlockCloseFind", icons.X())

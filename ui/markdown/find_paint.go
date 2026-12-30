@@ -720,6 +720,7 @@ func (find *mountedFind) buildBar(mountGen, session uint64, guards *readerAction
 				find.field = f
 			},
 		})
+		find.escape.Panel(field.Element)
 	})
 	return slot
 }

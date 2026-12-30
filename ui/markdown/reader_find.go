@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -19,6 +20,7 @@ type mountedFind struct {
 	dir            ui.Reader[ui.Direction]
 	viewport       func() (ui.Element, float32)
 
+	escape       mount.EscapePress
 	bar          ui.Element
 	field        *ui.TextInputElement
 	resetPending bool
@@ -84,9 +86,10 @@ func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
 		}
 		return true
 	case k.Key == ui.KeyEscape && k.Mods == 0 && f.st.findOpenSignal().Peek() && f.enabledNow():
-		if f.field != nil && f.field.Valid() && ui.Untrack(f.field.Composing) {
+		if k.Repeat || f.field != nil && f.field.Valid() && ui.Untrack(f.field.Composing) {
 			return true
 		}
+		f.escape.Take()
 		f.close(true)
 		return true
 	}
