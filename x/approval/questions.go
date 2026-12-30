@@ -414,7 +414,14 @@ func mountQuestionItem(
 		}
 		if q.Optional {
 			var handoff mount.HandoffOnRemoval
-			handoff.Bind(radios.TabStop(false))
+			handoff.Bind(radios)
+			// TabStop(false) also makes empty space take pointer focus.
+			// Only enable the group when it receives the handoff.
+			radios.OnFocus(func(on bool) {
+				if on {
+					radios.TabStop(false).FocusRing(false)
+				}
+			})
 			ui.Show(func() bool {
 				return (a.selected.Get() != "" || a.text.Get() != "") && !readOnly()
 			}, func() {

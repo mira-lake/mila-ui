@@ -81,6 +81,17 @@ func TestApprovalKeepsFocusAfterActivation(t *testing.T) {
 		kept := card.FocusWithin()
 		h.repeat(m, ui.KeyEnter)
 		h.keys(ui.KeyTab)
+		if m == 0 {
+			var inOptions bool
+			for _, item := range h.AccessAll() {
+				if item.Role == ui.RoleRadio && item.Focused {
+					inOptions = true
+				}
+			}
+			if !inOptions || s.Answer(0) != "" {
+				t.Error("Tab did not enter the empty choice group")
+			}
+		}
 		if !kept || calls != 0 || h.Focused("Before") {
 			t.Errorf("modifiers=%v retained=%t shortcuts=%d restarted=%t", m, kept, calls, h.Focused("Before"))
 		}
@@ -119,4 +130,75 @@ func TestCollapsedApprovalAllowsDialogEscape(t *testing.T) {
 	if open.Peek() {
 		t.Fatal("dialog still open")
 	}
+}
+
+func checkGroupRing(t *testing.T, h approvalKeyboard, group ui.AccessInfo) {
+	t.Helper()
+	if !group.Focused {
+		t.Fatalf("expected focus on %q", group.Name)
+	}
+	b := group.Bounds
+	area := ui.Rect{X: b.X - 5, Y: b.Y - 5, W: b.W + 10, H: b.H + 10}
+	focused := testkit.CropRGBA(h.Image(), area)
+	h.MustFocus("Before")
+	if n := testkit.DiffPixels(focused, testkit.CropRGBA(h.Image(), area)); n != 0 {
+		t.Errorf("focus painted %d pixels around %q", n, group.Name)
+	}
+}
+
+func TestActionGroupOnlyReceivesDisabledButtonFocus(t *testing.T) {
+	var state approval.State
+	busy := ui.NewSignal(false)
+	rejected := 0
+	h := startApprovalKeyboard(t, func() {
+		approval.Card(&state, approval.Options{
+			Name:         prop.Str("Request"),
+			OnConfirmKey: func(e ui.KeyEvent) bool { return e.Mods == ui.Ctrl },
+			Actions: []approval.Action{
+				{Label: "Reject", OnClick: func() { rejected++ }},
+				{Label: "Allow", Disabled: busy.Get, OnClick: func() { busy.Set(true) }},
+			},
+		})
+	})
+	group := h.MustAccessByRole(ui.RoleGroup, "Approval actions")
+	if group.Focusable {
+		t.Error("action group focusable before submit")
+	}
+	h.ClickAt(ui.Point{X: group.Bounds.X + 5, Y: group.Bounds.Center().Y})
+	if h.Focused("Approval actions") {
+		t.Error("blank footer took focus")
+	}
+	h.MustFocus("Allow")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if !busy.Peek() {
+		t.Fatal("Allow not submitted")
+	}
+	h.keys(ui.KeyEnter, ui.KeySpace)
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if rejected != 0 {
+		t.Fatal("disabled decision redirected activation")
+	}
+	checkGroupRing(t, h, h.MustAccessByRole(ui.RoleGroup, "Approval actions"))
+}
+
+func TestClearReturnsFocusWithoutGroupRing(t *testing.T) {
+	var state approval.State
+	state.SetOpen(true)
+	state.SetAnswer(0, "B")
+	h := startApprovalKeyboard(t, func() {
+		approval.Card(&state, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Pick", Optional: true, Options: []approval.Option{{Label: "A"}, {Label: "B"}}}},
+		})
+	})
+	if h.MustAccessByRole(ui.RoleRadioGroup, "Pick").Focusable {
+		t.Error("group focusable before clear")
+	}
+	h.MustFocus("Clear selection")
+	h.KeyPress(0, ui.KeyEnter)
+	h.repeat(0, ui.KeyEnter)
+	if state.Answer(0) != "" {
+		t.Fatal("repeat selected an answer")
+	}
+	checkGroupRing(t, h, h.MustAccessByRole(ui.RoleRadioGroup, "Pick"))
 }

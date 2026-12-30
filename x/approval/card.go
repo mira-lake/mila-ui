@@ -166,7 +166,7 @@ func Card(state *State, options Options) ui.Element {
 			} else {
 				group.Style(s.Width(s.Fill))
 			}
-			mount.IgnoreInheritedRepeat(group.TabStop(false))
+			mount.IgnoreInheritedRepeat(group)
 			group.Children(func() {
 				seen := make(keyutil.Occurrences, len(actions))
 				for i, act := range actions {
@@ -441,7 +441,7 @@ func mountActionButton(group ui.Element, act Action, key string, readOnly func()
 		readers.WatchBool(disabled, func(off, _ bool) {
 			// Transfer focus before native disablement clears it.
 			if off && b.Focused() {
-				group.Focus()
+				group.TabStop(false).FocusRing(false).Focus()
 			}
 			b.Disabled(off)
 		})
