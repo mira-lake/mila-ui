@@ -160,7 +160,11 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 		custom := paintutil.Color(tok.Native, readColorOrZero(o.Color))
 		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
 		colors := resolveTagColors(tok, tone, tk, custom, o.Variant, o.Borderless)
-		chip := o.OnClose != nil && tk == Neutral && custom.A == 0 && o.Variant == Subtle && !o.Borderless && !o.Pill
+		neutral := tk == Neutral && custom.A == 0 && o.Variant == Subtle
+		chip := neutral && o.OnClose != nil && !o.Borderless && !o.Pill
+		if neutral && o.OnClose == nil && colors.edge.A != 0 {
+			colors.edge = themerecipe.NeutralTagBorder(&tok)
+		}
 		if chip {
 			colors.fg = tok.Text.Primary
 			colors.hoverBg, colors.pressBg = tok.Surface.Hover, tok.Surface.Pressed
@@ -189,7 +193,7 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 		m := resolveTagMetrics(o.Size, leading, o.OnClose != nil)
 		var frame s.Attr
 		if chip {
-			frame = themerecipe.Chip(tokPtr)
+			frame = s.Of(themerecipe.Chip(tokPtr), themerecipe.DisabledChip(tokPtr))
 		} else {
 			frame = s.Of(s.Radius(tagRadius(tok, o.Pill)), s.Background(colors.bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(colors.edge),
 				s.Disabled(s.Background(disColors.bg), s.BorderColor(disColors.edge)))
@@ -296,9 +300,9 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 			closeBtn.Style(s.Dynamic(func() s.Attr {
 				tok := *tokens.Get()
 				_, colors, disColors, chip := resolveColors(tok)
-				ink := colors.fg
+				ink, disabledInk := colors.fg, disColors.fg
 				if chip {
-					ink = tok.Text.Muted
+					ink, disabledInk = themerecipe.ChipCloseInk(&tok, false), themerecipe.ChipCloseInk(&tok, true)
 				}
 				radius := tagRadius(tok, o.Pill)
 				return s.Of(
@@ -309,11 +313,11 @@ func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 					s.Background(s.Transparent),
 					s.TextColor(ink),
 					s.Hover(s.Background(colors.hoverBg), s.TextColor(colors.fg)),
-					s.Pressed(s.Background(colors.pressBg)),
+					s.Pressed(s.Background(colors.pressBg), s.TextColor(colors.fg)),
 					s.Disabled(
 						s.Cursor(s.CursorDefault),
 						s.Background(s.Transparent),
-						s.TextColor(disColors.fg),
+						s.TextColor(disabledInk),
 					),
 				)
 			}))

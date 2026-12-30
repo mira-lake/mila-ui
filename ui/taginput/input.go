@@ -227,7 +227,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				}
 			})
 
-			mountChips(kb, edits, tokens, readOnlyMemo, editableMemo, reduceMotionMemo)
+			mountChips(kb, edits, tokens, readOnlyMemo, disabledMemo, editableMemo, reduceMotionMemo)
 
 			// Draft editor wrapped in a non-clobbering InputHub so IME events are
 			// observed without overwriting any ObserveInput slot on the input.

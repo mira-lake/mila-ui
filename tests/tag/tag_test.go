@@ -1198,42 +1198,94 @@ func TestSubtleBorderlessTagPreservesBoundaryInPureBlack(t *testing.T) {
 }
 
 func TestClosableTagKeepsGeometryAcrossToneAndFocus(t *testing.T) {
-	tone := ui.NewSignal(tag.Neutral)
-	disabled := ui.NewSignal(false)
-	var chip ui.Element
-	h := testkit.New(t, func() {
-		ui.Row().Style(s.Padding(12)).Children(func() {
-			chip = tag.Tag("Draft", tag.Options{Tone: tone.Get, OnClose: func() {}}).Disabled(disabled.Get)
-		})
-	}, testkit.WithSize(240, 72), testkit.WithReduceMotion(true))
-	h.SetLocale("en")
-	h.Frame()
-	tok := h.Tokens().Peek()
-	initial := chip.Bounds()
-	closeAction := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
-	check := func(want s.Color) {
-		t.Helper()
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		tone := ui.NewSignal(tag.Neutral)
+		disabled := ui.NewSignal(false)
+		var chip ui.Element
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(12)).Children(func() {
+				chip = tag.Tag("Draft", tag.Options{Tone: tone.Get, OnClose: func() {}}).Disabled(disabled.Get)
+				ui.Button("Next")
+			})
+		}, testkit.WithSize(240, 72), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SetScale(3)
 		h.Frame()
-		action := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
-		if chip.Bounds() != initial || initial.H != 24 || action.ID != closeAction.ID || action.Bounds != closeAction.Bounds {
-			t.Fatalf("chip or remove target changed: %v, %v", chip.Bounds(), action.Bounds)
+		tok := h.Tokens().Peek()
+		initial := chip.Bounds()
+		closeAction := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
+		check := func(want, edge s.Color, raised bool) {
+			t.Helper()
+			h.Frame()
+			action := h.MustAccessByRole(ui.RoleButton, "Remove Draft")
+			if chip.Bounds() != initial || initial.H != 24 || action.ID != closeAction.ID || action.Bounds != closeAction.Bounds {
+				t.Fatalf("chip or remove target changed: %v, %v", chip.Bounds(), action.Bounds)
+			}
+			img := h.Image()
+			x, y := int(initial.X*3), int(initial.Center().Y*3)
+			if got := img.RGBAAt(x+1, y); !testkit.RGBANear(got, testkit.ColorFromStyle(theme.Composite(edge, want)), 2) {
+				t.Errorf("tag edge = %v, want %v", got, edge)
+			}
+			bottom := int((initial.Y + initial.H) * 3)
+			if shadow := img.RGBAAt(x+30, bottom+1) != img.RGBAAt(x+30, bottom+21); !h.Focused("Remove Draft") && shadow != (raised && mode != theme.AppearanceBlack) {
+				t.Errorf("shadow=%v on %v", shadow, want)
+			}
+			if !h.AreaHasColor(ui.Rect{X: initial.X + 3, Y: initial.Center().Y, W: 2, H: 2}, want, 1) {
+				t.Errorf("tag face = %v, want %v", img.RGBAAt(x+12, y), want)
+			}
 		}
-		if !h.AreaHasColor(ui.Rect{X: initial.X + 3, Y: initial.Center().Y, W: 2, H: 2}, want, 1) {
-			t.Errorf("tag face = %v, want %v", h.Image().RGBAAt(int(initial.X+4), int(initial.Center().Y)), want)
+		checkInk := func(want s.Color) {
+			t.Helper()
+			r := closeAction.Bounds
+			if !h.AreaHasColor(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: 10, H: 10}, want, 2) {
+				t.Errorf("missing remove icon ink %v", want)
+			}
 		}
+		check(tok.Surface.Raised, tok.Border.Subtle, true)
+		checkInk(tok.Text.Muted)
+		h.MoveTo(closeAction.Bounds.Center())
+		check(tok.Surface.Raised, tok.Border.Subtle, true)
+		checkInk(tok.Text.Primary)
+		if !h.AreaHasColor(closeAction.Bounds, tok.Surface.Hover, 1) {
+			t.Error("missing local hover fill")
+		}
+		h.MoveTo(ui.Point{})
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("Remove Draft") {
+			t.Fatal("close action did not receive focus")
+		}
+		check(tok.Surface.Raised, tok.Border.Subtle, true)
+		h.KeyPress(0, ui.KeySpace)
+		checkInk(tok.Text.Primary)
+		h.KeyRelease(0, ui.KeySpace)
+		h.Key(0, ui.KeyTab)
+		tone.Set(tag.Danger)
+		check(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas), tok.Status.Danger.Border, false)
+		tone.Set(tag.Neutral)
+		disabled.Set(true)
+		check(tok.Disabled.Surface, tok.Disabled.Border, false)
+		checkInk(tok.Disabled.Icon)
+	})
+}
+
+func TestStaticNeutralTagEdge(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		t.Run(fmt.Sprint(hc), func(t *testing.T) {
+			var tags []ui.Element
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Padding(10), s.Gap(12)).Children(func() {
+					for _, opts := range []tag.Options{{}, {Size: tag.Micro, Pill: true, Borderless: true}} {
+						tags = append(tags, tag.Tag("Ready", opts))
+					}
+				})
+			}, testkit.WithSize(240, 72), testkit.WithMode(theme.AppearanceBlack), testkit.WithHighContrast(hc))
+			h.Frame()
+			for _, el := range tags {
+				r := el.Bounds()
+				if got, want := h.Image().RGBAAt(int(r.X), int(r.Center().Y)), testkit.ColorFromStyle(h.Tokens().Peek().Border.Subtle); !testkit.RGBANear(got, want, 2) {
+					t.Errorf("static tag edge %v, want %v", got, want)
+				}
+			}
+		})
 	}
-	check(tok.Surface.Raised)
-	h.MoveTo(closeAction.Bounds.Center())
-	check(tok.Surface.Raised)
-	h.MoveTo(ui.Point{})
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("Remove Draft") {
-		t.Fatal("close action did not receive focus")
-	}
-	check(tok.Surface.Raised)
-	tone.Set(tag.Danger)
-	check(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas))
-	tone.Set(tag.Neutral)
-	disabled.Set(true)
-	check(tok.Surface.Raised)
 }

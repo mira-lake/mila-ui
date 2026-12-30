@@ -365,7 +365,6 @@ func (h *popupListHost) mountUnavailChipsBody(readIDs func() []string, last func
 						return selectLabel(h.snapMemo.Get(), id, h.ro.readMissing(), true).text
 					}
 					chip := tag.Tag(readLabel, tag.Options{
-						Borderless: true,
 						CloseLabel: func() string {
 							return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
 						},
@@ -383,7 +382,6 @@ func (h *popupListHost) mountUnavailChipsBody(readIDs func() []string, last func
 						},
 					}).Disabled(func() bool { return h.dis.Get() || h.ro.hasStatus() })
 					chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-					styleSelectChip(chip, h.visuals.Reader)
 				})
 			})
 		ui.Show(last, func() { divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 0, 4, 0)) })

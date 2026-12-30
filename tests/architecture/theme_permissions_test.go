@@ -35,6 +35,10 @@ var identityReads = []readKey{
 
 // Shared recipes return final ink or fully resolved preview tokens.
 var recipeReads = []readKey{
+	{"internal/uishared/themerecipe/chip.go", "NeutralTagBorder", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "1cefd8f823c09d61ed6aae06/1", ""},
+	{"internal/uishared/themerecipe/chip.go", "ChipFocus", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "a4ebe15de2efdca00c1cb40c/10", ""},
+	{"internal/uishared/themerecipe/chip.go", "DockChipFocus", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "ef237f17b90c6645138a5307/1", ""},
+	{"internal/uishared/themerecipe/chip.go", "ReferenceChip", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "39ffff6dd60002ab6e284cfc/1", ""},
 	{"internal/uishared/themerecipe/ink.go", "IconSheen", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceLight", "44b2ee3e276e6574d621f5f1/1", ""},
 	{"internal/uishared/themerecipe/ink.go", "SymbolicSwatch", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p1.HighContrast", "ded30d23adafe1483867f180/4", ""},
 	{"internal/uishared/themerecipe/base_edges.go", "BadgeAccent", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceLight", "d0815057a91bef2251d35aa1/9", ""},

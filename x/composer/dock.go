@@ -401,7 +401,6 @@ func (s *State) bindDockClick(el ui.Element, action func()) {
 }
 
 func renderDockChip(state *State, key string, tok theme.Tokens, palette composerPalette, spec dockChip) ui.Element {
-	strokeElevation := tok.Traits.StrokeElevation
 	chip := ui.Row().
 		Key(key).
 		Style(s.Height(compactDockChipHeight), s.MaxWidth(144), s.Padding(1, 4), s.Gap(3),
@@ -410,33 +409,18 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 		chip.Style(s.Background(tok.RestingSurface(spec.bg)))
 	}
 	if spec.border.A > 0 {
-		border := spec.border
-		if strokeElevation {
-			border = palette.chipBorder
-		}
-		chip.Style(s.BorderColor(border))
+		chip.Style(s.BorderColor(spec.border))
 	}
 	fg := tok.Text.Primary
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
-	if spec.expanded != nil {
-		expandedBg := tok.RestingSurface(palette.chipHoverBg)
-		chip.Style(s.Dynamic(func() s.Attr {
-			if !spec.expanded.Get() {
-				return s.Attr{}
-			}
-			if strokeElevation {
-				return s.BorderColor(palette.chipActiveBorder)
-			}
-			if spec.border.A == 0 {
-				return s.Of(s.Background(expandedBg), s.BorderColor(palette.chipActiveBorder))
-			}
-			return s.Attr{}
-		}))
-	}
-	if !strokeElevation && spec.border.A == 0 {
-		chip.Style(s.Hover(s.BorderColor(tok.Border.Control)))
+	if spec.border.A == 0 {
+		chip.Style(s.Hover(s.BorderColor(themerecipe.ChipHoverBorder(tok.Border))))
+		if spec.expanded != nil {
+			expandedBg := tok.RestingSurface(palette.chipHoverBg)
+			chip.Style(s.When(spec.expanded.Get, s.Background(expandedBg), s.BorderColor(palette.chipActiveBorder)))
+		}
 	}
 	if spec.excluded {
 		chip.Style(ui.LiveOpacity(.44))
@@ -470,18 +454,9 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				}
 			}
 			body.Style(s.Background(s.Transparent), s.Hover(s.Background(palette.chipHoverBg)))
-			if strokeElevation {
-				// Inspecting the attachment highlights its perimeter. Remove and retry
-				// remain separate targets with their own indicators.
-				body.FocusRing(false)
-				chip.Style(s.Hover(s.BorderColor(tok.Text.Muted)))
-				chip.Style(s.FocusWithin(s.BorderColor(tok.Focus.Ring)))
-				if compactFocusWidth(tok) > 1 {
-					chip.Style(s.FocusWithin(stroke(compactFocusWidth(tok)-1, tok.Focus.Ring)))
-				}
-			} else {
-				body.Style(s.Focused(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring)))
-			}
+			frameFocus, bodyFocus := themerecipe.DockChipFocus(&tok)
+			chip.Style(frameFocus)
+			body.FocusRing(themerecipe.ChipFocus(&tok).NativeRing).Style(bodyFocus)
 			body.Children(content)
 			state.bindDockClick(body, func() {
 				spec.bodyAction(handle)

@@ -227,8 +227,7 @@ func mountSelectedChips(summary *ui.Memo[*selectSummary], choices *ui.Memo[*sele
 			return selectLabel(choices.Get(), id, ro.readMissing(), open)
 		}
 		chip := tag.Tag(func() string { return read().text }, tag.Options{
-			Icon:       func() *ui.SVG { return read().icon },
-			Borderless: true,
+			Icon: func() *ui.SVG { return read().icon },
 		})
 		chip.Style(s.MinHeight(chipH), s.Padding(0, 8))
 		if popup != nil {

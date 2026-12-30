@@ -893,7 +893,7 @@ func forPopupRows(read func() *popupSnapshot, build func(popupDisplayRow)) {
 func styleSelectChip(chip ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {
 	return chip.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		return s.Of(themerecipe.Chip(tok), s.TextColor(tok.Text.Primary))
+		return s.Of(themerecipe.Chip(tok), s.TextColor(tok.Text.Primary), themerecipe.DisabledChip(tok))
 	}))
 }
 

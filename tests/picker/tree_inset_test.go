@@ -99,3 +99,81 @@ func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
 		t.Fatalf("chained RTL start inset inside trigger %+v (frame=%+v): got=%v want border=%v", trigger.Bounds, frameEl.Bounds(), got, want)
 	}
 }
+
+func TestDisabledMultiChipFrame(t *testing.T) {
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+		var tree picker.TreeSelectState
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(16)).Children(func() {
+				picker.MultiSelect(ids, []picker.SelectOption{{ID: "a", Label: "Alpha"}}, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: prop.Str("Choices")}, Removable: true}).Disabled(true)
+				picker.TreeMultiSelect(ids, &tree, []picker.TreeSelectNode{{ID: "a", Label: "Beta", Selectable: true}}, picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Tree")}}).Disabled(true)
+			})
+		}, testkit.WithSize(340, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+		h.SettleFrames(3)
+		tok := h.Tokens().Peek()
+		label := h.MustFind("Alpha")
+		trigger := h.MustAccessByRole(ui.RolePopUpButton, "Tree").Bounds
+		img := h.Image()
+		for _, pt := range []ui.Point{{X: label.X - 9, Y: label.Center().Y}, {X: trigger.X + 4, Y: trigger.Center().Y}} {
+			for dx, want := range map[int]s.Color{0: theme.Composite(tok.Disabled.Border, tok.Disabled.Surface), 3: tok.Disabled.Surface} {
+				if got := img.RGBAAt(int(pt.X)+dx, int(pt.Y)); !testkit.RGBANear(got, testkit.ColorFromStyle(want), 1) {
+					t.Errorf("disabled chip at %v offset %d = %v, want %v", pt, dx, got, want)
+				}
+			}
+		}
+	})
+}
+
+func TestPopupChipRemoveInk(t *testing.T) {
+	for _, tree := range []bool{false, true} {
+		name := "missing"
+		if tree {
+			name = "tree"
+		}
+		t.Run(name, func(t *testing.T) {
+			ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+
+			var st picker.TreeSelectState
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+					if tree {
+						picker.TreeMultiSelect(ids, &st, []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}, picker.TreeMultiSelectOptions{
+							TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Options")},
+						})
+						return
+					}
+					picker.MultiSelect(ids, []picker.SelectOption{{ID: "b", Label: "Beta"}}, picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label:         prop.Str("Options"),
+							MissingLabels: func() map[string]string { return map[string]string{"a": "Alpha"} },
+						},
+						Removable: true,
+					})
+				})
+			}, testkit.WithSize(340, 360), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SetScale(3)
+			h.SettleFrames(3)
+			role := ui.RoleComboBox
+			if tree {
+				role = ui.RolePopUpButton
+			}
+			pickerClickRole(t, h.Tester, role, "Options")
+			h.MoveTo(ui.Point{})
+			tok := h.Tokens().Peek()
+			check := func(ink s.Color) ui.Rect {
+				t.Helper()
+				h.SettleFrames(2)
+				r := h.MustAccessByRole(ui.RoleButton, "Remove Alpha").Bounds
+				if !h.AreaHasColor(r, ink, 2) {
+					t.Errorf("missing remove ink %v at %v", ink, r)
+				}
+				return r
+			}
+			r := check(tok.Text.Muted)
+			h.MoveTo(r.Center())
+			check(tok.Text.Primary)
+		})
+	}
+}

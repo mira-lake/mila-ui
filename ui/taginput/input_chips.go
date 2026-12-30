@@ -16,7 +16,7 @@ var chipColorTransition = &ui.Transition{
 	Colors:    true,
 }
 
-func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], readOnly, editable, reduced ui.Reader[bool]) {
+func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], readOnly, disabled, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	var removals mount.RowClicks[tagKey]
 	chips := tagKeys(edits.values)
@@ -65,13 +65,17 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 					prs := ed && pressed.Get()
 
 					attrs := []s.Attr{themerecipe.Chip(tok), s.TextColor(tok.Text.Primary)}
+					// Read-only chips suppress removal but keep their resting face.
+					if !readOnly.Get() || disabled.Get() {
+						attrs = append(attrs, themerecipe.DisabledChip(tok))
+					}
 					switch {
 					case prs:
 						attrs = append(attrs, s.Background(tok.Action.GhostPressed), s.BorderColor(tok.Text.Muted))
 					case dup:
 						attrs = append(attrs, s.Background(tok.Action.GhostHover), s.BorderColor(tok.Text.Muted))
 					case hov:
-						attrs = append(attrs, s.BorderColor(tok.Border.Control))
+						attrs = append(attrs, s.BorderColor(themerecipe.ChipHoverBorder(tok.Border)))
 					}
 					if foc {
 						attrs = append(attrs, s.BorderColor(tok.Focus.Ring))
@@ -105,12 +109,13 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 						s.Width(12),
 						s.Height(12),
 						s.Shrink(0),
-						s.TextColor(func() s.Color {
+						s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
+							ink := themerecipe.ChipCloseInk(tok, false)
 							if editable.Get() && (hovered.Get() || pressed.Get()) {
-								return tok.Text.Primary
+								ink = tok.Text.Primary
 							}
-							return tok.Text.Muted
+							return s.Of(s.TextColor(ink), s.Disabled(s.TextColor(themerecipe.ChipCloseInk(tok, true))))
 						}),
 					).
 					AccessHidden(true)

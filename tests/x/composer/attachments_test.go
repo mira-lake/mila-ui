@@ -687,3 +687,67 @@ func TestPendingPreparationGatesSubmitUntilReady(t *testing.T) {
 		t.Fatalf("submitted attachments = %+v, want chart.png", f.submits[0].Attachments)
 	}
 }
+
+func TestBlackDockChipBorders(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	var upload dropzone.UploadAttempt
+	h := testkit.New(t, func() {
+		composer.Composer(state, composer.Options{Attachments: composer.AttachmentOptions{
+			Enabled: prop.True, Files: files, Dropzone: dropzone.Options{
+				OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { upload = a; return nil },
+			},
+		}})
+	}, testkit.WithSize(780, 360), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	files.AddCandidates([]dropzone.Candidate{{Name: "trace.log", Size: 1024}})
+	h.SettleFrames(3)
+	tok := h.Tokens().Peek()
+	check := func(want color.RGBA) {
+		t.Helper()
+		h.Frame()
+		r := h.MustAccessByRole(ui.RoleButton, "Remove trace.log").Bounds
+		got := h.Image().RGBAAt(int(r.Center().X), int(r.Center().Y)-12)
+		if got != want {
+			t.Errorf("dock border = %v, want %v", got, want)
+		}
+	}
+	check(testkit.ColorFromStyle(tok.Border.Subtle))
+	h.MoveTo(h.MustAccessByRole(ui.RoleButton, "Remove trace.log").Bounds.Center())
+	check(testkit.ColorFromStyle(tok.Border.Control))
+	h.MoveTo(ui.Point{})
+	if !upload.Fail("offline", true) {
+		t.Fatal("failed to set upload error")
+	}
+	check(testkit.ColorFromStyle(tok.Status.Danger.Border))
+}
+
+func TestBlackDockReferenceArmedBorder(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	state.ReplaceDraftWithReferences("@notes.md", []composer.Reference{{ID: "notes", Trigger: composer.TriggerMention, Token: "@notes.md", RuneEnd: 9}})
+	h := testkit.New(t, func() {
+		composer.Composer(state, composer.Options{Label: prop.Str("Message"), Dock: composer.DockOptions{ShowReferences: prop.True}})
+	}, testkit.WithSize(780, 360), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	tok := h.Tokens().Peek()
+	check := func(want color.RGBA) {
+		t.Helper()
+		h.SettleFrames(2)
+		r := h.MustAccessByRole(ui.RoleButton, "Remove notes.md").Bounds
+		got := h.Image().RGBAAt(int(r.Center().X), int(r.Center().Y)-12)
+		if got != want {
+			t.Errorf("reference border = %v, want %v", got, want)
+		}
+	}
+	check(testkit.ColorFromStyle(tok.TintTone(tok.Accent.Blue, theme.Tint{}).Border))
+	if err := h.Focus("Message"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyEnd)
+	h.Key(0, ui.KeyBackspace)
+	check(testkit.ColorFromStyle(tok.Status.Danger.Border))
+}

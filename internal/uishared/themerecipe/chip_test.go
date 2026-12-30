@@ -51,3 +51,9 @@ func TestChipElevation(t *testing.T) {
 		})
 	}
 }
+
+func TestChipWithoutTokens(t *testing.T) {
+	if got := s.Resolve(themerecipe.Chip(nil)); got.BorderWidth() != 0 {
+		t.Error("missing tokens unexpectedly produced a border")
+	}
+}

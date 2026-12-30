@@ -106,7 +106,7 @@ func hoverCardButton[S ui.StringValue](label S, content func()) ui.Element {
 		Content: content,
 	}).Style(style.Height(style.Auto))
 	ui.Watch(theme.TokensOf().Get, func(t, _ *theme.Tokens) {
-		b.FocusRing(t.Mode != theme.AppearanceBlack)
+		b.FocusRing(themerecipe.ChipFocus(t).NativeRing)
 	})
 	return b
 }
@@ -133,25 +133,7 @@ func (d *hoverCardDemo) triggerChip(id string, label any, icon *ui.SVG) ui.Eleme
 		}
 	}).Style(style.Height(26), style.Padding(0, 8), style.Gap(6), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-		var active style.Attr
-		hover, hoverBorder := tok.Surface.Hover, tok.Border.Control
-		pressed, pressedBorder := tok.Surface.Pressed, tok.Border.Strong
-		if d.Scope.ActiveID() == id {
-			hover, hoverBorder = tok.Selection.Surface, tok.Selection.Border
-			active = style.Of(style.Background(hover), style.BorderColor(hoverBorder))
-		}
-		var focus style.Attr
-		if tok.Mode == theme.AppearanceBlack {
-			hover, pressed = tok.Surface.Canvas, tok.Surface.Canvas
-			active = style.Of(active, style.Background(tok.Surface.Canvas))
-			pressedBorder = tok.Action.SecondaryBorderPressed
-			focus = style.Focused(style.BorderColor(tok.Focus.Ring))
-			if tok.Focus.Width > theme.BorderWidthStrong {
-				focus = style.Of(focus, style.FocusVisible(style.Shadow(style.BoxShadow{Spread: tok.Focus.Width - 1, Inset: true, Color: tok.Focus.Ring})))
-			}
-		}
-		return style.Of(themerecipe.Chip(tok), active,
-			style.Hover(style.Background(hover), style.BorderColor(hoverBorder)), style.Pressed(style.Background(pressed), style.BorderColor(pressedBorder)), focus)
+		return style.Of(themerecipe.Chip(tok), themerecipe.ReferenceChip(tok, d.Scope.ActiveID() == id), themerecipe.DisabledChip(tok))
 	}))
 
 	return b

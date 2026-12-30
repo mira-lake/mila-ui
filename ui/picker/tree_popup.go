@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -350,15 +351,19 @@ func mountTreeSelect(
 					s.MinWidth(0),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.TextColor(func() s.Color {
+					s.Dynamic(func() s.Attr {
+						if multi && hasSelection.Get() {
+							// Selected summaries inherit both inks from the chip.
+							return s.Attr{}
+						}
 						tok := tokens.Get()
 						if !writable || dis.Get() {
-							return tok.Disabled.Text
+							return s.TextColor(tok.Disabled.Text)
 						}
 						if !summaryMemo.Get().hasSelection {
-							return tok.Text.Muted
+							return s.TextColor(tok.Text.Muted)
 						}
-						return tok.Text.Primary
+						return s.TextColor(tok.Text.Primary)
 					}),
 				).AccessHidden(true)
 
@@ -384,7 +389,8 @@ func mountTreeSelect(
 						// inside its bounds without reserving a layout border.
 						styleSelectChip(chip, tokens).Style(s.BorderWidth(0)).DrawOver(func(p *ui.Painter, r ui.Rect) {
 							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-							p.Border(r, tok.Border.Subtle, theme.BorderWidthBase, tok.Radius.Small)
+							edge := themerecipe.ChipBorder(tok, p.Disabled())
+							p.Border(r, edge.Color, edge.Width, edge.Radius)
 						}).Children(renderValueContent)
 						return
 					}

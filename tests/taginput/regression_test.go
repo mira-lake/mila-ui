@@ -397,14 +397,14 @@ func TestSuggestionSelectionPaint(t *testing.T) {
 }
 
 func TestChipFrameTracksInteractionWithoutResizing(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		t.Run(string(mode), func(t *testing.T) {
+	for _, ac := range append(testkit.StandardAppearances(), testkit.AppearanceCase{Name: "black-high", Opts: theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}}) {
+		t.Run(ac.Name, func(t *testing.T) {
 			state := taginput.NewState("")
 			values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
 			invalid, disabled := ui.NewSignal(false), ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				taginput.Input(state, values, taginput.Options{Label: prop.Str("Tags"), Invalid: invalid.Get}).Disabled(disabled.Get)
-			}, testkit.WithSize(420, 160), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			}, testkit.WithSize(420, 160), testkit.WithAppearanceOptions(ac.Opts), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(2)
 			tok := h.Tokens().Peek()
@@ -419,16 +419,24 @@ func TestChipFrameTracksInteractionWithoutResizing(t *testing.T) {
 				}
 				img := h.Image()
 				x, y := int(r.X), int(r.Center().Y)
-				for dx, want := range map[int]s.Color{0: theme.Composite(edge, tok.Surface.Raised), 4: tok.Surface.Raised} {
+				bg := tok.Surface.Raised
+				if disabled.Peek() {
+					bg = tok.Disabled.Surface
+				}
+				for dx, want := range map[int]s.Color{0: theme.Composite(edge, bg), 4: bg} {
 					p := img.RGBAAt(x+dx, y)
-					if s.RGB(p.R, p.G, p.B) != want {
+					if !testkit.RGBANear(p, testkit.ColorFromStyle(want), 1) {
 						t.Errorf("%s: chip at offset %d = %v, want %v", phase, dx, p, want)
 					}
 				}
 			}
 			check("idle", tok.Border.Subtle)
 			h.MoveTo(r.Center())
-			check("hover", tok.Border.Control)
+			hover := tok.Border.Control
+			if ac.Opts.HighContrast {
+				hover = tok.Border.Strong
+			}
+			check("hover", hover)
 			h.MoveTo(ui.Point{})
 			if err := h.Click("Tags"); err != nil {
 				t.Fatal(err)
@@ -443,7 +451,7 @@ func TestChipFrameTracksInteractionWithoutResizing(t *testing.T) {
 			check("invalid field", tok.Border.Subtle)
 			disabled.Set(true)
 			h.MoveTo(r.Center())
-			check("disabled", tok.Border.Subtle)
+			check("disabled", tok.Disabled.Border)
 		})
 	}
 }

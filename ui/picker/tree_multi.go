@@ -231,7 +231,6 @@ func mountTreeMultiTags(
 					return pickercore.ResolveLabel(tagID, false, "", missing)
 				}
 				chip := tag.Tag(readLabel, tag.Options{
-					Borderless: true,
 					CloseLabel: func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
 					},
@@ -270,7 +269,6 @@ func mountTreeMultiTags(
 						return false
 					})
 				}
-				styleSelectChip(chip, tokens)
 			})
 		})
 	})

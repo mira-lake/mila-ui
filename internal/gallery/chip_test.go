@@ -52,3 +52,22 @@ func TestRestingChipSurfaces(t *testing.T) {
 		}
 	}
 }
+
+func TestHighContrastReferenceChipHover(t *testing.T) {
+	st := New()
+	t.Cleanup(st.Close)
+	st.ComponentsOnly = true
+	st.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}))
+	st.RestoreBrowserLocation("#components/HoverCard-01")
+	tt := newGalleryTester(t, st.View, 1280, 900, reducedMotionTesterOptions)
+	tt.Frame()
+	node, ok := tt.AccessNamed("internal/http/router.go")
+	if !ok {
+		t.Fatal("missing reference")
+	}
+	tt.MoveTo(node.Bounds.Center())
+	edge := tt.Image().RGBAAt(int(node.Bounds.X), int(node.Bounds.Center().Y))
+	if !composerPixelNear(edge, st.Appearance.Tokens().Border.Strong) {
+		t.Errorf("hover edge %v", edge)
+	}
+}
