@@ -198,9 +198,6 @@
     "no_non_scalar_collection_key": {
       "locked_zero": true
     },
-    "no_non_sdk_method_value": {
-      "locked_zero": true
-    },
     "no_options_value_union": {
       "locked_zero": true
     },

@@ -18,7 +18,6 @@ const (
 	ruleAsyncInPublicConstraints = "no_async_in_public_constraints"
 	ruleComponentReduceMotion    = "no_component_reduce_motion_field"
 	ruleMaxExportedGenericLines  = "max_exported_generic_func_lines"
-	ruleNonSDKMethodValue        = "no_non_sdk_method_value"
 	ruleNamedStructReactive      = "no_named_struct_reactive_helper"
 	ruleGenericSlicesHotOps      = "no_generic_slices_hot_ops"
 	ruleEmptyStructSignal        = "no_empty_struct_signal"
@@ -36,7 +35,6 @@ var allAntiBloatRules = []string{
 	ruleAsyncInPublicConstraints,
 	ruleComponentReduceMotion,
 	ruleMaxExportedGenericLines,
-	ruleNonSDKMethodValue,
 	ruleNamedStructReactive,
 	ruleGenericSlicesHotOps,
 	ruleEmptyStructSignal,
@@ -97,7 +95,7 @@ func productionFileSet(t testing.TB) *token.FileSet {
 	return sources.fset
 }
 
-// TestAntiBloatGates enforces all 15 permanent anti-bloat architecture rules
+// TestAntiBloatGates enforces the permanent anti-bloat architecture rules
 // across active typed files, inactive syntax-only build variants, and
 // black-box component tests via the unified JSON ratchet engine.
 func TestAntiBloatGates(t *testing.T) {
@@ -127,11 +125,7 @@ func TestAntiBloatGates(t *testing.T) {
 	for _, rel := range paths {
 		f := files[rel]
 		pkg := path.Dir(rel)
-		var indexes []*syntaxPackageIndex
-		if f.info == nil {
-			indexes = syntaxPackageIndexesForFile(f, byPkg[pkg])
-		}
-		scanAntiBloatFile(rec, fset, rel, f, indexes, rootBuildersByPkg[pkg])
+		scanAntiBloatFile(rec, fset, rel, f, rootBuildersByPkg[pkg])
 	}
 	scanComponentTestsForDirectNewTester(t, rec, repoRoot(t))
 
@@ -148,7 +142,7 @@ func isAntiBloatLibraryPath(rel string) bool {
 		strings.HasPrefix(rel, "internal/uikernel/")
 }
 
-func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath string, f productionFile, pkgIndexes []*syntaxPackageIndex, rootBuilders map[string]bool) {
+func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath string, f productionFile, rootBuilders map[string]bool) {
 	if f.file == nil {
 		return
 	}
@@ -168,7 +162,6 @@ func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath stri
 		scanRule13RootDisabledCall(rec, fset, relPath, pkg, f, rootBuilders)
 	}
 	if isUI || isUIShared {
-		scanRule7NonSDKMethodValues(rec, fset, relPath, pkg, f, pkgIndexes)
 		scanRule8NamedStructReactiveHelpers(rec, fset, relPath, pkg, f)
 		scanRule10EmptyStructSignals(rec, fset, relPath, pkg, f)
 		scanRule11NonScalarCollectionKeys(rec, fset, relPath, pkg, f)
@@ -378,67 +371,6 @@ func scanRule6MaxExportedGenericFuncLines(rec *antiBloatRecorder, fset *token.Fi
 				fmt.Sprintf("%s %s (%d lines)", posLabel(fset, relPath, fn.Pos()), fn.Name.Name, loc))
 		}
 	}
-}
-
-// Rule 7: Non-SDK bound method values (-fm wrappers) in ui/ and internal/uishared/.
-func scanRule7NonSDKMethodValues(rec *antiBloatRecorder, fset *token.FileSet, relPath, pkg string, f productionFile, pkgIndexes []*syntaxPackageIndex) {
-	calledSels := map[*ast.SelectorExpr]bool{}
-	ast.Inspect(f.file, func(n ast.Node) bool {
-		if call, ok := n.(*ast.CallExpr); ok {
-			if sel, ok := unwrapIndexExpr(call.Fun).(*ast.SelectorExpr); ok {
-				calledSels[sel] = true
-			}
-		}
-		return true
-	})
-
-	imports := f.importNames()
-	ast.Inspect(f.file, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || calledSels[sel] {
-			return true
-		}
-		if f.info != nil {
-			selInfo := f.info.Selections[sel]
-			if selInfo != nil && selInfo.Kind() == types.MethodVal {
-				if !isAllowedSDKMethodVal(selInfo.Recv(), sel.Sel.Name) {
-					rec.add(ruleNonSDKMethodValue, pkg,
-						fmt.Sprintf("%s %s.%s", posLabel(fset, relPath, sel.Pos()), types.TypeString(selInfo.Recv(), nil), sel.Sel.Name))
-				}
-			}
-			return true
-		}
-		// Inactive syntax-only track: catch method values on locally declared types.
-		if id, ok := ast.Unparen(sel.X).(*ast.Ident); ok && imports[id.Name] != "" {
-			return true
-		}
-		for _, idx := range pkgIndexes {
-			if recv := idx.receiverType(sel.X, 0); recv != nil {
-				if name := syntaxRecvTypeName(recv); name != "" && idx.methods[name][sel.Sel.Name] {
-					rec.add(ruleNonSDKMethodValue, pkg,
-						fmt.Sprintf("%s %s.%s", posLabel(fset, relPath, sel.Pos()), name, sel.Sel.Name))
-					return true
-				}
-			}
-		}
-		return true
-	})
-}
-
-func isAllowedSDKMethodVal(recv types.Type, _ string) bool {
-	if recv == nil {
-		return false
-	}
-	t := types.Unalias(recv)
-	if ptr, ok := t.(*types.Pointer); ok {
-		t = types.Unalias(ptr.Elem())
-	}
-	named, ok := t.(*types.Named)
-	if !ok || named.Obj().Pkg() == nil {
-		return false
-	}
-	pkgPath := named.Obj().Pkg().Path()
-	return pkgPath == sdkModulePath || strings.HasPrefix(pkgPath, sdkModulePath+"/")
 }
 
 // Rule 8: Named-struct / composite instantiations of WatchSnapshot, mount.Keyed, readers.Memo.

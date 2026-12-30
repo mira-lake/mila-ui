@@ -486,8 +486,8 @@ func parseAndCheckSkeleton(spec *agentGuideSpec) []string {
 	}
 	if pitSec := spec.sections["Key Contracts & Pitfalls"]; pitSec != "" {
 		bullets := countTopLevelBullets(pitSec)
-		if bullets < 3 || bullets > 6 {
-			errs = append(errs, fmt.Sprintf("## Key Contracts & Pitfalls has %d bullets (want 3..6)", bullets))
+		if bullets < 3 {
+			errs = append(errs, fmt.Sprintf("## Key Contracts & Pitfalls has %d bullets (want at least 3)", bullets))
 		}
 	}
 

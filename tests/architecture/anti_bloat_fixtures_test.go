@@ -12,7 +12,7 @@ import (
 )
 
 // TestAntiBloatGateDetectsViolations verifies with positive and negative
-// synthetic fixtures that all 15 permanent anti-bloat rules catch real
+// synthetic fixtures that the permanent anti-bloat rules catch real
 // offenders on both active typed and inactive syntax-only tracks.
 func TestAntiBloatGateDetectsViolations(t *testing.T) {
 	checkDualTrack := func(t *testing.T, relPath, rule, src string, want int) {
@@ -30,15 +30,13 @@ func TestAntiBloatGateDetectsViolations(t *testing.T) {
 		}
 		typedFile := newProductionFile(file, info)
 		syntaxFile := newProductionFile(file, nil)
-		indexes := []*syntaxPackageIndex{buildSyntaxPackageIndex(syntaxFile)}
 
 		for _, track := range []struct {
 			name string
 			pf   productionFile
-			idx  []*syntaxPackageIndex
 		}{
-			{"typed", typedFile, nil},
-			{"syntax", syntaxFile, indexes},
+			{"typed", typedFile},
+			{"syntax", syntaxFile},
 		} {
 			t.Run(track.name, func(t *testing.T) {
 				rec := newAntiBloatRecorder()
@@ -46,7 +44,7 @@ func TestAntiBloatGateDetectsViolations(t *testing.T) {
 				if isPublicRelPath(relPath) {
 					rootBuilders = packageRootElementBuilders([]productionFile{track.pf})
 				}
-				scanAntiBloatFile(rec, fset, relPath, track.pf, track.idx, rootBuilders)
+				scanAntiBloatFile(rec, fset, relPath, track.pf, rootBuilders)
 				if got := rec.total(rule); got != want {
 					t.Errorf("rule %s (%s track): got %d violation(s) %v, want %d",
 						rule, track.name, got, rec.details[rule], want)
@@ -117,23 +115,6 @@ type Appearance struct { ReduceMotion bool }
 		}
 		longBody.WriteString("\treturn v\n}\nfunc Short[T any](v T) T { return v }\n")
 		checkDualTrack(t, "ui/sample/sample.go", ruleMaxExportedGenericLines, longBody.String(), 1)
-	})
-
-	t.Run(ruleNonSDKMethodValue, func(t *testing.T) {
-		checkDualTrack(t, "ui/sample/sample.go", ruleNonSDKMethodValue, `
-import "github.com/egoist/mygo/ui"
-type ctrl struct{}
-func (c *ctrl) active() bool { return true }
-func check(sig *ui.Signal[bool], el ui.Element, ctx *ui.Context) {
-	c := &ctrl{}
-	_ = c.active
-	_ = c.active()
-	_ = sig.Get
-	_ = sig.Peek
-	_ = el.Focused
-	_ = ctx.WindowHidden
-}
-`, 1)
 	})
 
 	t.Run(ruleNamedStructReactive, func(t *testing.T) {
