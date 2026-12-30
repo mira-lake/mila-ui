@@ -124,12 +124,13 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	}
 	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
 
-	mount.BindLockoutWithFocus(b, readLocked, face.Busy, prop.Flag(!face.NoTabStop), confirmed.Get)
 	buttonface.StyleButton(b, face, buttonface.StyleOpts{
-		Tokens:          tokens,
-		Reduced:         reduced,
-		SkipBusyControl: true,
-		ApplySize:       true,
+		Tokens:      tokens,
+		Reduced:     reduced,
+		Locked:      readLocked,
+		RetainFocus: confirmed.Get,
+		TabStop:     prop.True,
+		ApplySize:   true,
 		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, selected, busy, red bool) (s.Attr, bool) {
 			return holdOverrideFace(tok, face, variant, selected, busy, red, confirmed.Get(), visualModeSig.Get(), retractCrossfadeSig.Get())
 		},

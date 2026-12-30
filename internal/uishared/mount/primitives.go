@@ -34,7 +34,8 @@ func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key)
 	BindLockoutWithFocus(el, locked, busy, tabStop, nil, keys...)
 }
 
-// BindLockoutWithFocus keeps the current focus while retain is true.
+// BindLockoutWithFocus skips the lockout blur while retain is true.
+// Canceling an active pointer press still removes focus.
 // The lock still suppresses Tab stops, presses and activation keys.
 func BindLockoutWithFocus(el ui.Element, locked, busy, tabStop, retain prop.Bool, keys ...ui.Key) {
 	if !el.Valid() {
