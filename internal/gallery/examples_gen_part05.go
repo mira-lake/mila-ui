@@ -659,14 +659,9 @@ diffviewer.DiffViewer(comparison, diffviewer.Options{
 	ColorMode: codeblock.CodeColorAuto,
 })`, "examples/diffviewer/diffviewer.go", true
 	case "DiffViewer-08":
-		return `// Outside View: retain comparison (*editor.DiffState) and configure LineSelection/OnLineSelection.
+		return `// Retain comparison, but bind the current document's callback on each mount.
 comparison.LineSelection = true
-if comparison.OnLineSelection == nil {
-	comparison.OnLineSelection = func(r editor.DiffLineRange) {
-		// Freeze original document identity/version with this 0-based inclusive range.
-		onSelection(r)
-	}
-}
+comparison.OnLineSelection = onSelection
 diffviewer.DiffViewer(comparison, diffviewer.Options{
 	Title:     prop.Str("config.go"),
 	OldTitle:  prop.Str("base"),
@@ -842,21 +837,19 @@ viewer = diffviewer.DiffViewer(comparison, diffviewer.Options{
 	ColorMode: codeblock.CodeColorAuto,
 })`, "examples/diffviewer/interactive.go", true
 	case "DiffViewer-10":
-		return `// Outside View: retain comparison (*editor.DiffState) with Editable: true and HunkActions: true.
+		return `// Bind review requests to this mount's document and callback.
 comparison.Editable = true
 comparison.HunkActions = true
-if comparison.RenderHunkActions == nil {
-	comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
-		// Copy values now; never retain a or a Context for asynchronous work.
-		hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
-		bar.Children(func() {
-			button.Button("Request review", button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-			}).KeepFocus().OnClick(func() {
-				requestReview(originalDocumentID, hunk, oldVersion, newVersion)
-			})
+comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
+	// Copy values now; never retain a or a Context for asynchronous work.
+	hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
+	bar.Children(func() {
+		button.Button("Request review", button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
+		}).KeepFocus().OnClick(func() {
+			requestReview(originalDocumentID, hunk, oldVersion, newVersion)
 		})
-	}
+	})
 }
 diffviewer.DiffViewer(comparison, diffviewer.Options{
 	Title:     prop.Str("config.go"),

@@ -26,6 +26,8 @@ type ArtifactViewState struct {
 	Markdown markdown.State
 	// Code retains code-block state for data/code artifacts.
 	Code codeblock.State
+
+	activeCodeKey artifactRevisionKey
 }
 
 // Reset detaches the attached Markdown reader state and clears transient mount
@@ -81,6 +83,14 @@ func resolveArtifactViewRevision(art *Artifact, readRev func() ArtifactRevision)
 	return rev, idx
 }
 
+func resetArtifactCodePosition(code *codeblock.State) {
+	if ui.Untrack(func() string { return code.Source() }) != "" {
+		code.Select(0, 0)
+		code.Editor().SetScrollX(0)
+		code.Editor().SetScrollY(0)
+	}
+}
+
 // ArtifactView renders a standalone workspace artifact tab: a 36-DIP header
 // with artifact title, version badge, and path above a centered reading column
 // dispatching Markdown docs, code/data blocks, or summary cards.
@@ -112,6 +122,21 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 	resolvedRev := ui.NewMemo(func() *artifactViewResolved {
 		rev, idx := resolveArtifactViewRevision(readArtifact(), o.Revision)
 		return &artifactViewResolved{rev: rev, idx: idx}
+	})
+	ui.Watch(resolvedRev.Get, func(r, _ *artifactViewResolved) {
+		a := readArtifact()
+		if a == nil || a.Kind != ArtifactKindData {
+			return
+		}
+		key := artifactRevisionKey{artifactID: a.ID, valid: true}
+		// A host-supplied anonymous revision can outpace the artifact's revision list.
+		if o.Revision == nil || r.rev.ID != "" {
+			key.revisionID = revisionSelectID(r.rev, r.idx)
+		}
+		if state.activeCodeKey.valid && state.activeCodeKey != key {
+			resetArtifactCodePosition(&state.Code)
+		}
+		state.activeCodeKey = key
 	})
 	readRevTag := func() string {
 		r := resolvedRev.Get()

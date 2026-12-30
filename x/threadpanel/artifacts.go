@@ -524,19 +524,16 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 		return previewSnap.Get()
 	}, sameArtifactsPreviewBody)
 
-	syncPreviewKey := func(ps *artifactsPreviewSnap) {
+	ui.Watch(previewSnap.Get, func(ps, _ *artifactsPreviewSnap) {
 		if ps == nil || !ps.hasSelected {
 			return
 		}
 		previewKey := artifactRevisionKey{artifactID: ps.item.ID, revisionID: ps.activeID, valid: true}
 		if state.activePreviewKey.valid && state.activePreviewKey != previewKey {
+			resetArtifactCodePosition(&state.CodeState)
 			scrollState(&state.PreviewScroll).ScrollTo(0, 0)
 		}
 		state.activePreviewKey = previewKey
-	}
-	syncPreviewKey(previewSnap.Peek())
-	ui.Watch(previewSnap.Get, func(ps, _ *artifactsPreviewSnap) {
-		syncPreviewKey(ps)
 	})
 
 	hasSelected := ui.NewMemo(func() bool { return previewSnap.Get().hasSelected })

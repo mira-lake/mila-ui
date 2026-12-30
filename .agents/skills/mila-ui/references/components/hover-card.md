@@ -32,7 +32,7 @@ Anchored hover- and focus-triggered rich preview overlay (`HoverCard`) with stru
 
 - Touch-only devices without hover pointers skip hover opening so tapping `anchor` performs its primary click or link action directly.
 - Default read-only cards use `ui.RoleTooltip` with `KeepFocus` and expose card copy via `DescribedBy` (when `Options.Label` is empty); `hovercard.Summary` keeps text selectable without moving keyboard focus.
-- With `Options.Interactive: true`, the card uses `ui.RoleDialog` without `KeepFocus` or `DescribedBy` and returns focus to `anchor` when Escape dismisses the card. The card stays open after the pointer leaves while focus remains in the panel or in a popup belonging to a click-triggered help tip, a plain Select, a picker with popup search, or a DropdownMenu built directly in the card’s content.
+- With `Options.Interactive: true`, the card uses `ui.RoleDialog` without `KeepFocus` or `DescribedBy` and returns focus to `anchor` when Escape dismisses the card. The card stays open after the pointer leaves while focus remains in the panel or in a popup belonging to a click-triggered help tip, a plain Select, `TreeSelect`, `TreeMultiSelect`, a picker with popup search, or a DropdownMenu built directly in the card’s content.
 - Container anchors detect ancestor and self `Disabled` state automatically, while directly disabled leaf `ui.Text` anchors must pass `Options.Disabled` (or wrap the text in a container).
 - `Options.Width` defaults to `320` DIP, `Options.MaxHeight` to `340` DIP (engaging internal scroll), and `Options.Offset` to `6` DIP; set `Options.WarmWindow < 0` to disable warm handoff even when sharing a `*hovercard.Scope`.
 
