@@ -453,7 +453,7 @@ func dateField(
 	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
-	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
+	pop.panel(func(panel ui.Element) {
 		panelLayoutMemo := buildDatePanelLayoutMemo(ctx, state, trig.anchor, pop.anchorLayout, presetsSource, cfg)
 		mount.BindLabel(panel, cfg.label)
 		panel.MaterialFunc(func() ui.Material {
@@ -476,13 +476,8 @@ func dateField(
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(openedGen uint64) {
-			openedClosed := state.closeEpoch
 			sameSession := func() bool {
-				return state.owner == ownerToken &&
-					openedGen != 0 &&
-					openedGen == pop.activeGen() &&
-					state.closeEpoch == openedClosed &&
-					state.openPeek()
+				return state.owner == ownerToken && pop.current(openedGen)
 			}
 			edit := func() bool {
 				if !sameSession() {
@@ -863,29 +858,26 @@ func mountDateFieldFooter(
 
 	ui.Column().BaseStyle(dateFooterColBase).Children(func() {
 		divider.Divider(divider.Options{Hairline: true, Decorative: true})
-		ui.Show(wideFooterMemo, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
-				ui.Show(hasSummary, func() {
-					ui.Text(summaryMemo.Get).Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.FontFeatures("tnum"),
-						paintutil.MutedCaption(tokens),
-					)
-				}, func() {
-					ui.Box().Style(s.Grow(1), s.MinWidth(0))
-				})
-				renderActions()
-			})
-		}, func() {
+		// Keep the focused actions mounted across layout changes.
+		ui.Row().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+			if wideFooterMemo.Get() {
+				return s.Of(s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceControl))
+			}
+			return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(theme.SpaceTight))
+		})).Children(func() {
 			ui.Show(hasSummary, func() {
 				ui.Text(summaryMemo.Get).Style(
+					s.Dynamic(func() s.Attr {
+						if wideFooterMemo.Get() {
+							return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						}
+						return s.Attr{}
+					}),
 					s.FontFeatures("tnum"),
 					paintutil.MutedCaption(tokens),
 				)
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(renderActions)
+			renderActions()
 		})
 	})
 }

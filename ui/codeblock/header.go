@@ -147,6 +147,19 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 	}
 
 	var collapse ui.Element
+	restoreFocus := func(pointer bool) {
+		if hd.bodyFocused() || find.Focused() {
+			collapse.Focus(ui.FocusOptions{NoRing: pointer})
+		}
+	}
+	if o.Collapsible {
+		// Observe collapse before the body hides and Find becomes disabled.
+		ui.Watch(hd.collapsed.Get, func(collapsed, _ bool) {
+			if collapsed {
+				restoreFocus(false)
+			}
+		})
+	}
 	row.Children(func() {
 		if o.Compact {
 			collapse = buildCompactBlockTitle(hd, readTitle)
@@ -372,8 +385,8 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 				collapse = b
 				applyQuietTint(b, nil)
 				bindToolClick(b, hd.isDisNow, func() {
-					if !st.collapsed && (hd.bodyFocused() || find.Focused()) {
-						b.Focus()
+					if !st.collapsed {
+						restoreFocus(true)
 					}
 					st.SetCollapsed(!st.collapsed)
 				})

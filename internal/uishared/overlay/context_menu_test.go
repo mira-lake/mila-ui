@@ -60,3 +60,66 @@ func TestContextMenuRootKeyLifetime(t *testing.T) {
 	tt.Frame()
 	check(0)
 }
+
+func TestContextEscapePressLifetime(t *testing.T) {
+	for _, hostFirst := range []bool{true, false} {
+		ui.TakeTurn(t)
+		var c *ui.Context
+		var target ui.Element
+		mounted, open := ui.NewSignal(true), ui.NewSignal(false)
+		var host, repeats int
+		tt := ui.NewTester(func() {
+			c = ui.Current()
+			target = ui.Button("Target").AutoFocus()
+			bindHost := func() {
+				target.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape {
+						if k.Repeat {
+							repeats++
+						} else {
+							host++
+						}
+					}
+					return false
+				})
+			}
+			if hostFirst {
+				bindHost()
+			}
+			ui.Show(mounted, func() {
+				menu.ContextMenu(target, open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "run", Label: "Run"}}}}, menu.ContextMenuOptions{})
+			})
+			if !hostFirst {
+				bindHost()
+			}
+		}, 480, 360)
+		tt.Frame()
+		for i := 1; i <= 8; i++ {
+			mounted.Set(true)
+			tt.Frame()
+			if got := overlay.ScopeKeyEntryCount(c, target); got != 1 {
+				t.Fatalf("mounted entries = %d", got)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if host != i {
+				t.Fatal("closed menu intercepted Escape")
+			}
+			tt.Key(ui.Shift, ui.KeyF10)
+			if !open.Peek() {
+				t.Fatal("menu did not open")
+			}
+			tt.KeyPress(0, ui.KeyEscape)
+			tt.KeyRepeat(0, ui.KeyEscape)
+			tt.KeyRelease(0, ui.KeyEscape)
+			if open.Peek() || host != i || hostFirst && repeats != 0 || !hostFirst && repeats != i {
+				t.Fatalf("host first=%t, cycle=%d: host=%d repeats=%d", hostFirst, i, host, repeats)
+			}
+			mounted.Set(false)
+			tt.Frame()
+			if got := overlay.ScopeKeyEntryCount(c, target); got != 0 {
+				t.Fatalf("unmounted entries = %d", got)
+			}
+		}
+		tt.Close()
+	}
+}

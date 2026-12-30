@@ -291,7 +291,11 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			cancelPending(true)
 		}
 	})
+	var escape mount.EscapePress
 	b.OnKey(func(ev ui.KeyEvent) bool {
+		if escape.Handle(ev) {
+			return true
+		}
 		if mount.RepeatActivation(ev) {
 			return true
 		}
@@ -301,6 +305,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		if state.phasePeek() != Pending {
 			return false
 		}
+		escape.Take()
 		cancelPending(false)
 		return true
 	})

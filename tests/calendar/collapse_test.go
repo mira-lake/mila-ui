@@ -55,28 +55,33 @@ func TestCalendarCollapseKeepsDay(t *testing.T) {
 }
 
 func TestCalendarCollapseKeepsHeaderFocus(t *testing.T) {
-	for _, target := range []string{"December 2026", "Previous page", "Next page", "Today"} {
+	for _, target := range []string{"December 2026", "Previous page", "Next page", "Today", "Outside"} {
 		t.Run(target, func(t *testing.T) {
 			var state calendar.State
 			value := newCalValue(calendar.CalendarValue{})
+			changes := 0
 			h := testkit.New(t, func() {
 				calendar.Calendar(&state, value, calendar.Options{
 					Months: 2, ShowToday: true, Today: constTime(calDay(2026, 11, 12)),
+					OnChange: func(calendar.CalendarValue) { changes++ },
 				})
+				ui.Button("Outside")
 			}, testkit.WithSize(900, 520))
 			h.SetLocale("en")
 			h.MustFocus(target)
 			h.Frame()
-			want := target
+			first, second := "November 2026", "December 2026"
 			if target == "December 2026" {
-				want = "November 2026"
+				first, second = "December 2026", "January 2027"
 			}
 			for _, width := range []int{699, 900} {
 				h.Resize(float32(width), 520)
 				h.SettleFrames(2)
-				if !h.Focused(want) {
-					t.Errorf("resize to %d lost focus on %s", width, want)
-					h.MustFocus(want)
+				if !h.Focused(target) || !h.HasText(first) || h.HasText(second) != (width == 900) {
+					t.Errorf("resize to %d: expected focus on %s with first month %s", width, target, first)
+				}
+				if changes != 0 || !value.Peek().Start.IsZero() {
+					t.Fatal("resize changed selection", changes, value.Peek())
 				}
 			}
 		})

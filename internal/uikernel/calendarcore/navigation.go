@@ -116,10 +116,16 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 // fallback seed day, active mode, and visible month count while preserving
 // browsed dates across location-only changes and keeping multi-month windows
 // stable when the new day already falls inside the visible span.
-func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
-	// Keep the cursor's month before the smaller grid clamps offscreen days.
-	if months == 1 && n.windowMonths > 1 && !n.Zoom && SameDate(MonthStart(n.Cursor), ShiftMonth(n.Month, 1)) {
-		n.Month = MonthStart(n.Cursor)
+func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int, heading time.Time) {
+	// A focused heading chooses the surviving month, preserving a cursor
+	// already in that month. Apply this only once per contraction.
+	if months == 1 && n.windowMonths > 1 && !n.Zoom {
+		if !heading.IsZero() && !SameDate(MonthStart(n.Cursor), heading) {
+			n.Cursor = heading
+		}
+		if SameDate(MonthStart(n.Cursor), ShiftMonth(n.Month, 1)) {
+			n.Month = MonthStart(n.Cursor)
+		}
 	}
 	n.windowMonths = max(1, months)
 	if n.Zoom && months <= 1 {
@@ -160,7 +166,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
 func (n *CalendarNav) ResetForDraft(v Value, today time.Time, mode Mode) {
 	n.ObservedLocation = nil
 	n.ClearTransient()
-	n.Sync(v, today, mode, 1)
+	n.Sync(v, today, mode, 1, time.Time{})
 	n.UnitFocus = false
 	n.Focus = true
 }
@@ -421,29 +427,34 @@ func MoveDay(origin, target time.Time, mode Mode, val Value, cons Constraints, f
 }
 
 // StepDayKey applies a day-grid keyboard command from day to n, skipping
-// disabled days in the direction of travel. When grid is non-nil, cached slot
-// allow flags avoid redundant constraint scans and multi-month windows stay
+// disabled days inward at week edges and in the direction of travel otherwise.
+// A grid provides cached availability and keeps multi-month windows
 // stable while the destination remains visible.
 func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints, grid *DayGrid) bool {
-	target := DayKeyTarget(day, key, first, rtl)
 	var next time.Time
 	var ok bool
-	if grid != nil && grid.Months > 0 {
-		total := min(grid.Months*SlotsPerMonth, MaxDaySlots)
-		for slot := range total {
-			if !grid.Hidden[slot] && SameDate(grid.Days[slot], target) {
-				if grid.Allowed[slot] {
-					next, ok = Civil(grid.Days[slot]), true
-				}
+	if key == NavHome || key == NavEnd {
+		start, step := day.Day()-WeekOffset(day, first), 1
+		if key == NavEnd {
+			start, step = start+6, -1
+		}
+		for i := range 7 {
+			d, exists := civilDateExact(day.Year(), day.Month(), start+i*step, day.Location())
+			if exists && grid.SlotAllowed(d, mode, val, cons, first) {
+				next, ok = d, true
 				break
 			}
 		}
+	} else {
+		target := DayKeyTarget(day, key, first, rtl)
+		if grid != nil && grid.SlotAllowed(target, mode, val, cons, first) {
+			next, ok = target, true
+		} else {
+			next, ok = MoveDay(day, target, mode, val, cons, first)
+		}
 	}
 	if !ok {
-		next, ok = MoveDay(day, target, mode, val, cons, first)
-		if !ok {
-			return false
-		}
+		return false
 	}
 	n.Cursor = next
 	months := 1

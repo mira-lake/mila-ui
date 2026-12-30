@@ -70,6 +70,7 @@ func selectNative(
 		dirReader := mount.WatchDirection(c, frame)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
 
+		var escape mount.EscapePress
 		var trigger ui.Element
 		var panelEl ui.Element
 		var rowEls map[string]ui.Element
@@ -176,7 +177,7 @@ func selectNative(
 			}
 			bindPickerClick(trigger, dis, true, nil, togglePopup)
 			trigger.OnKey(func(k ui.KeyEvent) bool {
-				if mount.RepeatActivation(k) {
+				if escape.Handle(k) || mount.RepeatActivation(k) {
 					return true
 				}
 				if !alive || dis.Peek() || k.Mods != 0 {
@@ -307,6 +308,7 @@ func selectNative(
 
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
 					if alive && openSig.Peek() {
+						escape.Take()
 						ret := available == nil || available()
 						closePopup(ret)
 					}
