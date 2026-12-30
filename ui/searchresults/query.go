@@ -63,7 +63,6 @@ func (v *panelView) searchBar() {
 		})
 		st.input = field.Element
 		field.Element.OnKey(mount.RepeatEnter)
-		handoff := mount.HandoffOnRemoval{Target: field.Element}
 		disabled := ui.NewMemo(func() bool { return v.searchDisabled() })
 		ui.OnCleanup(func() {
 			if st.input == field.Element {
@@ -86,23 +85,30 @@ func (v *panelView) searchBar() {
 			}
 			return false
 		}).OnSubmit(func() { v.submit() })
-		ui.DynamicOn(func() button.Variant {
+		variant := ui.NewMemo(func() button.Variant {
 			if st.Query() != st.RanQuery() && !disabled.Get() {
 				return button.Primary
 			}
 			return button.Quiet
-		}, func(variant button.Variant) {
-			search := button.Button(v.label("Search"), button.Options{
+		})
+		// Read the old button before replacement or lockout. Pointer searches
+		// must leave the text input inactive so the keyboard can close.
+		var search ui.Element
+		restoreFocus := func() {
+			if search.FocusVisible() {
+				field.Focus()
+			}
+		}
+		ui.Watch(variant.Get, func(_, _ button.Variant) { restoreFocus() })
+		ui.Watch(disabled.Get, func(locked, _ bool) {
+			if locked {
+				restoreFocus()
+			}
+		})
+		ui.DynamicOn(variant.Get, func(variant button.Variant) {
+			search = button.Button(v.label("Search"), button.Options{
 				Style: v.buttonStyle(variant),
-			}).KeepFocus()
-			// A changed query replaces the button. A retry only disables it.
-			handoff.Watch(search)
-			ui.Watch(disabled.Get, func(locked, _ bool) {
-				if locked && search.Focused() {
-					field.Focus()
-				}
-			})
-			search.Disabled(disabled)
+			}).Disabled(disabled).KeepFocus()
 			// Keep the IME target through the entire gesture, including a commit
 			// between press and release.
 			v.action(search, func() activation {

@@ -12,13 +12,15 @@ func TestSearchButtonFocusWhileLoading(t *testing.T) {
 	var st searchresults.State
 	var request searchresults.Request
 	calls, submits := 0, 0
+	lock := ui.NewSignal(false)
 	var before ui.Element
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEnter, func() { submits++ })
 		ui.Column().Children(func() {
 			before = ui.Button("Before")
 			searchresults.Panel(&st, searchresults.Options{
-				Width: 760, Height: 420, SearchDisabled: st.Loading,
+				Width: 760, Height: 420,
+				SearchDisabled: func() bool { return lock.Get() && st.Loading() },
 				OnSearch: func(r searchresults.Request) {
 					calls++
 					request = r
@@ -31,7 +33,9 @@ func TestSearchButtonFocusWhileLoading(t *testing.T) {
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyTab)
 	h.Type("hit")
+	// A new query replaces the button without disabling it. Lock only on retry.
 	for i := 1; i <= 2; i++ {
+		lock.Set(i == 2)
 		h.Key(0, ui.KeyTab)
 		h.KeyPress(0, ui.KeyEnter)
 		if !st.Loading() || request.Query() != "hit" || calls != i {
@@ -49,13 +53,33 @@ func TestSearchButtonFocusWhileLoading(t *testing.T) {
 		}
 	}
 
-	h.MustClick("Search")
-	if calls != 3 || !st.Loading() || !h.Focused("Search files") {
-		t.Fatal("click did not submit and return to the query")
-	}
-	// Focus inherits the window's keyboard ring policy.
-	before.Focus()
-	if !before.Focused() || before.FocusVisible() {
-		t.Fatal("pointer action enabled keyboard focus rings")
+	for _, touch := range []bool{false, true} {
+		h.MustFocus("Search files")
+		h.Type("x")
+		for _, retry := range []bool{false, true} {
+			lock.Set(retry)
+			if retry {
+				h.MustFocus("Search")
+			}
+			at := h.MustAccessByRole(ui.RoleButton, "Search").Bounds.Center()
+			prev := calls
+			if touch {
+				h.FingerDown(at)
+				h.FingerUp(at)
+			} else {
+				h.ClickAt(at)
+			}
+			if calls != prev+1 || !st.Loading() || h.Focused("Search files") || h.TextInputState().Active {
+				t.Errorf("touch=%t retry=%t: calls=%d loading=%t query focus=%t input active=%t",
+					touch, retry, calls-prev, st.Loading(), h.Focused("Search files"), h.TextInputState().Active)
+			}
+			st.Apply(request, searchresults.Batch{Complete: true})
+			h.Frame()
+			// Focus inherits the window's keyboard ring policy.
+			before.Focus()
+			if !before.Focused() || before.FocusVisible() {
+				t.Fatal("pointer action enabled keyboard focus rings")
+			}
+		}
 	}
 }
