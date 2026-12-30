@@ -243,7 +243,7 @@ func resolveHoverCardPlacement(o Options, bounds ui.Rect, winW, winH float32, rt
 		}
 	}
 	side, align, dx, dy := placementSpec(placement, rtl)
-	if overlap || gap < 3 {
+	if overlap {
 		dx, dy = 0, 0
 	}
 	padX := min(float32(16), max(float32(0), (cardW-2)/4))
@@ -324,6 +324,7 @@ type cardController struct {
 	suppressNextFocusPreview bool
 	dismissByEscape          func()
 
+	openPoint  ui.Point
 	openAnchor ui.Rect
 	openWin    ui.Size
 
@@ -539,9 +540,11 @@ func (st *cardController) tryOpen(byFocus bool) {
 		return
 	}
 	win := st.winSizeReader.Peek()
-	// Only a keyboard description can use the last-resort overlay.
+	if byFocus {
+		st.openPoint = ui.Point{}
+	}
 	layout := resolveHoverCardPlacement(st.opts, bounds, win.Width, win.Height, st.dirSig.Peek() == ui.RightToLeft)
-	if layout.overlap && (!byFocus || st.opts.Interactive) {
+	if layout.overlap && st.overlapHeight(&layout, win) <= 0 {
 		st.scope.clearPending(st.token)
 		return
 	}

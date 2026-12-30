@@ -11,63 +11,66 @@ import (
 )
 
 func TestHoverCardPreservesTriggerClick(t *testing.T) {
-	for _, c := range []struct {
-		name              string
-		w, h, height      float32
+	for _, tc := range []struct {
+		w, h              float32
 		interactive, show bool
 	}{
-		{"room", 500, 320, 80, true, true},
-		{"constrained", 180, 138, 80, false, true},
-		{"preview", 180, 52, 52, false, false},
-		{"navigation", 180, 80, 80, true, false},
+		{180, 52, false, true},
+		{180, 80, true, false},
+		{700, 500, true, true},
+		{390, 700, true, true},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			main, nav := 0, 0
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Align(s.Start)).Children(func() {
-					b := ui.Button("Main").
-						Style(s.Width(180), s.Height(c.height)).
-						OnClick(func() { main++ })
-
-					hovercard.HoverCard(b, hovercard.Options{
-						Interactive: c.interactive,
-					}, func() {
-						if c.interactive {
-							ui.Button("Navigate").OnClick(func() { nav++ })
-						} else {
-							ui.Text("Preview")
-						}
-					})
-				})
-			}, testkit.WithSize(c.w, c.h))
-
-			p := h.MustAccessByRole(ui.RoleButton, "Main").Bounds.Center()
-			h.MoveTo(p)
-			h.Advance(time.Second)
-			h.Advance(time.Second)
-
-			role, label := ui.RoleTooltip, ""
-			if c.interactive {
-				role, label = ui.RoleButton, "Navigate"
-			}
-			target, shown := h.AccessByRole(role, label)
-			if shown != c.show || shown && target.Bounds.Contains(p) {
-				t.Errorf("panel shown=%v bounds=%v at trigger %v", shown, target.Bounds, p)
-			}
-
-			if c.name == "room" {
-				h.Resize(180, 80)
-				h.SettleFrames(3)
-				if _, ok := h.AccessByRole(role, label); ok {
-					t.Error("resize kept panel over anchor")
+		var main, nav int
+		var panel ui.Reader[ui.Element]
+		h := testkit.New(t, func() {
+			b := ui.Button("Main").Style(s.Width(tc.w), s.Height(tc.h)).OnClick(func() { main++ })
+			panel = hovercard.HoverCard(b, hovercard.Options{Width: 400, Interactive: tc.interactive}, func() {
+				if tc.interactive {
+					ui.Button("Navigate").Style(s.Height(480), s.Width(s.Fill)).OnClick(func() { nav++ })
+				} else {
+					ui.Text("Preview")
 				}
-			}
-			h.Press(p, 0)
-			h.Release(p)
+			})
+		}, testkit.WithSize(tc.w, tc.h))
+		p := h.MustAccessByRole(ui.RoleButton, "Main").Bounds.Center()
+		h.MoveTo(p)
+		h.Advance(time.Second)
+		h.Advance(time.Second)
+		r := panel.Peek().Bounds()
+		h.ClickAt(p)
+		if r.Empty() == tc.show || tc.interactive && r.Contains(p) || main != 1 || nav != 0 {
+			t.Errorf("%v: panel=%v main=%d nav=%d", tc, r, main, nav)
+		}
+	}
+}
 
-			if main != 1 || nav != 0 {
-				t.Error("anchor click did not reach Main alone")
-			}
-		})
+func TestOverlapKeyboardPreview(t *testing.T) {
+	h := testkit.New(t, func() {
+		b := ui.Button("Main").Style(s.Width(180), s.Height(80))
+		hovercard.HoverCard(b, hovercard.Options{}, func() { ui.Text("Preview") })
+	}, testkit.WithSize(180, 80), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.MustAccessByRole(ui.RoleTooltip, "")
+	if h.MustAccessByRole(ui.RoleButton, "Main").Description == "" {
+		t.Fatal("missing preview description")
+	}
+	h.Key(0, ui.KeyEscape)
+	if !h.Focused("Main") || h.HasText("Preview") {
+		t.Fatal("Escape did not close the preview and retain focus")
+	}
+}
+
+func TestOverlapFocusResize(t *testing.T) {
+	h := testkit.New(t, func() {
+		b := ui.Button("Main").Style(s.Width(180), s.Height(80))
+		hovercard.HoverCard(b, hovercard.Options{Interactive: true}, func() { ui.Button("Nav") })
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	h.MoveTo(ui.Point{X: 90, Y: 40})
+	h.Advance(time.Second)
+	h.MustFocus("Nav")
+	h.Resize(180, 80)
+	h.SettleFrames(4)
+	if !h.Focused("Main") {
+		t.Error("focus lost")
 	}
 }

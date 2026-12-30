@@ -44,6 +44,9 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 		}
 		if st.openSig.Peek() {
 			st.leaveGrace.Reset()
+		} else if st.opts.Interactive {
+			// Hover entry precedes the move carrying the opening coordinates.
+			c.Post(func() { st.startHoverOpen() })
 		} else {
 			st.startHoverOpen()
 		}
@@ -88,6 +91,13 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 	// An anchor can outlive this mount. Its input handlers have no unbind
 	// operation, so drop their reference to the controller on cleanup.
 	inputOwner := st
+	if st.opts.Interactive {
+		anchor.OnPointerMove(func(x, y float32) {
+			if owner := inputOwner; owner != nil && !owner.openSig.Peek() {
+				owner.openPoint.X, owner.openPoint.Y = owner.anchor.LocalToWindow(x, y)
+			}
+		})
+	}
 
 	// Non-click-capturing ObserveInput dismisses preview on primary press
 	// without setting flagClickable, so inert anchors inside clickable rows
@@ -335,6 +345,20 @@ func (st *cardController) registerPanel(panel ui.Element) {
 	}
 }
 
+// Only shorten the scroll viewport when neither horizontal corner clears the pointer.
+func (st *cardController) overlapHeight(l *hoverCardPlacementLayout, win ui.Size) float32 {
+	h := min(l.maxH, max(float32(1), win.Height-2*l.edge))
+	p := st.openPoint
+	if p.X >= l.edge && p.Y >= l.edge && p.X < l.edge+l.cardW && p.X >= win.Width-l.edge-l.cardW {
+		room := max(p.Y, win.Height-p.Y) - l.edge - 1
+		if room < min(h, 2*l.padY+theme.ControlHeightMini) {
+			return 0
+		}
+		h = min(h, room)
+	}
+	return h
+}
+
 func (st *cardController) mountOverlay(anchor ui.Element) {
 	mounted := ui.NewMemo(func() bool {
 		return st.openSig.Get() || st.exitingSig.Get()
@@ -368,8 +392,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 				tok.Surface.Overlay = theme.WithAlpha8(tok.Surface.Overlay, 255)
 				maxH := l.maxH
 				if l.overlap {
-					sz := st.winSizeReader.Get()
-					maxH = min(maxH, max(float32(1), sz.Height-2*l.edge))
+					maxH = st.overlapHeight(l, st.winSizeReader.Get())
 				}
 				return s.Of(
 					s.Width(l.cardW),
@@ -403,8 +426,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 				}
 				switch st.animMode {
 				case animModeSwap:
-					gap := layoutMemo.Peek().gap
-					return s.Transform{Y: max(-gap, min(st.handoffDY, gap)) * inv}
+					return s.Transform{Y: st.handoffDY * inv}
 				case animModeWarm:
 					return s.Transform{Scale: 1 - 0.015*inv}
 				default:
@@ -420,7 +442,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 
 		// While exiting, remove the panel from input and assistive technology
 		// immediately so it never intercepts clicks or exposes stale roles.
-		panel.IgnoreInput(func() bool { return !st.openSig.Get() || layoutMemo.Get().overlap })
+		panel.IgnoreInput(func() bool { return !st.openSig.Get() || !st.opts.Interactive && layoutMemo.Get().overlap })
 		panel.AccessHidden(func() bool { return !st.openSig.Get() })
 
 		if st.opts.Interactive {
@@ -548,23 +570,36 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 	ui.Show(mounted, func() {
 		ui.AfterFrame(func() { st.syncOpenGeometry() })
 
+		if st.opts.Interactive {
+			ui.Watch(func() bool {
+				l := layoutMemo.Get()
+				return l.overlap && st.overlapHeight(l, st.winSizeReader.Get()) <= 0
+			}, func(blocked, _ bool) {
+				if blocked && st.dismissByEscape != nil {
+					st.dismissByEscape()
+				}
+			})
+		}
 		mount.KeyedUint64(readAttachRev, func(_ uint64) {
 			k := lastAttach
 			if k.overlap {
-				if !st.openedByFocus || st.opts.Interactive {
-					// A resize can remove the last free side while open.
-					ui.AfterFrame(func() {
-						if st.openSig.Peek() && layoutMemo.Peek().overlap {
-							st.close(true, true)
-						}
-					})
-					return
-				}
 				overlay.Owner(st.token, func(_ ui.Element) {
-					panel := ui.Box().Style(
-						s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
-						s.Margin(k.edge, 0, 0, k.edge),
-					)
+					panel := ui.Box()
+					size := panel.Size()
+					panel.Style(s.Dynamic(func() s.Attr {
+						p, sz := st.openPoint, size.Get()
+						if sz.Width == 0 {
+							l := layoutMemo.Get()
+							sz.Width, sz.Height = l.cardW, st.overlapHeight(l, st.winSizeReader.Get())
+						}
+						if (ui.Rect{X: k.edge, Y: k.edge, W: sz.Width, H: sz.Height}).Contains(p) {
+							if p.X < st.winSizeReader.Get().Width-k.edge-sz.Width {
+								return s.Of(s.Attach(s.AnchorTopRight, s.AnchorTopRight), s.Margin(k.edge, k.edge, 0, 0))
+							}
+							return s.Of(s.Attach(s.AnchorBottomLeft, s.AnchorBottomLeft), s.Margin(0, 0, k.edge, k.edge))
+						}
+						return s.Of(s.Attach(s.AnchorTopLeft, s.AnchorTopLeft), s.Margin(k.edge, 0, 0, k.edge))
+					}))
 					buildPanel(panel)
 				})
 				return
