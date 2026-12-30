@@ -8,6 +8,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	examples "github.com/mira-lake/mila-ui/examples/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -646,5 +647,96 @@ func TestSelectionMadeBetweenViewerMounts(t *testing.T) {
 		events[1] != (editor.DiffLineRange{}) ||
 		escaped != 0 {
 		t.Error("first Escape did not clear the selected line")
+	}
+}
+
+func TestExamplesRebindReviewAndSelectionOnRemount(t *testing.T) {
+	for _, which := range []string{"08", "10"} {
+		t.Run(which, func(t *testing.T) {
+			d := editor.DiffState{
+				Old: editor.NewBuffer("A0\nend"),
+				New: editor.NewBuffer("A1\nend"),
+			}
+
+			show := ui.NewSignal(true)
+			doc, owner, sent := "A", "", ""
+			var sel editor.DiffLineRange
+			var h editor.DiffHunk
+			var ov, nv uint64
+			calls := 0
+
+			tt := tester(t, func() {
+				ui.Show(show, func() {
+					id := doc
+
+					if which == "08" {
+						examples.DiffViewer08(&d, func(r editor.DiffLineRange) {
+							calls++
+							owner, sel = id, r
+						})
+					} else {
+						examples.DiffViewer10(&d, id, func(s string, k editor.DiffHunk, x, y uint64) {
+							calls++
+							owner, sent, h, ov, nv = id, s, k, x, y
+						})
+					}
+				})
+			}, 960, 560)
+
+			tt.SetLocale("en")
+
+			if _, ok := tt.AccessByRole(ui.RoleInsertion, "A1"); !ok {
+				t.Fatal("missing A")
+			}
+
+			show.Set(false)
+			tt.Frame()
+
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "New text"); ok {
+				t.Fatal("still mounted")
+			}
+
+			doc = "B"
+			d.Old = editor.NewBuffer("head\nB0\nend")
+			d.New = editor.NewBuffer("head\nB1\nend")
+
+			show.Set(true)
+			tt.Frame()
+
+			row, ok := tt.AccessByRole(ui.RoleInsertion, "B1")
+			if !ok || calls != 0 {
+				t.Fatal("bad B setup")
+			}
+
+			if which == "08" {
+				p, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+				if !ok {
+					t.Fatal("missing Old")
+				}
+
+				tt.ClickAt(ui.Point{
+					X: p.Bounds.X + 18,
+					Y: p.Bounds.Y +
+						float32(d.LineTop(editor.DiffOld, 1)-d.ScrollY()) + 8,
+				})
+
+				want := editor.DiffLineRange{Side: editor.DiffOld, Start: 1, End: 1}
+				if calls != 1 || owner != "B" || sel != want {
+					t.Fatalf("calls=%d owner=%q selection=%+v", calls, owner, sel)
+				}
+			} else {
+				tt.MoveTo(row.Bounds.Center())
+				tt.Frame()
+
+				if err := tt.Click("Request review"); err != nil {
+					t.Fatal(err)
+				}
+
+				want := editor.DiffHunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2}
+				if calls != 1 || owner != "B" || sent != "B" || h != want || ov != d.Old.Version() || nv != d.New.Version() {
+					t.Fatalf("calls=%d owner=%q doc=%q hunk=%+v versions=%d/%d", calls, owner, sent, h, ov, nv)
+				}
+			}
+		})
 	}
 }
