@@ -26,6 +26,8 @@ type ArtifactViewState struct {
 	Markdown markdown.State
 	// Code retains code-block state for data/code artifacts.
 	Code codeblock.State
+
+	activeCodeKey artifactRevisionKey
 }
 
 // Reset detaches the attached Markdown reader state and clears transient mount
@@ -121,18 +123,20 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 		rev, idx := resolveArtifactViewRevision(readArtifact(), o.Revision)
 		return &artifactViewResolved{rev: rev, idx: idx}
 	})
-	codeKey := func() artifactRevisionKey {
+	ui.Watch(resolvedRev.Get, func(r, _ *artifactViewResolved) {
 		a := readArtifact()
 		if a == nil || a.Kind != ArtifactKindData {
-			return artifactRevisionKey{}
+			return
 		}
-		r := resolvedRev.Get()
-		return artifactRevisionKey{artifactID: a.ID, revisionID: revisionSelectID(r.rev, r.idx), valid: true}
-	}
-	ui.Watch(codeKey, func(_, prev artifactRevisionKey) {
-		if prev.valid {
+		key := artifactRevisionKey{artifactID: a.ID, valid: true}
+		// A host-supplied anonymous revision can outpace the artifact's revision list.
+		if o.Revision == nil || r.rev.ID != "" {
+			key.revisionID = revisionSelectID(r.rev, r.idx)
+		}
+		if state.activeCodeKey.valid && state.activeCodeKey != key {
 			resetArtifactCodePosition(&state.Code)
 		}
+		state.activeCodeKey = key
 	})
 	readRevTag := func() string {
 		r := resolvedRev.Get()
@@ -201,14 +205,12 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 									CopyCode:   true,
 								}).Key("artifact-view-md").Style(s.Width(s.Fill), s.MinWidth(0))
 							case 2:
-								mount.Session(func() (artifactRevisionKey, bool) { return codeKey(), true }, func(artifactRevisionKey) {
-									codeblock.CodeBlock(&state.Code, readRevContent, codeblock.Options{
-										Title:    func() string { return pathBaseOrTitle(readRevPath(), readTitle()) },
-										Language: readRevLang,
-										Label:    readTitle,
-										Copy:     true,
-									}).Key("artifact-view-code")
-								})
+								codeblock.CodeBlock(&state.Code, readRevContent, codeblock.Options{
+									Title:    func() string { return pathBaseOrTitle(readRevPath(), readTitle()) },
+									Language: readRevLang,
+									Label:    readTitle,
+									Copy:     true,
+								}).Key("artifact-view-code")
 							case 3:
 								ui.Column().Key("artifact-view-summary").Style(
 									s.Width(s.Fill),

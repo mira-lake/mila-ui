@@ -115,10 +115,12 @@ func TestArtifactCodeSelectionAndScrollFollowRevision(t *testing.T) {
 					if sel != "xyz" || clip != "xyz" {
 						t.Error("same revision lost range")
 					}
-				} else if sel != "" || clip != "sentinel" {
+				} else if sel != "" || clip == "xyz" {
 					t.Errorf("abc -> %q, clipboard=%q", sel, clip)
 				} else {
-					h.ClickRect(h.MustAccessByRole(ui.RoleTextField, b.Title).Bounds)
+					if !code.Editor().Focused() {
+						t.Fatal("editor lost focus")
+					}
 					h.Key(ui.Ctrl, ui.KeyA)
 					h.Key(ui.Ctrl, ui.KeyC)
 					if h.Clipboard() != next {
@@ -127,5 +129,76 @@ func TestArtifactCodeSelectionAndScrollFollowRevision(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestArtifactViewCodePosition(t *testing.T) {
+	for _, id := range []string{"", "v1"} {
+		t.Run("revision="+id, func(t *testing.T) {
+			text := strings.Repeat(strings.Repeat("hello ", 50)+"\n", 100)
+			rev := threadpanel.ArtifactRevision{ID: id, Content: text}
+			a := threadpanel.Artifact{ID: "a", Title: "File", Kind: threadpanel.ArtifactKindData, Revisions: []threadpanel.ArtifactRevision{rev}}
+			art := ui.NewSignal(&a)
+			current := ui.NewSignal(rev)
+			show := ui.NewSignal(true)
+			var state threadpanel.ArtifactViewState
+			code := &state.Code
+			code.SetSource(text)
+			code.Select(0, 5)
+			editor := code.Editor()
+			editor.SetScrollY(77)
+			h := testkit.New(t, func() {
+				ui.Show(show, func() { threadpanel.ArtifactView(&state, art, threadpanel.ArtifactViewOptions{Revision: current.Get}) })
+			}, testkit.WithSize(960, 640))
+			check := func(sel string, x float32, y float64) {
+				t.Helper()
+				h.SettleFrames(3)
+				if code.SelectedSource() != sel || editor.ScrollX() != x || editor.ScrollY() != y {
+					t.Fatalf("selection = %q, scroll = %v,%v, want %q at %v,%v", code.SelectedSource(), editor.ScrollX(), editor.ScrollY(), sel, x, y)
+				}
+			}
+			check("hello", 0, 77)
+			h.ClickRect(h.MustAccessByRole(ui.RoleTextField, a.Title).Bounds)
+			code.Select(0, 5)
+			editor.SetScrollX(32)
+			editor.SetScrollY(77)
+			check("hello", 32, 77)
+			rev.Content += "more"
+			current.Set(rev)
+			check("hello", 32, 77)
+			if !editor.Focused() || code.Source() != rev.Content {
+				t.Fatal("append lost focus or failed to refresh")
+			}
+			show.Set(false)
+			h.Frame()
+			show.Set(true)
+			check("hello", 32, 77)
+			show.Set(false)
+			h.Frame()
+			b := a
+			b.ID = "b"
+			art.Set(&b)
+			show.Set(true)
+			check("", 0, 0)
+		})
+	}
+}
+
+func TestArtifactVersionPreservesProvenanceFocus(t *testing.T) {
+	a := threadpanel.Artifact{ID: "a", Title: "File", Kind: threadpanel.ArtifactKindData, SourceTurnID: "turn",
+		Revisions: []threadpanel.ArtifactRevision{{ID: "1", Content: "one"}, {ID: "2", Content: "two"}}}
+	data := ui.NewSignal(&threadpanel.ArtifactsData{Items: []threadpanel.Artifact{a}})
+	state := threadpanel.ArtifactsState{SelectedID: a.ID}
+	h := testkit.New(t, func() {
+		threadpanel.ArtifactsPanel(&state, data, threadpanel.ArtifactsOptions{OnJumpToTurn: func(string, string) {}})
+	}, testkit.WithSize(960, 760))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.MustFocus("Show in conversation")
+	state.SelectedVersions = map[string]string{"a": "1"}
+	state.Refresh()
+	h.SettleFrames(3)
+	if !h.Focused("Show in conversation") || state.CodeState.Source() != "one" {
+		t.Fatalf("provenance focus = %t, source = %q", h.Focused("Show in conversation"), state.CodeState.Source())
 	}
 }

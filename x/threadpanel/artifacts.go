@@ -555,18 +555,13 @@ func renderArtifactsPreviewPane(state *ArtifactsState, snapshot *ui.Memo[*artifa
 
 		ui.ScrollView().Key("preview-scroll").TrackScroll(scrollState(&state.PreviewScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceGroup)).Children(func() {
-				mount.Session(func() (artifactRevisionKey, bool) {
-					ps := bodySnap.Get()
-					if normalizeArtifactKind(ps.item.Kind) != ArtifactKindData {
-						return artifactRevisionKey{}, ps.hasSelected
+				mount.Keyed(bodySnap.Get, func(ps *artifactsPreviewSnap) {
+					if !ps.hasSelected {
+						return
 					}
-					return artifactRevisionKey{artifactID: ps.item.ID, revisionID: ps.activeID, valid: true}, ps.hasSelected
-				}, func(artifactRevisionKey) {
-					mount.Keyed(bodySnap.Get, func(ps *artifactsPreviewSnap) {
-						renderArtifactsPreviewBody(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, o)
-						mount.KeyedAny(func() any { snapshot.Get(); return state.ProvenanceOpen }, func(any) {
-							renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.siblings, readNow, ps.currentSession, o)
-						})
+					renderArtifactsPreviewBody(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, o)
+					mount.KeyedAny(func() any { snapshot.Get(); return state.ProvenanceOpen }, func(any) {
+						renderArtifactsProvenance(state, ps.item, ps.activeRev, ps.activeID, ps.hasRev, ps.siblings, readNow, ps.currentSession, o)
 					})
 				})
 			})
