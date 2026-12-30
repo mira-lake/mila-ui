@@ -22,7 +22,7 @@ func TestViewerKeyboardHandoff(t *testing.T) {
 					imageviewer.Thumbnail(&st, imageviewer.Item{Image: bmp}, imageviewer.ThumbnailOptions{Width: 80, Height: 60, Label: prop.Str("Preview")}).AutoFocus()
 					imageviewer.Viewer(&st, imageviewer.Options{Actions: func() {
 						more := ui.Button("More").OnClick(func() { pop.Set(true) })
-						ui.Popover(more, pop, func(ui.Element) { ui.Button("Save") })
+						ui.Popover(more, pop, func(ui.Element) { ui.Button("Save").AutoFocus() })
 					}})
 				})
 			}, testkit.WithSize(640, 440), testkit.WithReduceMotion(true))
@@ -50,12 +50,16 @@ func TestViewerKeyboardHandoff(t *testing.T) {
 				h.Key(0, ui.KeyEnter)
 				h.Key(ui.Shift, ui.KeyTab)
 				h.Key(0, ui.KeyEnter)
-				if !pop.Peek() {
-					t.Fatal("expected popover")
+				if !pop.Peek() || !h.Focused("Save") {
+					t.Fatal("expected focus in popover")
 				}
 				hold(ui.KeyEscape)
 				if !st.IsOpen() || pop.Peek() || !h.Focused("More") {
 					t.Fatal("Escape bypassed popover")
+				}
+				h.Key(0, ui.KeyEscape)
+				if st.IsOpen() || !dialog.Peek() || !h.Focused("Preview") {
+					t.Fatal("next Escape did not dismiss just the viewer")
 				}
 			case "escape":
 				h.Key(0, ui.KeyEnter)
@@ -117,5 +121,80 @@ func TestThumbnailEscapeAcrossAnimatedReopen(t *testing.T) {
 	hold()
 	if repeats != 2 {
 		t.Fatal("fresh Escape repeat did not reach host")
+	}
+}
+
+func TestDismissAfterImageSwitch(t *testing.T) {
+	for _, source := range []string{"expanded", "folded"} {
+		for _, method := range []string{"escape", "close", "backdrop"} {
+			t.Run(source+"/"+method, func(t *testing.T) {
+				var state imageviewer.State
+				var trigger imageviewer.Trigger
+				first := imageviewer.Item{Origin: imageviewer.Origin{Item: "first"}, Image: solidBitmap(64, 64), Title: "First"}
+				current := imageviewer.Item{Origin: imageviewer.Origin{Item: "current"}, Image: solidBitmap(64, 64), Title: "Current", Trigger: &trigger}
+				folded := ui.NewSignal(false)
+				focus := ui.NewSignal("")
+				h := testkit.New(t, func() {
+					c := ui.Current()
+					ui.Row().IgnoreInput(folded.Get).AccessHidden(folded.Get).Children(func() {
+						imageviewer.Thumbnail(&state, first, imageviewer.ThumbnailOptions{}).FocusBind(focus, "first")
+						imageviewer.Thumbnail(&state, current, imageviewer.ThumbnailOptions{}).FocusBind(focus, "current")
+					})
+					imageviewer.Viewer(&state, imageviewer.Options{Actions: func() {
+						id := state.Current().Origin.Item
+						ui.Button("Next").Tooltip("Next").OnClick(func() { state.Open(current) })
+						// The host reveals a folded source when the viewer releases its actions.
+						ui.OnCleanup(func() {
+							c.Post(func() {
+								if !state.IsOpen() && folded.Peek() {
+									folded.Set(false)
+									focus.Set(id)
+								}
+							})
+						})
+					}})
+				}, testkit.WithSize(800, 600), testkit.WithReduceMotion(false))
+				h.SetLocale("en")
+				h.MustClick("Inspect image: First")
+				h.Advance(time.Second)
+				h.MustClick("Next")
+				h.Advance(time.Second)
+				if state.Current().Origin != current.Origin {
+					t.Fatal("image did not change")
+				}
+				folded.Set(source == "folded")
+				h.Frame()
+				switch method {
+				case "escape":
+					h.MustAccessByRole(ui.RoleTooltip, "Next")
+					h.Key(0, ui.KeyEscape)
+				case "close":
+					h.MustClick("Close image viewer")
+				case "backdrop":
+					h.ClickAt(pt(12, 320))
+				}
+				h.Advance(time.Second)
+				if state.IsOpen() || folded.Peek() || !h.Focused("Inspect image: Current") {
+					t.Fatalf("open=%v folded=%v focus=%q", state.IsOpen(), folded.Peek(), focus.Peek())
+				}
+			})
+		}
+	}
+}
+
+func TestEscapeWithCloseTooltip(t *testing.T) {
+	var state imageviewer.State
+	h := testkit.New(t, func() {
+		imageviewer.Thumbnail(&state, imageviewer.Item{Image: solidBitmap(64, 64)}, imageviewer.ThumbnailOptions{Label: prop.Str("Preview")})
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(640, 440), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Preview")
+	h.MustHover("Close image viewer")
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Close image viewer")
+	h.Key(0, ui.KeyEscape)
+	if state.IsOpen() || !h.Focused("Preview") {
+		t.Fatal("Escape left the viewer open or lost the thumbnail focus")
 	}
 }

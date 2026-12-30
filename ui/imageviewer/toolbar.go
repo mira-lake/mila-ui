@@ -80,12 +80,17 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 		}
 		gen := vc.flightGenSig.Peek()
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
-			// Let DialogBase arbitrate the first press with child popovers.
 			if k.Repeat || !vc.ownerAvailableNow() || !vc.state.core.IsCurrent(gen) {
 				return true
 			}
+			// A focused child popover takes Escape first. A tooltip leaves
+			// focus in the viewer and should not cost another press.
+			if !ui.Untrack(panel.FocusWithin) {
+				return false
+			}
 			vc.state.escape.Take()
-			return false
+			vc.dismissOpening(gen)
+			return true
 		}
 		if !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() || !vc.allowViewerShortcuts() {
 			return false
