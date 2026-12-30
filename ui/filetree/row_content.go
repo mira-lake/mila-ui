@@ -438,6 +438,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, mounted *mountedRow, supp
 			if n := m.node(key); n != nil {
 				retry := n.Directory && n.Error != "" && rt.o.Read != nil
 				next = accessorySpec{
+					file:            !n.Directory,
 					linkTarget:      n.LinkTarget,
 					modified:        n.Modified,
 					containsChanges: n.Directory && n.ContainsChanges,
@@ -461,8 +462,20 @@ func (rt *treeRuntime) mountRowAccessories(key string, mounted *mountedRow, supp
 		return accRev
 	}, func(_ uint64) {
 		ak := lastAcc
-		if ak.linkTarget == "" && !ak.modified && !ak.containsChanges && !ak.loading && !ak.retry && !ak.unloaded && !ak.partial && !ak.readOnly && ak.status == "" {
+		hasProtected := ak.linkTarget != "" || ak.loading || ak.retry || ak.unloaded || ak.partial || ak.readOnly
+		hasFadeable := ak.modified || ak.containsChanges || ak.status != ""
+		hasAny := hasProtected || hasFadeable
+		reserveHover := rt.o.HoverTrailing != nil && ak.file && (!hasFadeable || hasProtected)
+		if !hasAny && !reserveHover {
 			return
+		}
+		if reserveHover {
+			// Reserve the hover-action slot on file rows so filenames and search
+			// subtitles truncate before the button without shifting on hover.
+			ui.Box().Style(s.Width(fileTreeSlot), s.MinHeight(16), s.NoShrink(true)).AccessHidden(true)
+			if !hasAny {
+				return
+			}
 		}
 		hideForHover := func() float32 {
 			_ = rt.hoverActionVer.Get()

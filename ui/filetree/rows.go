@@ -17,6 +17,7 @@ import (
 )
 
 type accessorySpec struct {
+	file            bool
 	linkTarget      string
 	modified        bool
 	containsChanges bool
