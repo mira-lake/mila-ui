@@ -561,9 +561,11 @@ func buildPopupInternal(
 					onAnchorRetired: onAnchorRetired,
 				}
 
-				var focusResult func() bool
 				var hasSearch *ui.Memo[bool]
+				var level ui.Reader[*menuLevelSnapshot]
+				var groupFocus map[rowSlot]func() bool
 				if !root {
+					groupFocus = make(map[rowSlot]func() bool)
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
 					initialSearch := hasSearch.Peek()
 					levelPanel.OnKey(func(k ui.KeyEvent) bool {
@@ -577,7 +579,13 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() { focusResult() })
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
+							for _, group := range level.Peek().groups.order {
+								if focus := groupFocus[group]; focus != nil && focus() {
+									return
+								}
+							}
+						})
 						ui.Watch(query.Get, func(next, previous string) {
 							if next != previous {
 								hover.clearSession()
@@ -599,7 +607,7 @@ func buildPopupInternal(
 				if root {
 					rootGuard = kbGuard
 				}
-				level := readers.Memo(func() *menuLevelSnapshot {
+				level = readers.Memo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
 					var scratch *menucore.SearchScratch
@@ -631,8 +639,7 @@ func buildPopupInternal(
 				})
 
 				readers.WatchChange(func() any { return level.Get() }, func() { kbGuard.reveal.Refresh() })
-				focusResult = mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) mountedRow {
-					var groupRow mountedRow
+				mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
 					readHeader := func() groupHeaderSnap { return group().header }
@@ -653,7 +660,7 @@ func buildPopupInternal(
 							env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
 						}, initial, &press, kbGuard)
 
-						groupRow.focusFirst = mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) mountedRow {
+						focus := mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
 							data := func() menuItemData { return group().items.data[sl] }
 							isDisabled := ui.NewMemo(func() bool {
 								d := data()
@@ -839,10 +846,14 @@ func buildPopupInternal(
 							} else if !root && sl.kind == menucore.KindAction && slot.ReadTarget != nil {
 								press.watchTarget(pressedSig, func() any { return slot.ReadTarget(data().entry.ID) })
 							}
-							return mountedRow{Element: item}
+							return item
 						})
+						if !root {
+							groupFocus[gs] = focus
+							ui.OnCleanup(func() { delete(groupFocus, gs) })
+						}
 					})
-					return groupRow
+					return ui.Element{}
 				})
 			}
 

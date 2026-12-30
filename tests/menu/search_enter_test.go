@@ -37,7 +37,7 @@ func TestSubmenuSearchEnter(t *testing.T) {
 		t.Errorf("no matches: actions=%q submitted=%d", actions, submitted)
 	}
 	h.Key(0, ui.KeyEscape)
-	h.Type("blue")
+	h.Type("alpha")
 	h.Compose("ni", 2)
 	h.KeyPress(0, ui.KeyEnter)
 	h.KeyRelease(0, ui.KeyEnter)
@@ -45,6 +45,8 @@ func TestSubmenuSearchEnter(t *testing.T) {
 		t.Errorf("composition: actions=%q submitted=%d", actions, submitted)
 	}
 	h.Compose("", 0)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.TextInputState().Client.ReplaceText(nil, "blue")
 	h.Key(0, ui.KeyEnter)
 	if open.Peek() || actions != "c" || submitted != 0 {
 		t.Fatalf("search: open=%v actions=%q submitted=%d", open.Peek(), actions, submitted)
