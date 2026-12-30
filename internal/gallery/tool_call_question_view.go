@@ -16,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt) {
+func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt, entry *mount.HandoffOnRemoval) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Style(s.Padding(2, 0, 0, 0)).Children(func() {
 		switch r.phase {
 		case questionPending, questionParked:
@@ -24,7 +24,7 @@ func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt) {
 			ui.Column().Key(p.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
 				renderQuestionPrompt(p)
 				if r.phase == questionPending {
-					renderQuestionChoices(p, r.draft(p), questionAnswer{})
+					renderQuestionChoices(p, r.draft(p), questionAnswer{}, entry)
 				} else if answer := ui.Untrack(func() string { return r.answer(p).summary(p) }); answer != "" {
 					ui.Text(answer).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body), s.TextColor(s.Palette.TextMuted))
 				}
@@ -41,7 +41,7 @@ func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt) {
 				}
 				group.Children(func() {
 					renderQuestionPrompt(p)
-					renderQuestionChoices(p, nil, a)
+					renderQuestionChoices(p, nil, a, nil)
 				})
 			}
 		}
@@ -107,11 +107,11 @@ func (r *questionReplay) hint(locale string, q *recordedQuestion, now time.Time)
 	return ""
 }
 
-func (r *questionReplay) footer(q *recordedQuestion, prompts []questionPrompt, frame toolReplayFrame, changed func()) {
+func (r *questionReplay) footer(q *recordedQuestion, prompts []questionPrompt, frame toolReplayFrame, changed func()) ui.Element {
 	c := ui.Current()
 	now := frame.now()
 	showHint := !(len(prompts) > 1 && r.phase == questionPending && !r.failed) && r.hasHint(q, now)
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			if showHint {
@@ -132,7 +132,7 @@ func (r *questionReplay) actions(q *recordedQuestion, prompts []questionPrompt, 
 		button.Button(liveGallery(key), button.Options{
 			Icon:  func() *ui.SVG { return icon },
 			Style: button.Style{Variant: variant, Size: button.Small},
-		}).Disabled(func() bool { return enabled != nil && !enabled() }).OnClick(func() {
+		}).OnKey(mount.RepeatActivation).Disabled(func() bool { return enabled != nil && !enabled() }).OnClick(func() {
 			if owner != r.view || stage != r.stage() || r.sending {
 				return
 			}
@@ -194,7 +194,7 @@ func (r *questionReplay) actions(q *recordedQuestion, prompts []questionPrompt, 
 	}
 }
 
-func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questionAnswer) {
+func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questionAnswer, entry *mount.HandoffOnRemoval) {
 	c := ui.Current()
 	if p.multi {
 		renderQuestionCheckboxes(p, draft, answer)
@@ -245,14 +245,26 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 		} else {
 			group = radiocard.RadioCards(binding, options, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
 		}
+		if entry != nil {
+			entry.Bind(group)
+			// TabStop also enables pointer focus, so wait until the handoff.
+			group.OnFocus(func(on bool) {
+				if on {
+					group.TabStop(false).FocusRing(false)
+				}
+			})
+		}
 	} else if len(options) > 0 {
 		if p.allowWriteIn {
 			options = append(options, radiocard.Option{ID: writeInChoice, Icon: icons.PencilLine()})
 		}
 		group = ui.RadioGroup(func() {
-			for _, option := range options {
+			for i, option := range options {
 				chip := ui.RadioBase(binding, option.ID).Key(option.ID).Disabled(locked).DimDisabled(false).
 					Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.MinHeight(34), s.Gap(6), s.Padding(6, 12), s.Radius(17), s.Align(s.Center))
+				if entry != nil && (binding.Peek() == option.ID || i == 0 && binding.Peek() == "") {
+					entry.Bind(chip)
+				}
 				if option.ID == writeInChoice {
 					chip.Label(liveGallery("callAskFree"))
 					if !locked {
@@ -320,7 +332,15 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 		return binding.Get() == writeInChoice || len(p.options) == 0 && p.allowWriteIn || locked && answer.writeIn != ""
 	}, func() {
 		editor = renderQuestionWriteIn(draft, answer.writeIn)
-		ui.OnCleanup(func() { editor = nil })
+		if entry != nil {
+			entry.Target = editor.Element
+		}
+		ui.OnCleanup(func() {
+			if entry != nil && entry.Target == editor.Element {
+				entry.Target = ui.Element{}
+			}
+			editor = nil
+		})
 		if !locked {
 			mount.IgnoreInheritedRepeat(editor.Element)
 		}

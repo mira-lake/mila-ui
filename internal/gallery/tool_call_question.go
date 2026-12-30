@@ -476,22 +476,26 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 		return o
 	})
 	o.Detail = func() {
+		var entry mount.HandoffOnRemoval
 		type promptKey struct {
 			phase questionPhase
 			step  int
 		}
-		mount.KeyedAny(func() any { v := *view.Get(); return promptKey{v.phase, v.step} }, func(any) { r.detail(q, prompts) })
+		mount.KeyedAny(func() any { v := *view.Get(); return promptKey{v.phase, v.step} }, func(any) { r.detail(q, prompts, &entry) })
 		type footerKey struct {
 			stage questionStage
 			ended bool
 		}
 		mount.KeyedAny(func() any { return footerKey{*view.Get(), ended.Get()} }, func(any) {
-			r.footer(q, prompts, frame, func() {
+			footer := r.footer(q, prompts, frame, func() {
 				r.publish()
 				if resume != nil {
 					resume()
 				}
 			})
+			if r.phase == questionParked {
+				entry.WatchWithin(footer)
+			}
 		})
 	}
 	return prefs.mountToolCall("interaction", open, o)

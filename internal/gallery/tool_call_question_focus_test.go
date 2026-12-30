@@ -3,6 +3,7 @@ package gallery
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -122,4 +123,126 @@ func TestToolCallQuestionWriteInActivation(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestToolCallQuestionResumeFocus(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, mode := range []string{"card", "first", "draft", "chip", "empty"} {
+		t.Run(mode, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			tt := interactiveQuestions(t, &d)
+			click := func(key string) { t.Helper(); mustClick(t, tt, questionLabel(key)) }
+			topic, want := "callQuestionStoryInTurnTopic", "callQuestionStoryInTurnOpt1"
+			switch mode {
+			case "card", "first":
+				click("callQuestionStoryInTurnOpt2")
+				click("callAskSend")
+				topic, want = "callQuestionStorySkipTopic", "callQuestionStorySkipOpt1"
+				if mode == "card" {
+					want = "callQuestionStorySkipOpt2"
+					click(want)
+				}
+			case "chip":
+				want = "callQuestionStoryInTurnOpt2"
+				click(want)
+			case "draft":
+				click("callAskFree")
+				tt.Type("draft")
+				want = "callAskDraft"
+			}
+			if mode == "card" {
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				click("callAskLater")
+			}
+			h := questionHeader(t, tt, topic)
+			if h.Expanded || !h.Focused {
+				t.Error("parked disclosure did not take focus")
+			}
+			tt.ClickAt(h.Bounds.Center())
+			tt.Advance(300 * time.Millisecond)
+			if mode == "first" || mode == "chip" {
+				click("callAskResume")
+			} else {
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused(questionLabel("callAskResume")) {
+					t.Fatal("expected resume button")
+				}
+				tt.Key(0, ui.KeyEnter)
+			}
+			if mode == "card" || mode == "first" {
+				prompt, ok := tt.AccessNamed(questionLabel("callQuestionStorySkipPrompt"))
+				if !ok || prompt.Focusable || prompt.Focused {
+					t.Error("resume made the prompt focusable")
+				}
+				var onGroup bool
+				for _, a := range tt.AccessAll() {
+					if a.Role == ui.RoleRadioGroup && a.Focused {
+						onGroup = true
+					}
+				}
+				if !onGroup {
+					t.Fatal("resume missed radio group")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if d.qParkSkip.phase != questionPending {
+					t.Fatal("Enter parked question again")
+				}
+				tt.Key(0, ui.KeyTab)
+			}
+			if !tt.Focused(questionLabel(want)) {
+				t.Errorf("expected focus on %s", want)
+			}
+			if mode == "draft" {
+				tt.Type("!")
+				field, _ := tt.AccessByRole(ui.RoleTextField, questionLabel(want))
+				if field.Value != "draft!" {
+					t.Errorf("resumed draft = %q", field.Value)
+				}
+			}
+		})
+	}
+}
+
+func TestToolCallQuestionExternalFocus(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	var d toolCallQuestionStoryDemo
+	var prefs toolCallIconSettings
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			ui.TextInput(ui.NewSignal("")).Label("Outside")
+			renderToolCallQuestionStory(&d, &prefs, true)
+		})
+	}, 780, 2600)
+	tt.SetLocale("en")
+	if err := tt.Focus("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		tt.Frame()
+		if !tt.Focused("Outside") {
+			t.Fatal("question took external focus")
+		}
+	}
+	for _, at := range []int64{qStorySkipParkMs, qStorySkipResumeMs, qStoryEndMs} {
+		advanceQuestionStory(t, tt, &d, at)
+		check()
+	}
+	if d.qQueued.phase != questionDelivered {
+		t.Fatal("playback did not finish")
+	}
+	d.qQueued.reset(questionParked)
+	d.qQueued.publish()
+	check()
+	d.qQueued.phase = questionPending
+	d.qQueued.publish()
+	check()
+	d.qQueued.open.Set(false)
+	check()
 }
