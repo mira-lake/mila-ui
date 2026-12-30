@@ -431,16 +431,17 @@ func (d *FileDocument) adopt(s FileSnapshot, discard bool) {
 			}
 		}
 	}
+	// Reset notifies edit listeners synchronously. Publish the new baseline first.
+	d.dirtyBuffer = nil
+	d.baseline = normalized
+	d.Feedback = status.Unchanged
+	d.Conflict = nil
 	if reload {
 		d.Editor.Buffer.Reset(s.Text)
 	}
 	if !codechrome.BufferTextEquals(d.Code.Buffer, normalized) {
 		d.Code.Buffer.Reset(s.Text)
 	}
-	d.dirtyBuffer = nil
-	d.baseline = normalized
-	d.Feedback = status.Unchanged
-	d.Conflict = nil
 }
 
 // ApplyRead rejects late identities; failed refresh keeps the prior disk and draft.
@@ -532,6 +533,9 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	}
 	d.lifecycle++
 	defer d.Refresh()
+	if r.State != status.SaveUnknown {
+		d.saving = FileSave{}
+	}
 	d.Feedback = r.State
 	d.detailMessage = documentMessage{}
 	d.Detail = r.Detail
@@ -556,13 +560,11 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		d.Disk.Version = r.Version
 		d.dirtyBuffer = nil
 		d.baseline = fileLineEndings.Replace(t.Text)
-		d.Code.Buffer.Reset(t.Text)
 		if d.dirtyNow() {
 			d.Feedback = status.Unsaved
 		}
-	}
-	if r.State != status.SaveUnknown {
-		d.saving = FileSave{}
+		// A listener can start saving a newer draft during Reset.
+		d.Code.Buffer.Reset(t.Text)
 	}
 	return true
 }
