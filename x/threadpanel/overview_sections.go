@@ -710,6 +710,7 @@ func renderOverviewForks(state *OverviewState, prepGen *ui.Signal[uint64], data 
 
 func renderOverviewCommits(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, o OverviewOptions, locale string, timeWidth float32) {
 	c := ui.Current()
+	tokens := theme.TokensOf()
 	title := panelTextFor(locale, "threadPanelOverviewCommits", nil)
 	copySHALabel := i18n.Live(c, "threadPanelCopySHA")
 	items := make([]list.Item, 0, len(data.Commits))
@@ -741,8 +742,17 @@ func renderOverviewCommits(state *OverviewState, prepGen *ui.Signal[uint64], dat
 			overviewDrillButton(panelTextLive("threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenGit)
 		}
 	}
+	unavailable := len(data.Commits) == 0 && overviewCommittedFilesUnavailable(data)
 	n := len(items)
+	if unavailable {
+		n = -1
+	}
 	renderOverviewSection(state, prepGen, "commits", prop.Str(title), func() int { return n }, revealActions, actions, func() {
+		if unavailable {
+			ui.Text(i18n.Live(c, "threadPanelOverviewCommittedFilesUnavailable")).Key("empty-commits").
+				Style(paintutil.LabelSize(tokens), paintutil.MutedText(tokens), s.Padding(6, 0))
+			return
+		}
 		renderOverviewListRows(state, "commits", title, items, true, timeWidth, o.FitViewport, o.OnSelectCommit)
 	}).Style(s.BorderWidth(0))
 }

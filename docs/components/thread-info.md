@@ -15,7 +15,7 @@
 
 ## Ownership and boundaries
 
-In `Overview`, an empty committed file list can mean that comparison data is unavailable. This happens when the snapshot reports commits or an ahead count without a file list, or when it supplies neither a base revision nor base options. In that case the panel omits the count and line totals. Emptying a file group clears its selection.
+In `Overview`, an empty committed file list can mean that comparison data is unavailable. This happens when the snapshot reports commits or an ahead count without a file list, or when it supplies neither a base revision nor base options. In that case the panel omits the count and line totals, and also omits the commit count when `Commits` is empty. Emptying a file group clears its selection.
 
 Keep the same immutable `GitData.Commits` slice when updating working files, actions or status. Publish a new slice when a commit or its files change. This lets the timeline and detail view keep focus during unrelated updates. Reuse `GitData.CommitFiles` for clock updates and supply a new slice when paths or staging selections change.
 

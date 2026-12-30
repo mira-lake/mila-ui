@@ -30,7 +30,7 @@ Experimental desktop session inspector panels (`ThreadPanel-01..04`), shared ins
 
 ## Key Contracts & Pitfalls
 
-- `OverviewOptions.FitViewport` balances quotas until toggled; `Overview` separates committed changes from uncommitted files, omits totals when unavailable, clears empty-group selection, and shares collaboration status/hover UI with `CollaborationPanel`.
+- `OverviewOptions.FitViewport` balances quotas until toggled; `Overview` separates committed changes from uncommitted files, omits unavailable commit and committed-change counts/totals, clears empty-group selection, and shares collaboration status/hover UI with `CollaborationPanel`.
 - `GitOptions.ValidateCommitMessage` returns empty to allow commit; `GitPanel` supports `GitOptions.FitViewport`, omits menu duplicates of `GitPrimaryAction.ID`, reuses unchanged `GitData.Commits`, and replaces `GitData.CommitFiles` on selection changes.
 - `ArtifactsPanel` deduplicates by `Artifact.ID`, caps previews at 32 KiB UTF-8, and shows `Latest` on older versions; `GitPanel` and `ArtifactsPanel` split at `>= threadpanel.WideSplitThreshold`.
 - `CollaborationPanel` carries zero unread marks (`session.Unread` -> `session.Idle`), caps depth at 3, freezes dispatched row order on hover, restricts `OnToggleSubscription` to active `Sibling`/`ChildSession` rows, hides runtime tags by default (`CollaborationPrefs.ShowRuntimeTags`), folds completed items under `CollabFilterAll`, and requires continuous hold for `OnStop`.

@@ -136,7 +136,10 @@ type OverviewData struct {
 	CurrentCollaboratorID string
 	// Forks lists optional forked sessions shown under the Git group.
 	Forks []OverviewFork
-	// Commits lists recent commits ahead of the comparison base.
+	// Commits lists recent commits ahead of the comparison base. When both
+	// Commits and CommittedFiles are empty and either Ahead > 0 or neither
+	// BaseRevision nor BaseOptions is set, Overview treats commits as
+	// unavailable and omits the count.
 	Commits []GitCommit
 	// CommittedFiles lists files changed across the comparison range.
 	CommittedFiles []GitCommitFile

@@ -826,3 +826,301 @@ func TestGitPanelZeroSelectedCommitHintAndGuardrails(t *testing.T) {
 		})
 	}
 }
+
+func TestOverviewCommitsUnavailableVsEmptyAndTransitions(t *testing.T) {
+	commitsHeaderTexts := func(tt *ui.Tester, disc ui.AccessInfo) []ui.AccessInfo {
+		var nodes []ui.AccessInfo
+		for _, node := range tt.AccessAll() {
+			if node.Bounds.Y >= disc.Bounds.Y-4 && node.Bounds.Y+node.Bounds.H <= disc.Bounds.Y+disc.Bounds.H+4 {
+				nodes = append(nodes, node)
+			}
+		}
+		return nodes
+	}
+	assertCommitsCount := func(t *testing.T, tt *ui.Tester, locale, commitsHead, wantCount string) ui.AccessInfo {
+		t.Helper()
+		disc, ok := tt.AccessByRole(ui.RoleDisclosure, commitsHead)
+		if !ok {
+			t.Fatalf("locale %s: missing commits disclosure %q", locale, commitsHead)
+		}
+		if strings.Contains(disc.Name, "0") || strings.Contains(disc.Description, "0") {
+			t.Fatalf("locale %s: commits disclosure accessible name/description leaked 0: %+v", locale, disc)
+		}
+		foundWant := false
+		for _, node := range commitsHeaderTexts(tt, disc) {
+			if wantCount == "" {
+				if strings.Contains(node.Name, "0") || strings.Contains(node.Description, "0") {
+					t.Fatalf("locale %s: unavailable commits header leaked 0 in accessibility tree: %+v", locale, node)
+				}
+				if node.Role == ui.RoleText && node.Name != commitsHead {
+					t.Fatalf("locale %s: unavailable commits header rendered unexpected summary text: %+v", locale, node)
+				}
+			} else if node.Role == ui.RoleText && node.Name == wantCount {
+				foundWant = true
+			}
+		}
+		if wantCount != "" && !foundWant {
+			t.Fatalf("locale %s: commits header missing count %q; headerNodes=%+v texts=%v",
+				locale, wantCount, commitsHeaderTexts(tt, disc), tt.Texts())
+		}
+		return disc
+	}
+
+	for _, tc := range []struct {
+		locale          string
+		wantCommitsHead string
+		wantOpenGit     string
+		wantUnavailable string
+	}{
+		{
+			locale:          "zh-Hans",
+			wantCommitsHead: "提交",
+			wantOpenGit:     "打开提交",
+			wantUnavailable: "暂无提交对比数据",
+		},
+		{
+			locale:          "en",
+			wantCommitsHead: "Commits",
+			wantOpenGit:     "Open Commits",
+			wantUnavailable: "No commit comparison data",
+		},
+	} {
+		t.Run(tc.locale+"/no-base-is-unavailable-and-open-git-works", func(t *testing.T) {
+			openTrue := true
+			closed := false
+			state := threadpanel.OverviewState{
+				Open: map[string]*bool{
+					"collaboration": &closed,
+					"commits":       &openTrue,
+					"files":         &closed,
+				},
+			}
+			data := threadpanel.OverviewData{
+				RootPath: "/workspace/repo",
+			}
+			openGitClicks := 0
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
+					OnOpenGit: func() { openGitClicks++ },
+				})
+			}, 340, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			disc := assertCommitsCount(t, tt, tc.locale, tc.wantCommitsHead, "")
+			if !tt.HasExactText(tc.wantUnavailable) {
+				t.Fatalf("locale %s: unavailable commits section missing %q; texts=%v", tc.locale, tc.wantUnavailable, tt.Texts())
+			}
+
+			openBtn, ok := tt.AccessByRole(ui.RoleButton, tc.wantOpenGit)
+			if !ok {
+				t.Fatalf("locale %s: missing open-git button %q", tc.locale, tc.wantOpenGit)
+			}
+			tt.ClickAt(openBtn.Bounds.Center())
+			tt.Frame()
+			if openGitClicks != 1 {
+				t.Fatalf("locale %s: open-git clicks = %d, want 1", tc.locale, openGitClicks)
+			}
+
+			// Disclosure toggle still collapses and re-expands cleanly.
+			tt.ClickAt(ui.Point{X: disc.Bounds.X + 24, Y: disc.Bounds.Center().Y})
+			tt.Frame()
+			if openTrue {
+				t.Fatalf("locale %s: clicking commits disclosure did not collapse section", tc.locale)
+			}
+			tt.ClickAt(ui.Point{X: disc.Bounds.X + 24, Y: disc.Bounds.Center().Y})
+			tt.Frame()
+			if !openTrue || !tt.HasExactText(tc.wantUnavailable) {
+				t.Fatalf("locale %s: re-expanding commits disclosure lost unavailable message; open=%v texts=%v", tc.locale, openTrue, tt.Texts())
+			}
+		})
+
+		t.Run(tc.locale+"/ahead-without-commits-is-unavailable", func(t *testing.T) {
+			openTrue := true
+			closed := false
+			state := threadpanel.OverviewState{
+				Open: map[string]*bool{
+					"collaboration": &closed,
+					"commits":       &openTrue,
+					"files":         &closed,
+				},
+			}
+			data := threadpanel.OverviewData{
+				RootPath:     "/workspace/repo",
+				Branch:       "feat/ahead",
+				BaseOptions:  []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}},
+				BaseRevision: "a1b2c3d",
+				Ahead:        3,
+			}
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
+			}, 340, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			assertCommitsCount(t, tt, tc.locale, tc.wantCommitsHead, "")
+			if !tt.HasExactText(tc.wantUnavailable) {
+				t.Fatalf("locale %s: Ahead>0 with empty commits missing %q; texts=%v", tc.locale, tc.wantUnavailable, tt.Texts())
+			}
+		})
+
+		t.Run(tc.locale+"/with-base-and-no-commits-shows-zero", func(t *testing.T) {
+			for _, baseKind := range []string{"base-options", "base-revision"} {
+				t.Run(baseKind, func(t *testing.T) {
+					openTrue := true
+					closed := false
+					state := threadpanel.OverviewState{
+						Open: map[string]*bool{
+							"collaboration": &closed,
+							"commits":       &openTrue,
+							"files":         &closed,
+						},
+					}
+					data := threadpanel.OverviewData{
+						RootPath: "/workspace/repo",
+						Branch:   "feat/clean",
+					}
+					if baseKind == "base-options" {
+						data.BaseOptions = []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}}
+					} else {
+						data.BaseRevision = "a1b2c3d"
+					}
+					tt := panelTester(t, func() {
+						theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+						threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
+					}, 340, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt.SetLocale(tc.locale)
+					tt.Frame()
+					tt.Frame()
+
+					assertCommitsCount(t, tt, tc.locale, tc.wantCommitsHead, "0")
+					if tt.HasExactText(tc.wantUnavailable) {
+						t.Fatalf("locale %s (%s): clean empty commits rendered unavailable message %q", tc.locale, baseKind, tc.wantUnavailable)
+					}
+				})
+			}
+		})
+
+		t.Run(tc.locale+"/committed-files-without-commits-or-base-shows-zero", func(t *testing.T) {
+			openTrue := true
+			closed := false
+			state := threadpanel.OverviewState{
+				Open: map[string]*bool{
+					"collaboration": &closed,
+					"commits":       &openTrue,
+					"files":         &closed,
+				},
+			}
+			data := threadpanel.OverviewData{
+				RootPath: "/workspace/repo",
+				CommittedFiles: []threadpanel.GitCommitFile{
+					{Path: "pkg/a.go", Added: 2, Deleted: 1},
+				},
+			}
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
+			}, 340, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			assertCommitsCount(t, tt, tc.locale, tc.wantCommitsHead, "0")
+			if tt.HasExactText(tc.wantUnavailable) {
+				t.Fatalf("locale %s: committed-files-only snapshot rendered unavailable message %q", tc.locale, tc.wantUnavailable)
+			}
+		})
+
+		t.Run(tc.locale+"/state-transitions-update-immediately", func(t *testing.T) {
+			openTrue := true
+			closed := false
+			state := threadpanel.OverviewState{
+				Open: map[string]*bool{
+					"collaboration": &closed,
+					"commits":       &openTrue,
+					"files":         &closed,
+				},
+			}
+			unavailableNoBase := &threadpanel.OverviewData{
+				RootPath: "/workspace/repo",
+			}
+			cleanEmpty := &threadpanel.OverviewData{
+				RootPath:    "/workspace/repo",
+				Branch:      "feat/live",
+				BaseOptions: []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}},
+			}
+			withCommit := &threadpanel.OverviewData{
+				RootPath:    "/workspace/repo",
+				Branch:      "feat/live",
+				BaseOptions: []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}},
+				Ahead:       1,
+				Commits: []threadpanel.GitCommit{
+					{SHA: "1111111111111111111111111111111111111111", Subject: "Track commit availability"},
+				},
+			}
+			unavailableAhead := &threadpanel.OverviewData{
+				RootPath:    "/workspace/repo",
+				Branch:      "feat/live",
+				BaseOptions: []threadpanel.OverviewSelectOption{{ID: "main", Label: "main"}},
+				Ahead:       2,
+			}
+
+			dataSig := ui.NewSignal(unavailableNoBase)
+			openGitClicks := 0
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(&state, dataSig, threadpanel.OverviewOptions{
+					OnOpenGit: func() { openGitClicks++ },
+				})
+			}, 340, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			checkStep := func(stepName string, next *threadpanel.OverviewData, wantCount string, wantUnavailable, wantCommit bool) {
+				t.Helper()
+				if next != nil {
+					dataSig.Set(next)
+					tt.Frame()
+					tt.Frame()
+				}
+				assertCommitsCount(t, tt, tc.locale, tc.wantCommitsHead, wantCount)
+				if got := tt.HasExactText(tc.wantUnavailable); got != wantUnavailable {
+					t.Fatalf("locale %s step %s: HasExactText(%q) = %v, want %v; texts=%v",
+						tc.locale, stepName, tc.wantUnavailable, got, wantUnavailable, tt.Texts())
+				}
+				if got := tt.HasText("Track commit availability"); got != wantCommit {
+					t.Fatalf("locale %s step %s: commit row visible = %v, want %v; texts=%v",
+						tc.locale, stepName, got, wantCommit, tt.Texts())
+				}
+				openBtn, ok := tt.AccessByRole(ui.RoleButton, tc.wantOpenGit)
+				if !ok {
+					t.Fatalf("locale %s step %s: missing open-git button %q", tc.locale, stepName, tc.wantOpenGit)
+				}
+				before := openGitClicks
+				tt.ClickAt(openBtn.Bounds.Center())
+				tt.Frame()
+				if openGitClicks != before+1 {
+					t.Fatalf("locale %s step %s: open-git button click not delivered", tc.locale, stepName)
+				}
+			}
+
+			// Forward cycle: unavailable -> clean empty -> populated -> unavailable.
+			checkStep("initial-unavailable", nil, "", true, false)
+			checkStep("unavailable-to-empty", cleanEmpty, "0", false, false)
+			checkStep("empty-to-populated", withCommit, "1", false, true)
+			checkStep("populated-to-unavailable", unavailableNoBase, "", true, false)
+
+			// Reverse and direct cycles: unavailable -> populated -> empty -> unavailable(ahead) -> empty -> unavailable(no-base).
+			checkStep("unavailable-to-populated", withCommit, "1", false, true)
+			checkStep("populated-to-empty", cleanEmpty, "0", false, false)
+			checkStep("empty-to-unavailable-ahead", unavailableAhead, "", true, false)
+			checkStep("unavailable-ahead-to-empty", cleanEmpty, "0", false, false)
+			checkStep("empty-to-unavailable-nobase", unavailableNoBase, "", true, false)
+		})
+	}
+}
