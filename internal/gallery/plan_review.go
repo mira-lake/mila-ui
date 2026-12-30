@@ -17,11 +17,11 @@ import (
 
 func planReviewEntry() CatalogEntry {
 	name := galleryText("zh-Hans", "catalog_plan_review_name")
-	return CatalogEntry{key: "plan-review", Name: name, ShortName: name, Purpose: galleryText("zh-Hans", "catalog_plan_review_purpose"), Category: "Mila 专用组合", Topic: "plan-review", Guide: "plan-review", sourceFile: "plan_review.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{key: "plan-review", Name: name, ShortName: name, Purpose: galleryText("zh-Hans", "catalog_plan_review_purpose"), Category: "Mila 专用组合", Topic: "plan-review", Guide: "plan-review", sourceFile: "plan_review.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(st *State) documentDetail {
 			l := planLanguage(i18n.IsChineseLocale(st.locale))
 			return documentDetail{Stages: []documentStage{
-				{ID: "review", Title: l.t("Review a proposal", "从计划到执行"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.workflow(w) }) }},
+				{ID: "review", Inset: 8, Title: l.t("Review a proposal", "从计划到执行"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.workflow(w) }) }},
 				{ID: "states", Title: l.t("Review states", "审阅状态"), Preview: func(w float32) { localizedPlanDemo(func(lang planLanguage) { lang.states() }) }},
 			}, Code: compiledExample("PlanReview-01")}
 		}}
@@ -74,7 +74,7 @@ func (l planLanguage) workflow(w float32) {
 				cancel()
 			}
 		})
-		write := func(p planreview.Plan) {
+		write := func(p planreview.Plan) *planTurn {
 			full := p.Markdown
 			parts := strings.Split(full, "\n\n")
 			p.Phase = planreview.Writing
@@ -99,9 +99,10 @@ func (l planLanguage) workflow(w float32) {
 				t.plan.Set(&update)
 			}
 			cancel = c.After(320*time.Millisecond, next)
+			return t
 		}
 		write(l.sample())
-		ui.Row().Style(s.Width(s.Fill), s.Height(520), s.Gap(theme.SpaceControl)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(640), s.Gap(theme.SpaceControl)).Children(func() {
 			chat := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).FollowEnd()
 			chat.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
@@ -126,11 +127,13 @@ func (l planLanguage) workflow(w float32) {
 								}
 								t.plan.Set(&result)
 								if d.Action == planreview.Revise {
-									open.Set(nil)
 									fresh := l.sample()
 									fresh.Version = fmt.Sprintf("v%d", len(turns.Peek())+1)
 									fresh.Markdown = d.Markdown + "\n\n" + l.t("## Recovery drill\n\nSimulate two consecutive disconnects. Verify that no bytes are written twice.", "## 断网演练\n\n模拟两次连续断网，确认恢复后不会重复写入。")
-									write(fresh)
+									latest := write(fresh)
+									if open.Peek() == t {
+										open.Set(latest)
+									}
 								}
 							})
 						}})

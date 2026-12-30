@@ -26,6 +26,9 @@ func TestPlanReviewWorkflow(t *testing.T) {
 			tt.Frame()
 		}
 	}
+	if !tt.HasText("Which fields should we save?") || !tt.HasText("Edited · Compare") {
+		t.Fatal("missing sample review")
+	}
 	click("Open plan")
 	wait()
 	if !tt.HasText("Record progress") {
@@ -35,6 +38,9 @@ func TestPlanReviewWorkflow(t *testing.T) {
 	wait()
 	if !tt.HasText("Revision requested") {
 		t.Fatal("missing history")
+	}
+	if !tt.HasText("Recovery drill") || !tt.HasText("v2") {
+		t.Fatal("new version did not replace the open panel")
 	}
 	click("Run plan")
 	wait()
