@@ -344,15 +344,12 @@ func sessionCanvas(state *State, o Options, makeList func(sessionColumn) *sessio
 					}
 					state.bindReadingInput(host, scrollEl, body, scroll)
 					if o.LatestLabel != nil {
-						handoff := mount.HandoffOnRemoval{PreventScroll: true}
-						handoff.Bind(scrollEl.TabStop(false).FocusRing(false))
 						ui.Show(func() bool { return away(1) && o.LatestLabel() != "" }, func() {
 							ui.Row().Style(
 								style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(theme.SpaceGroup),
 								style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight), style.Justify(style.Center), style.ZIndex(3),
 							).PassThrough(true).Children(func() {
 								btn := button.Button(o.LatestLabel, button.Options{Icon: icons.ArrowDown, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Key("session-latest").KeepFocus()
-								handoff.Watch(btn)
 								button.BindClick(btn, nil, func() { state.FollowLatest() })
 							})
 						})
