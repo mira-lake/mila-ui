@@ -44,3 +44,45 @@ func TestRemovedActionReturnsToDisclosure(t *testing.T) {
 		})
 	}
 }
+
+func TestRemovedFilterReturnsToDisclosure(t *testing.T) {
+	g := toolcall.NewGroupState()
+	filters := []toolcall.GroupFilter{{ID: "r", Label: "Read", Count: 1}}
+	fs := ui.NewSignalFunc(filters, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			toolcall.Group(g, toolcall.GroupOptions{
+				Header:  toolcall.Options{Name: prop.Str("Tools")},
+				Filters: fs.Get,
+				Rows:    func() { ui.Button("Row") },
+			})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(660, 520), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeySpace)
+	if g.Filter() != "r" {
+		t.Fatal("Space did not select filter")
+	}
+	fs.Set(nil)
+	h.Frame()
+	focused := false
+	for _, a := range h.AccessAll() {
+		if a.Role == ui.RoleDisclosure && a.Focused {
+			focused = true
+		}
+	}
+	if !focused {
+		t.Fatal("header lost focus")
+	}
+	fs.Set(filters)
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	h.MustFocus("After")
+	fs.Set(nil)
+	h.Frame()
+	if !h.Focused("After") {
+		t.Fatal("header stole focus")
+	}
+}

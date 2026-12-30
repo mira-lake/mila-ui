@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -165,6 +166,7 @@ func (st *GroupState) reconcileCheckedSigs() {
 }
 
 func mountToolGroupFilters(
+	disclosure *mount.HandoffOnRemoval,
 	state *GroupState,
 	filters func() []GroupFilter,
 	hasActiveFilters ui.Reader[bool],
@@ -253,15 +255,19 @@ func mountToolGroupFilters(
 	}
 
 	slot.Children(func() {
-		ui.Box().Style(
-			s.Width(s.Fill),
-			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
-			s.MinWidth(0),
-		).HitTest(paintutil.NoHit).Hidden(empty).Children(func() {
-			ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
-				tbOpts := opts
-				tbOpts.FontSize = fontSize
-				toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(paintutil.NoHit)
+		ui.Show(hasActiveFilters.Get, func() {
+			strip := ui.Box().Style(
+				s.Width(s.Fill),
+				s.MaxWidth(cardcore.FilterStripWidth(1e6)),
+				s.MinWidth(0),
+			).HitTest(paintutil.NoHit)
+			disclosure.WatchWithin(strip)
+			strip.Children(func() {
+				ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
+					tbOpts := opts
+					tbOpts.FontSize = fontSize
+					toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(paintutil.NoHit)
+				})
 			})
 		})
 	})

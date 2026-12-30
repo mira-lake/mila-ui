@@ -448,7 +448,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 }
 
 func (l *toolHeaderLayout) mountGroupSummary(
-	head ui.Element, failureText prop.Text, tokens ui.Reader[*theme.Tokens], filters func(),
+	head ui.Element, failureText prop.Text, tokens ui.Reader[*theme.Tokens],
 ) {
 	countRow := ui.Row().Style(
 		s.Overflow(s.ClipX),
@@ -516,10 +516,4 @@ func (l *toolHeaderLayout) mountGroupSummary(
 			).Hidden(func() bool { return !headerStateOf(l.state).ShowFailure })
 		}
 	})
-
-	if filters != nil {
-		filters()
-	} else {
-		ui.Spacer()
-	}
 }

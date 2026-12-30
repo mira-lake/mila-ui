@@ -383,11 +383,11 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			}
 			return s.Color{}
 		}
-		var filtersSlot func()
+		var filtersSlot func(*mount.HandoffOnRemoval)
 		if hasFilters {
-			filtersSlot = func() {
+			filtersSlot = func(disclosure *mount.HandoffOnRemoval) {
 				mountToolGroupFilters(
-					state, o.Filters, hasActiveFilters, o.FilterLabel, o.MoreLabel,
+					disclosure, state, o.Filters, hasActiveFilters, o.FilterLabel, o.MoreLabel,
 					compactGroupMemo, tokens, syncUnavailable,
 				)
 			}
