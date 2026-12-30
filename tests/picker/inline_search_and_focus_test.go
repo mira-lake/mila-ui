@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -781,4 +782,70 @@ func TestSearchableSelectUnfocusedActivationFocusesSearchInput(t *testing.T) {
 			t.Fatalf("typing after unfocused open did not filter SearchSelect: query=%q", query.Peek())
 		}
 	})
+}
+
+func TestInlineClearClickSequence(t *testing.T) {
+	ids := ui.NewSignalFunc([]string{"0"}, slices.Equal)
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, itemChoices(50, false, false), picker.MultiSelectOptions{
+			SelectOptions: picker.SelectOptions{Label: prop.Str("Providers"), Query: ui.NewSignal(""), Clearable: true},
+		})
+	}, testkit.WithSize(480, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	p := h.MustAccessByRole(ui.RoleButton, "Clear selection").Bounds.Center()
+	for _, n := range []int{1, 2} {
+		h.ClickCount(p, n)
+		if len(ids.Peek()) != 0 || h.MustAccessByRole(ui.RoleComboBox, "Providers").Expanded {
+			t.Fatalf("click %d: expected empty, closed field", n)
+		}
+	}
+	h.Advance(time.Second)
+	h.ClickAt(p)
+	if !h.MustAccessByRole(ui.RoleComboBox, "Providers").Expanded {
+		t.Fatal("fresh press did not open the list")
+	}
+	h.Key(0, ui.KeyEscape)
+	ids.Set([]string{"0"})
+	h.Frame()
+	h.ClickAt(p)
+	h.ClickAt(h.MustAccessByRole(ui.RoleComboBox, "Providers").Bounds.Center())
+	if !h.MustAccessByRole(ui.RoleComboBox, "Providers").Expanded {
+		t.Fatal("quick click elsewhere was blocked")
+	}
+	before := h.MustAccessByRole(ui.RoleListItem, "Item 004").Bounds
+	p = before.Center()
+	h.FingerDown(p)
+	for range 4 {
+		p.Y -= 13
+		h.FingerMove(p)
+	}
+	h.FingerUp(p)
+	if after := h.MustAccessByRole(ui.RoleListItem, "Item 004").Bounds; after.Y >= before.Y-10 || len(ids.Peek()) != 0 {
+		t.Fatalf("swipe: before=%v after=%v selection=%v", before, after, ids.Peek())
+	}
+}
+
+func TestInlineClearReplacement(t *testing.T) {
+	for _, single := range []bool{false, true} {
+		h := testkit.New(t, func() {
+			o := picker.SelectOptions{Label: prop.Str("Provider"), Clearable: true, Query: ui.NewSignal("")}
+			if single {
+				picker.Select(ui.NewSignal("claude"), providerChoices(), o)
+				return
+			}
+			o.Variant = picker.SelectMinimal
+			picker.MultiSelect(ui.NewSignalFunc([]string{"claude"}, slices.Equal), providerChoices(), picker.MultiSelectOptions{SelectOptions: o})
+		}, testkit.WithSize(480, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		p := h.MustAccessByRole(ui.RoleButton, "Clear selection").Bounds.Center()
+		h.ClickCount(p, 1)
+		h.ClickCount(p, 2)
+		if h.MustAccessByRole(ui.RoleComboBox, "Provider").Expanded {
+			t.Errorf("replacement reopened after clear, single=%t", single)
+		}
+		h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Toggle options").Bounds.Center())
+		if !h.MustAccessByRole(ui.RoleComboBox, "Provider").Expanded {
+			t.Errorf("fresh disclosure click failed, single=%t", single)
+		}
+	}
 }

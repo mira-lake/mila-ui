@@ -97,6 +97,29 @@ func selectCombo(
 	})
 
 	return pickerField(ro, writable, nav.openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
+		if ro.clearable {
+			ro.clearClicks = new(mount.RowClicks[bool])
+		}
+		openFromClick := func() bool {
+			if !nav.alive || !writable || dis.syncNow() || nav.in == nil || !nav.in.Valid() {
+				return false
+			}
+			if !ui.Untrack(nav.in.Focused) {
+				nav.in.Focus()
+			}
+			if !nav.openSig.Peek() {
+				nav.open(false, 0)
+			}
+			// Only clearing can replace a target under the pointer.
+			return false
+		}
+		bindOpen := func(el ui.Element) {
+			if ro.clearClicks != nil {
+				el.OnClick(ro.clearClicks.Guard(el, false, openFromClick))
+			} else {
+				el.OnClick(func() { openFromClick() })
+			}
+		}
 		dirReader := mount.WatchDirection(c, frame)
 		visuals := newOptionVisuals(tokens, ro, dis, snapMemo, multi)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
@@ -510,18 +533,7 @@ func selectCombo(
 					})
 				}
 
-				in.Element.OnClick(func() {
-					if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
-						return
-					}
-					if !ui.Untrack(in.Element.Focused) {
-						in.Element.Focus()
-					}
-					if !nav.openSig.Peek() {
-						nav.open(false, 0)
-					}
-				})
-
+				bindOpen(in.Element)
 				in.Element.OnFocus(func(on bool) {
 					if nav.alive && !on {
 						handleBlur(nav.panel, false)
@@ -560,18 +572,7 @@ func selectCombo(
 			})
 		})
 
-		frame.OnClick(func() {
-			if !nav.alive || !writable || dis.Peek() || dis.syncNow() {
-				return
-			}
-			if nav.in != nil && nav.in.Valid() {
-				nav.in.Focus()
-			}
-			if !nav.openSig.Peek() {
-				nav.open(false, 0)
-			}
-		})
-
+		bindOpen(frame)
 		nav.bindActiveDescendant()
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)

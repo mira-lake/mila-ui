@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -209,6 +210,7 @@ type resolvedSelectOpts struct {
 	// Searchable MultiSelect shares the unfiltered count between the inline
 	// editor and the trigger's clear button.
 	selectedCount *ui.Memo[int]
+	clearClicks   *mount.RowClicks[bool]
 
 	// Supplied only by MultiSelect. Direct calls from the shared popup code
 	// would link the virtual list and chips into single-select applications.

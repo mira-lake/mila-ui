@@ -30,7 +30,7 @@ func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writabl
 		func() ui.Element {
 			return selectDiscloseIcon(ro, open, tokens, dis)
 		},
-		ownDis, ro.variant, tokens, dis, toggle,
+		ownDis, ro, tokens, dis, false, func() bool { toggle(); return false },
 	).TabStop(false)
 }
 

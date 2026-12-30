@@ -230,14 +230,14 @@ func selectAction(
 	label func() string,
 	icon func() ui.Element,
 	disabled func() bool,
-	variant SelectVariant,
+	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
-	onClick func(),
+	clearing bool, action func() bool,
 ) ui.Element {
 	iconSz := float32(14)
 	sz := float32(28)
-	if variant == SelectMinimal {
+	if ro.variant == SelectMinimal {
 		iconSz = 12
 		sz = 20
 	}
@@ -261,7 +261,7 @@ func selectAction(
 		s.Padding(0),
 		s.BorderWidth(0),
 		s.Radius(func() float32 {
-			if variant == SelectMinimal {
+			if ro.variant == SelectMinimal {
 				return tokens.Get().Radius.Small
 			}
 			return tokens.Get().Radius.Control
@@ -279,6 +279,10 @@ func selectAction(
 		s.Disabled(s.Cursor(s.CursorDefault)),
 	)
 
+	onClick := func() { action() }
+	if ro.clearClicks != nil {
+		onClick = ro.clearClicks.Guard(btn, clearing, action)
+	}
 	bindPickerClick(btn, dis, true, func() bool {
 		return disabled == nil || !ui.Untrack(disabled)
 	}, onClick)
@@ -318,28 +322,30 @@ func mountSelectClear(
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClearCount", map[string]any{"count": ro.selectedCount.Get()})
 			}).Get
 		}
+		clear := func() bool {
+			if !writable || readers.PeekBool(ro.loading) || dis.syncNow() {
+				return false
+			}
+			if a := dis.gate.Peek(); a.Hidden || !a.InView {
+				return false
+			}
+			var focused, focusVis bool
+			if clearEl.Valid() {
+				focused = ui.Untrack(clearEl.Focused)
+				focusVis = ui.Untrack(clearEl.FocusVisible)
+			}
+			clearFn(focused, focusVis)
+			ro.notifyChange()
+			return true
+		}
 		action := selectAction(
 			hint,
 			func() ui.Element { return ui.Icon(clearIcon()) },
 			ownDis,
-			ro.variant,
+			ro,
 			tokens,
 			dis,
-			func() {
-				if !writable || readers.PeekBool(ro.loading) || dis.syncNow() {
-					return
-				}
-				if a := dis.gate.Peek(); a.Hidden || !a.InView {
-					return
-				}
-				var focused, focusVis bool
-				if clearEl.Valid() {
-					focused = ui.Untrack(clearEl.Focused)
-					focusVis = ui.Untrack(clearEl.FocusVisible)
-				}
-				clearFn(focused, focusVis)
-				ro.notifyChange()
-			},
+			true, clear,
 		)
 		if ro.selectedCount != nil {
 			// IconOnly binds both name and tooltip to hint. Override just the
