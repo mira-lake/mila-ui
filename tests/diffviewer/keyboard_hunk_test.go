@@ -1,6 +1,7 @@
 package diffviewer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -9,60 +10,84 @@ import (
 )
 
 func TestHunkActionsFollowKeyboardOrPointer(t *testing.T) {
-	const old = "old1\na\nb\nc\nd\nold2"
-	const next = "new1\na\nb\nc\nd\nnew2"
+	const changes = "new1\na\nb\nc\nd\nnew2"
 	for _, tc := range []struct {
-		action           string
-		tabs             int
-		key              ui.Key
-		wantOld, wantNew string
+		action, count, target string
+		tabs                  int
+		key                   ui.Key
 	}{
-		{"Revert", 1, ui.KeyEnter, old, "new1\na\nb\nc\nd\nold2"},
-		{"Keep", 2, ui.KeyEnter, "old1\na\nb\nc\nd\nnew2", next},
-		{"Keep", 2, ui.KeySpace, "old1\na\nb\nc\nd\nnew2", next},
-		{"Revert", 0, 0, old, "old1\na\nb\nc\nd\nnew2"},
-		{"Revert", 1, 0, old, "new1\na\nb\nc\nd\nold2"},
+		{"Revert", "2 / 2", "new2", 1, ui.KeyEnter},
+		{"Keep", "2 / 2", "new2", 2, ui.KeyEnter},
+		{"Keep", "2 / 2", "new2", 2, ui.KeySpace},
+		{"Revert", "2 / 2", "new2", 1, 0},
+		{"Revert", "2 / 2", "new1", 0, 0},
+		{"Revert", "0 / 2", "new1", 1, ui.KeyEnter},
+		{"Revert", "0 / 2", "new1", 1, ui.KeySpace},
+		{"Revert", "0 / 2", "new1", 1, 0},
+		{"Revert", "1 / 2", "new2", 1, ui.KeyEnter},
 	} {
-		t.Run(tc.action, func(t *testing.T) {
-			d := editor.DiffState{
-				Old: editor.NewBuffer(old), New: editor.NewBuffer(next),
-				HunkActions: true, ExpandUnchanged: true,
+		t.Run(tc.action+tc.count, func(t *testing.T) {
+			next := changes
+			switch tc.count {
+			case "0 / 2":
+				next = "a\nb\n" + changes
+			case "1 / 2":
+				next = "new1\n" + strings.Repeat("line\n", 30) + "new2"
 			}
-			tt := tester(t, func() {
-				diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 300})
-			}, 900, 500)
+			old := strings.ReplaceAll(next, "new", "old")
+			d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(next), HunkActions: true, ExpandUnchanged: true}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 300}) }, 900, 500)
 			tt.SetLocale("en")
-			row, ok := tt.AccessByRole(ui.RoleInsertion, "new1")
-			if !ok {
-				t.Fatal("missing first insertion")
+			if tc.count == "2 / 2" {
+				first, _ := tt.AccessByRole(ui.RoleInsertion, "new1")
+				tt.ClickAt(first.Bounds.Center())
+				tt.KeyPress(0, ui.KeyDown)
+				for range 4 {
+					tt.KeyRepeat(0, ui.KeyDown)
+				}
+				tt.KeyRelease(0, ui.KeyDown)
+			} else {
+				if tc.count == "1 / 2" {
+					d.SetScrollY(480)
+					tt.Frame()
+				}
+				focusNativeCode(t, tt, "New text")
 			}
-			tt.ClickAt(row.Bounds.Center())
-			tt.KeyPress(0, ui.KeyDown)
-			for range 4 {
-				tt.KeyRepeat(0, ui.KeyDown)
+			row, ok := tt.AccessByRole(ui.RoleInsertion, tc.target)
+			if !ok || row.Offscreen || !tt.HasText(tc.count) {
+				t.Fatalf("missing %s or %s", tc.target, tc.count)
 			}
-			tt.KeyRelease(0, ui.KeyDown)
-			tt.Frame()
+			if tc.count != "2 / 2" || tc.tabs == 0 {
+				tt.MoveTo(row.Bounds.Center())
+				if tc.tabs > 0 {
+					tt.Frame() // Let the native hover slot mount before Tab.
+				}
+			}
 			for range tc.tabs {
 				tt.Key(0, ui.KeyTab)
 			}
-			if tc.tabs > 0 && !tt.Focused(tc.action) || !tt.HasText("2 / 2") {
-				t.Fatal("expected keyboard action on second change")
-			}
-			tt.Frame()
-			if tc.tabs > 0 {
-				second, ok := tt.AccessByRole(ui.RoleInsertion, "new2")
-				if !ok || buttonCenter(t, tt, tc.action).Y < second.Bounds.Y {
-					t.Error("focused actions did not follow second change")
-				}
+			p := buttonCenter(t, tt, tc.action)
+			if tc.tabs > 0 && !tt.Focused(tc.action) || p.Y < row.Bounds.Y || p.Y > row.Bounds.Y+row.Bounds.H {
+				t.Fatalf("action at %v did not follow %v", p, row.Bounds)
 			}
 			if tc.key == 0 {
-				tt.ClickAt(buttonCenter(t, tt, tc.action))
+				tt.ClickAt(p)
 			} else {
+				tt.KeyRepeat(0, tc.key)
+				tt.KeyRelease(0, tc.key)
+				if d.Old.String() != old || d.New.String() != next {
+					t.Fatal("repeat activated change")
+				}
 				tt.Key(0, tc.key)
 			}
-			if d.Old.String() != tc.wantOld || d.New.String() != tc.wantNew {
-				t.Fatalf("key %v edited wrong change: old=%q new=%q", tc.key, d.Old.String(), d.New.String())
+			before := strings.Replace(tc.target, "new", "old", 1)
+			if tc.action == "Keep" {
+				old = strings.Replace(old, before, tc.target, 1)
+			} else {
+				next = strings.Replace(next, tc.target, before, 1)
+			}
+			if d.Old.String() != old || d.New.String() != next {
+				t.Fatalf("wrong change: old=%q new=%q", d.Old.String(), d.New.String())
 			}
 		})
 	}

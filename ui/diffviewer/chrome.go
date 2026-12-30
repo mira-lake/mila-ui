@@ -152,6 +152,8 @@ func (v *viewer) toolbar() {
 				} else if !next && !nav.DisablePrevious {
 					d.GoToHunk(nav.Previous)
 				}
+				v.hunk.pointerCursor = -1
+				v.syncBar()
 				updated := v.navigation()
 				v.nav.Set(&updated)
 			}

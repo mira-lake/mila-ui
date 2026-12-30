@@ -30,6 +30,7 @@ type hunkOverlay struct {
 	grace          *overlay.LeaveGrace
 	bar            ui.Element
 	pending, hover bool
+	pointerCursor  int
 	last           barSample
 }
 
@@ -41,19 +42,8 @@ type barSample struct {
 	top, bottom, scroll, viewport  float64
 }
 
-// A focused action stays with the change in the counter even when the
-// native editor still reports the hunk under a stationary pointer.
-func (v *viewer) actionIndex(pointer int) int {
-	h := &v.hunk
-	if h.render == nil && h.bar.Valid() && h.bar.FocusWithin() {
-		return v.navigation().Current
-	}
-	return pointer
-}
-
-func (v *viewer) sampleBar(blocked bool) barSample {
+func (v *viewer) sampleBar(blocked bool, a *editor.DiffHunkActions) barSample {
 	h, d := &v.hunk, v.d
-	a := h.observed
 	if a == nil && h.target.Peek() == nil {
 		return barSample{}
 	}
@@ -61,9 +51,6 @@ func (v *viewer) sampleBar(blocked bool) barSample {
 	hk := h.state.Hunk
 	if a != nil {
 		hk = toCoreHunk(a.Hunk)
-	}
-	if i := v.actionIndex(-1); i >= 0 && i < len(v.stats.Hunks) {
-		hk = v.stats.Hunks[i]
 	}
 	if d.Connectors && d.Layout == editor.DiffSplit {
 		// A trailing deletion points below the last displayed row, even
@@ -191,7 +178,7 @@ func (v *viewer) hunkBar() {
 		}
 		if !refresh {
 			var sample barSample
-			readers.Untrack(func() { sample = v.sampleBar(blocked) })
+			readers.Untrack(func() { sample = v.sampleBar(blocked, h.observed) })
 			if h.last == sample {
 				return
 			}
@@ -235,8 +222,8 @@ func (v *viewer) currentHunk(a *editor.DiffHunkActions) bool {
 func (v *viewer) syncBar() {
 	h, d := &v.hunk, v.d
 	blocked := !v.live() || !v.avail.Peek().CanAct()
-	sample := v.sampleBar(blocked)
-	defer func() { h.last = sample }()
+	sample := v.sampleBar(blocked, h.observed)
+	defer func(observed barSample) { h.last = observed }(sample)
 	a := h.observed
 	var idx int
 	var hk diffviewercore.Hunk
@@ -244,6 +231,16 @@ func (v *viewer) syncBar() {
 		if !v.currentHunk(a) {
 			h.clear()
 			return
+		}
+		// The native slot follows a stationary pointer even as the caret moves.
+		if i := v.navigation().Current; d.Cursor() != h.pointerCursor && i >= 0 && i != a.Index {
+			h.pointerCursor = -1
+			candidate := *a
+			candidate.Index, candidate.Hunk = i, editor.DiffHunk(v.stats.Hunks[i])
+			b := v.sampleBar(blocked, &candidate)
+			if b.valid && b.top >= b.scroll && b.top < b.scroll+b.viewport {
+				a, sample = &candidate, b
+			}
 		}
 		idx, hk = a.Index, toCoreHunk(a.Hunk)
 	}
@@ -275,22 +272,15 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 	bar.Children(func() {
 		for _, item := range []struct {
 			text, hint string
-			run        func(int)
-		}{{"diffRevert", "diffRevertHint", v.d.Revert}, {"diffKeep", "diffKeepHint", v.d.Accept}} {
+			run        func()
+		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
 			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
-			bindAction(b, v.dis, func() any {
-				return struct {
-					config *viewConfig
-					index  int
-				}{v.config.Peek(), v.actionIndex(a.Index)}
-			}, func() {
+			bindAction(b, v.dis, func() any { return v.config.Peek() }, func() {
 				if !v.live() || v.hunk.target.Peek() != a || !v.currentHunk(a) {
 					return
 				}
-				if i := v.actionIndex(a.Index); i >= 0 {
-					item.run(i)
-				}
+				item.run()
 			})
 			b.OnKey(mount.RepeatActivation)
 		}
