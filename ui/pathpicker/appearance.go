@@ -41,7 +41,7 @@ func (h *binding) control(frame ui.Element) {
 			edge = tok.Status.Danger.Mark
 		case v.pathMissing():
 			edge = tok.Status.Warning.Border
-		case v.willCreate():
+		case v.creationHint():
 			edge = tok.Status.Info.Border
 		}
 		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(tok.RestingSurface(bg)))

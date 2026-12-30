@@ -168,7 +168,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 						errMsg:        state.dir.ErrorMessage,
 						createErr:     state.create.Error,
 						createPending: state.create.Pending,
-						canCreate:     !compact && h.opts.Mode == ModeDirectory && h.opts.CreatePolicy == CreateExplicit && h.canCreate() && state.validateCreateName(creationName(v.sess.parts.Query, v.sess.style), v.sess.style) == pathcore.NameOK,
+						canCreate:     v.sess.offerCreate,
 						disabled:      v.disabled,
 						hiddenCount:   v.sess.hiddenCount,
 						willCreate:    v.sess.target.WillCreate,
@@ -204,7 +204,7 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 		spec := statusCardSpec{
 			icon:        icons.FolderPlus(),
 			tone:        statusToneInfo,
-			title:       i18n.Live(c, "pathPickerNotFound"),
+			title:       i18n.Live(c, "pathPickerCanCreate"),
 			detail:      i18n.Live(c, "pathPickerWillCreateHint"),
 			pathPreview: sess.target.Path,
 		}
@@ -224,9 +224,12 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 		detail:      liveFormatted(c, "pathPickerEmptyFiltered", map[string]any{"query": query}),
 		pathPreview: sess.parts.FullTarget,
 	}
-	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
-		if !compact && !v.disabled && h.canCreate() && state.validateCreateName(query, sess.style) == pathcore.NameOK {
-			spec.detail = i18n.Live(c, "pathPickerCreateExplicitHint")
+	if sess.offerCreate {
+		spec.icon = icons.FolderPlus()
+		spec.tone = statusToneInfo
+		spec.title = i18n.Live(c, "pathPickerCanCreate")
+		if !compact && h.canCreate() {
+			spec.detail = i18n.Live(c, "pathPickerReviewNameHint")
 			spec.primaryLabel = liveFormatted(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
 				if h.canCreate() {
@@ -334,6 +337,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 		case sess.target.WillCreate:
 			spec.icon = icons.FolderPlus()
 			spec.tone = statusToneInfo
+			spec.title = i18n.Live(c, "pathPickerCanCreate")
 			spec.detail = i18n.Live(c, "pathPickerWillCreateHint")
 			if canGoUp {
 				spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")

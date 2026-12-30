@@ -253,6 +253,8 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			opts.OnLoadDirectory = nil
 		}
 		v.sess = prepareSession(state, opts, v.homePath, v.shortcuts, v.favorites, value != nil)
+		v.sess.offerCreate = !v.disabled && !v.readOnly && !v.invalid && opts.Mode == ModeDirectory &&
+			v.sess.target.NotFound && len(v.sess.items) == 0 && h.folderDraftName(&v.sess) != ""
 
 		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
 			if prev == nil {

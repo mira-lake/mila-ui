@@ -211,6 +211,10 @@ func (sess *pickerSession) submit(h *binding, isInlineInput bool) {
 		}
 		sess = &v.sess
 	}
+	if !isInlineInput && sess.offerCreate && h.canCreate() {
+		state.BeginCreateFolder(sess.parts.Query)
+		return
+	}
 	if sess.target.EnterDrills && sess.target.DrillPath != "" {
 		h.jump(sess.target.DrillPath, sess.style)
 		return

@@ -503,7 +503,7 @@ func TestMissingDirectoryDotQuery(t *testing.T) {
 	focusOmnibar(t, tt)
 	tt.Type("missing/..")
 	tt.Frame()
-	if state.CurrentPath() != "~/workspaces/missing" || !tt.HasText("Path does not exist") || tt.HasText("Path does not exist yet — confirming will create it") || tt.HasText("Create & Select") {
+	if state.CurrentPath() != "~/workspaces/missing" || !tt.HasText("Path does not exist") || tt.HasText("Confirm to create this folder") || tt.HasText("Create & Select") {
 		t.Errorf("dot query in %q: %v", state.CurrentPath(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)

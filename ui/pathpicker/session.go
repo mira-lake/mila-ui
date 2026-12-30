@@ -9,11 +9,11 @@ import (
 )
 
 func (v *view) pathMissing() bool {
-	return v.sess.target.NotFound && strings.TrimSpace(v.sess.buildText) != ""
+	return !v.sess.offerCreate && v.sess.target.NotFound && strings.TrimSpace(v.sess.buildText) != ""
 }
 
-func (v *view) willCreate() bool {
-	return v.sess.target.WillCreate
+func (v *view) creationHint() bool {
+	return v.sess.offerCreate || v.sess.target.WillCreate
 }
 
 func relativeBaseFor(path string, style pathcore.Style) string {
@@ -35,6 +35,7 @@ type pickerSession struct {
 	activeIdx   int
 	target      resolvedTarget
 	buildText   string
+	offerCreate bool
 }
 
 func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, h *binding, inline, allowDrill bool) {

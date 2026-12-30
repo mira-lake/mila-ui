@@ -100,7 +100,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			statusVersion := readers.VersionMemo(func() bool {
 				v := h.view.Get()
 				sess := &v.sess
-				next := pathStatus{v.disabled, v.willCreate(), v.pathMissing(), sess.parts.Query != ""}
+				next := pathStatus{v.disabled, v.creationHint(), v.pathMissing(), sess.parts.Query != ""}
 				if next == current {
 					return false
 				}
@@ -405,7 +405,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 						state.CancelCreateFolder()
 						h.focus()
 					} else {
-						state.BeginCreateFolder("")
+						state.BeginCreateFolder(h.folderDraftName(&h.view.Peek().sess))
 					}
 				})
 			}

@@ -2,6 +2,7 @@ package pathpicker
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,6 +19,20 @@ const createRowPadding = 6
 
 func (h *binding) canCreate() bool {
 	return h.state.canActivate() && h.state.dir.Status == pathcore.LoadReady && h.opts.OnCreateDirectory != nil && h.opts.CreatePolicy != CreateForbidden
+}
+
+// A partial match can seed New Folder, but Enter still selects the match.
+func (h *binding) folderDraftName(sess *pickerSession) string {
+	// Windows path lookup trims trailing spaces, but creation rejects them.
+	if sess.style == pathcore.StyleWindows && strings.HasSuffix(sess.buildText, " ") {
+		return ""
+	}
+	if h.opts.CreatePolicy != CreateExplicit || h.opts.OnCreateDirectory == nil ||
+		h.state.dir.Status != pathcore.LoadReady || sess.parts.Query == "" ||
+		h.state.validateCreateName(sess.parts.Query, sess.style) != pathcore.NameOK {
+		return ""
+	}
+	return creationName(sess.parts.Query, sess.style)
 }
 
 func renderInlineCreateRow(h *binding) {
@@ -76,6 +91,9 @@ func renderInlineCreateRow(h *binding) {
 			})
 			ed.Disabled(pending)
 			ed.AutoFocus()
+			if h.opts.CreatePolicy == CreateExplicit && state.create.Draft != "" {
+				ed.SetTextSelection(0, utf8.RuneCountInString(state.create.Draft))
+			}
 			ui.Watch(h.view.Get, func(*view, *view) {
 				if submitted && !state.create.Pending {
 					submitted = false

@@ -243,7 +243,12 @@ func (m *FormModel) View() {
   2. `CreateExplicit` (default) exposes the inline New Folder button and validates
      the name before invoking `OnCreateDirectory`. Validation checks empty names,
      dot segments, illegal path characters, reserved Windows names, and
-     duplicates. Confirmation stays disabled for nonexistent paths. In
+     duplicates. Confirmation stays disabled for nonexistent paths.
+     In a directory browser or dialog with a creation callback, Enter on a valid
+     unmatched name in a loaded directory opens a prefilled draft. Press Enter
+     again to request creation. With partial matches, Enter selects the highlighted
+     item. New Folder preselects the typed name if valid and unused.
+     The compact completion list does not open a draft. In
      directory mode, a not-found result for the current
      directory also offers a named create action when the parent path can be
      resolved, the name passes validation, and `OnCreateDirectory` is supplied.

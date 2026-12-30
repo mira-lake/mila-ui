@@ -22,9 +22,10 @@ import (
 // the confirmation target. Keep the control and its keyboard focus in place
 // for that case, but retire held clicks when the target itself changes.
 type footerReadoutKey struct {
-	target     resolvedTarget
-	fullTarget string
-	disabled   bool
+	target      resolvedTarget
+	fullTarget  string
+	offerCreate bool
+	disabled    bool
 }
 
 type footerConfirmKey struct {
@@ -43,9 +44,10 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 	readoutKey := readers.VersionMemo(func() bool {
 		v := h.view.Get()
 		next := footerReadoutKey{
-			target:     v.sess.target,
-			fullTarget: v.sess.parts.FullTarget,
-			disabled:   v.disabled,
+			target:      v.sess.target,
+			fullTarget:  v.sess.parts.FullTarget,
+			offerCreate: v.sess.offerCreate,
+			disabled:    v.disabled,
 		}
 		if next == readout {
 			return false
@@ -179,19 +181,19 @@ func renderFooterReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], rv foot
 	if targetPath == "" {
 		targetPath = rv.fullTarget
 	}
-	willCreate := rv.target.WillCreate
+	creationHint := rv.target.WillCreate || rv.offerCreate
 	notFound := rv.target.NotFound
 	canConfirm := rv.target.CanConfirm
 
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-		if willCreate {
+		if creationHint {
 			ui.Icon(icons.FolderPlus()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Info.Mark }), s.Shrink(0)).AccessHidden(true)
 		} else if notFound {
 			ui.Icon(icons.TriangleAlert()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }), s.Shrink(0)).AccessHidden(true)
 		}
 		ui.Text(i18n.Live(c, "pathPickerTargetLabel")).Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.TextColor(func() s.Color {
 			tok := tokens.Get()
-			if willCreate {
+			if creationHint {
 				return tok.Status.Info.Text
 			}
 			if notFound {
@@ -200,9 +202,13 @@ func renderFooterReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], rv foot
 			return tok.Text.Muted
 		}), s.SingleLine(true))
 
-		if willCreate {
+		if creationHint {
+			key := "pathPickerWillCreateHint"
+			if rv.offerCreate {
+				key = "pathPickerCanCreate"
+			}
 			ui.Text(func() string {
-				return "· " + i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)
+				return "· " + i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 			}).Style(
 				paintutil.MicroSize(tokens),
 				s.TextColor(func() s.Color { return tokens.Get().Status.Info.Text }),

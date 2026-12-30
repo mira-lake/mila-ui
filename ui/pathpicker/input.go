@@ -46,14 +46,15 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 	tokens := h.gate.tokens
 	frame.Children(func() {
 		type fieldStatus struct {
-			disabled, willCreate, notFound bool
+			disabled, willCreate, offerCreate, notFound bool
 		}
 		var status fieldStatus
 		statusVersion := readers.VersionMemo(func() bool {
 			v := h.view.Get()
 			next := fieldStatus{disabled: v.disabled}
 			if !v.disabled {
-				next.willCreate = v.willCreate()
+				next.willCreate = v.sess.target.WillCreate
+				next.offerCreate = v.sess.offerCreate
 				next.notFound = !next.willCreate && v.pathMissing()
 			}
 			if next == status {
@@ -66,7 +67,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			v := status
 			leadIcon := icons.FolderOpen()
 			switch {
-			case v.willCreate:
+			case v.willCreate || v.offerCreate:
 				leadIcon = icons.FolderPlus()
 			case v.notFound:
 				leadIcon = icons.FolderX()
@@ -79,7 +80,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 					switch {
 					case v.disabled:
 						return tok.Disabled.Icon
-					case v.willCreate:
+					case v.willCreate || v.offerCreate:
 						return tok.Status.Info.Mark
 					case v.notFound:
 						return tok.Status.Warning.Mark

@@ -406,7 +406,8 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 			t.Fatal("CreateExplicit must not auto-create typed nonexistent path on Enter")
 		}
 
-		// Explicit New Folder button opens inline creation row, validates duplicates, and creates valid name.
+		// Dismiss the prefilled draft, then reopen it from the toolbar.
+		tt.Key(0, ui.KeyEscape)
 		nfBtn, ok := tt.AccessByRole(ui.RoleButton, "New Folder")
 		if !ok {
 			t.Fatal("expected New Folder button under CreateExplicit")
