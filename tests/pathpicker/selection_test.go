@@ -392,3 +392,40 @@ func TestPendingPathLabel(t *testing.T) {
 		})
 	}
 }
+
+func TestFavoriteReleaseAfterHostUpdate(t *testing.T) {
+	st := loadedWork(t, pathpicker.Entry{Name: "docs", IsDir: true})
+	fav := ui.NewSignal(false)
+	var calls []bool
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			Favorites: func() []pathpicker.Place {
+				if fav.Get() {
+					return []pathpicker.Place{{Path: "/work/docs"}}
+				}
+				return nil
+			},
+			OnToggleFavorite: func(_ string, on bool) {
+				calls = append(calls, on)
+				fav.Set(on)
+			},
+		})
+	}, 840, 620)
+	h.ClickAt(centerOf(t, h, ui.RoleListItem, "docs"))
+	star := centerOf(t, h, ui.RoleButton, "Add to favorites docs")
+	h.PressButton(star, 0, 1)
+	fav.Set(true)
+	h.Frame()
+	if star != centerOf(t, h, ui.RoleButton, "Remove from favorites docs") {
+		t.Fatal("star moved during press")
+	}
+	h.ReleaseButton(star, 0)
+	if len(calls) != 0 {
+		t.Fatalf("host already added favorite, got %v", calls)
+	}
+	h.ClickAt(star)
+	h.ClickAt(star)
+	if len(calls) != 2 || calls[0] || !calls[1] {
+		t.Fatalf("fresh clicks: got %v, want [false true]", calls)
+	}
+}
