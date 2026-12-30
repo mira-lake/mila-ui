@@ -406,6 +406,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				return s.Of(attrs...)
 			}))
 
+		anchor.OnKey(mount.RepeatActivation)
 		mount.BindGuardedClick(anchor, func() bool {
 			return alive && !isDisabledNow() && !gate.Peek().Hidden
 		}, func() {

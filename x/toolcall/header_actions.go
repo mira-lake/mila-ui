@@ -159,7 +159,7 @@ func (a *toolHeaderActions) bindButton(
 		rev := generation()
 		return func() bool { return generation() == rev }
 	})
-	el.OnClick(func() {
+	el.OnKey(mount.RepeatActivation).OnClick(func() {
 		if blocked() || !alive || env.gate.Peek().Hidden || env.syncDisabled() {
 			return
 		}
