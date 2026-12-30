@@ -216,6 +216,7 @@ var xDependencies = map[string][]string{
 	"shell":        nil,
 	"speechbubble": nil,
 	"taskmonitor":  nil,
+	"planreview":   nil,
 	"todo":         nil,
 	"toolcall":     nil,
 	"turnchanges":  nil,

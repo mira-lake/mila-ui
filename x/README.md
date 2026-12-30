@@ -24,6 +24,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/machineview` — Collapsible multi-machine service status overview panels and rollups.
 - `x/messagenav` — Conversation turn/chapter rails, search, and anchored source directory.
 - `x/modelpicker` — Model selection panels, popovers, and reasoning effort sliders.
+- `x/planreview` — Editable Markdown plan reviews, quoted comments and version-bound decisions.
 - `x/quotapool` — Subscription quota pool indicators, workbench rails, and detail cards.
 - `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
 - `x/session` — Session status dots, program tags, runtime tags, worker/worktree badges, and shared collaboration enums.

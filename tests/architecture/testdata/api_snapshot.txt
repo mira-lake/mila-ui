@@ -8809,6 +8809,66 @@ pkg x/modelpicker
     method (*State) SetOpen(open bool)
     method (*State) SetQuery(query string)
 
+pkg x/planreview
+  const Decided Phase = 3
+  const Execute Action = "execute"
+  const NewSession Action = "new-session"
+  const Ready Phase = 1
+  const Reject Action = "reject"
+  const Replaced Phase = 4
+  const Revise Action = "revise"
+  const Submitting Phase = 2
+  const Writing Phase = 0
+  func Card(st *State, o CardOptions) ui.Element
+  func Panel(st *State, o PanelOptions) ui.Element
+  type Action string
+  type CardOptions struct
+    field Plan func() *Plan
+    field OnOpen func()
+    field OnDecide func(Decision)
+  type Choice struct
+    field Action Action
+    field Label string
+    field Description string
+  type Comment struct
+    field Offset int
+    field Start int
+    field End int
+    field Quote string
+    field Text string
+    field SourceChanged bool
+  type Decision struct
+    field ID string
+    field Version string
+    field Markdown string
+    field Changed bool
+    field Edits []Edit
+    field Comments []Comment
+    field Overall string
+    field Action Action
+  type Edit struct
+    field Offset int
+    field Original string
+    field Replacement string
+  type PanelOptions struct
+    field Plan func() *Plan
+    field OnClose func()
+    field OnLink func(string)
+  type Phase uint8
+  type Plan struct
+    field ID string
+    field Version string
+    field Title string
+    field Markdown string
+    field Phase Phase
+    field Result string
+    field Error string
+    field AllowReject bool
+    field Choices []Choice
+  type State struct
+    method (*State) Replace(p *Plan, offset int, text string) bool
+    method (*State) SetOverall(p *Plan, text string)
+
 pkg x/quotapool
   const DefaultDangerAt float64 = 10
   const DefaultRailWidth float32 = 52
