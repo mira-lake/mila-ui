@@ -264,7 +264,7 @@ func renderChangeFileSection(
 	checkPendingJump := func() {
 		if state.pendingJumpKey.Path != "" && state.pendingJumpKey == fileKey {
 			if entry := state.diffEntries[fileKey]; state.pendingScrollLine == 0 || entry == nil || !entry.state.FitContent {
-				sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+				sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true})
 			}
 			state.pendingJumpKey = threadcore.ChangeEntryKey{}
 		}

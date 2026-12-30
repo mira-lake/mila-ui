@@ -55,6 +55,72 @@ func openGutterDraft(t *testing.T, tt *ui.Tester, line string) {
 	t.Fatalf("missing comment action on %s", line)
 }
 
+func TestQuickJumpStaysInStream(t *testing.T) {
+	for _, mode := range []string{"enter", "click", "second"} {
+		t.Run(mode, func(t *testing.T) {
+			tt, st, page := nestedChanges(t)
+			clickCenter(t, tt, ui.RoleButton, "Jump to file")
+			if mode != "second" {
+				tt.Type("sto")
+			}
+			tt.Frame()
+			if mode == "enter" {
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				row, ok := tt.AccessByRole(ui.RoleListItem, "store.go")
+				if !ok {
+					t.Fatal("missing result")
+				}
+				p := row.Bounds.Center()
+				tt.ClickAt(p)
+				tt.Frame()
+				tt.ClickCount(p, 2)
+				tt.Frame()
+				if !tt.Focused("Jump to file") {
+					t.Fatal("second click reached the diff")
+				}
+				if mode == "click" {
+					line := gutterPoint(t, tt, "destination")
+					tt.ClickCount(line, 2)
+					if tt.HasExactText("L1") {
+						t.Fatal("repeat selected a line")
+					}
+					for _, name := range []string{"store.go", "Mark as viewed: store.go"} {
+						r, ok := tt.AccessNamed(name)
+						if !ok || r.Bounds.H == 0 {
+							t.Fatalf("missing %s", name)
+						}
+						tt.ClickCount(r.Bounds.Center(), 2)
+						if !st.IsExpanded("store.go") || !tt.Focused("Jump to file") {
+							t.Fatalf("repeat reached %s", name)
+						}
+					}
+				}
+				if mode == "second" {
+					before := st.Scroll.Y()
+					tt.Wheel(p, 0, 50, true, 0)
+					tt.Frame()
+					if st.Scroll.Y() <= before {
+						t.Fatal("wheel missed the diff")
+					}
+				}
+				tt.ClickAt(p)
+				if !tt.Focused("New text") {
+					t.Fatal("fresh click missed the diff")
+				}
+			}
+			for range 5 {
+				tt.Frame()
+			}
+			_, open := tt.AccessByRole(ui.RoleTextField, "Jump to file")
+			r, ok := tt.AccessNamed("destination")
+			if open || st.SelectedPath != "store.go" || !ok || r.Bounds.H <= 0 || page.Y() != 0 || st.Scroll.Y() == 0 {
+				t.Fatalf("open=%v selected=%q target=%v page=%v stream=%v", open, st.SelectedPath, r.Bounds, page.Y(), st.Scroll.Y())
+			}
+		})
+	}
+}
+
 func TestDraftStaysInStream(t *testing.T) {
 	for _, line := range []string{"two", "ten"} {
 		t.Run(line, func(t *testing.T) {

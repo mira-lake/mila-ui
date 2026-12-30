@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -34,6 +35,17 @@ func renderChangesJumpPopover(
 	o Options,
 ) {
 	c := ui.Current()
+	// The next press of a double-click can land on the newly revealed diff.
+	state.rootHandle.Children(func() {
+		shield := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(2)).
+			AccessHidden(true).KeepFocus().OnClick(func() {}).PassThrough(true)
+		mount.ObserveInput(state.rootHandle, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown && ev.Pointer == ui.PointerMouse && ev.Button == 0 && ev.Clicks > 1 && anchor.Focused() {
+				shield.PassThrough(false)
+				c.Post(func() { shield.PassThrough(true) })
+			}
+		})
+	})
 	popW := min(float32(320), max(float32(220), snapReader.Peek().panelWidth-24))
 	surface.PopoverWith(anchor, jumpOpen, surface.PopoverOptions{
 		Placement: surface.PlacementBelowEnd,
@@ -110,12 +122,13 @@ func renderChangesJumpPopover(
 		}
 		submit = func() { jumpTo(selected.Peek()) }
 		list.List(&state.jumpList, func() []list.Item { return results.Get().items }, list.Options{
-			Label:         panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
-			SelectedID:    selected.Get,
-			EmptyMessage:  panelchrome.TextLive("threadPanelChangesEmpty", nil),
-			TrailingWidth: changesJumpStatsSlotWidth,
-			OnSelect:      selected.Set,
-			OnActivate:    jumpTo,
+			Label:           panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
+			SelectedID:      selected.Get,
+			EmptyMessage:    panelchrome.TextLive("threadPanelChangesEmpty", nil),
+			TrailingWidth:   changesJumpStatsSlotWidth,
+			ActivateOnClick: true,
+			OnSelect:        selected.Set,
+			OnActivate:      jumpTo,
 		}).Key("jump-list").Style(s.MaxHeight(changesJumpListMaxHeight))
 	})
 }
