@@ -232,7 +232,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							return
 						}
 						c.Post(func() {
-							if !env.alive || !stageAlive || !env.menuOpenNow() ||
+							if !env.alive || !stageAlive || !ui.Untrack(env.menuOpen) ||
 								env.menuSessionGen != stageSess || env.stageGen != stageID ||
 								env.s.core.Field != stageField {
 								return
@@ -744,7 +744,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 					}
 					nextRows, nextItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
 					first, end := list.Visible()
-					reveal := !pointerActive && env.menuOpenNow() && ui.Untrack(list.FocusWithin) && (pendingReveal || *activePtr >= first && *activePtr < end)
+					reveal := !pointerActive && ui.Untrack(env.menuOpen) && ui.Untrack(list.FocusWithin) && (pendingReveal || *activePtr >= first && *activePtr < end)
 					rowsSnap = nextRows
 					// Preserve active option by immutable ID across reorders.
 					// When rows shrink past *activePtr, leave *activePtr out of

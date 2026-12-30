@@ -455,7 +455,7 @@ func dateField(
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
 	pop.panel(func(panel ui.Element) {
-		panel.OnKey(func(k ui.KeyEvent) bool { return state.calendar.escapeZoom(k) })
+		panel.OnKey(state.calendar.escapeZoom)
 		panelLayoutMemo := buildDatePanelLayoutMemo(ctx, state, trig.anchor, pop.anchorLayout, presetsSource, cfg)
 		mount.BindLabel(panel, cfg.label)
 		panel.MaterialFunc(func() ui.Material {

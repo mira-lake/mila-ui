@@ -236,7 +236,7 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 		return
 	}
 
-	wasOpen := env.menuOpenNow()
+	wasOpen := ui.Untrack(env.menuOpen)
 	wasFocusInRoot := ui.Untrack(env.root.FocusWithin)
 	addEl := env.addSlot.Peek()
 	wasAddFocused := addEl.Valid() && ui.Untrack(addEl.Focused)
@@ -574,7 +574,7 @@ func mountEditor(
 			firstStyle = false
 			return
 		}
-		wasOpen := env.menuOpenNow()
+		wasOpen := ui.Untrack(env.menuOpen)
 		w := winSize.Peek().Width
 		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w)
 		if wasOpen {
@@ -584,7 +584,7 @@ func mountEditor(
 			// Return focus to the newly mounted trigger after DynamicOn swaps it,
 			// unless a new menu session opened or focus already moved cleanly.
 			c.Post(func() {
-				if !env.alive || env.menuSessionGen != sess || env.menuOpenNow() {
+				if !env.alive || env.menuSessionGen != sess || ui.Untrack(env.menuOpen) {
 					return
 				}
 				if ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
@@ -607,7 +607,7 @@ func mountEditor(
 			return
 		}
 		env.s.core.FocusRemove = filtercore.ConditionKey{}
-		if env.menuOpenNow() {
+		if ui.Untrack(env.menuOpen) {
 			target := env.edit.Peek()
 			restore := target.chip() && (env.condsPending.Peek() || env.fieldsPending.Peek()) && env.menuHasFocus()
 			env.closeMenu(true, false)
@@ -619,7 +619,7 @@ func mountEditor(
 
 	var staleTap bool
 	var tapGeneration uint64
-	ui.Watch(func() menuTarget { return env.menuOwner() }, func(owner, previous menuTarget) {
+	ui.Watch(env.menuOwner, func(owner, previous menuTarget) {
 		open := owner != (menuTarget{})
 		if !env.alive {
 			return

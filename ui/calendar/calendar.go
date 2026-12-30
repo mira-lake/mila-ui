@@ -142,7 +142,7 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 		}
 		return true
 	})
-	return root.OnKey(func(k ui.KeyEvent) bool { return state.escapeZoom(k) })
+	return root.OnKey(state.escapeZoom)
 }
 
 type calendarHover struct {

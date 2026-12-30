@@ -114,7 +114,7 @@ func (s *State) Open() bool {
 	open := s.openSignal().Get()
 	// A handler may read before the menu watcher publishes this batch.
 	if s.env != nil {
-		return s.env.menuOpenNow()
+		return ui.Untrack(s.env.menuOpen)
 	}
 	return open
 }
@@ -297,7 +297,7 @@ func (env *filterEnv) maybeRestoreFocus() {
 	env.restoreFocus = false
 	stamp, key := env.restoreStamp, env.restoreChip
 	env.c.Post(func() {
-		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || env.menuOpenNow() ||
+		if !env.alive || stamp != [2]uint64{env.s.dismissGen, env.menuSessionGen} || ui.Untrack(env.menuOpen) ||
 			ui.Untrack(env.c.Root().FocusWithin) || env.c.FocusInOverlay() {
 			return
 		}
