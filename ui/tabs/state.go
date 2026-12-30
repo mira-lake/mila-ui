@@ -172,7 +172,10 @@ func (st *tabsState) scheduleSelectionNormalize() {
 		if !st.alive {
 			return
 		}
-		if live := st.selMemo.Peek(); live != nil && st.selSig.Peek() != live.id {
+		// A suspended memo still exposes its previous selection through Peek.
+		var live *tabSelection
+		ui.IsPending(func() { live = st.selMemo.Get() })
+		if live != nil && st.selSig.Peek() != live.id {
 			st.selSig.Set(live.id)
 		}
 	})

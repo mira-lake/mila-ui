@@ -391,3 +391,106 @@ func TestDragNeedsTwoLiveItems(t *testing.T) {
 		})
 	}
 }
+
+func TestClosePreservesPendingSelection(t *testing.T) {
+	sel, swap := ui.NewSignal("b"), ui.NewSignal(false)
+	items := ui.NewSignalFunc(gestureItems()[:2], nil)
+	var src *ui.AsyncSource[[]tabs.Item]
+
+	h := testkit.New(t, func() {
+		incoming, s := ui.NewAsyncSource[[]tabs.Item]()
+		src = s
+		ctx := ui.Current()
+
+		tabs.Tabs(sel, func() []tabs.Item {
+			if swap.Get() {
+				return incoming.Get()
+			}
+			return items.Get()
+		}, tabs.Options{OnClose: func(id string) {
+			if id != "b" {
+				t.Fatal(id)
+			}
+			items.Set(gestureItems()[:1])
+			ctx.Post(func() {
+				swap.Set(true)
+				sel.Set("z")
+			})
+		}})
+	}, testkit.WithSize(600, 200))
+
+	h.SettleFrames(3)
+	h.MustClick("Alpha")
+	if sel.Peek() != "a" {
+		t.Fatal("click did not select Alpha")
+	}
+	h.MustClick("Bravo")
+	h.Key(0, ui.KeyDelete)
+	h.SettleFrames(3)
+
+	if !swap.Peek() {
+		t.Fatal("no switch")
+	}
+	pending := sel.Peek()
+
+	src.Resolve([]tabs.Item{
+		{ID: "y", Label: "Y"},
+		{ID: "z", Label: "Z"},
+	})
+	h.SettleFrames(3)
+
+	if pending != "z" || sel.Peek() != "z" {
+		t.Fatalf("pending=%q final=%q Y.selected=%v",
+			pending, sel.Peek(),
+			h.MustAccessByRole(ui.RoleTab, "Y").Selected)
+	}
+}
+
+func TestDragSettlesWhileItemsPending(t *testing.T) {
+	swap := ui.NewSignal(false)
+	var src *ui.AsyncSource[[]tabs.Item]
+
+	h := testkit.New(t, func() {
+		incoming, s := ui.NewAsyncSource[[]tabs.Item]()
+		src = s
+
+		tabs.Tabs(ui.NewSignal("a"), func() []tabs.Item {
+			if swap.Get() {
+				return incoming.Get()
+			}
+			return gestureItems()
+		}, tabs.Options{OnReorder: func(id string, to int) {
+			if id != "a" || to != 2 {
+				t.Fatalf("unexpected move %s %d", id, to)
+			}
+			swap.Set(true)
+		}})
+	}, testkit.WithSize(620, 200))
+
+	h.SettleFrames(3)
+	a, y, _ := tabCenter(t, h, "Alpha")
+	c, _, _ := tabCenter(t, h, "Charlie")
+
+	h.Press(pt(a, y), 0)
+	h.MoveTo(pt(c, y))
+	h.Advance(time.Second)
+	h.Release(pt(c, y))
+	h.Advance(time.Second)
+
+	if !swap.Peek() {
+		t.Fatal("no reorder")
+	}
+
+	src.Resolve(gestureItems())
+	h.Advance(2 * time.Second)
+
+	h.MustClick("Bravo")
+	if !h.MustAccessByRole(ui.RoleTab, "Bravo").Selected {
+		t.Fatal("click did not select Bravo after drag")
+	}
+	x, _, _ := tabCenter(t, h, "Alpha")
+	if x > a+1 || x < a-1 {
+		t.Fatalf("Alpha %g -> %g, pending motion=%v",
+			a, x, h.MotionPending())
+	}
+}
