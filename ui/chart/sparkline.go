@@ -267,6 +267,8 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			return summary()
 		}
 		if o.Static && s.InspectedID() != "" {
+			// Supersede the retiring plot before it silently clears pointer inspection.
+			mount.Bind[plotInspection](s, nil)
 			host := s.updates.host
 			c.Post(func() {
 				if area.Valid() && host == s.updates.host && s.InspectedID() != "" {
