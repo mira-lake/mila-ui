@@ -283,6 +283,7 @@ type CompanionOptions struct {
 	// Cards declares the ordered set of companion cards available to dock or peek.
 	Cards []CompanionCard
 	// LeadingActions optionally renders compact session controls on the leading side of the top-right capsule bar.
+	// Canvas and ListCanvas mount it only when Cards is non-empty.
 	LeadingActions func()
 	// Width sets the docked companion pane width in DIP; <= 0 defaults to CompanionDefaultWidth.
 	Width float32

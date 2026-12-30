@@ -23,8 +23,9 @@ import (
 var footerButtonStyle = button.Style{Variant: button.Quiet, Size: button.Small}
 
 // State belongs to one attempt occurrence and window. Keep separate instances
-// for sender/receiver, details and other windows. Disclosure retains native body
-// selection and Scroll. It never acknowledges unread updates or changes host facts.
+// for sender/receiver, details and other windows. Disclosure retains Scroll.
+// Native body selection can be lost on blur or collapse. Disclosure never
+// acknowledges unread updates or changes host facts.
 // All State methods are safe on a nil receiver and outside a window context.
 type State struct {
 	// Expanded holds the reactive disclosure state for the instruction body.
