@@ -284,7 +284,7 @@ The omnibar and `PathInput` support these gestures.
 - `↑` / `↓` move highlight across selectable entries, skipping muted context files.
 - `Tab`, typing `/`, or clicking a row's folder chevron drills into a directory while keeping browsing or completion open (in `Browser` and dialogs, double-clicking a directory row also drills into it).
 - `Backspace` at the end of the input when the active filter segment is empty steps smoothly up to the parent directory.
-- `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
+- `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it). With `CreateExplicit` and a creation callback, press `Enter` on a valid unmatched folder name in a loaded directory to edit it in the browser or dialog, then press `Enter` again to create it.
 - `F1` toggles contextual keyboard help.
 - `Escape` closes the open keyboard help or cancels a folder-creation draft
   first. Otherwise it closes the completion popover or dismisses

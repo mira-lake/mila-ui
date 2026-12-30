@@ -179,3 +179,29 @@ func TestActivationGuardResetsRefuseAndClicksForAccessPress(t *testing.T) {
 	}
 	flushPost()
 }
+
+func TestNewFolderRequiresCurrentListing(t *testing.T) {
+	ui.TakeTurn(t)
+	st := NewState("/work")
+	defer st.Close()
+	st.ApplyDirectoryResult(DirectoryResult{Path: "/work", Status: LoadReady})
+	tt := ui.NewTester(func() {
+		Browser(st, Options{OnCreateDirectory: func(CreateRequest) { t.Fatal("unexpected creation") }})
+	}, 840, 620)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	button, ok := tt.AccessByRole(ui.RoleButton, "New Folder")
+	if !ok || button.Disabled {
+		t.Fatal("missing New Folder")
+	}
+	p := button.Bounds.Center()
+	tt.PressButton(p, 0, 1)
+	// The listing can change before the view observes a host update.
+	st.dir.LoadedDir = "/other"
+	tt.ReleaseButton(p, 0)
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "New Folder"); ok {
+		t.Fatal("opened a draft against a different listing")
+	}
+}

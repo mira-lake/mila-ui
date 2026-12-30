@@ -371,8 +371,8 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 		// omitted completely under CreateForbidden).
 		if o.CreatePolicy != CreateForbidden {
 			canNew := ui.NewMemo(func() bool {
-				v := h.view.Get()
-				return !v.disabled && h.canCreate()
+				h.view.Get()
+				return h.canCreate()
 			})
 			creating := func() bool { h.view.Get(); return state.create.Open }
 			renderNewFolder := func(isNarrow bool) {
@@ -405,7 +405,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 						state.CancelCreateFolder()
 						h.focus()
 					} else {
-						state.BeginCreateFolder(h.folderDraftName(&h.view.Peek().sess))
+						state.BeginCreateFolder(h.folderDraftName(h.view.Peek()))
 					}
 				})
 			}

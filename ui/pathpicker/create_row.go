@@ -17,22 +17,34 @@ import (
 
 const createRowPadding = 6
 
+// A pending request blocks actions, but does not change the directory hint.
+func (h *binding) creationAvailable(v *view) bool {
+	dir := &h.state.dir
+	return !v.disabled && !v.readOnly && h.opts.OnCreateDirectory != nil && h.opts.CreatePolicy != CreateForbidden &&
+		dir.Status == pathcore.LoadReady && pathcore.EqualPath(dir.LoadedDir, v.sess.parts.Dir, v.sess.style)
+}
+
 func (h *binding) canCreate() bool {
-	return h.state.canActivate() && h.state.dir.Status == pathcore.LoadReady && h.opts.OnCreateDirectory != nil && h.opts.CreatePolicy != CreateForbidden
+	return h.state.canActivate() && h.creationAvailable(h.view.Peek())
 }
 
 // A partial match can seed New Folder, but Enter still selects the match.
-func (h *binding) folderDraftName(sess *pickerSession) string {
-	// Windows path lookup trims trailing spaces, but creation rejects them.
-	if sess.style == pathcore.StyleWindows && strings.HasSuffix(sess.buildText, " ") {
+func (h *binding) folderDraftName(v *view) string {
+	sess := &v.sess
+	name := sess.parts.Query
+	if h.opts.Mode != ModeDirectory || h.opts.CreatePolicy != CreateExplicit || v.invalid ||
+		name == "" || !h.creationAvailable(v) {
 		return ""
 	}
-	if h.opts.CreatePolicy != CreateExplicit || h.opts.OnCreateDirectory == nil ||
-		h.state.dir.Status != pathcore.LoadReady || sess.parts.Query == "" ||
-		h.state.validateCreateName(sess.parts.Query, sess.style) != pathcore.NameOK {
+	// Windows lookup trims trailing spaces and creation trims both ends.
+	// Never offer a different name from the one in the editor.
+	if sess.style == pathcore.StyleWindows && (strings.HasSuffix(sess.buildText, " ") || name != creationName(name, sess.style)) {
 		return ""
 	}
-	return creationName(sess.parts.Query, sess.style)
+	if h.state.validateCreateName(name, sess.style) != pathcore.NameOK {
+		return ""
+	}
+	return name
 }
 
 func renderInlineCreateRow(h *binding) {
@@ -91,7 +103,7 @@ func renderInlineCreateRow(h *binding) {
 			})
 			ed.Disabled(pending)
 			ed.AutoFocus()
-			if h.opts.CreatePolicy == CreateExplicit && state.create.Draft != "" {
+			if state.create.Draft != "" {
 				ed.SetTextSelection(0, utf8.RuneCountInString(state.create.Draft))
 			}
 			ui.Watch(h.view.Get, func(*view, *view) {

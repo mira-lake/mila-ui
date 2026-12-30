@@ -143,7 +143,7 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 		return (k == ui.KeyTab || h.open != nil && k == ui.KeyEscape) && !ed.Composing() && !src.Preedit().Marked()
 	}
 	ed.OnKey(func(k ui.KeyEvent) bool {
-		if !h.allowed() || (k.Key == ui.KeyEnter && k.Mods == 0 && k.Repeat) {
+		if !h.allowed() || (k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 && k.Repeat) {
 			return true
 		}
 		if !visible.Peek() {

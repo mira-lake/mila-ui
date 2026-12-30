@@ -143,6 +143,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 					errMsg        string
 					createErr     string
 					createPending bool
+					createOpen    bool
 					canCreate     bool
 					disabled      bool
 					hiddenCount   int
@@ -159,6 +160,10 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 							status:        pathcore.LoadLoading,
 							loadingRadius: h.gate.tokens.Get().Radius.Small,
 						}
+					}
+					if v.sess.offerCreate && state.create.Open && !compact {
+						// Only the path changes this card while the draft owns creation.
+						return dirStatusKey{createOpen: true, fullTarget: v.sess.parts.FullTarget}
 					}
 					return dirStatusKey{
 						status:        state.dir.Status,
@@ -198,7 +203,7 @@ func liveFormatted(c *ui.Context, key string, args map[string]any) prop.Text {
 
 func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
-	query := creationName(sess.parts.Query, sess.style)
+	query := sess.parts.Query
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && sess.target.WillCreate {
 		targetName := sess.target.Name
 		spec := statusCardSpec{
@@ -228,7 +233,11 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 		spec.icon = icons.FolderPlus()
 		spec.tone = statusToneInfo
 		spec.title = i18n.Live(c, "pathPickerCanCreate")
-		if !compact && h.canCreate() {
+		if !compact {
+			if state.create.Open {
+				spec.detail = nil
+				return spec
+			}
 			spec.detail = i18n.Live(c, "pathPickerReviewNameHint")
 			spec.primaryLabel = liveFormatted(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
@@ -265,7 +274,7 @@ func emptyDirectoryStatus(h *binding, v *view, compact bool) statusCardSpec {
 			state.showHidden = true
 			h.focus()
 		}
-	} else if !compact && h.canCreate() && !v.disabled {
+	} else if !compact && h.canCreate() {
 		spec.primaryLabel = i18n.Live(c, "pathPickerNewFolder")
 		spec.primaryAction = func() {
 			if h.canCreate() {

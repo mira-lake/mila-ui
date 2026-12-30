@@ -8,11 +8,20 @@ import (
 )
 
 func TestExplicitCreateFromPath(t *testing.T) {
-	for _, tc := range []struct{ surface, parent, path string }{
-		{"browser", "~/workspaces", "~/workspaces/demo-a"},
-		{"dialog", "C:\\work", "C:\\work\\demo-a"},
+	for _, tc := range []struct {
+		surface, parent, path string
+		mods                  ui.Modifiers
+	}{
+		{"browser", "~/workspaces", "~/workspaces/demo-a", 0},
+		{"dialog", "C:\\work", "C:\\work\\demo-a", 0},
+		{"browser", "~/workspaces", "~/workspaces/demo-a", ui.Shift},
+		{"dialog", "C:\\work", "C:\\work\\demo-a", ui.Shift},
 	} {
-		t.Run(tc.surface, func(t *testing.T) {
+		name := tc.surface + "/Enter"
+		if tc.mods == ui.Shift {
+			name = tc.surface + "/Shift+Enter"
+		}
+		t.Run(name, func(t *testing.T) {
 			fs := newFakeFS()
 			fs.dirs[tc.parent] = nil
 			st := pathpicker.NewState(tc.parent)
@@ -40,9 +49,22 @@ func TestExplicitCreateFromPath(t *testing.T) {
 			if _, ok := h.AccessByRole(ui.RoleButton, `Create folder "demo-a"`); !ok {
 				t.Fatal("missing named create action")
 			}
-			h.KeyPress(0, ui.KeyEnter)
-			h.KeyRepeat(0, ui.KeyEnter)
-			h.KeyRelease(0, ui.KeyEnter)
+			if ed, ok := h.AccessByRole(ui.RoleComboBox, ""); !ok || ed.Invalid {
+				t.Error("valid folder marked invalid")
+			}
+			h.KeyPress(tc.mods, ui.KeyEnter)
+			h.KeyRepeat(tc.mods, ui.KeyEnter)
+			h.KeyRelease(tc.mods, ui.KeyEnter)
+			if len(requests) != 0 {
+				t.Fatal("held Enter created a folder")
+			}
+			checkStatus := func() {
+				t.Helper()
+				status, ok := h.AccessByRole(ui.RoleStatus, "")
+				if !ok || status.Name != "You can create this folder "+tc.path {
+					t.Errorf("unexpected status while editing: %q", status.Name)
+				}
+			}
 			checkDraft := func() {
 				t.Helper()
 				ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder")
@@ -51,10 +73,9 @@ func TestExplicitCreateFromPath(t *testing.T) {
 				}
 			}
 			checkDraft()
-			if len(requests) != 0 {
-				t.Fatal("held Enter created a folder")
-			}
-			h.Key(0, ui.KeyEnter)
+			checkStatus()
+			h.Key(tc.mods, ui.KeyEnter)
+			checkStatus()
 			if len(requests) != 1 || requests[0].FullPath != tc.path {
 				t.Fatalf("requests=%+v", requests)
 			}
@@ -64,6 +85,17 @@ func TestExplicitCreateFromPath(t *testing.T) {
 			if !h.HasText("Rejected") {
 				t.Fatal("missing error")
 			}
+			checkStatus()
+			h.Type("edited")
+			h.Key(0, ui.KeyEscape)
+			if !h.HasText("Press Enter to review") || !h.HasText(`Create folder "demo-a"`) || !h.HasText("Clear filter") || h.HasText("Rejected") {
+				t.Fatalf("unexpected status after cancel: %v", h.Texts())
+			}
+			h.Key(0, ui.KeyEnter)
+			checkDraft()
+			if h.HasText("Rejected") {
+				t.Fatal("reopened draft retained error")
+			}
 		})
 	}
 }
@@ -71,6 +103,7 @@ func TestExplicitCreateFromPath(t *testing.T) {
 func TestNewFolderFilter(t *testing.T) {
 	for _, tc := range []struct{ query, want string }{
 		{"data", "data"}, {"資料", "資料"}, {"DATA-pipeline", ""}, {"report.txt", ""}, {"NUL", ""}, {"demo ", ""}, {"", ""},
+		{" demo", ""}, {"demo\t", ""}, {"demo\u00a0", ""},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			const dir = "C:\\work"
@@ -87,6 +120,9 @@ func TestNewFolderFilter(t *testing.T) {
 			focusOmnibar(t, h)
 			h.Key(0, ui.KeyEnd)
 			h.Type(tc.query)
+			if tc.want == "" && h.HasText("You can create this folder") {
+				t.Errorf("unexpected hint for %q", tc.query)
+			}
 			if err := h.Click("New Folder"); err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +153,9 @@ func TestCreateHintBoundaries(t *testing.T) {
 		{"forbidden", "~/workspaces/demo", "Path does not exist", "", pathpicker.CreateForbidden},
 		{"auto", "~/workspaces/demo", "You can create this folder", "~/workspaces/demo", pathpicker.CreateAuto},
 		{"auto missing", "~/absent/", "You can create this folder", "~/absent", pathpicker.CreateAuto},
-		{"disabled", "~/workspaces/demo", "", "", pathpicker.CreateExplicit},
+		{"disabled", "~/workspaces/demo", "Path does not exist", "", pathpicker.CreateExplicit},
+		{"file mode", "~/workspaces/report.go", "Path does not exist", "", pathpicker.CreateExplicit},
+		{"file match", "~/workspaces/READ", "README.md", "", pathpicker.CreateExplicit},
 		{"composition", "~/workspaces/demo", "", "", pathpicker.CreateExplicit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,6 +172,10 @@ func TestCreateHintBoundaries(t *testing.T) {
 			if tc.name == "no callback" {
 				o.OnCreateDirectory = nil
 			}
+			if tc.name == "file mode" {
+				o.Mode = pathpicker.ModeFile
+			}
+			o.ShowFilesInDirectoryMode = tc.name == "file match"
 			disabled := ui.NewSignal(false)
 			h := newEnTester(t, func() { pathpicker.Browser(st, o).Disabled(disabled) }, 840, 620)
 			focusOmnibar(t, h)
@@ -145,6 +187,9 @@ func TestCreateHintBoundaries(t *testing.T) {
 			}
 			if tc.name == "composition" {
 				h.Compose("x", 1)
+			}
+			if tc.title != "" && tc.policy != pathpicker.CreateAuto && h.HasText("You can create this folder") {
+				t.Error("unexpected creation hint")
 			}
 			if tc.policy == pathpicker.CreateAuto && h.HasText("Path does not exist") {
 				t.Error("automatic creation presented as missing")
@@ -162,6 +207,14 @@ func TestCreateHintBoundaries(t *testing.T) {
 			if _, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); ok || confirmed.Path != tc.confirm || confirmed.WillCreate != (tc.policy == pathpicker.CreateAuto) {
 				t.Fatalf("draft=%t confirmed=%+v", ok, confirmed)
 			}
+			if tc.name == "file mode" {
+				if err := h.Click("New Folder"); err != nil {
+					t.Fatal(err)
+				}
+				if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "" {
+					t.Fatalf("file filter became folder name %q", ed.Value)
+				}
+			}
 		})
 	}
 }
@@ -170,9 +223,9 @@ func TestCompactCreateHint(t *testing.T) {
 	st := pathpicker.NewState("~/workspaces")
 	defer st.Close()
 	value := ui.NewSignal("~/workspaces/demo")
-	readOnly := ui.NewSignal(false)
+	readOnly, invalid := ui.NewSignal(false), ui.NewSignal(false)
 	h := newEnTester(t, func() {
-		pathpicker.PathInput(value, st, pathpicker.InputOptions{ReadOnly: readOnly.Get, Options: pathpicker.Options{
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{ReadOnly: readOnly.Get, Invalid: invalid.Get, Options: pathpicker.Options{
 			OnLoadDirectory:   newFakeFS().load(st),
 			OnCreateDirectory: func(pathpicker.CreateRequest) { t.Fatal("unexpected create") },
 			OnConfirm:         func(pathpicker.ConfirmEvent) { t.Fatal("unexpected confirm") },
@@ -185,15 +238,78 @@ func TestCompactCreateHint(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleButton, `Create folder "demo"`); ok {
 		t.Fatal("unexpected inline action")
 	}
-	for _, ro := range []bool{false, true} {
-		readOnly.Set(ro)
+	for _, tc := range []struct{ ro, invalid bool }{{}, {false, true}, {true, false}} {
+		readOnly.Set(tc.ro)
+		invalid.Set(tc.invalid)
 		h.Frame()
 		h.Key(0, ui.KeyEnter)
-		if ro && h.HasText("You can create this folder") {
-			t.Fatal("read-only input advertised creation")
+		if ed, ok := h.AccessByRole(ui.RoleComboBox, ""); !ok || ed.Invalid != (tc.ro || tc.invalid) {
+			t.Fatalf("options=%+v invalid=%t", tc, ed.Invalid)
+		}
+		if h.HasText("You can create this folder") == (tc.ro || tc.invalid) {
+			t.Fatalf("options=%+v texts=%v", tc, h.Texts())
+		}
+	}
+	// An unsubmitted draft would block a host-created folder from appearing.
+	readOnly.Set(false)
+	h.Frame()
+	if !st.ApplyCreateResult(pathpicker.CreateResult{CreatedPath: value.Peek()}) {
+		t.Fatal("host update rejected after Enter")
+	}
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleListItem, "demo"); !ok {
+		t.Fatalf("new folder missing: %v", h.Texts())
+	}
+}
+
+func TestCreateHintWaitsForListing(t *testing.T) {
+	fs := newFakeFS()
+	fs.deferL = true
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	load := fs.load(st)
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: load, OnCreateDirectory: func(pathpicker.CreateRequest) { t.Fatal("unexpected creation") }})
+	}, 840, 620)
+	focusOmnibar(t, h)
+	h.Key(0, ui.KeyEnd)
+	h.Type("demo")
+	for _, phase := range []string{"initial", "refresh", "hidden"} {
+		switch phase {
+		case "refresh":
+			st.Refresh(load)
+		case "hidden":
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Type("~/workspaces/.demo")
+		}
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		if b, ok := h.AccessByRole(ui.RoleButton, "New Folder"); !ok || !b.Disabled || h.HasText("You can create this folder") {
+			t.Fatalf("%s allowed creation: %v", phase, h.Texts())
 		}
 		if _, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); ok {
-			t.Fatal("unexpected draft")
+			t.Fatalf("%s opened a draft", phase)
 		}
+		req := fs.reqs[len(fs.reqs)-1]
+		if (phase == "hidden" && !req.IncludeHidden) || !fs.deliver(st, req) {
+			t.Fatalf("%s: %+v", phase, req)
+		}
+		h.Frame()
+		if !h.HasText("You can create this folder") {
+			t.Fatalf("%s did not restore hint", phase)
+		}
+	}
+}
+
+func TestAutoPrefilledDraftSelection(t *testing.T) {
+	st := loadedWork(t)
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{CreatePolicy: pathpicker.CreateAuto, OnCreateDirectory: func(pathpicker.CreateRequest) {}})
+	}, 840, 620)
+	st.BeginCreateFolder("old")
+	h.Frame()
+	h.Type("new")
+	if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "new" {
+		t.Fatalf("name=%q", ed.Value)
 	}
 }
