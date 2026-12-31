@@ -114,9 +114,11 @@ func TestConflictAtViewportEdge(t *testing.T) {
 	h.Frame()
 	h.Key(ui.Cmd, ui.KeyK)
 	h.SettleFrames(4)
-	h.Key(0, ui.KeyTab)
-	h.SettleFrames(3)
-	if !st.Recorder("b").HasConflict() || !h.Focused("Share") {
-		t.Fatalf("conflict=%t clear=%t", st.Recorder("b").HasConflict(), h.Focused("Clear shortcut"))
+	for _, action := range []string{"Keep current", "Share"} {
+		h.Key(0, ui.KeyTab)
+		h.SettleFrames(3)
+		if !st.Recorder("b").HasConflict() || !h.Focused(action) {
+			t.Fatalf("expected focus on %q at viewport edge, conflict=%t clear=%t", action, st.Recorder("b").HasConflict(), h.Focused("Clear shortcut"))
+		}
 	}
 }

@@ -713,10 +713,7 @@ func buildPopupInternal(
 
 								menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
 								if subParts != nil || !root && sl.kind == menucore.KindAction {
-									item.FocusRing(true)
-									readers.WatchFunc(func() theme.FocusTokens { return levelTokens.Get().Focus }, func(focus, _ theme.FocusTokens) {
-										item.FocusRingColor(focus.Ring).FocusRingOffset(-max(focus.Width, theme.BorderWidthStrong))
-									}, func(a, b theme.FocusTokens) bool { return a == b })
+									paintutil.InsetFocusRing(item, levelTokens)
 								}
 
 								click := func() {}

@@ -156,8 +156,7 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 
 			// Hold the keyboard position without turning static feedback into
 			// a focus target or introducing another Tab stop.
-			anchor := ui.Box().Style(s.Position(s.Absolute), s.Size(0)).
-				TabStop(false).FocusRing(false).AccessHidden(true)
+			anchor := mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0))).AccessHidden(true)
 			var retryBtn, checkBtn ui.Element
 			showRetry := func() bool {
 				_ = field.Revision()
