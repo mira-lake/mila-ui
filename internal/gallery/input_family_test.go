@@ -1109,3 +1109,20 @@ func TestRollingAmountEditorFitsExtraDigit(t *testing.T) {
 		t.Fatalf("amount did not fit: %+v", field)
 	}
 }
+
+func TestNumberErrorKeepsStepperPosition(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/NumberInput-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	before, _ := tt.AccessByRole(ui.RoleButton, "Increase")
+	mustClick(t, tt, "Quantity")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("999")
+	after, _ := tt.AccessByRole(ui.RoleButton, "Increase")
+	if before.Bounds != after.Bounds {
+		t.Fatalf("stepper moved from %v to %v", before.Bounds, after.Bounds)
+	}
+}

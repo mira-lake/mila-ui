@@ -594,7 +594,12 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 		codeinput.Input(d.Code, codeinput.Options{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
 		renderInputReservedFeedback(style.Center, d.Code.Complete, msg("renderInputExample22"))
 	case "rolling", "number", "decimal":
-		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {
+		tok := theme.TokensOf()
+		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center),
+			style.Align(style.Start),
+			style.MinHeight(func() float32 {
+				return theme.ControlHeightMedium + theme.SpaceMicro + inputReservedLineHeight(tok.Get())
+			})).Children(func() {
 			if id == "rolling" {
 				theme.WithReducedMotion(d.Reduced, func() {
 					numberinput.NumberInput(d.Value, numberinput.NumberOptions{
