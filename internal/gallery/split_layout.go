@@ -216,11 +216,13 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 	a, b, third := region("A"), region("B"), region("C")
 
 	if index == 5 {
-		split.Layout(
-			split.Options{SideWidth: d.First, Reset: 180, Mode: d.mode},
-			renderRestoreListPane,
-			renderRestoreDetailPane,
-		).Style(style.Height(style.Fill))
+		ui.DynamicOn(width, func(w float32) {
+			split.Layout(
+				split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode},
+				renderRestoreListPane,
+				renderRestoreDetailPane,
+			).Style(style.Height(style.Fill))
+		})
 		return
 	}
 	content := ui.Themed(splitSpecimenTheme()).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface))
@@ -277,19 +279,30 @@ func (s *State) resizableSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: layoutCopy(s.locale, "Usage"),
-			Preview: func(_ float32) {
-				var margin float32
+			Preview: func(width float32) {
+				content := s.previewWidth(width)
+				var margin, inset float32
 				if !module {
-					margin = 1
+					margin, inset = 1, documentExampleInset
 				}
 				stage := ui.Box().Style(style.Width(style.Fill), style.Margin(0, margin), style.Height(300), style.MinWidth(0), style.Overflow(style.Clip), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)))
 				if index == 3 {
 					stage.Style(style.Overflow(style.ScrollX))
 				}
-				size := stage.Size()
+				// Module pages inset each example independently. The preview
+				// receives the inner width until the stage reports its own size.
+				if module {
+					size := stage.Size()
+					content = func() float32 {
+						if w := size.Get().Width; w > 0 {
+							return w
+						}
+						return width
+					}
+				}
 				stage.Children(func() {
 					renderResizable(index, d, func() float32 {
-						return max(0, size.Get().Width-2)
+						return max(0, content()-2*(inset+margin+1))
 					})
 				})
 			},
