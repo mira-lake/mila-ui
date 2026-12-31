@@ -476,3 +476,38 @@ func TestCollapseDoubleClickKeepsTarget(t *testing.T) {
 		t.Fatalf("second click selected %q", st.Selected)
 	}
 }
+
+func TestHiddenActiveSelection(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		st := outlineTestTree()
+		src := st.Nodes[0]
+		src.Expanded = false
+		target := src.Children[0]
+		want := target
+		if compact {
+			want = &filetree.FileNode{ID: "end", Name: "end", Path: "/src/mid/end", Directory: true, Loaded: true}
+			target = &filetree.FileNode{ID: "mid", Name: "mid", Path: "/src/mid", Directory: true, Loaded: true, Children: []*filetree.FileNode{want}}
+			src.Children[0] = target
+			st.SetCompact(true)
+		}
+		h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }, testkit.WithSize(500, 320))
+		if compact {
+			st.SetActive(st.Item(target))
+			st.SetSelected(target.ID)
+		} else {
+			st.SetSelected(target.ID)
+			h.Frame()
+			st.SetActive(st.Item(target))
+		}
+		h.Frame()
+		if len(st.Selection()) != 0 || src.Expanded {
+			t.Fatal("hidden item selected before expansion")
+		}
+		r := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds
+		h.ClickAt(ui.Point{X: r.X + 15, Y: r.Center().Y})
+		h.Frame()
+		if got := st.Selection(); st.Selected != want.ID || len(got) != 1 || got[0] != st.Item(want) {
+			t.Errorf("compact %t: selected %q, choice %v, want %q", compact, st.Selected, got, want.ID)
+		}
+	}
+}

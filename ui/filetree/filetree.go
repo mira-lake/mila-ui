@@ -181,7 +181,7 @@ func (s *State) SetSelected(id string) {
 		return
 	}
 	m := s.model()
-	m.hiddenSelection = Item{}
+	m.hiddenSelection = ""
 	if s.Selected == id && m.reveal == (Item{}) {
 		if m.pendingSelect || (id == "" && m.chosen.Len() == 0 && m.projectedCursor() == "") {
 			return
@@ -217,6 +217,9 @@ func (s *State) SetActive(item Item) {
 		return
 	}
 	s.active = item
+	if m := s.view; m != nil && m.hiddenSelection != item.ID {
+		m.hiddenSelection = ""
+	}
 	if s.autoReveal && item != (Item{}) {
 		s.pendingAutoReveal = item
 		s.locate(item, false)

@@ -825,21 +825,8 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.restoreKey = ""
 	}
 
-	// A host can select its active document while its parent is
-	// collapsed. Keep it out of keyboard actions until it becomes visible.
-	if item := m.hiddenSelection; item != (Item{}) {
-		key, _ := m.keys.lookup(item)
-		ancestor := m.VisibleAncestor(key, &m.open)
-		if m.pendingSelect || m.cursor != "" || item != st.active || m.query != "" || ancestor == "" {
-			m.hiddenSelection = Item{}
-		} else if ancestor == key {
-			m.hiddenSelection = Item{}
-			m.cursor = key
-			m.chosen.Add(key)
-			st.Selected = item.ID
-		}
-	}
 	if m.pendingSelect {
+		m.hiddenSelection = ""
 		m.cursor = ""
 		m.chosen.Clear()
 		if chosenKey, i := m.resolveSelection(st.Selected); i >= 0 {
@@ -855,13 +842,30 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 					v.pendingScrollKey = chosenKey
 				}
 			}
-		} else if !rt.o.Multiple && st.Selected != "" && st.Selected == st.active.ID && m.query == "" {
-			if key, ok := m.keys.lookup(st.active); ok && m.VisibleAncestor(key, &m.open) != "" {
-				m.hiddenSelection = st.active
-			}
+		} else if !rt.o.Multiple && m.query == "" {
+			// SetSelected and SetActive may arrive in either order.
+			// Keep the requested ID out of the keyboard cursor until visible.
+			m.hiddenSelection = st.Selected
 		}
 		st.Selected = m.keys.item(m.cursor).ID
 		m.pendingSelect, m.reveal = false, Item{}
+	}
+	if id := m.hiddenSelection; id != "" {
+		switch {
+		case m.cursor != "" || m.query != "" || rt.o.Multiple:
+			m.hiddenSelection = ""
+		case id == st.active.ID:
+			key, _ := m.keys.lookup(st.active)
+			alias := m.Aliases[key]
+			if alias == "" {
+				m.hiddenSelection = ""
+			} else if m.VisibleAncestor(alias, &m.open) == alias {
+				m.hiddenSelection = ""
+				st.setCursor(m, alias)
+				m.chosen.Clear()
+				m.chosen.Add(alias)
+			}
+		}
 	}
 
 	scrollTarget := rt.pendingScrollKey
