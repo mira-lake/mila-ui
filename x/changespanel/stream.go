@@ -351,6 +351,7 @@ func renderChangeFileSection(
 					pendingMeasure = true
 					c.Post(func() {
 						if pendingMeasure && alive && entry.uiOwner == owner {
+							scheduleFitRefresh()
 							refreshDiff()
 						}
 					})
@@ -414,6 +415,7 @@ func renderChangeFileSection(
 					})
 				}
 
+				wrapHeight := ui.NewSignal(float32(0)).OwnedWrite()
 				diffEl := diffviewer.DiffViewer(&entry.state, diffviewer.Options{
 					Title:            prop.Str(cur.file.Path),
 					Height:           diffHeight,
@@ -422,7 +424,7 @@ func renderChangeFileSection(
 					Frameless:        true,
 					ShowScopeContext: true,
 					Revision:         diffRev.Get,
-				}).Key("diff").Style(s.Width(s.Fill), s.MinWidth(0))
+				}).Key("diff").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(wrapHeight.Get))
 				// FitContent height runs before the embedded editor applies option
 				// updates during Place; refresh once after paint so wrapped heights
 				// settle without clipping deleted or trailing lines.
@@ -433,7 +435,15 @@ func renderChangeFileSection(
 					pendingFitRefresh = false
 					c.Post(func() {
 						if alive && entry.uiOwner == owner && entry.state.FitContent {
-							entry.state.Refresh()
+							d := &entry.state
+							// The stream can still reserve the pre-layout height
+							// of a split file first measured outside the viewport.
+							var height float32
+							if d.Wrap && d.Layout == editor.DiffSplit {
+								height = float32(max(d.LineTop(editor.DiffOld, d.Old.LineCount()), d.LineTop(editor.DiffNew, d.New.LineCount())))
+							}
+							wrapHeight.Set(height)
+							d.Refresh()
 						}
 					})
 				})

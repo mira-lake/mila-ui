@@ -162,3 +162,25 @@ func TestDraftActionsFitNarrowColumn(t *testing.T) {
 		t.Fatalf("send %v outside field %v", send.Bounds, field.Bounds)
 	}
 }
+
+func TestWrappedOffscreenFileFitsBeforeNextHeader(t *testing.T) {
+	data := changespanel.Data{Files: []changespanel.File{
+		{Path: "first.go", NewText: strings.Repeat("first\n", 42)},
+		{Path: "middle.go", OldText: "old\nend", NewText: strings.Repeat("wrapped words ", 12) + "\nend"},
+		{Path: "last.go", NewText: "final"},
+	}}
+	var state changespanel.State
+	state.ExpandAll(data.Files)
+	tt, _ := reviewPanel(t, &state, &data, &changespanel.Prefs{IndexClosed: true, WrapLines: true, SplitMode: changespanel.DiffSplitSideBySide}, changespanel.Options{})
+	settleNote(tt)
+	state.Scroll.ScrollTo(0, 10000)
+	settleNote(tt)
+	last, ok := tt.AccessByRole(ui.RoleButton, "last.go")
+	if !ok {
+		t.Fatal("missing next header")
+	}
+	end := findAccessLineContaining(t, tt, "end")
+	if end.Y+end.H > last.Bounds.Y {
+		t.Fatalf("wrapped end %v clipped by next file at %v", end, last.Bounds)
+	}
+}
