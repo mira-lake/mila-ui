@@ -673,8 +673,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	if mountedPUI != nil && banner.Valid() {
 		mountedPUI.banners = append(mountedPUI.banners, bannerRegistration{ctx: c, el: banner})
 		if mountedPUI.ownerCtx == c {
-			// Reveal the decision before visibility checks retire a clipped banner.
-			banner.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			// Reveal the decision through both the list and its enclosing page before visibility checks run.
+			banner.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 	}
 

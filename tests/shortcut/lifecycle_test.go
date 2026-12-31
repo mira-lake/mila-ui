@@ -1006,16 +1006,21 @@ func TestConflictAtViewportEdgeKeepsDecisionVisible(t *testing.T) {
 			return []shortcut.Binding{{ID: "sidebar", Label: "Sidebar", Chord: candidate}}
 		}}
 		ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
-			ui.Box().Style(s.Height(164), s.NoShrink(true))
-			shortcut.Recorder(value, &state, o)
-			ui.Show(state.HasConflict, func() { shortcut.ConflictBanner(value, &state, o) })
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(246), s.NoShrink(true)).Children(func() {
+				ui.Box().Style(s.Height(164), s.NoShrink(true))
+				shortcut.Recorder(value, &state, o)
+				ui.Show(state.HasConflict, func() { shortcut.ConflictBanner(value, &state, o) })
+			})
 		})
 	}, testkit.WithSize(560, 200), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.MustClick("Find: Control + F")
 	h.Key(ui.Ctrl, ui.KeyB)
 	h.SettleFrames(5)
-	if !state.HasConflict() || h.MustAccessNamed("Keep current").Bounds.H == 0 {
+	if !state.HasConflict() {
 		t.Fatal("pending conflict vanished below the list")
+	}
+	if b := h.MustAccessNamed("Keep current").Bounds; b.H == 0 {
+		t.Fatalf("decision clipped by the outer viewport: %+v", b)
 	}
 }
