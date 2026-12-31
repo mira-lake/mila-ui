@@ -875,3 +875,26 @@ func TestSwitchTrackAfterReenable(t *testing.T) {
 		}
 	}
 }
+
+func TestSwitchTrackWhileInactive(t *testing.T) {
+	on := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Themed(ui.LightTheme()).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Wrap")})
+		})
+	}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
+	r := switchAccess(t, h, "Wrap").Bounds
+	h.SetWindowActive(false)
+	h.SettleFrames(2)
+	on.Set(true)
+	h.SettleFrames(2)
+	pixel := func() color.RGBA {
+		return h.Image().RGBAAt(int(r.X+8), int(r.Y+r.H/2))
+	}
+	inactive := pixel()
+	h.SetWindowActive(true)
+	h.SettleFrames(2)
+	if want := pixel(); inactive != want {
+		t.Fatalf("programmatic switch track while inactive = %v, after activation = %v", inactive, want)
+	}
+}

@@ -408,7 +408,8 @@ func firstFrameSwitchColors(
 	paintState choiceface.SwitchPaintState,
 ) (cols choiceface.SwitchColors, dis, busy, ok bool) {
 	pt := p.Theme()
-	themeMismatch := pt != nil && !paintutil.MatchesNativeTheme(pt, core.tokens.Peek())
+	tok := core.tokens.Peek()
+	themeMismatch := pt != nil && !paintutil.SameNativeTheme(tok.Native, pt, ui.Current().WindowActive().Peek())
 	wantDis := p.Disabled() || readers.PeekBool(core.o.Locked)
 	if !core.hasSignal {
 		wantDis = true
@@ -417,7 +418,7 @@ func firstFrameSwitchColors(
 	if !themeMismatch && !disMismatch {
 		return choiceface.SwitchColors{}, false, false, false
 	}
-	liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
+	liveTok := paintutil.PainterTokens(pt, tok)
 	inv := readers.PeekBool(core.readInvalid)
 	busy = readers.PeekBool(core.o.Busy)
 	cols = computeSwitchColors(
