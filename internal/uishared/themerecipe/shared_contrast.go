@@ -66,6 +66,9 @@ func usageTrack(
 
 // UsagePerimeter resolves the used track and remaining arc before focus.
 func UsagePerimeter(tok *theme.Tokens, tone theme.Tone, semantic, unknown, depleted, hovered bool, amount float32) (s.Color, s.Color) {
+	if tok == nil {
+		return s.Color{}, s.Color{}
+	}
 	stroked, hc := tok.Traits.StrokeElevation, tok.HighContrast
 	// Keep standard pure black quiet until focus.
 	elevated := (!stroked || hc) && theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
@@ -75,7 +78,7 @@ func UsagePerimeter(tok *theme.Tokens, tone theme.Tone, semantic, unknown, deple
 
 	// A partial tint can fall on either side of the track. In high contrast
 	// hold both base colors steady and lift only a fully tinted bright arc.
-	hover := hovered && !(hc && amount > 0)
+	hover := hovered && (depleted || !hc || amount <= 0)
 	track := usageTrack(tok.Border, false, hover, stroked, elevated)
 	var arc s.Color
 	if semantic {
@@ -113,10 +116,10 @@ func UsagePerimeter(tok *theme.Tokens, tone theme.Tone, semantic, unknown, deple
 	ink := plan.Border
 	if hc {
 		ink = plan.Text
-		if hovered && amount == 1 {
+		if hovered && amount >= 1 {
 			bg := theme.Composite(track, tok.Surface.Canvas)
 			if theme.RelativeLuminance(ink) > theme.RelativeLuminance(bg) {
-				ink = tok.TintColor(ink, tok.Text.Primary, theme.TintPercent(90))
+				ink = ink.MixOklab(tok.Text.Primary, 0.10)
 			}
 		}
 	} else if hovered {

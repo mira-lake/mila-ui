@@ -217,7 +217,7 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 							}
 
 							darkElevated := (!app.stroked || app.highContrast) && app.darkCanvas
-							baseHover := isHover && !(app.highContrast && planAmt > 0)
+							baseHover := isHover && (tc.depleted || !app.highContrast || planAmt == 0)
 							switch {
 							case darkElevated && baseHover:
 								wantTrack = tok.Border.Strong
@@ -270,8 +270,9 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								planArc := pal.plan.Border
 								if app.highContrast {
 									planArc = pal.plan.Text
-									if isHover && app.darkCanvas && planAmt == 1 {
-										planArc = tok.Text.Primary.MixOklab(planArc, 0.90)
+									// The depleted OLED hover track is brighter than the plan ink.
+									if isHover && app.darkCanvas && planAmt >= 1 && !(app.stroked && tc.depleted) {
+										planArc = planArc.MixOklab(tok.Text.Primary, 0.10)
 									}
 								} else if isHover {
 									planArc = pal.plan.Border.Mix(pal.plan.Mark, 0.65)

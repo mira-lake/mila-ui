@@ -94,6 +94,7 @@ var recipeReads = []readKey{
 	{"internal/uishared/themerecipe/shared_contrast.go", "UsagePerimeter", ruleComponentStaticColorMix, "Mix(static)", "p1.Border.Mix(p1.Mark, 0.68)", "ebf45cbbd18eb865c07fea6e/2", ""},
 	{"internal/uishared/themerecipe/shared_contrast.go", "UsagePerimeter", ruleComponentStaticColorMix, "Mix(static)", "p0.Border.Strong.Mix(p0.Text.Primary, 0.92)", "785f4625416a1af1db6b6066/2", ""},
 	{"internal/uishared/themerecipe/shared_contrast.go", "UsagePerimeter", ruleComponentStaticColorMix, "Mix(static)", "p0.Border.Strong.Mix(p0.Text.Primary, 0.84)", "df0e1f22ecc302529ee786de/2", ""},
+	{"internal/uishared/themerecipe/shared_contrast.go", "UsagePerimeter", ruleComponentStaticColorMix, "MixOklab(static)", "v0.MixOklab(p0.Text.Primary, 0.10)", "e574bb735abff580ebe3b1e6/2", ""},
 	{"internal/uishared/themerecipe/shared_contrast.go", "UsagePerimeter", ruleComponentStaticColorMix, "Mix(static)", "v0.Border.Mix(v0.Mark, 0.65)", "6bf014d1bd72243b64402173/2", ""},
 	{"internal/uishared/themerecipe/shared_contrast.go", "FocusedPlanArc", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "6b7fc5e9920f5dd3559212e1/2", ""},
 	{"internal/uishared/themerecipe/shared_contrast.go", "FocusedPlanArc", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "6b7fc5e9920f5dd3559212e1/7", ""},

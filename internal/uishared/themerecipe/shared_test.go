@@ -137,6 +137,17 @@ func TestSharedPaintAllocations(t *testing.T) {
 	}
 }
 
+func TestUsagePerimeterPlanLimits(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceDark, true)
+	_, full := themerecipe.UsagePerimeter(tok, theme.Tone{}, false, false, false, true, 1)
+	if _, over := themerecipe.UsagePerimeter(tok, theme.Tone{}, false, false, false, true, 1.1); over != full {
+		t.Errorf("over-limit tint = %v, full tint = %v", over, full)
+	}
+	if track, arc := themerecipe.UsagePerimeter(nil, theme.Tone{}, false, false, false, true, 1); track.IsSet() || arc.IsSet() {
+		t.Fatalf("nil tokens produced track %v and arc %v", track, arc)
+	}
+}
+
 func TestFocusedPerimeterTrackContrastAndSeparation(t *testing.T) {
 	if got := themerecipe.FocusedPerimeterTrack(nil, s.RGB(1, 2, 3), s.Color{}); got.IsSet() {
 		t.Fatalf("nil tokens returned %v, want unset color", got)
