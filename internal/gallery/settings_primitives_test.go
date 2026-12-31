@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"math"
 	"testing"
 
@@ -712,5 +713,37 @@ func TestSettings01ContextScopeAndSimulatedDangerCopy(t *testing.T) {
 				t.Fatalf("%s: missing updated context, simulated danger badge, or danger description", lang)
 			}
 		})
+	}
+}
+
+func TestResetAllKeepsKeyboardInSettings(t *testing.T) {
+	var d settingsPrimitivesDemo
+	tt := newGalleryTester(t, d.renderSectionsShowcase, 860, 1080, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	title, ok := tt.Find("Workspace preferences")
+	if !ok {
+		t.Fatal("missing page title")
+	}
+	tt.ClickAt(title.Center())
+	if tt.Focused("Workspace preferences") {
+		t.Error("clicking the page title focused the header")
+	}
+	tt.MoveTo(ui.Point{})
+	tt.Frame()
+	clean := bytes.Clone(tt.Image().Pix)
+	mustClick(t, tt, "Apply preset edits")
+	tt.MoveTo(ui.Point{})
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Reset all") {
+		t.Fatal("Tab missed Reset all")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !bytes.Equal(clean, tt.Image().Pix) {
+		t.Error("Reset all left a visible focus ring on the header")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Auto-save setting changes") {
+		t.Fatal("Tab left settings after Reset all")
 	}
 }

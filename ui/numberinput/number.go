@@ -99,23 +99,19 @@ func numberFeedback(c *ui.Context, core *inputcore.NumberState, revision *ui.Sig
 	return invalid, message
 }
 
-func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signal[uint64], style button.Style, disabled func() bool) (ui.Element, ui.Element) {
+func stepButton(direction int64, style button.Style, disabled func() bool) (ui.Element, ui.Element) {
 	c := ui.Current()
 	label, icon := "numberInputDecrease", icons.Minus
 	if direction > 0 {
 		label, icon = "numberInputIncrease", icons.Plus
 	}
-	blocked := ui.NewMemo(func() bool {
-		revision.Get()
-		return (disabled != nil && disabled()) || core.AtLimit(direction)
-	})
 	style.IconOnly, style.Variant = true, button.Quiet
 	var glyph ui.Element
 	btn := button.Button(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), label, nil)
 	}, button.Options{Style: style, Content: func() {
 		glyph = ui.Icon(icon()).Style(s.Size(style.Size.IconSize()), s.NoShrink(true)).AccessHidden(true)
-	}}).Disabled(blocked.Get)
+	}}).Disabled(disabled)
 	return btn.DimDisabled(false), glyph
 }
 
@@ -326,9 +322,12 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			}
 			locked := func() bool { return edDisabled.Get() || readOnlyMemo.Get() }
 			renderStepper := func(direction int64) ui.Element {
-				btn, glyph := stepButton(direction, core, b.revision, button.Style{
+				btn, glyph := stepButton(direction, button.Style{
 					Size: o.Size,
-				}, locked)
+				}, func() bool {
+					b.revision.Get()
+					return locked() || core.AtLimit(direction)
+				})
 				btn.Style(
 					s.Width(btnSide),
 					s.Height(btnSide),

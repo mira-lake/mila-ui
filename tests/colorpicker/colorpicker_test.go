@@ -1621,3 +1621,30 @@ func TestColorPickerDisabledContract(t *testing.T) {
 		Fires: func() int { return fires },
 	})
 }
+
+func TestColorClipboardRoundTrip(t *testing.T) {
+	for _, format := range []colorpicker.Format{colorpicker.FormatHSL, colorpicker.FormatOKLCH} {
+		for _, hex := range []string{"#1772EB", "#2F6BFFCC", "#808080", "#0000FF"} {
+			text := colorpicker.FormatColor(s.Hex(hex), format)
+			got, _, err := colorpicker.ParseColor(text)
+			if err != nil || colorpicker.FormatColor(got, colorpicker.FormatHex) != hex {
+				t.Errorf("%s via %s became %s (%v)", hex, text, colorpicker.FormatColor(got, colorpicker.FormatHex), err)
+			}
+		}
+	}
+}
+
+func TestHueGrabKeepsColor(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#2563EB"))
+	h := testkit.New(t, func() { colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Accent")}) }, testkit.WithSize(420, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Hue").Bounds
+	p := r.Center()
+	p.X = r.X + 9.5 + (r.W-19)*float32(st.Hue()/360) + 4
+	h.ClickAt(p)
+	if col.Peek() != s.Hex("#2563EB") {
+		t.Fatalf("grabbing hue changed color to %v", col.Peek())
+	}
+}

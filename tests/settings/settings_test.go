@@ -1552,3 +1552,68 @@ func TestUnpinAfterVeto(t *testing.T) {
 		t.Fatalf("external unpin left preview above viewport at y=%v", scroll.Y())
 	}
 }
+
+func TestFocusRevealsRowNotice(t *testing.T) {
+	var noticeRow ui.Element
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
+			ui.Column().Children(func() {
+				ui.Button("Before")
+				ui.Box().Style(s.Height(140))
+				noticeRow = settings.Row(settings.RowOptions{Title: prop.Str("Index"), Description: prop.Str("Rebuild now"), Notice: prop.Str("This will clear the index")}, func() { ui.Button("Rebuild") })
+				ui.Box().Style(s.Height(160))
+			})
+		})
+	}, testkit.WithSize(600, 180), testkit.WithReduceMotion(true))
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(4)
+	r := noticeRow.Bounds()
+	if !h.Focused("Rebuild") || r.Y+r.H > 181 {
+		t.Fatalf("Rebuild focused=%t row=%v", h.Focused("Rebuild"), r)
+	}
+}
+
+func TestNoticeFocusAfterPointer(t *testing.T) {
+	for _, layout := range []string{"row", "stacked"} {
+		t.Run(layout, func(t *testing.T) {
+			var row ui.Element
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
+					ui.Column().Children(func() {
+						ui.Button("Before")
+						ui.Box().Style(s.Height(75))
+						control := func() { ui.Button("Apply") }
+						title, warning := prop.Str("Index"), prop.Str("This will clear the index")
+						if layout == "row" {
+							row = settings.Row(settings.RowOptions{Title: title, Description: prop.Str("Rebuild now"), Notice: warning}, control)
+						} else {
+							row = settings.StackedRow(settings.StackedRowOptions{Title: title, Notice: warning}, control)
+						}
+						ui.Box().Style(s.Height(160))
+					})
+				})
+			}, testkit.WithSize(600, 180), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+			before := row.Bounds()
+			h.MustClick("Apply")
+			h.SettleFrames(3)
+			if !h.Focused("Apply") || row.Bounds() != before {
+				t.Fatalf("pointer activation moved or missed button: %v -> %v", before, row.Bounds())
+			}
+			h.MustFocus("Before")
+			label, ok := h.Find("Index")
+			if !ok {
+				t.Fatal("missing row title")
+			}
+			h.Press(label.Center(), 0)
+			h.Release(ui.Point{X: 5, Y: 5})
+			h.MustFocus("Before")
+			h.Key(0, ui.KeyTab)
+			h.SettleFrames(4)
+			if r := row.Bounds(); !h.Focused("Apply") || r.Y+r.H > 181 {
+				t.Fatalf("Tab did not reveal warning: focused=%t row=%v", h.Focused("Apply"), r)
+			}
+		})
+	}
+}

@@ -180,8 +180,16 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				retireDrag()
 				return
 			}
-			lx, _, _ := sliderface.PointerLocal(control, ev)
-			applyUserValue(valueAtTrackX(lx, w, inset, rtlReader.Peek(), minVal, maxVal, o.Step))
+			lx, ly, _ := sliderface.PointerLocal(control, ev)
+			rtl := rtlReader.Peek()
+			if ev.Kind == ui.PointerPress {
+				center := slidercore.ThumbCenterX(0, w, inset, slidercore.VisualFraction(valSig.Peek(), minVal, maxVal, rtl))
+				if pointer.grab(lx, ly, center, inset) {
+					lastOwnWrite, hasLastOwnWrite = valSig.Peek(), true
+					return
+				}
+			}
+			applyUserValue(valueAtTrackX(lx-pointer.offset, w, inset, rtl, minVal, maxVal, o.Step))
 		}
 		markSelfPress := watchOtherPress(control, func() {
 			if activeDrag {

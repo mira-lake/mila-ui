@@ -99,3 +99,24 @@ func TestConflictTabConfirmsRecording(t *testing.T) {
 		}
 	}
 }
+
+func TestConflictAtViewportEdge(t *testing.T) {
+	var st kb.State
+	a, b := sc.NewChord(ui.Cmd, ui.KeyK), sc.NewChord(ui.Cmd, ui.KeyD)
+	items := []kb.Item{{ID: "a", Title: "Alpha", Chord: a, Default: a}, {ID: "c", Title: "Anywhere"}, {ID: "d", Title: "Backup"}, {ID: "b", Title: "Beta", Chord: b, Default: b}}
+	h := testkit.New(t, func() {
+		kb.Panel(&st, kb.Data{Items: items}, kb.Options{MaxListHeight: 160, OnChordChange: func(string, sc.ChangeDetail) { t.Fatal("unexpected change") }})
+	}, testkit.WithSize(800, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.MustFocus("Beta: " + b.Spoken(sc.PlatformAuto))
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	h.Key(ui.Cmd, ui.KeyK)
+	h.SettleFrames(4)
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(3)
+	if !st.Recorder("b").HasConflict() || !h.Focused("Share") {
+		t.Fatalf("conflict=%t clear=%t", st.Recorder("b").HasConflict(), h.Focused("Clear shortcut"))
+	}
+}

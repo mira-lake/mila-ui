@@ -1096,3 +1096,59 @@ func TestInputGroupAddressUntouchedValueFollowsLocaleSwitch(t *testing.T) {
 		t.Fatalf("user-edited address overwritten on en->zh = %q", got)
 	}
 }
+
+func TestRollingAmountEditorFitsExtraDigit(t *testing.T) {
+	d := newInputExample("rolling")
+	tt := newGalleryTester(t, func() { renderInputExample("rolling", d) }, 320, 140)
+	label := galleryText("zh-Hans", "inputSpecRollingLabel")
+	mustClick(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("125.35")
+	field, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || !field.Focused || field.Value != "125.35" || field.Bounds.W < 60 {
+		t.Fatalf("amount did not fit: %+v", field)
+	}
+}
+
+func TestNumberErrorKeepsStepperPosition(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/NumberInput-01")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	tt.SetLocale("en")
+	before, _ := tt.AccessByRole(ui.RoleButton, "Increase")
+	mustClick(t, tt, "Quantity")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("999")
+	after, _ := tt.AccessByRole(ui.RoleButton, "Increase")
+	if before.Bounds != after.Bounds {
+		t.Fatalf("stepper moved from %v to %v", before.Bounds, after.Bounds)
+	}
+}
+
+func TestDecimalFeedbackKeepsBothButtonsStill(t *testing.T) {
+	d := newInputExample("decimal")
+	tt := newGalleryTester(t, func() { renderInputExample("decimal", d) }, 320, 140)
+	tt.SetLocale("en")
+	buttons := func() [2]ui.Rect {
+		var result [2]ui.Rect
+		for i, name := range []string{"Decrease", "Increase"} {
+			button, ok := tt.AccessByRole(ui.RoleButton, name)
+			if !ok {
+				t.Fatalf("missing %s", name)
+			}
+			result[i] = button.Bounds
+		}
+		return result
+	}
+	mustClick(t, tt, "Exact amount")
+	before := buttons()
+	for _, value := range []string{"1.234", "1.23"} {
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(value)
+		if got := buttons(); got != before {
+			t.Errorf("buttons moved for %s: %v -> %v", value, before, got)
+		}
+	}
+}

@@ -278,9 +278,13 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
+	revealRowNotice(root, o.Notice)
+
+	var handoff *mount.HandoffOnRemoval
 	var rowActive func() bool
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
+		handoff = &mount.HandoffOnRemoval{PreventScroll: true}
 	}
 
 	return root.Children(func() {
@@ -311,6 +315,7 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 					modified:     o.Modified,
 					resetLabel:   o.ResetLabel,
 					onReset:      o.OnReset,
+					handoff:      handoff,
 					rowActive:    rowActive,
 					nested:       nested,
 				})
@@ -319,15 +324,34 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 			})
 		})
 		if control != nil {
-			ui.Row().
-				Style(
-					s.NoShrink(true),
-					s.MinWidth(0),
-					s.MaxWidth(s.Percent(100)),
-					s.Wrap(true),
-					s.Align(s.Center),
-					s.Gap(8),
-				).Children(control)
+			controls := ui.Row()
+			if handoff != nil {
+				handoff.Target = mount.FocusAnchor(controls)
+			}
+			controls.Style(
+				s.NoShrink(true),
+				s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)),
+				s.Wrap(true),
+				s.Align(s.Center),
+				s.Gap(8),
+			).Children(control)
+		}
+	})
+}
+
+// Tab reveals only the focused control. Include its notice without moving
+// a button under the pointer when it takes focus from a click.
+func revealRowNotice(row ui.Element, notice prop.Text) {
+	if notice == nil {
+		return
+	}
+	c := ui.Current()
+	// Key tracking starts on first use, before the first focus change.
+	ui.Untrack(c.KeysDown)
+	ui.Watch(row.FocusWithin, func(in, was bool) {
+		if in && !was && c.KeyDown(ui.KeyTab) && prop.ReadText(notice) != "" {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 	})
 }
@@ -389,9 +413,16 @@ func renderStackedRowWithControl(
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
+	revealRowNotice(root, o.Notice)
+
 	var rowActive func() bool
+	var fallback mount.HandoffOnRemoval
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
+		if handoff == nil {
+			fallback.PreventScroll = true
+			handoff = &fallback
+		}
 	}
 
 	var hasValue *ui.Memo[bool]
@@ -469,8 +500,11 @@ func renderStackedRowWithControl(
 			})
 		})
 		if control != nil {
-			ui.Column().
-				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
+			controls := ui.Column()
+			if handoff == &fallback {
+				fallback.Target = mount.FocusAnchor(controls)
+			}
+			controls.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
 				Children(func() {
 					control(tokens, hostDisabled)
 				})

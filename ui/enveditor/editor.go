@@ -555,7 +555,7 @@ func (e *editor) keyPreview(column, key ui.Element, value ui.Reader[string]) {
 	// The editor still needs its blur paint to reset horizontal scrolling.
 	key.Style(s.Dynamic(func() s.Attr {
 		if show() {
-			return s.TextColor(s.Transparent)
+			return s.Of(s.TextColor(s.Transparent), s.Disabled(s.TextColor(s.Transparent)))
 		}
 		return s.Attr{}
 	}))

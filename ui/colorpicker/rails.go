@@ -28,6 +28,18 @@ func (ch sliderChannel) value(hsv colorcore.HSVA) float64 {
 	return hsv.H
 }
 
+func (ch sliderChannel) center(b ui.Rect, hsv colorcore.HSVA, rtl bool) ui.Point {
+	limit := 360.0
+	if ch == opacityChannel {
+		limit = 100
+	}
+	frac := float32(colorcore.Clamp01(ch.value(hsv) / limit))
+	if rtl {
+		frac = 1 - frac
+	}
+	return ui.Point{X: railThumbRadius + (b.W-2*railThumbRadius)*frac, Y: b.H / 2}
+}
+
 func channelSlider(
 	c *ui.Context,
 	ch sliderChannel,
@@ -104,6 +116,7 @@ func channelSlider(
 	lastVal := 0.0
 	pad := bindDragPad(c, el, readDisabled, editableFn, reduced, canEdit,
 		func() { hasLastVal = false },
+		func(b ui.Rect) ui.Point { return ch.center(b, st.hsv, dirReader.Peek() == ui.RightToLeft) },
 		func(pt ui.Point, b ui.Rect) {
 			if b.W <= 2*railThumbRadius {
 				return
@@ -251,14 +264,8 @@ func paintChannelRail(
 	focusVis bool,
 	hueStops *[len(hueGradientStops) + 2]ui.GradientStop,
 ) {
-	limit := 360.0
-	if ch == opacityChannel {
-		limit = 100.0
-	}
-	frac := float32(colorcore.Clamp01(ch.value(hsv) / limit))
 	angle := float32(90)
 	if rtl {
-		frac = 1 - frac
 		angle = 270
 	}
 
@@ -307,6 +314,6 @@ func paintChannelRail(
 	}
 	p.Border(track, paintutil.Color(p.Theme(), tok.Border.Control), 1, trackH/2)
 
-	cx := r.X + railThumbRadius + (r.W-2*railThumbRadius)*frac
-	paintSliderThumb(p, cx, r.Y+r.H/2, railThumbRadius*thumbScale, sample, checker, focusVis, resolveSliderThumbStyle(tok))
+	center := ch.center(r, hsv, rtl)
+	paintSliderThumb(p, r.X+center.X, r.Y+center.Y, railThumbRadius*thumbScale, sample, checker, focusVis, resolveSliderThumbStyle(tok))
 }

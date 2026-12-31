@@ -355,6 +355,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		})
 		ui.Show(hasConflict, func() {
 			shortcut.ConflictBanner(rec.chordSig, &rec.state, recOpts).Disabled(chordReadOnlyMemo.Get)
+			// Keep the recorder and its decision visible together before the
+			// offscreen banner guard can discard the pending shortcut.
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		})
 	})
 }

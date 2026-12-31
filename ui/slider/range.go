@@ -232,13 +232,14 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				}
 				return
 			}
-			lx, _, _ := sliderface.PointerLocal(group, ev)
+			lx, ly, _ := sliderface.PointerLocal(group, ev)
 			if press {
+				pointer.offset = 0
 				pressLocalX = lx
 				pressedSig.Set(true)
 			}
 			in := slidercore.RangeDragInput{
-				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
+				Hit: dragHit, LocalX: lx - pointer.offset, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
 				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
 			}
 			res := drag.Update(in)
@@ -258,11 +259,30 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				if !activeDrag || isDisabled() {
 					return
 				}
-				// Focus can commit an editor's draft. Keep the grabbed thumb
-				// but recompute its bounds against the committed pair.
-				if !slidercore.SameFloat(in.Low, lowSig.Peek()) || !slidercore.SameFloat(in.High, highSig.Peek()) {
-					in.Low, in.High = lowSig.Peek(), highSig.Peek()
+				// A focus change can commit an editor's draft. Hit-test the
+				// displayed thumb, then drag relative to its committed value.
+				beforeLow, beforeHigh := in.Low, in.High
+				in.Low, in.High = lowSig.Peek(), highSig.Peek()
+				committed := !slidercore.SameFloat(in.Low, beforeLow) || !slidercore.SameFloat(in.High, beforeHigh)
+				if committed {
 					res = drag.Update(in)
+				}
+				if press {
+					lo, hi := slidercore.NormalizeRange(beforeLow, beforeHigh, minVal, maxVal)
+					center := func(low, high float64) float32 {
+						value := low
+						if res.ActiveKnob == 1 {
+							value = high
+						}
+						return slidercore.ThumbCenterX(0, w, inset, slidercore.VisualFraction(value, minVal, maxVal, in.RTL))
+					}
+					if lo < hi && pointer.grab(lx, ly, center(lo, hi), inset) {
+						if committed {
+							pointer.offset = lx - center(slidercore.NormalizeRange(in.Low, in.High, minVal, maxVal))
+						}
+						group.Repaint()
+						return
+					}
 				}
 				if res.Changed {
 					applyPair(res.Low, res.High)

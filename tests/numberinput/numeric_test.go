@@ -623,3 +623,20 @@ func TestNumberStepHandoff(t *testing.T) {
 		t.Error("lost display focus at limit")
 	}
 }
+
+func TestDecimalStepperClampsOutOfRangeDraft(t *testing.T) {
+	for _, start := range []string{"4", "0"} {
+		value := ui.NewSignal(start)
+		h := testkit.New(t, func() {
+			numberinput.DecimalInput(value, numberinput.DecimalInputOptions{Label: prop.Str("Amount"), Min: "0", Max: "10"})
+		})
+		h.SetLocale("en")
+		h.MustClick("Amount")
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type("999")
+		h.MustClick("Decrease")
+		if value.Peek() != "10" {
+			t.Errorf("from %s got %s, want 10", start, value.Peek())
+		}
+	}
+}

@@ -55,7 +55,7 @@ var (
 // DecimalInput uses an exact-decimal editor with shared vector minus/plus
 // stepper icons. Its contract retains invalid typed text separately, formats
 // valid text on blur, and restores the last value after an empty edit loses
-// focus. Validation reasons display below the stepper. Up and Down first
+// focus. Validation reasons display below the stepper. Buttons and arrow keys first
 // clamp an out-of-range draft to the nearest bound. Other invalid drafts
 // step from the last accepted value.
 func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
@@ -156,6 +156,9 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			})
 		}
 
+		outOfRange := func() bool {
+			return core.Fault() == inputcore.FaultBelow || core.Fault() == inputcore.FaultAbove
+		}
 		stepBy := func(direction int64, source ui.Element) {
 			if !b.alive || disabledNow() {
 				return
@@ -166,7 +169,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			}
 			var next string
 			var changed bool
-			if fromEditor && (core.Fault() == inputcore.FaultBelow || core.Fault() == inputcore.FaultAbove) {
+			if outOfRange() {
 				next, changed = core.FinishEdit(b.sig.Peek(), false, true)
 			} else {
 				next, changed = core.StepDecimal(b.sig.Peek(), direction)
@@ -265,9 +268,12 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		}
 
 		renderStepper := func(direction int64) {
-			btn, _ := stepButton(direction, core, b.revision, buttonpkg.Style{
+			btn, _ := stepButton(direction, buttonpkg.Style{
 				Size: buttonpkg.Medium,
-			}, disabled.Get)
+			}, func() bool {
+				b.revision.Get()
+				return disabled.Get() || (!outOfRange() && core.AtLimit(direction))
+			})
 			btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
 			btn.Style(
 				s.Width(btnSide),

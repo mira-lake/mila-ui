@@ -594,21 +594,26 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 		codeinput.Input(d.Code, codeinput.Options{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
 		renderInputReservedFeedback(style.Center, d.Code.Complete, msg("renderInputExample22"))
 	case "rolling", "number", "decimal":
-		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {
+		tok := theme.TokensOf()
+		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center),
+			style.Align(style.Start),
+			style.MinHeight(func() float32 {
+				return theme.ControlHeightMedium + theme.SpaceMicro + inputReservedLineHeight(tok.Get())
+			})).Children(func() {
 			if id == "rolling" {
 				theme.WithReducedMotion(d.Reduced, func() {
 					numberinput.NumberInput(d.Value, numberinput.NumberOptions{
 						Label: msg("inputSpecRollingLabel"), Prefix: prop.Str("$"), Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 						ReadOnly: d.ReadOnly.Get,
 					}).Disabled(d.Disabled.Get)
-				})
+				}).Style(style.Width(style.Fill), style.MinWidth(0))
 				return
 			}
 			lo, hi, step, label := "0", "10", "1", msg("renderInputExample23")
 			if id == "decimal" {
 				lo, hi, step, label = "0.00", "100.00", "0.05", msg("renderInputExample24")
 			}
-			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
+			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Style(style.AlignSelf(style.Center)).Disabled(d.Disabled.Get)
 		})
 	default:
 		return []ui.Element{input.Input(d.Value, o).Disabled(d.Disabled.Get)}

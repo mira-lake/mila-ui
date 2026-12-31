@@ -117,36 +117,41 @@ func FormatRGBA8(c RGBA8, format Format) string {
 		return string(b)
 	case FormatHSL:
 		hsl := RGBA8ToHSLA(c, 0)
-		h := int(math.Round(hsl.H)) % 360
-		s := int(math.Round(hsl.S * 100))
-		l := int(math.Round(hsl.L * 100))
-		var buf [36]byte
+		// Retain enough precision for the three rounded channels together
+		// to stay within half an sRGB byte on conversion back.
+		var buf [40]byte
 		b := append(buf[:0], "hsl("...)
-		b = strconv.AppendInt(b, int64(h), 10)
+		b = appendTrimmedFloat(b, hsl.H, 2)
 		b = append(b, ' ')
-		b = strconv.AppendInt(b, int64(s), 10)
+		b = appendTrimmedFloat(b, hsl.S*100, 1)
 		b = append(b, "% "...)
-		b = strconv.AppendInt(b, int64(l), 10)
+		b = appendTrimmedFloat(b, hsl.L*100, 1)
 		b = append(b, '%')
 		b = appendAlphaSuffix(b, c.A)
 		b = append(b, ')')
 		return string(b)
 	case FormatOKLCH:
 		lch := RGBA8ToOKLCH(c, 0)
+		// Keep the compact notation when it identifies the original color.
+		digits := 1
+		rounded := OKLCH{L: math.Round(lch.L*1000) / 1000, C: math.Round(lch.C*1000) / 1000, H: math.Round(lch.H*10) / 10, A: lch.A}
+		if back, _ := OKLCHToRGBA8(rounded); back != c {
+			digits = 3
+		}
 		var buf [48]byte
 		b := append(buf[:0], "oklch("...)
-		b = appendTrimmedFloat(b, lch.L*100, 1)
+		b = appendTrimmedFloat(b, lch.L*100, digits)
 		b = append(b, "% "...)
 		if lch.C <= 1e-5 {
 			b = append(b, "0 0"...)
 		} else {
 			h := lch.H
-			if math.Round(h*10) >= 3600 {
+			if math.Round(h*math.Pow10(digits)) >= 360*math.Pow10(digits) {
 				h = 0
 			}
-			b = appendTrimmedFloat(b, lch.C, 3)
+			b = appendTrimmedFloat(b, lch.C, digits+2)
 			b = append(b, ' ')
-			b = appendTrimmedFloat(b, h, 1)
+			b = appendTrimmedFloat(b, h, digits)
 		}
 		b = appendAlphaSuffix(b, c.A)
 		b = append(b, ')')

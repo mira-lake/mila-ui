@@ -150,7 +150,8 @@ func renderSectionHeader(
 					// MinHeight(22) aligns the section title and trailing reset
 					// micro-action on the same baseline with zero vertical jump
 					// when ModifiedCount toggles between 0 and > 0.
-					ui.Row().Style(
+					header := ui.Row()
+					header.Style(
 						s.Width(s.Fill),
 						s.MinWidth(0),
 						s.MinHeight(22),
@@ -189,7 +190,8 @@ func renderSectionHeader(
 									}
 									if hasReset {
 										ui.Show(showReset, func() {
-											renderSectionReset(cWeak, tokens, o)
+											btn := renderSectionReset(cWeak, tokens, o)
+											(&mount.HandoffOnRemoval{Target: mount.FocusAnchor(header), PreventScroll: true}).Watch(btn)
 										})
 									}
 								})
@@ -335,7 +337,7 @@ func renderSectionReset(
 	cWeak weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	o SectionOptions,
-) {
+) ui.Element {
 	labelFn := func() string {
 		if l := prop.ReadText(o.ResetLabel); l != "" {
 			return l
@@ -366,6 +368,7 @@ func renderSectionReset(
 		}
 		o.OnReset()
 	})
+	return btn
 }
 
 func statusTone(tok *theme.Tokens, tone Tone) theme.Tone {

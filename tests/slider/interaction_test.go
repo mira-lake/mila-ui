@@ -269,3 +269,84 @@ func BenchmarkBubbleUpdates(b *testing.B) {
 		})
 	}
 }
+
+func TestGrabThumbOffCenter(t *testing.T) {
+	v := ui.NewSignal(50.)
+	h := testkit.New(t, func() { slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Level"), Step: 1}) }, testkit.WithSize(320, 100))
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleSlider, "Level"), .5)
+	pressXY(h, x+6, y)
+	if v.Peek() != 50 {
+		t.Errorf("press moved thumb to %v", v.Peek())
+	}
+	releaseXY(h, x+36, y)
+	if v.Peek() != 60 {
+		t.Errorf("30px drag ended at %v", v.Peek())
+	}
+}
+
+func TestArrowFromBetweenStops(t *testing.T) {
+	v := ui.NewSignal(23.)
+	h := testkit.New(t, func() {
+		slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5})
+	})
+	h.MustFocus("Level")
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 25 {
+		t.Errorf("right from 23 reached %v", v.Peek())
+	}
+	v.Set(22)
+	h.Frame()
+	h.Key(0, ui.KeyLeft)
+	if v.Peek() != 20 {
+		t.Errorf("left from 22 reached %v", v.Peek())
+	}
+}
+
+func TestGrabRangeThumbOffCenter(t *testing.T) {
+	low, high := ui.NewSignal(50.), ui.NewSignal(90.)
+	h := testkit.New(t, func() { slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Level"), Step: 1}) }, testkit.WithSize(320, 100))
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Level"), .5)
+	clickXY(h, x+6, y)
+	if low.Peek() != 50 || high.Peek() != 90 {
+		t.Errorf("press moved range to %v..%v", low.Peek(), high.Peek())
+	}
+}
+
+func TestDecimalArrowStops(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			v := ui.NewSignal(.3)
+			label := "Level"
+			h := testkit.New(t, func() {
+				o := slider.Options{Label: prop.Str("Level"), Step: .1}
+				switch kind {
+				case "single":
+					slider.Slider(v, 0, 1, o)
+				case "range":
+					slider.RangeSlider(v, ui.NewSignal(1.), 0, 1, o)
+					label = "Level minimum"
+				case "elastic":
+					slider.ElasticSlider(v, 0, 1, slider.ElasticSliderOptions{Label: o.Label, Step: .1})
+				}
+			}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus(label)
+			for _, tc := range []struct{ start, left, right float64 }{
+				{0, 0, .1}, {.3, .2, .4}, {math.Nextafter(.3, 1), .2, .4},
+				{math.Nextafter(.3, 0), .2, .4}, {.34, .3, .4}, {.36, .3, .4}, {1, .9, 1},
+			} {
+				for _, dir := range []struct {
+					key  ui.Key
+					want float64
+				}{{ui.KeyLeft, tc.left}, {ui.KeyRight, tc.right}} {
+					v.Set(tc.start)
+					h.Frame()
+					h.Key(0, dir.key)
+					if got := v.Peek(); got != dir.want {
+						t.Errorf("from %g key %v got %g, want %g", tc.start, dir.key, got, dir.want)
+					}
+				}
+			}
+		})
+	}
+}

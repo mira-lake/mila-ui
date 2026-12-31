@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -97,5 +98,46 @@ func TestRangeDragAfterDraft(t *testing.T) {
 				t.Fatalf("[%g,%g] changes=%d", lo.Peek(), hi.Peek(), changes)
 			}
 		})
+	}
+}
+
+func TestRangeGrabFollowsBlurCommit(t *testing.T) {
+	lo, hi := ui.NewSignal(50.), ui.NewSignal(90.)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.TextInput(ui.NewSignal("20")).Label("Draft").OnFocus(func(in bool) {
+				if !in {
+					lo.Set(20)
+				}
+			})
+			slider.RangeSlider(lo, hi, 0, 100, slider.Options{Step: 1, Label: prop.Str("Level")})
+		})
+	}, testkit.WithSize(120, 160), testkit.WithReduceMotion(true))
+	h.MustFocus("Draft")
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Level"), .5)
+	pressXY(h, x+4, y)
+	if lo.Peek() != 20 {
+		t.Errorf("press lost committed value: %g", lo.Peek())
+	}
+	moveXY(h, x+5, y)
+	releaseXY(h, x+5, y)
+	if lo.Peek() != 21 || hi.Peek() != 90 {
+		t.Errorf("one pixel after commit: %g..%g", lo.Peek(), hi.Peek())
+	}
+}
+
+func TestRangeGrabBeforeHostNormalization(t *testing.T) {
+	lo, hi := ui.NewSignal(30.), ui.NewSignal(80.)
+	h := testkit.New(t, func() {
+		slider.RangeSlider(lo, hi, 0, 100, slider.Options{Step: 1, Label: prop.Str("Level")})
+	}, testkit.WithSize(320, 100))
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Level"), .3)
+	lo.Set(80)
+	hi.Set(30)
+	pressXY(h, x+6, y)
+	releaseXY(h, x+6, y)
+	h.SettleFrames(3)
+	if lo.Peek() != 30 || hi.Peek() != 80 {
+		t.Errorf("grab moved displayed range: %g..%g", lo.Peek(), hi.Peek())
 	}
 }

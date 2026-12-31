@@ -294,10 +294,11 @@ amounts. Passing `value == nil` is tolerated safely without panicking. `Step`
 defaults to `"1"` and must be a positive valid decimal; non-empty `Min` and `Max`
 must be valid decimals with at most `Step`'s decimal places (invalid `Step` or
 bounds panic). `Disabled` disables the composite. Valid text formats on blur.
-Out-of-range, invalid or overprecise typed text remains with its explanation. An
-explicit step by button or by Up/Down in the editor replaces that draft with the
-result of stepping from the last accepted value. An empty edit leaves the
-previous value unchanged and restores its display after blur.
+Invalid drafts stay visible with an explanation. If a draft is out of range,
+pressing either step button or the Up or Down key first clamps it to the nearest
+bound. For other invalid drafts, these controls step from the last accepted
+value. An empty edit leaves the previous value unchanged and restores its
+display after blur.
 
 ## Rolling digit stepping (`numberinput.NumberInput`)
 

@@ -15,14 +15,27 @@ import (
 // A stationary release only ends the drag. Its local coordinate can
 // change when a live readout moves or resizes the track.
 type dragPointer struct {
-	last ui.Point
+	last   ui.Point
+	offset float32
 }
 
 func (p *dragPointer) sample(ev ui.PointerEvent) bool {
-	if ev.Kind == ui.PointerRelease {
-		return ev.Window != p.last
+	if ev.Kind != ui.PointerPress && ev.Window == p.last {
+		return false
 	}
 	p.last = ev.Window
+	return true
+}
+
+// Keep the point grabbed on the thumb under the pointer. A press on the
+// track outside the circle still seeks directly to that position.
+func (p *dragPointer) grab(x, y, center, inset float32) bool {
+	dx, dy := x-center, y-inset
+	p.offset = 0
+	if dx*dx+dy*dy > slidercore.PrecisionThumbRestR*slidercore.PrecisionThumbRestR {
+		return false
+	}
+	p.offset = dx
 	return true
 }
 
@@ -49,25 +62,7 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 	}
 	original := cur
 	cur = finiteRangeNow(cur, minVal, maxVal)
-	keyStep, pageStep := slidercore.StepSizes(minVal, maxVal, step)
-	var target float64
-	switch action {
-	case slidercore.KeyStepBack:
-		target = cur - keyStep
-	case slidercore.KeyStepForward:
-		target = cur + keyStep
-	case slidercore.KeyPageBack:
-		target = cur - pageStep
-	case slidercore.KeyPageForward:
-		target = cur + pageStep
-	case slidercore.KeyHome:
-		target = minVal
-	case slidercore.KeyEnd:
-		target = maxVal
-	default:
-		return cur, false
-	}
-	next := slidercore.SnapValue(target, minVal, maxVal, step)
+	next, _, _ := slidercore.RangeApplyKey(cur, maxVal, minVal, maxVal, step, 0, action)
 	if slidercore.SameFloat(next, original) {
 		return original, false
 	}
