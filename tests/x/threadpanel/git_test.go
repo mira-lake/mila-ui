@@ -127,7 +127,11 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleButton, "Changed files (3)"); !ok {
 					t.Fatal("missing changed files bridge row")
 				}
-				if _, ok := tt.AccessByRole(ui.RoleButton, "Add Git inspector summary rows"); !ok {
+				commitRole := ui.RoleButton
+				if w.wide {
+					commitRole = ui.RoleListItem
+				}
+				if _, ok := tt.AccessByRole(commitRole, "Add Git inspector summary rows"); !ok {
 					t.Fatal("missing first commit row")
 				}
 
@@ -988,5 +992,29 @@ func TestGitPanelFitViewport(t *testing.T) {
 	tt.Frame()
 	if got := state.GitAutoCommitLimit(); got != lim1200 {
 		t.Fatalf("scrolling must not drift FitViewport limit: got %d want %d", got, lim1200)
+	}
+}
+
+func TestGitWideEnterFollowsArrowSelection(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	tt := newGitPanelTester(t, theme.AppearanceDark, "en", 760, 640, func() {
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 760})
+	})
+	row, ok := tt.AccessByRole(ui.RoleListItem, data.Commits[0].Subject)
+	if !ok {
+		t.Fatal("missing first commit")
+	}
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 44, Y: row.Bounds.Center().Y})
+	if state.SelectedSHA != data.Commits[0].SHA {
+		t.Fatal("title click did not select first commit")
+	}
+	tt.Key(0, ui.KeyDown)
+	if state.SelectedSHA != data.Commits[1].SHA {
+		t.Fatal("Down did not select second commit")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.SelectedSHA != data.Commits[1].SHA {
+		t.Fatalf("Enter changed selection to %q", state.SelectedSHA)
 	}
 }

@@ -373,7 +373,6 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro)).Children(func() {
 				mount.KeyedInt(trailingWidth, func(tw int) {
-					var ignoreRepeat func() bool
 					opts := list.Options{
 						Label: i18n.Live(c, "threadPanelArtifactsTitle"),
 						SelectedID: func() string {
@@ -392,21 +391,10 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 							selectArtifact(id, false)
 						},
 					}
-					// In a split view selection already shows the preview. A separate
-					// title button would keep activating the old row after arrow keys.
-					if !wide {
-						opts.OnActivate = func(id string) {
-							if ignoreRepeat != nil && ignoreRepeat() {
-								return
-							}
-							defer state.Refresh()
-							selectArtifact(id, true)
-						}
-					}
-					listEl := list.List(&state.List, func() []list.Item { return listSnap.Get().items }, opts).Key("artifacts-list")
-					if !wide {
-						ignoreRepeat = trackInheritedEnterRepeat(listEl)
-					}
+					detailList(&state.List, func() []list.Item { return listSnap.Get().items }, opts, wide, func(id string) {
+						defer state.Refresh()
+						selectArtifact(id, true)
+					}).Key("artifacts-list")
 				})
 			})
 		})

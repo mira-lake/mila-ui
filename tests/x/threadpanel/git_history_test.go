@@ -30,15 +30,15 @@ func TestGitHistorySurvivesWorkingTreeUpdates(t *testing.T) {
 						OnOpenCommitDiff: func(sha string) { opened = sha },
 					})
 				})
-				label := "Open full diff in Changes"
+				role, label := ui.RoleButton, "Open full diff in Changes"
 				if target == "timeline" {
-					label = data.Commits[1].Subject
+					role, label = ui.RoleListItem, data.Commits[1].Subject
 				}
-				button, ok := tt.AccessByRole(ui.RoleButton, label)
-				if !ok || button.Bounds.Empty() {
+				targetNode, ok := tt.AccessByRole(role, label)
+				if !ok || targetNode.Bounds.Empty() {
 					t.Fatalf("missing %s", label)
 				}
-				pt := button.Bounds.Center()
+				pt := targetNode.Bounds.Center()
 				tt.Press(pt, 0)
 				next := data
 				switch update {
@@ -86,7 +86,7 @@ func TestGitHistoryFollowsReplacements(t *testing.T) {
 	next.Commits[0].Author = "New author"
 	sig.Set(&next)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "New subject"); !ok || !tt.HasText("New author") || tt.HasText("Dev A") {
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "New subject"); !ok || !tt.HasText("New author") || tt.HasText("Dev A") {
 		t.Fatal("a same-length replacement with the same commit IDs left stale timeline or detail content")
 	}
 	state.SelectedSHA = data.Commits[1].SHA
