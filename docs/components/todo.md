@@ -56,11 +56,17 @@ When `items` is nonempty, the trigger displays a compact 18-DIP
 [segmented progress ring](progress-ring.md) alongside the completion count
 (`done / total`, animated with `motion.NumericText`) so discrete progress is
 readable without opening the panel; past six items the compact ring switches
-smoothly to a continuous arc. Empty lists keep the checklist icon and an em dash
+smoothly to a continuous arc. By default, empty lists keep the checklist icon and an em dash
 (`—`), never `0 / 0` or `All done`.
 
 With `HideCount`, the trigger is a 24×24 DIP icon button with a 16-DIP ring for
 nonempty lists. Its tooltip and accessible description retain the count.
+
+For an icon-only status bar, pass `todo.Options{HideCount: true, HideWhenEmpty: true}`.
+The mount-time `HideWhenEmpty` option applies only to `Popover`. With no items,
+even during loading, the trigger takes no space and the popup closes. When
+items return, the trigger reappears with the popup closed. A completed plan
+still has items and stays visible.
 
 For a nonempty plan, the panel header shows a 24-DIP `progressring.Ring`
 with the completed count at its center. The title, count and close action

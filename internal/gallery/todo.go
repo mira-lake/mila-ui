@@ -9,7 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func chatCaption() style.Attr {
@@ -17,10 +20,10 @@ func chatCaption() style.Attr {
 }
 
 type todoDemo struct {
-	popup                todo.State
-	completed            int // Initial progress supplied by the gallery.
-	done                 *ui.Signal[int]
-	loading, empty, long *ui.Signal[bool]
+	popup                           todo.State
+	completed                       int // Initial progress supplied by the gallery.
+	done                            *ui.Signal[int]
+	loading, empty, long, utilities *ui.Signal[bool]
 }
 
 func (d *todoDemo) options() todo.Options {
@@ -33,6 +36,7 @@ func (d *todoDemo) init() {
 		return
 	}
 	d.done = ui.NewSignal(d.completed)
+	d.utilities = ui.NewSignal(false)
 	d.loading, d.empty, d.long = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 }
 
@@ -89,13 +93,30 @@ func (d *todoDemo) preview(_ float32) {
 		return style.Of(style.Radius(tok.Radius.Panel), style.Background(style.Palette.Text.Alpha(.025)))
 	}))
 	host.Children(func() {
-		ui.Text(liveGallery("aiTodoWorkspace")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			ui.Text(liveGallery("aiTodoWorkspace")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600), style.Grow(1))
+			ui.Show(func() bool { return !d.empty.Get() }, func() {
+				ui.Text(func() string { return fmt.Sprintf("%d / %d", min(d.done.Get(), d.total()), d.total()) }).Style(chatCaption())
+			})
+		})
 		ui.Text(liveGallery("aiTodoWorkspaceBody")).Style(chatCaption())
 		ui.Box().Style(style.Grow(1), style.MinHeight(140))
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
-			ui.Text(liveGallery("aiTodoPlanLabel")).Style(chatCaption(), style.Grow(1))
-			todo.Popover(&d.popup, func() []todo.Item { return d.items(c.Locale()) }, d.options())
-		})
+		working.Bar(func() working.BarData {
+			return working.BarData{Visible: true, Status: galleryText(c.Locale(), "composerRailExecWorking") + " · 12s"}
+		}, working.BarOptions{Trailing: func() {
+			todo.Popover(&d.popup, func() []todo.Item { return d.items(c.Locale()) }, todo.Options{
+				Loading: d.loading.Get, HideCount: true, HideWhenEmpty: true,
+			})
+			ui.Show(d.utilities, func() {
+				goal.Popover(&goal.State{}, goal.Options{
+					Status: func() goal.Status { return goal.Active },
+					Title:  liveGallery("aiTodoWorkspace"),
+				})
+				taskmonitor.Popover(&taskmonitor.State{}, func() []taskmonitor.Task {
+					return []taskmonitor.Task{{ID: "build", Title: galleryText(c.Locale(), "composerRailSeedTask1Title"), Status: taskmonitor.TaskRunning}}
+				}, taskmonitor.Options{HideWhenEmpty: true})
+			})
+		}})
 	})
 }
 
@@ -105,7 +126,7 @@ func (d *todoDemo) settings() {
 		for _, setting := range []struct {
 			key   string
 			value *ui.Signal[bool]
-		}{{"aiTodoLoading", d.loading}, {"aiTodoEmpty", d.empty}, {"aiTodoLong", d.long}} {
+		}{{"aiTodoLoading", d.loading}, {"aiTodoEmpty", d.empty}, {"aiTodoLong", d.long}, {"aiTodoUtilities", d.utilities}} {
 			checkbox.Checkbox(setting.value, checkbox.Options{Label: func() string { return galleryText(c.Locale(), setting.key) }})
 		}
 	})
@@ -129,6 +150,7 @@ func (d *todoDemo) settings() {
 				d.loading.Set(false)
 				d.empty.Set(false)
 				d.long.Set(false)
+				d.utilities.Set(false)
 			}},
 		} {
 			action := action

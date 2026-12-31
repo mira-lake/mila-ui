@@ -40,12 +40,28 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	if st == nil {
 		return ui.Element{}
 	}
+	mount.Bind(st, (*State).Dismiss)
+	snapMemo := todoData(src, st.ensureOpen())
+	hasItems := ui.NewMemo(func() bool { return snapMemo.Get().total > 0 })
+	if !o.HideWhenEmpty {
+		return mountTrigger(st, snapMemo, hasItems, o)
+	}
+	ui.Watch(func() bool { return st.IsOpen() && !hasItems.Get() }, func(closeNow, _ bool) {
+		if closeNow {
+			st.Dismiss()
+		}
+	})
+	// Collapse the empty slot and its gap without overriding the host's Hidden binding.
+	return ui.Box().Style(s.NoShrink(true), s.Collapse(func() bool { return !hasItems.Get() })).Children(func() {
+		ui.Show(hasItems, func() { mountTrigger(st, snapMemo, hasItems, o) })
+	})
+}
+
+func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo[bool], o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 	openSig := st.ensureOpen()
 	scrollState := st.ensureScroll()
-
-	snapMemo := todoData(src, openSig)
 	titleMemo := todoTitleMemo(c, o.Title, snapMemo)
 
 	countText := ui.NewMemo(func() string {
@@ -76,7 +92,6 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 			"total": sn.total,
 		})
 	})
-	hasItems := ui.NewMemo(func() bool { return snapMemo.Get().total > 0 })
 
 	triggerRingStatic := ui.NewSignal(false).OwnedWrite()
 
@@ -139,9 +154,6 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 		triggerDis = ui.Element{}
 		trigger = ui.Element{}
 	})
-	mount.Bind(st, func(owner *State) {
-		owner.Dismiss()
-	})
 
 	if o.HideCount {
 		compactH := button.Compact.Height()
@@ -182,7 +194,7 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 	trigger.Description(summaryText.Get).HasPopup(ui.PopupDialog).Expanded(openSig.Get)
 
 	mount.BindRootGuardedClick(trigger, func() bool {
-		return alive && !mount.DisabledSync(trigger, triggerDis)
+		return alive && (!o.HideWhenEmpty || hasItems.Peek()) && !mount.DisabledSync(trigger, triggerDis)
 	}, func() {
 		st.SetOpen(!openSig.Peek())
 	})

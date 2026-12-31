@@ -122,6 +122,10 @@ type Options struct {
 	// (progress ring or empty checklist glyph) while keeping the full count in
 	// tooltip and accessibility semantics.
 	HideCount bool
+	// HideWhenEmpty hides the [Popover] trigger without reserving space and
+	// closes any open popup when no items exist, even while loading. It is
+	// fixed at mount and has no effect on [List].
+	HideWhenEmpty bool
 }
 
 type todoSnapshot struct {
