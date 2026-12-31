@@ -86,6 +86,11 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 	}
 	if state.recordingPeek() {
 		if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
+			// Ignore Tab with other keys before startup focus settles and
+			// during lookup. Canceling then could send Enter to Clear.
+			if !state.core.CanCompleteCapture() {
+				return true
+			}
 			// Focus can wrap to this trigger when it is the only tab stop.
 			state.Cancel()
 			return false

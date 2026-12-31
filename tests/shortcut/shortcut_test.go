@@ -1356,3 +1356,30 @@ func TestRecorderDisabledContract(t *testing.T) {
 		Fires: func() int { return starts },
 	})
 }
+
+func TestRecorderActionBounds(t *testing.T) {
+	var state shortcut.RecorderState
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	value := ui.NewSignal(initial)
+	h := testkit.New(t, func() {
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{Clearable: true, HasReset: prop.True, ResetValue: func() shortcut.Chord { return initial }, Platform: shortcut.PlatformStandard})
+	}, testkit.WithSize(240, 200))
+	h.SetLocale("en")
+	clear := h.MustFind("Clear shortcut")
+	h.MustClick("Clear shortcut")
+	h.SettleFrames(3)
+	if reset := h.MustFind("Reset shortcut"); !reset.Intersect(clear).Empty() {
+		t.Errorf("clear %v became reset %v", clear, reset)
+	}
+	value.Set(shortcut.NewChord(ui.Ctrl|ui.Alt|ui.Shift|ui.Super, ui.KeyHome))
+	h.SettleFrames(3)
+	key := h.MustFind("Home")
+	clear = h.MustFind("Clear shortcut")
+	if key.X+key.W > clear.X {
+		t.Errorf("last key %v extends past clear %v", key, clear)
+	}
+	h.ClickAt(key.Center())
+	if !state.Recording() {
+		t.Fatal("last key did not start recording")
+	}
+}

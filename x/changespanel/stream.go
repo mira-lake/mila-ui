@@ -351,6 +351,7 @@ func renderChangeFileSection(
 					pendingMeasure = true
 					c.Post(func() {
 						if pendingMeasure && alive && entry.uiOwner == owner {
+							scheduleFitRefresh()
 							refreshDiff()
 						}
 					})
@@ -423,9 +424,9 @@ func renderChangeFileSection(
 					ShowScopeContext: true,
 					Revision:         diffRev.Get,
 				}).Key("diff").Style(s.Width(s.Fill), s.MinWidth(0))
-				// FitContent height runs before the embedded editor applies option
-				// updates during Place; refresh once after paint so wrapped heights
-				// settle without clipping deleted or trailing lines.
+				// FitContent measures before the editor places its wrapped lines.
+				// Once visible, remeasure the enclosing column as well as the editor
+				// so the next file follows the actual height.
 				diffEl.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 					if !pendingFitRefresh {
 						return
@@ -434,6 +435,7 @@ func renderChangeFileSection(
 					c.Post(func() {
 						if alive && entry.uiOwner == owner && entry.state.FitContent {
 							entry.state.Refresh()
+							diffEl.Relayout()
 						}
 					})
 				})

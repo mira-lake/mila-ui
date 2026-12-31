@@ -374,3 +374,30 @@ func TestNoteEditTrayPreview(t *testing.T) {
 		t.Fatalf("tray did not preview the edit, calls %d", edits)
 	}
 }
+
+func TestDoneDoesNotExposeDelete(t *testing.T) {
+	d := editData()
+	var state changespanel.State
+	state.ExpandAll(d.Files)
+	tt := panelTester(t, func() {
+		changespanel.Panel(&state, ui.NewSignal(&d), changespanel.Options{
+			Prefs:      &changespanel.Prefs{IndexClosed: true},
+			OnEditNote: func(string, string) {}, OnDeleteNote: func(string) { t.Error("second click deleted note") },
+		})
+	}, 360, 600)
+	tt.SetLocale("en")
+	settleNote(tt)
+	clickCenter(t, tt, ui.RoleButton, "Edit note")
+	settleNote(tt)
+	tt.Type("!")
+	done, ok := tt.AccessByRole(ui.RoleButton, "Done")
+	if !ok {
+		t.Fatal("missing Done")
+	}
+	clickCenter(t, tt, ui.RoleButton, "Done")
+	settleNote(tt)
+	del, ok := tt.AccessByRole(ui.RoleButton, "Delete note")
+	if !ok || !done.Bounds.Intersect(del.Bounds).Empty() {
+		t.Fatalf("Done %v became Delete %v", done.Bounds, del.Bounds)
+	}
+}

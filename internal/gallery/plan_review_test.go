@@ -156,3 +156,34 @@ func TestPlanReviewWorkbench(t *testing.T) {
 		t.Fatalf("missing or unbounded composer: %+v", field)
 	}
 }
+
+func TestPlanOverlayBlocksConversation(t *testing.T) {
+	st := New()
+	t.Cleanup(st.Close)
+	st.ComponentsOnly = true
+	st.RestoreBrowserLocation("#components/PlanReview-01")
+	tt := newGalleryTester(t, st.View, 519, 900, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	for range 24 {
+		tt.Advance(350 * time.Millisecond)
+		tt.Frame()
+	}
+	if err := tt.Click("Open plan"); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		tt.Frame()
+	}
+	if !tt.HasText("Record progress") {
+		t.Fatal("missing plan")
+	}
+	for range 10 {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		for _, label := range []string{"Reject", "Run plan", "Message", "Open plan"} {
+			if tt.Focused(label) {
+				t.Fatalf("focus reached %s behind plan", label)
+			}
+		}
+	}
+}

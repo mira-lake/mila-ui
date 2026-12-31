@@ -516,3 +516,71 @@ func TestHeldDraftSave(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareKeepsRestoreAwayFromToggle(t *testing.T) {
+	f := mountReview(t)
+	f.selectBlock("First paragraph", false, "Edit block")
+	f.Type("Changed")
+	f.MustClick("Done")
+	f.SettleFrames(4)
+	compare := f.MustAccessNamed("Edited · Compare").Bounds
+	f.MustClick("Edited · Compare")
+	f.SettleFrames(4)
+	restore := f.MustAccessNamed("Restore").Bounds
+	if !restore.Intersect(compare).Empty() {
+		t.Fatalf("compare %v became restore %v", compare, restore)
+	}
+}
+
+func TestRepeatSelectionAfterCancel(t *testing.T) {
+	f := mountReview(t)
+	for i := range 2 {
+		b := f.MustFind("First paragraph")
+		f.DragBetween(b.X+3, b.Y+10, b.X+60, b.Y+10, 6)
+		if i == 0 {
+			f.SettleFrames(4)
+		}
+		f.MustClick("Comment")
+		f.SettleFrames(4)
+		f.Type("Draft")
+		f.MustClick("Cancel")
+		f.SettleFrames(4)
+	}
+}
+
+func TestLastCommentShowsActions(t *testing.T) {
+	f := mountReview(t)
+	f.Resize(800, 300)
+	f.SettleFrames(4)
+	b := f.MustFind("Third paragraph")
+	f.ClickAt(b.Center())
+	f.Key(ui.Ctrl, ui.KeyK)
+	f.SettleFrames(6)
+	done := f.MustAccessNamed("Done").Bounds
+	if done.H == 0 || done.Y+done.H > f.MustFind("Select text to edit or comment").Y {
+		t.Fatalf("last draft actions outside viewport: %v", done)
+	}
+}
+
+func TestPanelReturnsFocusAfterUncoveringCard(t *testing.T) {
+	var state planreview.State
+	p := ready("First")
+	plan := func() *planreview.Plan { return p }
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			planreview.Card(&state, planreview.CardOptions{Plan: plan, OnOpen: func() { open.Set(true) }}).IgnoreInput(open.Get)
+			ui.Show(open.Get, func() {
+				planreview.Panel(&state, planreview.PanelOptions{Plan: plan, OnClose: func() { open.Set(false) }})
+			})
+		})
+	}, testkit.WithSize(500, 720), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Open plan")
+	h.MustFocus("Close panel")
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	if open.Peek() || !h.Focused("Open plan") {
+		t.Fatal("closing the overlay lost the plan opener")
+	}
+}

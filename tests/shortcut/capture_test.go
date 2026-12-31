@@ -815,3 +815,36 @@ func TestHeldNavigationAcrossCancel(t *testing.T) {
 		t.Fatalf("recording=%v value=%v host calls=%d", rec.Recording(), v.Peek(), n)
 	}
 }
+
+func TestTabDuringLookupCannotActivateClear(t *testing.T) {
+	var state shortcut.RecorderState
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	candidate := shortcut.NewChord(ui.Ctrl, ui.KeyB)
+	value := ui.NewSignal(initial)
+	var h *testkit.Harness
+	sent := false
+	h = testkit.New(t, func() {
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{
+			Clearable: true,
+			ConflictFunc: func(ch shortcut.Chord, _, _ string) *shortcut.Conflict {
+				if ch != candidate {
+					return nil
+				}
+				// Deliver Tab before the lookup returns and the prompt can mount.
+				if !sent {
+					sent = true
+					h.Key(0, ui.KeyTab)
+					h.Key(0, ui.KeyEnter)
+				}
+				return &shortcut.Conflict{ID: "sidebar", Label: "Sidebar"}
+			},
+		})
+	}, testkit.WithSize(600, 200), testkit.WithReduceMotion(true))
+	state.Start()
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyB)
+	h.SettleFrames(3)
+	if !state.HasConflict() || value.Peek() != initial {
+		t.Fatal("Tab bypassed the pending confirmation")
+	}
+}

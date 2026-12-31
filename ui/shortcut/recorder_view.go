@@ -435,6 +435,12 @@ func renderRecorderView(st *recorderController) {
 			if !leadingActions {
 				ui.Show(func() bool { return !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
 				ui.Show(showClear, mountClear)
+				// A second press on Clear must not restore the binding.
+				if !st.o.Compact && st.o.Clearable {
+					ui.Show(func() bool { return showClear() && prop.ReadBool(st.o.HasReset) && !showReset() }, func() {
+						ui.Box().Style(s.NoShrink(true), s.Width(actionSize)).AccessHidden(true)
+					})
+				}
 				ui.Show(showReset, mountReset)
 			}
 		})
@@ -637,7 +643,7 @@ func renderRecorderTriggerBody(
 					ui.Show(func() bool { return len(*mods.Get()) > 0 }, func() {
 						ui.Row().Style(
 							s.Align(s.Center),
-							s.NoShrink(true),
+							s.NoShrink(st.o.Compact), s.MinWidth(0), s.Wrap(!st.o.Compact),
 							s.Gap(modsGap),
 						).Children(func() {
 							mount.ForStrings(func() []string { return *mods.Get() }, func(part string) {
@@ -673,11 +679,14 @@ func renderRecorderTriggerBody(
 		})
 
 		ui.Show(func() bool { return !readRecording() && !readCurrent().IsZero() }, func() {
-			mountKeyCaps(readCurrent, KeysOptions{
+			caps := mountKeyCaps(readCurrent, KeysOptions{
 				Platform: st.o.Platform,
 				Size:     capSize,
 				Muted:    readEffectiveDisabled,
 			}, true, st.tokReader).Key("bound-body")
+			if !st.o.Compact {
+				caps.Style(s.NoShrink(false), s.MinWidth(0), s.Wrap(true))
+			}
 		})
 	})
 }

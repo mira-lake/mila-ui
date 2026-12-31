@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/changespanel"
 )
@@ -138,5 +139,70 @@ func TestInlineNoteVirtualResizeAndTypography(t *testing.T) {
 	tt.SetZoom(1)
 	if restored := height(); restored != wide {
 		t.Fatalf("restored height = %v, want %v", restored, wide)
+	}
+}
+
+func TestDraftActionsFitNarrowColumn(t *testing.T) {
+	data := editData()
+	data.Notes = nil
+	var state changespanel.State
+	state.ExpandAll(data.Files)
+	tt, _ := reviewPanel(t, &state, &data, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnAddNote: func(changespanel.ReviewNote) {}, OnSendNoteNow: func(changespanel.ReviewNote) {}})
+	tt.Resize(290, 700)
+	settleNote(tt)
+	tt.ClickAt(gutterPoint(t, tt, "first"))
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	settleNote(tt)
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Add note")
+	if !ok {
+		t.Fatal("missing editor")
+	}
+	send, ok := tt.AccessByRole(ui.RoleButton, "Send now")
+	if !ok || send.Bounds.X+send.Bounds.W > field.Bounds.X+field.Bounds.W+1 {
+		t.Fatalf("send %v outside field %v", send.Bounds, field.Bounds)
+	}
+	tt.Resize(210, 700)
+	settleNote(tt)
+	field, ok = tt.AccessByRole(ui.RoleTextField, "Add note")
+	next := findAccessLineContaining(t, tt, "second")
+	send, visible := tt.AccessByRole(ui.RoleButton, "Send now")
+	if !ok || !visible || field.Bounds.H < next.H+18 || send.Bounds.Y+send.Bounds.H > next.Y {
+		t.Fatalf("draft %v or actions %v clipped before %v", field.Bounds, send.Bounds, next)
+	}
+}
+
+func TestWrappedOffscreenFileFitsBeforeNextHeader(t *testing.T) {
+	data := changespanel.Data{Files: []changespanel.File{
+		{Path: "first.go", NewText: strings.Repeat("first\n", 42)},
+		{Path: "middle.go", OldText: "old\nend", NewText: strings.Repeat("wrapped words ", 12) + "\nend"},
+		{Path: "last.go", NewText: "final"},
+	}}
+	for mode, width := range map[changespanel.DiffSplitPreference]float32{changespanel.DiffSplitSideBySide: 800, changespanel.DiffSplitUnified: 300} {
+		t.Run(string(mode), func(t *testing.T) {
+			var state changespanel.State
+			state.ExpandAll(data.Files)
+			src := ui.NewSignal(&data)
+			prefs := &changespanel.Prefs{IndexClosed: true, WrapLines: true, SplitMode: mode}
+			h := testkit.New(t, func() {
+				changespanel.Panel(&state, src, changespanel.Options{Prefs: prefs})
+			}, testkit.WithSize(width, 600), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))
+			h.SetLocale("en")
+			tt := h.Tester
+			for _, size := range []float32{13, 16, 13} {
+				h.SetAppearanceOptions(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: size}})
+				settleNote(tt)
+				state.Scroll.ScrollTo(0, 10000)
+				settleNote(tt)
+				last, ok := tt.AccessByRole(ui.RoleButton, "last.go")
+				if !ok {
+					t.Fatal("missing next header")
+				}
+				end := findAccessLineContaining(t, tt, "end")
+				if gap := last.Bounds.Y - end.Y - end.H; gap < 0 || gap >= end.H {
+					t.Errorf("type %v: end %v, next header %v, gap %v", size, end, last.Bounds, gap)
+				}
+			}
+		})
 	}
 }

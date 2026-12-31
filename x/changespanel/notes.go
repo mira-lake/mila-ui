@@ -423,10 +423,14 @@ func configureDiffAnnotations(
 		}
 		if buf != nil && buf.Len() > 0 && buf.LineCount() > 0 {
 			draftKey = fmt.Sprintf("draft:%d:%d:%d", d.side, d.start, d.end)
+			height := changesDraftAnnHeight
+			if prev := entry.state.Annotations; len(prev) > 0 && prev[len(prev)-1].Key == draftKey {
+				height = prev[len(prev)-1].Height
+			}
 			anns = append(anns, editor.DiffAnnotation{
 				Side:   d.side,
 				Line:   clampAnnotationLine(buf, d.end),
-				Height: changesDraftAnnHeight,
+				Height: height,
 				Key:    draftKey,
 			})
 		}
@@ -440,37 +444,40 @@ func configureDiffAnnotations(
 		return commentChanged || !sameAnns
 	}
 
-	capturedDraftKey := draftKey
 	entry.state.RenderAnnotation = func(a editor.DiffAnnotation) {
 		k, _ := a.Key.(string)
-		if capturedDraftKey != "" && k == capturedDraftKey {
-			renderInlineDraftCard(state, o)
+		var card ui.Element
+		if draftKey != "" && k == draftKey && state.draft == d {
+			card = renderInlineDraftCard(state, o, d)
+		} else if saved, ok := entry.savedNotes[k]; ok {
+			card = renderSavedCard(state, o, entry, k, saved)
+		} else {
 			return
 		}
-		if saved, ok := entry.savedNotes[k]; ok {
-			card := renderSavedCard(state, o, entry, k, saved)
-			var size ui.Size
-			mount.WatchSize(card, &size, func(_, heightChanged bool) {
-				current, ok := entry.savedNotes[k]
-				if !ok || !heightChanged {
-					return
-				}
-				ann := &entry.state.Annotations[current.index]
-				if ann.Height != size.Height {
-					ann.Height = size.Height
-					refresh()
-				}
-			})
-		}
+		var size ui.Size
+		mount.WatchSize(card, &size, func(_, heightChanged bool) {
+			if !heightChanged {
+				return
+			}
+			// The draft follows all saved annotations and can move as notes change.
+			i := len(entry.state.Annotations) - 1
+			if saved, ok := entry.savedNotes[k]; ok {
+				i = saved.index
+			}
+			if i < 0 || entry.state.Annotations[i].Key != k {
+				return
+			}
+			ann := &entry.state.Annotations[i]
+			if ann.Height != size.Height {
+				ann.Height = size.Height
+				refresh()
+			}
+		})
 	}
 	return commentChanged || !sameAnns
 }
 
-func renderInlineDraftCard(state *State, o Options) {
-	d := state.draft
-	if d == nil {
-		return
-	}
+func renderInlineDraftCard(state *State, o Options, d *inlineDraft) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	rangeLabel := formatLineRangeLabelLive(c, d.side, d.start+1, d.end+1)
@@ -496,7 +503,7 @@ func renderInlineDraftCard(state *State, o Options) {
 			state.Refresh()
 		}
 	}
-	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
+	return ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MinHeight(changesDraftAnnHeight), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
 		if d.focusPending {
 			// Include the clearance below the card without changing the annotation height.
 			ui.Box().Style(s.Position(s.Absolute), s.Insets(0, 0, -theme.SpaceTight)).
@@ -504,7 +511,7 @@ func renderInlineDraftCard(state *State, o Options) {
 		}
 		ui.Column().Key("draft-card").Style(
 			s.Width(s.Fill),
-			s.Height(s.Fill),
+			s.NoShrink(true), s.Grow(1),
 			s.MinWidth(0),
 			s.Padding(theme.SpaceMicro, theme.SpaceTight),
 			s.Gap(theme.SpaceMicro),
@@ -546,7 +553,7 @@ func renderInlineDraftCard(state *State, o Options) {
 				d.focusPending = false
 			}
 
-			ui.Row().Key("draft-footer").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Row().Key("draft-footer").Style(s.Width(s.Fill), s.Wrap(true), s.Justify(s.End), s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Text(rangeLabel).Key("draft-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
 				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 

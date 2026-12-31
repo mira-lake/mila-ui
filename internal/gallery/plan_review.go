@@ -328,10 +328,14 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 		overlay := func() bool {
 			return availableWidth() < splitBreakpoint
 		}
+		coverConversation := func() bool { return overlay() && open.Get() != nil }
 		panel := func() {
 			ui.DynamicOn(open.Get, func(t *planTurn) {
 				if t != nil {
-					planreview.Panel(&t.state, planreview.PanelOptions{Plan: t.plan.Get, OnClose: func() { open.Set(nil) }})
+					pane := planreview.Panel(&t.state, planreview.PanelOptions{Plan: t.plan.Get, OnClose: func() { open.Set(nil) }})
+					if ui.Untrack(overlay) {
+						pane.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+					}
 				}
 			})
 		}
@@ -362,8 +366,8 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 								hint := prop.Str(l.t("Message", "输入消息"))
 								composer.Composer(input, composer.Options{Label: hint, Placeholder: hint, MinLines: 1, MaxLines: 3, DisableExpand: true, DisablePlanMode: true, SubmitDisabled: prop.Flag(true)})
 							},
-						}).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
-						ui.Show(func() bool { return overlay() && open.Get() != nil }, func() {
+						}).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).IgnoreInput(coverConversation).AccessHidden(coverConversation)
+						ui.Show(coverConversation, func() {
 							ui.Column().Key("plan-overlay").Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(95)), s.MaxWidth(480), s.ZIndex(5), s.BorderWidth(0, 0, 0, 1), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.PanelBorder() }))).Children(panel)
 						})
 					})
