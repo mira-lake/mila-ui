@@ -23,17 +23,14 @@ func sameParagraph(a, b richtext.Paragraph) bool {
 }
 
 func (s *State) exportBlocks(text richtext.Text) string {
-	if text.Len() == 0 {
-		return text.Markdown()
-	}
 	raw := s.richSnapshotRaw[len(s.frontmatter):]
 	if s.original == nil {
 		s.original = sourceBlocks(raw, paragraphsOf(s.richSnapshotText))
 	}
-	blocks, current := s.original, paragraphsOf(text)
-	if len(blocks) == 0 {
+	if len(s.original) == 0 || text.Len() == 0 {
 		return text.Markdown()
 	}
+	blocks, current := s.original, paragraphsOf(text)
 	r := editRange{hi: len(blocks), last: len(current)}
 	for r.lo < r.hi && blocks[r.lo].matches(current, r.first) {
 		r.first += len(blocks[r.lo].paragraphs)
@@ -49,28 +46,16 @@ func (s *State) exportBlocks(text richtext.Text) string {
 	if r.lo == r.hi && r.first == r.last {
 		return raw
 	}
-	// A blank body paragraph disappears on parse in any context.
-	for _, p := range current[r.first:r.last] {
-		p.Style.ID = ""
-		if len(p.Runs) == 0 && p.Style == (richtext.ParagraphStyle{}) {
-			return text.Markdown()
-		}
+	if md, ok := splice(raw, blocks, current, r.changes(blocks, current)); ok {
+		return md
 	}
-	edits := r.changes(blocks, current)
-	for {
-		if md, ok := splice(raw, blocks, current, edits); ok {
-			return md
-		}
-		wider := r.expand(blocks)
-		if wider == r {
-			return text.Markdown()
-		}
-		r, edits = wider, []editRange{wider}
+	if md, ok := splice(raw, blocks, current, []editRange{r.expand(blocks)}); ok {
+		return md
 	}
+	return text.Markdown()
 }
 
-// [lo,hi) in the original source blocks corresponds to [first,last)
-// in the edited paragraphs.
+// [lo,hi) indexes source blocks and [first,last) indexes edited paragraphs.
 type editRange struct{ lo, hi, first, last int }
 
 func (r editRange) expand(blocks []sourceBlock) editRange {
@@ -110,33 +95,68 @@ func (r editRange) changes(blocks []sourceBlock, current []richtext.Paragraph) [
 	return append(edits, r)
 }
 
+// Blank body paragraphs serialize as extra separators. Neither they nor
+// trailing prose spaces survive a Markdown parse. Code stays exact.
 func equivalent(md string, want []richtext.Paragraph) bool {
-	return slices.EqualFunc(want, paragraphsOf(richtext.ParseMarkdown(md)), sameParagraph)
-}
-
-func splice(raw string, blocks []sourceBlock, current []richtext.Paragraph, edits []editRange) (string, bool) {
-	large := len(raw) > 64<<10
-	var out strings.Builder
-	out.Grow(len(raw))
-	from := 0
-	for _, r := range edits {
-		start, end, md := r.replacement(raw, blocks, current[r.first:r.last])
-		// Check both joins with one intact block on either side, without
-		// reparsing the rest of a large document on every keystroke.
-		if large {
-			w := r.expand(blocks)
-			check := raw[blocks[w.lo].start:start] + md + raw[end:blocks[w.hi-1].end]
-			if !equivalent(check, current[w.first:w.last]) {
-				return "", false
+	got := richtext.ParseMarkdown(md)
+	if len(want) == got.ParagraphCount()+1 {
+		want = slices.DeleteFunc(slices.Clone(want), func(p richtext.Paragraph) bool {
+			p.Style.ID = ""
+			return len(p.Runs) == 0 && p.Style == (richtext.ParagraphStyle{})
+		})
+	}
+	if len(want) == 0 {
+		return got.Equal(richtext.Text{})
+	}
+	return slices.EqualFunc(want, paragraphsOf(got), func(a, b richtext.Paragraph) bool {
+		if i := len(a.Runs) - 1; i >= 0 && !a.Style.CodeBlock && !sameParagraph(a, b) {
+			a.Runs = slices.Clone(a.Runs)
+			a.Runs[i].Text = strings.TrimRight(a.Runs[i].Text, " \t")
+			if a.Runs[i].Text == "" {
+				a.Runs = a.Runs[:i]
 			}
 		}
-		out.WriteString(raw[from:start])
-		out.WriteString(md)
-		from = end
+		return sameParagraph(a, b)
+	})
+}
+
+// Use the checked bytes directly. Merge overlapping windows so that a
+// second edit cannot change the context used to validate the first.
+func splice(raw string, blocks []sourceBlock, current []richtext.Paragraph, edits []editRange) (string, bool) {
+	var chunks []string
+	from := 0
+	for len(edits) > 0 {
+		w := edits[0].expand(blocks)
+		n := 1
+		for n < len(edits) && edits[n].lo <= w.hi+1 {
+			next := edits[n].expand(blocks)
+			w.hi, w.last = next.hi, next.last
+			n++
+		}
+		left, right := 0, len(raw)
+		if w.lo > 0 {
+			left = blocks[w.lo-1].end
+		}
+		if w.hi < len(blocks) {
+			right = blocks[w.hi].start
+		}
+		var part strings.Builder
+		at := left
+		for _, r := range edits[:n] {
+			start, end, md := r.replacement(raw, blocks, current[r.first:r.last])
+			part.WriteString(raw[at:start])
+			part.WriteString(md)
+			at = end
+		}
+		part.WriteString(raw[at:right])
+		// A large indivisible block would require a full parse per key.
+		if part.Len() > 64<<10 || !equivalent(part.String(), current[w.first:w.last]) {
+			return "", false
+		}
+		chunks = append(chunks, raw[from:left], part.String())
+		edits, from = edits[n:], right
 	}
-	out.WriteString(raw[from:])
-	md := out.String()
-	return md, large || equivalent(md, current)
+	return strings.Join(append(chunks, raw[from:]), ""), true
 }
 
 // One source block may own several editor paragraphs, e.g. a table.
@@ -150,6 +170,7 @@ type sourceBlock struct {
 func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
 	d := parser.New(parser.GFM | parser.ExtFootnotes)
 	d.Set(raw)
+	lineStart := func(at int) int { return strings.LastIndexAny(raw[:at], "\r\n") + 1 }
 	blocks := make([]sourceBlock, 0, len(old))
 	for i := 1; i < d.Len(); {
 		b := d.Block(i)
@@ -163,15 +184,29 @@ func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
 		if b.Kind == parser.ThematicBreak && len(old) == 0 {
 			continue
 		}
-		start, end := b.Start, sourceBlockEnd(raw, b)
+		start, end := lineStart(b.Start), len(raw)
+		if i < d.Len() {
+			end = lineStart(d.Block(i).Start)
+		}
+		if end < b.End {
+			return []sourceBlock{}
+		}
+		// Keep link definitions outside the edited block.
+		if gap := raw[b.End:end]; strings.Contains(gap, "]:") {
+			line, _, _ := strings.Cut(gap, "\n")
+			end = b.End + len(line)
+		}
+		end = len(strings.TrimRight(raw[:end], "\r\n"))
 		inner, tail := start, end
+		simpleItem := b.Kind == parser.Item && first+2 == i && d.Block(first+1).Kind == parser.Paragraph
+		if simpleItem {
+			inner = d.Block(first + 1).Start
+		}
 		count := 1
 		switch {
 		case b.Kind == parser.ThematicBreak:
 			count = 0
-		case b.Kind == parser.Paragraph || b.Kind == parser.Heading:
-		case b.Kind == parser.Item && first+2 == i && d.Block(first+1).Kind == parser.Paragraph:
-			inner = d.Block(first + 1).Start
+		case (simpleItem || b.Kind == parser.Paragraph || b.Kind == parser.Heading) && !strings.ContainsAny(raw[start:end], "\n\r<"):
 		case b.Kind == parser.CodeBlock && b.Fenced && d.LineCount(first) > 0:
 			count = d.LineCount(first)
 			_, inner = d.Line(first, 0)
@@ -181,48 +216,15 @@ func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
 			count = richtext.ParseMarkdown(raw[start:end]).ParagraphCount()
 		}
 		if count > len(old) {
-			return nil
+			return []sourceBlock{}
 		}
 		blocks = append(blocks, sourceBlock{start, end, inner, tail, old[0].Style.ID, old[:count]})
 		old = old[count:]
 	}
 	if len(old) != 0 {
-		return nil
+		return []sourceBlock{}
 	}
 	return blocks
-}
-
-// Parser offsets can stop before closing hashes, an underline, or trailing
-// empty quote lines. Include that syntax without consuming the block's EOL.
-func sourceBlockEnd(raw string, b *parser.Block) int {
-	lineEnd := func(at int) int {
-		if n := strings.IndexAny(raw[at:], "\r\n"); n >= 0 {
-			return at + n
-		}
-		return len(raw)
-	}
-	end := lineEnd(b.End)
-	if b.Kind == parser.Quote || b.Kind == parser.Heading && raw[b.Start] != '#' {
-		for end < len(raw) {
-			at := end + 1
-			if strings.HasPrefix(raw[end:], "\r\n") {
-				at++
-			}
-			next := lineEnd(at)
-			line := strings.TrimSpace(raw[at:next])
-			if b.Kind == parser.Heading {
-				if line != "" && (strings.Trim(line, "=") == "" || strings.Trim(line, "-") == "") {
-					end = next
-				}
-				break
-			}
-			if line == "" || strings.Trim(line, "> \t") != "" {
-				break
-			}
-			end = next
-		}
-	}
-	return end
 }
 
 func (b sourceBlock) matches(current []richtext.Paragraph, at int) bool {
@@ -252,9 +254,6 @@ func (r editRange) replacement(raw string, blocks []sourceBlock, part []richtext
 		}
 		return start, end, ""
 	}
-	if hi-lo > 1 {
-		return start, end, richtext.TextOf(part...).Markdown()
-	}
 	return start, end, blocks[lo].markdown(raw, part)
 }
 
@@ -265,13 +264,10 @@ func (b sourceBlock) markdown(raw string, part []richtext.Paragraph) string {
 		a.Style.ID, b.Style.ID = "", ""
 		return a.Style == b.Style
 	}) {
-		var body string
 		if part[0].Style.CodeBlock {
-			body = richtext.TextOf(part...).String()
-		} else {
-			body = richtext.TextOf(richtext.Paragraph{Runs: part[0].Runs}).Markdown()
+			return raw[b.start:b.inner] + richtext.TextOf(part...).String() + raw[b.tail:b.end]
 		}
-		return raw[b.start:b.inner] + body + raw[b.tail:b.end]
+		return raw[b.start:b.inner] + richtext.TextOf(richtext.Paragraph{Runs: part[0].Runs}).Markdown()
 	}
 	return richtext.TextOf(part...).Markdown()
 }

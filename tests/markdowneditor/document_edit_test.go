@@ -70,7 +70,7 @@ func TestInsertBeforeUntouchedTable(t *testing.T) {
 	d := s.Document()
 	d.SetSelection(4, 4)
 	d.InsertText("\n")
-	if got := s.Markdown(); got != d.Text().Markdown() || !strings.HasPrefix(got, "Text\n\n\n\n") {
+	if got := s.Markdown(); got != "Text\n\n\n\n"+table {
 		t.Fatalf("inserted paragraph: %q", got)
 	}
 	d.InsertText("New")
