@@ -351,3 +351,12 @@ func TestSparkline03SimultaneousReceiptsAndComparisonBasis(t *testing.T) {
 		})
 	}
 }
+
+func TestSparklineAppendAcrossHour(t *testing.T) {
+	_, lat, cache, _, _, _ := sparklineMetricFixtures(0, 1, 0, false)
+	for _, pts := range [][]string{{lat.Points[10].Label, lat.Points[11].Label}, {cache.Points[10].Label, cache.Points[11].Label}} {
+		if pts[0] != "14:55" || pts[1] != "15:00" {
+			t.Fatalf("appended timestamps %v", pts)
+		}
+	}
+}
