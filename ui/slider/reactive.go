@@ -15,14 +15,27 @@ import (
 // A stationary release only ends the drag. Its local coordinate can
 // change when a live readout moves or resizes the track.
 type dragPointer struct {
-	last ui.Point
+	last   ui.Point
+	offset float32
 }
 
 func (p *dragPointer) sample(ev ui.PointerEvent) bool {
-	if ev.Kind == ui.PointerRelease {
-		return ev.Window != p.last
+	if ev.Kind != ui.PointerPress && ev.Window == p.last {
+		return false
 	}
 	p.last = ev.Window
+	return true
+}
+
+// Keep the point grabbed on the thumb under the pointer. A press on the
+// track outside the circle still seeks directly to that position.
+func (p *dragPointer) grab(x, y, center, inset float32) bool {
+	dx, dy := x-center, y-inset
+	p.offset = 0
+	if dx*dx+dy*dy > slidercore.PrecisionThumbRestR*slidercore.PrecisionThumbRestR {
+		return false
+	}
+	p.offset = dx
 	return true
 }
 

@@ -232,13 +232,14 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				}
 				return
 			}
-			lx, _, _ := sliderface.PointerLocal(group, ev)
+			lx, ly, _ := sliderface.PointerLocal(group, ev)
 			if press {
+				pointer.offset = 0
 				pressLocalX = lx
 				pressedSig.Set(true)
 			}
 			in := slidercore.RangeDragInput{
-				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
+				Hit: dragHit, LocalX: lx - pointer.offset, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
 				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
 			}
 			res := drag.Update(in)
@@ -257,6 +258,18 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				focusThumb(res.ActiveKnob)
 				if !activeDrag || isDisabled() {
 					return
+				}
+				// Let the range resolve ties and overlapping thumbs before
+				// treating a press as a grab of one distinct endpoint.
+				if press && in.Low < in.High {
+					value := in.Low
+					if res.ActiveKnob == 1 {
+						value = in.High
+					}
+					center := slidercore.ThumbCenterX(0, w, inset, slidercore.VisualFraction(value, minVal, maxVal, in.RTL))
+					if pointer.grab(lx, ly, center, inset) {
+						return
+					}
 				}
 				// Focus can commit an editor's draft. Keep the grabbed thumb
 				// but recompute its bounds against the committed pair.

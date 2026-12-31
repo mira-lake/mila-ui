@@ -269,3 +269,27 @@ func BenchmarkBubbleUpdates(b *testing.B) {
 		})
 	}
 }
+
+func TestGrabThumbOffCenter(t *testing.T) {
+	v := ui.NewSignal(50.)
+	h := testkit.New(t, func() { slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Level"), Step: 1}) }, testkit.WithSize(320, 100))
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleSlider, "Level"), .5)
+	pressXY(h, x+6, y)
+	if v.Peek() != 50 {
+		t.Errorf("press moved thumb to %v", v.Peek())
+	}
+	releaseXY(h, x+36, y)
+	if v.Peek() != 60 {
+		t.Errorf("30px drag ended at %v", v.Peek())
+	}
+}
+
+func TestGrabRangeThumbOffCenter(t *testing.T) {
+	low, high := ui.NewSignal(50.), ui.NewSignal(90.)
+	h := testkit.New(t, func() { slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Level"), Step: 1}) }, testkit.WithSize(320, 100))
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Level"), .5)
+	clickXY(h, x+6, y)
+	if low.Peek() != 50 || high.Peek() != 90 {
+		t.Errorf("press moved range to %v..%v", low.Peek(), high.Peek())
+	}
+}
