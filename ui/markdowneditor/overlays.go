@@ -488,6 +488,9 @@ func (v *view) slashPanel(anchor ui.Element) {
 		Configure: func(panel ui.Element) { v.panelGuard(panel) },
 	}, func() {
 		items := v.commands
+		// A newly opened panel can appear under a stationary pointer.
+		// After the first move, keep following rows during wheel scrolling.
+		pointerMoved := false
 		ui.Show(func() bool { return len(items.Get().keys) == 0 }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
 				ui.Text(v.label("SlashEmpty")).Style(theme.TextRoleStyle(theme.TextCaption), s.TextColor(s.Palette.TextMuted))
@@ -538,11 +541,14 @@ func (v *view) slashPanel(anchor ui.Element) {
 			}
 			// Scrolling can move another row under a stationary pointer.
 			b.OnHover(func(in bool) {
-				if in {
+				if in && pointerMoved {
 					selectItem()
 				}
 			})
-			b.OnPointerMove(func(_, _ float32) { selectItem() })
+			b.OnPointerMove(func(_, _ float32) {
+				pointerMoved = true
+				selectItem()
+			})
 			bindAction(v, b, func() { v.applySlash(cmd) })
 		})
 	})

@@ -421,3 +421,24 @@ func TestSlashWheelSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestSlashOpensUnderStationaryPointer(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 650)
+	focus(t, tt, "Draft")
+	tt.Type("/")
+	settleFrames(tt, 8)
+	point := access(t, tt, "Code block").Bounds.Center()
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyBackspace)
+	settleFrames(tt, 8)
+	tt.MoveTo(point)
+	tt.Type("/")
+	settleFrames(tt, 8)
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("x")
+	if got := s.Markdown(); got != "# x" {
+		t.Fatalf("default command produced %q", got)
+	}
+}
