@@ -24,13 +24,16 @@ type submenuSlot[G any] struct {
 }
 
 // MenuDrag follows one trigger press across the open panel chain.
-type MenuDrag struct{ press *menuPress }
+type MenuDrag struct {
+	triggerID uint64
+	press     *menuPress
+}
 
 type menuPress struct{ origin *MenuDrag }
 
 // BindMenuDrag observes the press before the native popup takes capture.
 func BindMenuDrag(trigger ui.Element, button bool) *MenuDrag {
-	var drag MenuDrag
+	drag := MenuDrag{triggerID: trigger.ID()}
 	begin := func() { drag.press = &menuPress{origin: &drag} }
 	// ObservePress reaches nested buttons, but would make a context catcher intercept clicks.
 	if button {
@@ -82,6 +85,10 @@ func (d *MenuDrag) OnPeerRelease(item ui.Element, selectItem func()) {
 		}
 	})
 }
+
+// BoundTo distinguishes the outer trigger from a folded toolbar row
+// that builds its own popup using the same press.
+func (d *MenuDrag) BoundTo(trigger ui.Element) bool { return d.triggerID == trigger.ID() }
 
 // Panel ends ownership when the whole menu closes.
 func (d *MenuDrag) Panel(panel ui.Element) {

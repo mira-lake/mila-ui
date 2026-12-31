@@ -541,7 +541,7 @@ func buildPopupInternal(
 				prefixSteps []menucore.PathStep,
 			) {
 				root := parent == nil
-				if root {
+				if nav.drag.BoundTo(parts.Trigger) {
 					nav.drag.Panel(levelPanel)
 				} else {
 					nav.drag.ChildPanel(levelPanel)

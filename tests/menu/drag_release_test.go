@@ -226,13 +226,20 @@ func TestActionDragInsideContextRow(t *testing.T) {
 }
 
 func TestMenuDragRetarget(t *testing.T) {
-	for _, bar := range []bool{false, true} {
-		t.Run(fmt.Sprintf("bar=%t", bar), func(t *testing.T) {
+	for _, kind := range []string{"menu", "bar", "toolbar"} {
+		t.Run(kind, func(t *testing.T) {
+			bar := kind == "bar"
 			var calls []string
 			run := func(id string) { calls = append(calls, id) }
 			other := []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}
 			target := menu.Entry{ID: "copy", Label: "Copy"}
 			h := testkit.New(t, func() {
+				if kind == "toolbar" {
+					toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+						{ID: "tools", Label: "Tools", Children: other}, {ID: "copy", Label: "Copy"},
+					}}}, toolbar.Options{Width: 40, MoreLabel: prop.Str("File"), OnAction: run})
+					return
+				}
 				if bar {
 					menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{
 						{ID: "file", Label: "File", Groups: other},
