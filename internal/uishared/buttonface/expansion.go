@@ -13,7 +13,8 @@ type ExpansionScope struct {
 	context         *ui.Context
 	mounted, active *ui.Signal[int]
 	addLabel        func(*expansionLabel) func() bool
-	buttons         []ui.Element
+	addButton       func(ui.Element) int
+	buttons         func() []ui.Element
 	pointer         *ui.Signal[int]
 	floating        *ui.Signal[bool]
 }
@@ -42,7 +43,17 @@ func WithExpansionScope(row ExpansionRow, build func()) *ExpansionScope {
 	if row.Width != nil {
 		scope.addLabel = labelBudget(row, scope.mounted, scope.active)
 	}
+	// Keep the row's button slots local to this build. Conditional buttons
+	// release their elements without shifting their neighbors' hover indices.
+	var buttons []ui.Element
+	scope.buttons = func() []ui.Element { return buttons }
 	if row.Hovered != nil {
+		scope.addButton = func(button ui.Element) int {
+			index := len(buttons)
+			buttons = append(buttons, button)
+			ui.OnCleanup(func() { buttons[index] = ui.Element{} })
+			return index
+		}
 		scope.pointer = ui.NewSignal(-1)
 		readers.WatchBool(row.Hovered, func(in, _ bool) {
 			if !in {
@@ -94,7 +105,7 @@ func (s *ExpansionScope) CaptionWidth(icon ui.Rect, width float32, left bool) fl
 	if left {
 		room = icon.X - start
 	}
-	for _, button := range s.buttons {
+	for _, button := range s.buttons() {
 		r := button.Bounds()
 		if r.Empty() || r.Y >= icon.Y+icon.H || r.Y+r.H <= icon.Y {
 			continue
@@ -216,8 +227,7 @@ func (s *ExpansionScope) HoldHover(button ui.Element, hovered func() bool) (over
 	if s == nil || s.pointer == nil {
 		return hovered, nil, readers.True
 	}
-	index := len(s.buttons)
-	s.buttons = append(s.buttons, button)
+	index := s.addButton(button)
 	held := ui.NewSignal(false)
 	// A Tab press can move focus while the pointer stays on a neighbor.
 	// Only the most recently reached action may paint over that neighbor.
@@ -230,7 +240,7 @@ func (s *ExpansionScope) HoldHover(button ui.Element, hovered func() bool) (over
 	readers.WatchBool(func() bool { return s.Floating() && button.FocusVisible() }, activate)
 	current = func() bool {
 		i := s.pointer.Get()
-		return !s.row.Hovered() || i == index || hovered() && (i < 0 || !s.buttons[i].FocusVisible())
+		return !s.row.Hovered() || i == index || hovered() && (i < 0 || !s.buttons()[i].FocusVisible())
 	}
 	readers.WatchInt(s.pointer.Get, func(i, _ int) {
 		if i < 0 || (s.row.TowardStart && i > index) || (!s.row.TowardStart && i < index) {
