@@ -194,6 +194,12 @@ func TestStatusEntryControls(t *testing.T) {
 	}
 	h := newGalleryTester(t, s.View, 1440, 1080)
 	h.SetLocale("en")
+	elapsed, hasElapsed := h.Find("12s")
+	total, hasTotal := h.Find("24.8k")
+	details, hasDetails := h.Find("Details")
+	if !hasElapsed || !hasTotal || !hasDetails || elapsed.X+elapsed.W > total.X || total.X+total.W > details.X {
+		t.Fatalf("expected elapsed and total together before Details, got %v %v %v", elapsed, total, details)
+	}
 	click := func(label string) {
 		t.Helper()
 		mustClick(t, h, label)

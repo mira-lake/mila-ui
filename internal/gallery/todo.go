@@ -117,10 +117,10 @@ func (d *todoDemo) preview(_ float32) {
 				phase = working.ExecutionStopped
 			}
 			return working.BarData{Visible: true, Execution: phase, Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+				{ID: working.MetricIDElapsed, Label: galleryText(c.Locale(), "entryElapsed"), Value: "12s", Known: true},
 				{ID: working.MetricIDTotal, Label: galleryText(c.Locale(), "entryTotal"), Value: "24.8k", Known: true},
 			}}}
 		}, working.BarOptions{Trailing: func() {
-			ui.Text("12s").Style(chatCaption(), style.FontFeatures("tnum")).Label(liveGallery("entryElapsed"))
 			d.entries()
 			button.IconButton(liveGallery("entryStop"), icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet}).Disabled(d.stopped).OnClick(func() { d.stopped.Set(true) })
 		}})

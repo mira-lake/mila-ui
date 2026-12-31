@@ -8,6 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
@@ -175,13 +177,15 @@ func TestEntryBarReflow(t *testing.T) {
 	e := entries{mask: ui.NewSignal(0)}
 	h := testkit.New(t, func() {
 		working.Bar(func() working.BarData {
-			return working.BarData{Visible: true, Status: "Working", Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true}}}}
+			return working.BarData{Visible: true, Status: "Working", Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+				{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "12s", Known: true},
+				{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true},
+			}}}
 		}, working.BarOptions{Trailing: func() {
-			ui.Text("12s")
 			for i := range entryNames {
 				e.mount(i)
 			}
-			ui.Button("Stop")
+			button.IconButton("Stop", icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet})
 		}})
 	}, testkit.WithSize(720, 200))
 	h.SetLocale("en")
@@ -242,6 +246,7 @@ func TestEntryBarReflow(t *testing.T) {
 				t.Fatalf("mask %d frame %d changed fixed controls", mask, frame)
 			}
 			right := stop.X
+			details := h.MustFind("Details")
 			for i := len(entryNames) - 1; i >= 0; i-- {
 				r := e.slots[i].Shown()
 				r.X += e.slots[i].Bounds().X
@@ -249,16 +254,21 @@ func TestEntryBarReflow(t *testing.T) {
 					continue
 				}
 
-				if (change || 1<<i != bit) && r.X+r.W > right+.001 || r.X+.001 < h.MustFind("12s").X+h.MustFind("12s").W {
+				if (change || 1<<i != bit) && r.X+r.W > right+.001 || r.X+.001 < details.X+details.W {
 					t.Fatalf("overlap at %v", r)
 				}
 				right = r.X
 			}
 		}
+		// The baseline includes the stop button's 4 DIP gap, even with
+		// all entries collapsed. The first slot has no preceding gap.
 		want := base
 		for i, name := range entryNames {
 			if mask&(1<<i) != 0 {
-				want -= h.MustFind(name).W + 4
+				want -= h.MustFind(name).W
+				if i > 0 {
+					want -= 4
+				}
 			}
 		}
 		if x := h.MustFind("24.8k").X; x < want-.001 || x > want+.001 {

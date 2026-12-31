@@ -10,6 +10,11 @@ its native floating panel opens outside the message stream. It prefers
 the space below the trigger when there is room and flips above near the
 bottom edge.
 
+In a [working bar](working-bar.md), put elapsed time and total usage in
+`BarData.Snapshot.Metrics` so both readings appear together before Details.
+Use `BarOptions.Trailing` for the plan, goal, background tasks and stop button,
+in that order.
+
 Retain one `todo.State` as `m.todoPopup` on the window model for
 each plan.
 
