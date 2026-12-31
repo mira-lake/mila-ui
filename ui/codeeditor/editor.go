@@ -85,6 +85,7 @@ type view struct {
 	generation      uint64
 	find            *editor.FindBar
 	findRequested   bool
+	findHold        ui.Element
 	resetScope      bool
 	line            *editor.GoToLineBar
 	numbers         editor.LineNumbers
@@ -284,11 +285,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 			if space := dock.Get(); space.inset > 0 {
 				// Keep at least one row during a resize, before the panel
 				// can return to the top and release the entire inset.
-				padding := s.PaddingBottom(space.inset)
-				if space.above {
-					padding = s.PaddingTop(space.inset)
-				}
-				return s.Of(padding, s.MinHeight(space.inset+space.row))
+				return s.Of(s.PaddingBottom(space.inset), s.MinHeight(space.inset+space.row))
 			}
 			return s.Of()
 		}))

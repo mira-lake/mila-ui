@@ -34,7 +34,6 @@ func (v *view) resetFindScope() {
 
 type findDock struct {
 	inset, row float32
-	above      bool
 }
 
 func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
@@ -204,11 +203,12 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 	reset := func() {
 		if dock.Peek().inset > 0 {
 			dock.Set(findDock{})
-			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd), s.Bottom(0))
+			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd))
 		}
 	}
 	ui.OnCleanup(func() {
 		v.findRequested = false
+		v.findHold = ui.Element{}
 		reset()
 	})
 	type placement struct {
@@ -217,11 +217,20 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		query, status string
 	}
 	var last placement
+	var pointer bool
+	mount.ObserveInput(bar, func(ev ui.InputEvent) {
+		pointer = ev.Kind == ui.InputPointerUp
+	})
 	ui.AfterFrame(func() {
 		if mounted[v.st] != v || !bar.Valid() || !v.input.Valid() {
 			return
 		}
 		requested := v.findRequested
+		if requested {
+			v.findHold = ui.Element{}
+		}
+		clicked := requested && pointer
+		pointer = false
 		v.findRequested = false
 		if v.st.FitContent {
 			reset()
@@ -233,7 +242,7 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		panel.Y -= view.Y
 		space := dock.Peek()
 		docked := space.inset > 0
-		if docked && !space.above {
+		if docked {
 			panel.Y -= float32(v.st.ViewportHeight())
 		}
 		next := placement{panel, view.H, f.Query().Peek(), f.Status().Peek()}
@@ -276,17 +285,14 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 			}
 		}
 
-		// A step may wrap to a hit under the controls. Keep the buttons
-		// under the pointer by moving the viewport down instead. A typed
-		// query can still move the panel below the viewport as usual.
-		if !docked {
-			space.above = requested
-			if !requested {
-				bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
-			}
+		// A pointer step can wrap to a hit under the button itself.
+		// Let another click land on the same button until the pointer leaves.
+		if clicked {
+			v.findHold = bar
+			return
 		}
-		if space.above {
-			bar.Style(s.Bottom(reserve))
+		if !docked {
+			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
 		}
 		changed := space.inset != reserve
 		space.inset, space.row = reserve, start.H
@@ -370,8 +376,30 @@ func (v *view) bindInput(root ui.Element) {
 			v.clearMarkSnapshot()
 		}
 	})
+	// A move and a press can arrive in the same frame. Wait for
+	// release before moving a panel out from under an active gesture.
+	leavePanel := func(x, y float32) {
+		if v.findHold.Valid() {
+			wx, wy := root.LocalToWindow(x, y)
+			if !v.findHold.Bounds().Contains(ui.Point{X: wx, Y: wy}) {
+				v.findRequested = true
+				v.input.Relayout()
+			}
+		}
+	}
+	root.OnPointerMove(leavePanel)
 	var pending bool
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown, ui.InputText:
+			v.findHold = ui.Element{}
+		case ui.InputPointerDown:
+			if v.findHold.Valid() {
+				v.findRequested = false
+			}
+		case ui.InputPointerUp:
+			leavePanel(ev.X, ev.Y)
+		}
 		if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.st.ReadOnly && !v.st.Composing() {
 			v.beforeBuffer = v.st.Buffer
 			v.beforeMark = v.st.Buffer.Snapshot()
