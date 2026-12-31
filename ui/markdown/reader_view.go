@@ -127,6 +127,9 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 
 	view := m.view
 	m.watchTableFit(root)
+	if view.flow != nil || !m.d.st.Native.ShareSelection {
+		m.followSelection(root)
+	}
 	drag := mount.SelectionDrag()
 	var dragging bool
 	ui.Watch(func() bool {
@@ -178,8 +181,13 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	tasks := m.d.st.Native.OnTask != nil
 	var pointer, space uint64
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
+		switch ev.Kind {
+		case ui.InputPointerDown:
 			view.selection = ""
+			view.extending, view.backwards = false, false
+		case ui.InputKeyDown:
+			view.extending = ev.Mods&ui.Shift != 0
+			view.backwards = ev.Key == ui.KeyLeft || ev.Key == ui.KeyUp || ev.Key == ui.KeyHome
 		}
 		if !tasks {
 			return
@@ -510,13 +518,11 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
-			if m.view.flow == nil {
-				if m.view.codeBodies == nil {
-					m.view.codeBodies = make(map[ui.Element]struct{})
-				}
-				m.view.codeBodies[bodyEl] = struct{}{}
-				ui.OnCleanup(func() { delete(m.view.codeBodies, bodyEl) })
+			if m.view.codeBodies == nil {
+				m.view.codeBodies = make(map[ui.Element]struct{})
 			}
+			m.view.codeBodies[bodyEl] = struct{}{}
+			ui.OnCleanup(func() { delete(m.view.codeBodies, bodyEl) })
 			if m.gate.alive && m.d.o.Find {
 				st.find.registerCodeBody(b.SourceLine, bodyEl)
 			}

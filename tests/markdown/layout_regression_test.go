@@ -148,3 +148,45 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 		})
 	})
 }
+
+func TestReaderRevealsHorizontalSelection(t *testing.T) {
+	for _, table := range []bool{false, true} {
+		var st markdownui.State
+		first := strings.Repeat("value", 18)
+		last := first
+		src := "~~~\n" + first + "\n~~~"
+		if table {
+			first, last = "First column", "Another column"
+			src = "| First column | Another column | Third column | Last column |\n|---|---|---|---|\n| a | b | c | d |"
+		}
+		h := testkit.New(t, func() {
+			markdownui.Reader(&st, src, markdownui.ReaderOptions{Height: 230, HideHeader: true})
+		}, testkit.WithSize(250, 260), testkit.WithReduceMotion(true))
+		h.SettleFrames(4)
+		from, to := h.MustFind(first), h.MustFind(last)
+		if to.X+to.W < 250 {
+			t.Fatalf("expected overflowing text %v", to)
+		}
+		h.Press(ui.Point{X: from.X + 2, Y: from.Center().Y}, 0)
+		end := ui.Point{X: to.X + to.W - 2, Y: to.Center().Y}
+		h.MoveTo(end)
+		h.Release(end)
+		h.SettleFrames(3)
+		if r := h.MustFind(last); r.X+r.W > 250 {
+			t.Errorf("table %v: end remains outside reader %v", table, r)
+		}
+		if table {
+			for range len(src) {
+				h.Key(ui.Shift, ui.KeyRight)
+				parts := st.View().SelectedTexts()
+				if len(parts) > 0 && parts[len(parts)-1].Text == "Last column" {
+					break
+				}
+			}
+			h.SettleFrames(2)
+			if r := h.MustFind("Last column"); r.X+r.W > 250 {
+				t.Errorf("keyboard selection left final column outside reader %v", r)
+			}
+		}
+	}
+}

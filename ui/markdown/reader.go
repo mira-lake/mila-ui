@@ -271,13 +271,7 @@ func (v *readerViewState) joinSelectedTexts(parts []ui.SelectedText) string {
 		}
 		var body ui.Element
 		if len(parts) > 1 {
-			y := pt.Element.LayoutBounds().Center().Y
-			for el := range v.codeBodies {
-				if r := el.LayoutBounds(); y >= r.Y && y < r.Y+r.H {
-					body = el
-					break
-				}
-			}
+			body = v.codeBody(pt.Element)
 		}
 		if b.Len() > 0 {
 			b.WriteByte('\n')
