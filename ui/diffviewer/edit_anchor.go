@@ -16,6 +16,7 @@ type editAnchor struct {
 	old, new       *editor.Buffer
 	oldVer, newVer uint64
 	cfgGen         uint64
+	side           editor.DiffSide
 	line           int
 	lineTop        float64
 	scrollY        float64
@@ -52,10 +53,9 @@ func (v *viewer) mountEditAnchor() {
 func (v *viewer) keepEditLine(compensate bool) {
 	d := v.d
 	a := &v.panels.editAnchor
-	// With wrapping, LineTop cannot identify the caret's visual row.
-	if !d.Editable || d.FitContent || d.Wrap || !v.stage.FocusWithin() || v.panels.blocked.Peek() ||
-		v.panels.jump != nil || v.panels.open() || d.DraggingLines() ||
-		d.ActiveSide() != editor.DiffNew {
+	side := d.ActiveSide()
+	if side == editor.DiffNew && !d.Editable || side == editor.DiffOld && !d.EditableOriginal ||
+		!v.stage.FocusWithin() || v.panels.blocked.Peek() || v.panels.jump != nil || d.DraggingLines() {
 		*a = editAnchor{}
 		return
 	}
@@ -66,7 +66,8 @@ func (v *viewer) keepEditLine(compensate bool) {
 	line := d.CursorPos().Line
 	scrollY := d.ScrollY()
 	viewH := d.ViewportHeight()
-	if !compensate && a.valid && a.old == d.Old && a.new == d.New && a.cfgGen == v.cfgGen &&
+	samePane := a.valid && a.old == d.Old && a.new == d.New && a.side == side
+	if !compensate && samePane && a.cfgGen == v.cfgGen &&
 		a.oldVer == oldVer && a.newVer == newVer && a.line == line &&
 		a.scrollY == scrollY && a.viewH == viewH {
 		return
@@ -75,25 +76,34 @@ func (v *viewer) keepEditLine(compensate bool) {
 		*a = editAnchor{}
 		return
 	}
-	h := float64(v.panelLineHeight())
-	lineTop := d.LineTop(editor.DiffNew, line)
-	// Hidden rows share the separator's top with at least one neighbor.
-	// The last hidden row shares it only with the preceding row.
-	if h <= 0 || viewH < h || d.LineTop(editor.DiffNew, line+1) <= lineTop ||
-		(line > 0 && d.LineTop(editor.DiffNew, line-1) >= lineTop) {
-		// A partial edit may temporarily equal the original line. Keep
-		// the active insertion point visible as its hunk disappears.
-		if a.valid && a.new == d.New && a.old == d.Old && a.newVer != newVer && a.oldVer == oldVer && a.line == line {
+	lineTop := d.LineTop(side, line)
+	edited := a.newVer != newVer && a.oldVer == oldVer
+	if side == editor.DiffOld {
+		edited = a.oldVer != oldVer && a.newVer == newVer
+	}
+	// A partial edit, deletion or undo can erase the hunk and fold
+	// the insertion point, even when its line number changed. Wait
+	// for the separator to mount before requesting expansion.
+	if v.foldedLine(side, line, lineTop) {
+		if samePane && edited {
 			if compensate {
 				return
 			}
-			v.revealLine(d.CursorPos())
+			// A query seeded from a hidden word may still be waiting
+			// for its first match. Revealing it must not select that word
+			// instead of the active edit.
+			if len(v.panels.find.Peek()) != 0 {
+				d.SetFindQuery(d.FindQuery())
+			}
+			v.revealLine(d.CursorPos(), true)
 		}
 		*a = editAnchor{}
 		return
 	}
-	sameSource := a.valid && a.old == d.Old && a.new == d.New && a.cfgGen == v.cfgGen && a.oldVer == oldVer
-	if compensate && sameSource && newVer != a.newVer && line == a.line &&
+	// Pixel compensation needs a single visual row and a fixed viewport.
+	h := float64(v.panelLineHeight())
+	if compensate && samePane && edited && a.cfgGen == v.cfgGen && line == a.line &&
+		!d.Wrap && !d.FitContent && !v.panels.open() && h > 0 && viewH >= h &&
 		math.Abs(lineTop-a.lineTop) >= 0.5 && a.screenOffset >= 0 && a.screenOffset+h <= viewH+0.5 {
 		// Match the native diff editor's three-row reveal margin, even
 		// when the layout change alone put the caret inside that margin.
@@ -111,6 +121,7 @@ func (v *viewer) keepEditLine(compensate bool) {
 		oldVer:       oldVer,
 		newVer:       newVer,
 		cfgGen:       v.cfgGen,
+		side:         side,
 		line:         line,
 		lineTop:      lineTop,
 		scrollY:      scrollY,

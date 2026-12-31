@@ -269,3 +269,69 @@ func TestEditingKeepsCaretVisibleWhenHunkDisappears(t *testing.T) {
 		t.Fatalf("editing %q at y=%v, scroll=%v", d.New.Line(line), top, d.ScrollY())
 	}
 }
+
+func TestEditingLineSurvivesRefolding(t *testing.T) {
+	for _, mode := range []string{"wrap", "fit", "find", "delete", "undo", "original"} {
+		t.Run(mode, func(t *testing.T) {
+			tt, d := editingView(t)
+			side, name, value := editor.DiffNew, "New text", "10"
+			if mode == "original" {
+				d.EditableOriginal = true
+				side, name, value = editor.DiffOld, "Old text", "30"
+			}
+			d.Wrap = mode == "wrap"
+			d.FitContent = mode == "fit"
+			d.Refresh()
+			tt.Frame()
+			if mode == "find" {
+				clickEditingTool(t, tt, "Find in code")
+			}
+			pane, _ := tt.AccessByRole(ui.RoleTextField, name)
+			tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + float32(d.LineTop(side, 10)-d.ScrollY()) + 8})
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeyLeft)
+			tt.Key(ui.Shift, ui.KeyLeft)
+			tt.Key(ui.Shift, ui.KeyLeft)
+			switch mode {
+			case "delete":
+				tt.Type("10\n")
+				tt.Key(0, ui.KeyBackspace)
+			case "undo":
+				tt.Type(value)
+				tt.Key(0, ui.KeyEnter)
+				d.CollapseAll()
+				tt.Frame()
+				tt.Key(ui.Cmd, ui.KeyZ)
+			default:
+				tt.Type(value)
+			}
+			tt.Frame()
+			line := d.CursorPos().Line
+			y := d.LineTop(side, line)
+			if line != 10 || d.New.Line(line) != d.Old.Line(line) || y == d.LineTop(side, line+1) {
+				t.Fatalf("caret %v on %q at %g, next %g", d.CursorPos(), d.New.Line(line), y, d.LineTop(side, line+1))
+			}
+		})
+	}
+}
+
+func TestEditingFarFromGapEdgeKeepsCaretOnScreen(t *testing.T) {
+	ctx := strings.Repeat("context\n", 80)
+	d := editor.DiffState{Old: editor.NewBuffer(ctx + "a\n" + ctx + "old"), New: editor.NewBuffer(ctx + "b\n" + ctx + "new"), Editable: true, Wrap: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 240, Controls: true}) }, 920, 420)
+	tt.SetLocale("en")
+	clickEditingTool(t, tt, "Find in code")
+	pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+	tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 80)-d.ScrollY()) + 8})
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(ui.Shift, ui.KeyLeft)
+	tt.Type("a")
+	for range 3 {
+		tt.Frame()
+	}
+	top := d.LineTop(editor.DiffNew, 80)
+	y := top - d.ScrollY()
+	if d.CursorPos().Line != 80 || d.New.Line(80) != "a" || top == d.LineTop(editor.DiffNew, 81) || y < 0 || y >= d.ViewportHeight() {
+		t.Fatalf("caret %v, line %q, top %g, y %g", d.CursorPos(), d.New.Line(80), top, y)
+	}
+}

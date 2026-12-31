@@ -360,7 +360,7 @@ func (v *viewer) install() {
 func renderLineBar(v *viewer, bar ui.Element, g *editor.GoToLineBar) {
 	v.panel(bar, "codeEditorGoToLine", func() {
 		codechrome.PanelRenderer{}.GoToLineWithReveal(bar, g, func(target editor.Pos) {
-			v.revealLine(target)
+			v.revealLine(target, false)
 		})
 	})
 }
