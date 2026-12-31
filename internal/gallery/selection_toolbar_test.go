@@ -115,7 +115,9 @@ func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
 	want := compiledExample("SelectionBar-01")
 	for _, wantSub := range []string{
 		"Disabled: allReviewed()",
-		"style.Bottom(12), style.Align(style.Center)",
+		"floatingOptions.Floating = true",
+		"style.Align(style.Center)",
+		".Children(renderTable)",
 		`.Key("floating-selection-bar")`,
 	} {
 		if !strings.Contains(want, wantSub) {
@@ -203,8 +205,7 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		rows := *d.Rows.Peek()
 		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), rows[len(rows)-1], &narrowBar)
 
-		// Clearing selection keeps bottom clearance stable during the exit fade,
-		// then shrinks cleanly once the exit transition finishes.
+		// The table keeps its scroll range through the entire exit.
 		beforeClearMaxY := d.Scroll.MaxY()
 		beforeClearY := d.Scroll.Y()
 		d.clear()
@@ -216,9 +217,9 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		}
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		if d.Scroll.MaxY() >= beforeClearMaxY-10 {
-			t.Fatalf("scroll clearance did not release after floating bar finished exiting: before=%v after=%v",
-				beforeClearMaxY, d.Scroll.MaxY())
+		if d.Scroll.MaxY() != beforeClearMaxY || d.Scroll.Y() != beforeClearY {
+			t.Fatalf("scroll geometry changed after exit: maxY %v->%v, y %v->%v",
+				beforeClearMaxY, d.Scroll.MaxY(), beforeClearY, d.Scroll.Y())
 		}
 	})
 
@@ -471,8 +472,8 @@ func TestSelectionToolbarInitialStatesAndFloatingScrollDistance(t *testing.T) {
 			t.Fatalf("clear selection at bottom altered records or result: selected=%d rows=%d/%d result=%+v",
 				floating.Selected.Len(), len(*floating.Rows.Peek()), len(floating.Source), *floating.Result.Peek())
 		}
-		if floating.Scroll.MaxY() >= maxYWithBar-10 {
-			t.Fatalf("floating clearance did not release after clearing selection: before=%.1f after=%.1f", maxYWithBar, floating.Scroll.MaxY())
+		if floating.Scroll.MaxY() != maxYWithBar {
+			t.Fatalf("scroll range changed after clearing selection: before=%.1f after=%.1f", maxYWithBar, floating.Scroll.MaxY())
 		}
 		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, nil)
 	})
@@ -537,7 +538,15 @@ func TestFloatingActionsStayOutsideRowTargets(t *testing.T) {
 		rows := *d.Rows.Peek()
 		last := rows[len(rows)-1]
 		before := d.Focus.Bounds()
-		mustClick(t, tt, "Select "+last.Name)
+		reset, ok := tt.Find("Reset all projects")
+		if !ok {
+			t.Fatal("missing reset button")
+		}
+		check, ok := tt.Find("Select " + last.Name)
+		if !ok {
+			t.Fatal("missing last checkbox")
+		}
+		tt.ClickAt(check.Center())
 		tt.Frame()
 		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
 		if !ok {
@@ -547,6 +556,13 @@ func TestFloatingActionsStayOutsideRowTargets(t *testing.T) {
 			t.Errorf("width %.0f: toolbar %v took over a row target in %v", w, bar.Bounds, before)
 		}
 		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), last, &bar)
+		if after, ok := tt.Find("Reset all projects"); !ok || after.Y != reset.Y {
+			t.Errorf("width %.0f: reset moved from %v to %v", w, reset, after)
+		}
+		tt.ClickAt(check.Center())
+		if d.Selected.PeekLen() != 0 || len(*d.Rows.Peek()) != len(d.Source) {
+			t.Errorf("width %.0f: repeat click left %v selected and %d rows", w, d.Selected.PeekKeys(), len(*d.Rows.Peek()))
+		}
 		tt.Close()
 	}
 }

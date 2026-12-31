@@ -45,25 +45,14 @@ func SelectionToolbar01(
 	// Embedded selection bar: place after the table; takes no space while nothing is selected.
 	selectionbar.Bar(selectedCount, actions, options)
 
-	// Floating selection bar inside a bounded scrollable container.
+	// Keep the scrolling table above the floating actions so a second
+	// click on a row cannot land on a newly visible action.
 	floatingOptions := options
 	floatingOptions.Floating = true
-	barHeight := ui.NewSignal(float32(0))
-	bottomInset := func() float32 {
-		h := barHeight.Get()
-		if model.Selection.Len() > 0 || h > 0 {
-			return 12 + max(h, 40) + 16
-		}
-		return 12
-	}
-	ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
+	ui.Column().Style(style.Width(style.Fill), style.MinHeight(296), style.Padding(12), style.Gap(12)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(216)).Children(renderTable)
+		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar")
 		})
-		ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-			Children(func() {
-				size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
-				ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
-			})
 	})
 }

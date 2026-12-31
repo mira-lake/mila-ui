@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -283,7 +281,7 @@ func selectionToolbarResultText(locale string, r selectionToolbarResult) string 
 func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	renderTable := func(rowsBottomInset func() float32) {
+	renderTable := func() {
 		colStyle := []style.Attr{style.Width(style.Fill), style.MinWidth(0), style.Gap(8)}
 		if floating {
 			colStyle = append(colStyle, style.Height(style.Fill), style.MinHeight(0))
@@ -331,14 +329,6 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 					if col == 0 {
 						check := d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
 						bindRowCheck(check, id, focus, func() []string { return snap.Peek().ids }, func(i int) { tbl.Rows.ScrollTo(i, 0) })
-						check.OnClick(func() {
-							d.Selected.Toggle(id)
-							if floating {
-								if i := slices.Index(snap.Peek().ids, id); i >= 0 {
-									tbl.Rows.ScrollTo(i, 0)
-								}
-							}
-						})
 						return
 					}
 					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -362,7 +352,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true)
 				if floating {
 					tbl.Style(style.Size(style.Fill, style.Fill), style.MinHeight(0))
-					tbl.Rows.Style(style.PaddingBottom(rowsBottomInset)).TrackScroll(d.Scroll)
+					tbl.Rows.TrackScroll(d.Scroll)
 				} else {
 					tbl.Style(style.Height(296))
 				}
@@ -376,7 +366,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 		if !floating {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 				// Fit all five rows with comfortable bottom clearance so the last row badge is never clipped.
-				renderTable(nil)
+				renderTable()
 				actions, opts := d.barArgs(false, false)
 				bar := selectionbar.Bar(count, actions, opts)
 				size := bar.Size()
@@ -399,24 +389,16 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 			style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(func() float32 { return tok.Get().Radius.Panel }))
 		size := panel.Size()
 		panel.Children(func() {
-			var barSize ui.Reader[ui.Size]
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(func() float32 {
 				// Reserve a second line of actions below the standard demo width.
 				if size.Get().Width < 500 {
 					return 180
 				}
-				return 220
-			})).Children(func() {
-				renderTable(func() float32 {
-					if count.Get() > 0 || barSize != nil && barSize.Get().Height > 0 {
-						return 16
-					}
-					return 0
-				})
-			})
+				return 216
+			})).Children(renderTable)
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 				actions, opts := d.barArgs(true, false)
-				barSize = selectionbar.Bar(count, actions, opts).Key("floating-selection-bar").Size()
+				selectionbar.Bar(count, actions, opts).Key("floating-selection-bar")
 			})
 		})
 		selectionToolbarFeedback(d)
@@ -432,7 +414,7 @@ func (d *selectionToolbarDemo) rowCheck(id, label string, hide bool) ui.Element 
 	}
 	state := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
 	ui.Watch(read, func(v, _ ui.CheckState) { state.Set(v) })
-	return checkbox.TriState(state, checkbox.Options{Label: prop.Str(label), HideLabel: hide})
+	return checkbox.TriState(state, checkbox.Options{Label: prop.Str(label), HideLabel: hide}).OnClick(func() { d.Selected.Toggle(id) })
 }
 
 func renderSelectionToolbarPreview(d *selectionToolbarDemo) {
@@ -449,7 +431,7 @@ func renderSelectionToolbarPreview(d *selectionToolbarDemo) {
 			}, stringKey, func(id string) {
 				for _, row := range d.Source {
 					if row.ID == id {
-						d.rowCheck(id, row.Name, false).Style(style.Height(24)).OnClick(func() { d.Selected.Toggle(id) })
+						d.rowCheck(id, row.Name, false).Style(style.Height(24))
 						return
 					}
 				}
