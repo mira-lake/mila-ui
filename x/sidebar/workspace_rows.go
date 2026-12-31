@@ -200,6 +200,10 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		r.el = ui.Element{}
 	})
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		if f := v.o.Filter; f != nil && f.ViewMenuOpen && ev.Kind == ui.InputPointerDown {
+			f.ViewMenuOpen = false
+			f.Invalidate()
+		}
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 1 && !r.data.Peek().disabled {
 			v.lastPressRow = id
 		}

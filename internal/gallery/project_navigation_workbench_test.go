@@ -755,3 +755,22 @@ func TestProjectNavigationWorkbenchSessionArchiveHoldAndTailUndo(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkbenchViewMenuExcludesRowOverlays(t *testing.T) {
+	var d navWorkbenchDemo
+	t.Cleanup(d.close)
+	tt := newGalleryTester(t, func() {
+		renderNavWorkbenchPane(&d, nil, false)
+	}, 960, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	if err := tt.Click("View and filter"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Hover(navWorkbenchCopy("en", "SessRouting")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !d.Filter.ViewMenuOpen || d.HoverScope.Open() {
+		t.Fatalf("view menu=%v hover=%q", d.Filter.ViewMenuOpen, d.HoverScope.ActiveID())
+	}
+}
