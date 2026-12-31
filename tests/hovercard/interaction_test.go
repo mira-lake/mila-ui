@@ -562,3 +562,24 @@ func TestUnmountReleasesScopeAndDoesNotLeaveWarmOrPending(t *testing.T) {
 		t.Fatal("unmounting idle open preview left text mounted")
 	}
 }
+
+func TestKeyboardScrollPreview(t *testing.T) {
+	outer := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(outer).Children(func() {
+			hovercard.HoverCard(ui.Button("Log"), hovercard.Options{MaxHeight: 140}, func() {
+				ui.Box().Style(s.Height(170), s.NoShrink(true))
+				ui.Text("Last line")
+			})
+			ui.Box().Style(s.Height(800), s.NoShrink(true))
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	before := h.MustFind("Last line")
+	h.Key(0, ui.KeyPageDown)
+	h.SettleFrames(2)
+	if after, ok := h.Find("Last line"); !ok || after.Y >= before.Y || outer.Y() != 0 || !h.Focused("Log") {
+		t.Fatalf("page down: last line %v -> %v, outer scroll %v", before, after, outer.Y())
+	}
+}

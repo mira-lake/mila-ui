@@ -896,6 +896,15 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 			t.Fatalf("expected Final Section initially below pinned footer viewport: final=%+v footer=%+v", finalBefore, footerBefore.Bounds)
 		}
 
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyPageDown)
+		tt.Advance(time.Second)
+		if after, ok := tt.Find("Final Section"); !ok || after.Y >= finalBefore.Y || !tt.Focused("Re-verify sync status") {
+			t.Errorf("keyboard did not scroll body from footer: %v -> %v", finalBefore, after)
+		}
+		tt.Key(0, ui.KeyHome)
+		tt.Advance(time.Second)
+
 		// Wheel-scroll the upper scrollable viewport until Final Section enters view.
 		scrollPt := ui.Point{X: dlg.Bounds.X + dlg.Bounds.W/2, Y: dlg.Bounds.Y + 40}
 		tt.Wheel(scrollPt, 0, 4000, false, 0)

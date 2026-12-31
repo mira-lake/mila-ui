@@ -48,6 +48,8 @@ func fallbackLabel(c *ui.Context, text prop.Text, key string) prop.Text {
 }
 
 type bodyHooks struct {
+	body            ui.Element
+	scroll          *ui.ScrollState
 	footer          ui.Element
 	link, spaceHeld bool
 	beginClose      func() func()
@@ -449,6 +451,9 @@ func HelpTip(o Options) ui.Element {
 			sessionGen: func() uint64 { return openGen },
 			available:  checkAvailable,
 		}
+		btn.OnKey(func(k ui.KeyEvent) bool {
+			return popOpen.Peek() && btn.Focused() && overlay.ScrollBodyKey(k, hooks.body, hooks.scroll)
+		})
 		register := overlay.CardPanelRegistration()
 		popOpts := surface.PopoverOptions{
 			Placement: o.Placement,

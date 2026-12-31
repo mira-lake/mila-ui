@@ -124,6 +124,9 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 		if owner == nil || k.Mods != 0 {
 			return false
 		}
+		if owner.openedByFocus && owner.openSig.Peek() && !owner.opts.Interactive && anchor.Focused() && !c.FocusTakesText() && overlay.ScrollBodyKey(k, owner.mountedPanel, owner.scroll) {
+			return true
+		}
 		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
 			owner.dismiss(true)
 		}

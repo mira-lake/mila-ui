@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -241,7 +242,9 @@ func renderCardBody(
 			}),
 		).DimDisabled(false)
 		col.Children(func() {
-			ui.ScrollView().Style(
+			hooks.scroll = ui.NewScrollState()
+			hooks.body = ui.ScrollView().TrackScroll(hooks.scroll)
+			hooks.body.Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
@@ -280,6 +283,7 @@ func renderCardBody(
 					renderHairlineDivider(tokens)
 				})
 				renderFooter()
+				hooks.footer.OnKey(func(k ui.KeyEvent) bool { return overlay.ScrollBodyKey(k, hooks.body, hooks.scroll) })
 			})
 		})
 	})
