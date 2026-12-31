@@ -48,18 +48,13 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 	return r
 }
 
-type linePanel struct {
-	*editor.GoToLineBar
-	side editor.DiffSide
-}
-
 // Each side has its own native panel. Keep only mounted parts, including
 // while their default controls are suspended out of view.
 type panels struct {
 	host, installed panelRenderers
 	find            *ui.Signal[[]*editor.FindBar]
 	findFrom        editor.DiffSide
-	line            *ui.Signal[[]linePanel]
+	line            *ui.Signal[[]*editor.GoToLineBar]
 	blocked         *ui.Signal[bool]
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
@@ -75,7 +70,7 @@ type panels struct {
 
 func (p *panels) init() {
 	p.find = ui.NewSignalFunc[[]*editor.FindBar](nil, nil).OwnedWrite()
-	p.line = ui.NewSignalFunc[[]linePanel](nil, nil).OwnedWrite()
+	p.line = ui.NewSignalFunc[[]*editor.GoToLineBar](nil, nil).OwnedWrite()
 	p.blocked = ui.NewSignal(false)
 	p.epoch = ui.NewSignal(uint64(0))
 	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
@@ -121,15 +116,18 @@ func (v *viewer) closeFind(f *editor.FindBar) {
 		}
 		return
 	}
-	// Cancel on the old side closes its mirrored finder. A Go To
-	// panel on that side would otherwise consume the same command.
-	for _, g := range v.panels.line.Peek() {
-		if g.side == editor.DiffOld {
-			g.Close()
-		}
-	}
+	// The old side cancels its own line bar before its mirrored finder.
+	// Let it consume the second Cancel only if the first closed that bar.
+	before := len(v.panels.line.Peek())
 	if d.ActiveSide() == editor.DiffOld && d.Run(editor.Cancel) {
-		return
+		ui.Flush()
+		if len(v.panels.line.Peek()) < before && slices.Contains(v.panels.find.Peek(), f) {
+			d.Run(editor.Cancel)
+			ui.Flush()
+		}
+		if !slices.Contains(v.panels.find.Peek(), f) {
+			return
+		}
 	}
 	// The native API cannot refocus the old pane once a manual click
 	// has activated the new one. Do not leave an unrelated edit armed.
@@ -291,7 +289,7 @@ func (v *viewer) install() {
 		v.findBar(bar, bar, f)
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
-		register(v.panels.line, linePanel{g, d.ActiveSide()})
+		register(v.panels.line, g)
 		v.independentInput(bar)
 		if line := v.panels.host.line; line != nil {
 			line(bar, g)

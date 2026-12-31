@@ -447,6 +447,9 @@ func TestFindNavigationWaitsForPointerRelease(t *testing.T) {
 		}
 		outside := ui.Point{X: 180, Y: 12}
 		press(outside)
+		if !touch {
+			tt.MoveTo(ui.Point{X: outside.X + 5, Y: outside.Y})
+		}
 		tt.Frame()
 		if !button().Contains(top.Center()) {
 			t.Fatalf("touch=%t moved during press", touch)

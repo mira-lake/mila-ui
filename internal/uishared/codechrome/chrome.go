@@ -303,7 +303,7 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 
 // EditorFindBar also notifies the editor of explicit match navigation,
 // including a step back to the only match.
-func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) *ui.TextInputElement {
+func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) (*ui.TextInputElement, ui.Element) {
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
@@ -353,7 +353,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
 		}, func(a, b anchor) bool { return a == b })
 	}
-	return p.buildFindBar(panel, f, findLayout{}, step, func(b ui.Element, run func()) { p.action(b, run) })
+	return p.buildFindBar(panel, f, findLayout{}, step, func(b ui.Element, run func()) { p.action(b, run) }), panel
 }
 
 // DockedFindBar renders the shared find controls as a full-width strip docked

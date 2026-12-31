@@ -85,7 +85,7 @@ type view struct {
 	generation      uint64
 	find            *editor.FindBar
 	findRequested   bool
-	findHold        ui.Element
+	findScroll      float64
 	resetScope      bool
 	line            *editor.GoToLineBar
 	numbers         editor.LineNumbers
