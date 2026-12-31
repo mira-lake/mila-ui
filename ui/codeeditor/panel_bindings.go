@@ -248,13 +248,16 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			return
 		}
 		last = next
+		multiple := false
 		if !docked {
 			if next.query == "" {
 				return
 			}
-			if n, _ := f.Matches(); n == 0 {
+			n, _ := f.Matches()
+			if n == 0 {
 				return
 			}
+			multiple = n > 1
 		}
 		sel := v.st.Selection()
 		start, ok := v.st.Rect(sel.Start())
@@ -263,7 +266,10 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			reset()
 			return
 		}
-		if !docked {
+		// The next hit may be under the buttons even when this one is
+		// clear. Reserve space before navigation starts so a second click
+		// at the same point can never land in the document.
+		if !docked && !(multiple && textUnderFindPanel(v.st, panel, reserve)) {
 			if !matchUnderPanel(v.st, sel, start, panel) {
 				return
 			}
@@ -291,6 +297,19 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			}
 		}
 	})
+}
+
+// Only rows at the start of the document can be impossible to scroll
+// below the panel. A wrapped line may extend past its last row's end.
+func textUnderFindPanel(st *editor.State, panel ui.Rect, reserve float32) bool {
+	text := st.Buffer.Snapshot()
+	for i := 0; i < text.LineCount() && st.LineTop(i) < float64(reserve); i++ {
+		end, ok := st.Rect(text.LineEnd(i))
+		if ok && (end.X > panel.X || float64(end.Y)+st.ScrollY() > st.LineTop(i)+1) {
+			return true
+		}
+	}
+	return false
 }
 
 // Use only the first selected row. A wrapped row may stop well short of

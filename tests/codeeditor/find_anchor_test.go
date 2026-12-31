@@ -300,3 +300,24 @@ func TestCodeEditorFindRevealsFirstWrappedRow(t *testing.T) {
 		t.Fatal("FitContent retained the previous panel offset")
 	}
 }
+
+func TestFindNavigationKeepsPointerTarget(t *testing.T) {
+	source := "hit" + strings.Repeat(" ", 50) + "hit"
+	st := editor.State{Buffer: editor.NewBuffer(source)}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find in code")
+	tt.Type("hit")
+	tt.Frame()
+	b := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
+	p := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	for range 2 {
+		tt.Press(p, 0)
+		tt.Release(p)
+		tt.Frame()
+	}
+	tt.Type("X")
+	if st.Buffer.String() != source {
+		t.Fatalf("navigation sent typing into code: %q", st.Buffer.String())
+	}
+}
