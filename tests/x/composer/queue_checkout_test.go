@@ -237,7 +237,14 @@ func TestQueueCheckoutPendingAnchor(t *testing.T) {
 	st.CheckoutBlock(a.ID)
 	tt.Frame()
 	st.QueueAttachmentAnchor("doc", "file", "doc.txt")
-	st.CheckoutBlock(b.ID)
+	if st.CheckoutBlock(b.ID) {
+		t.Fatal("switched before the queued anchor was placed")
+	}
+	tt.Frame()
+	tt.Frame()
+	if !st.CheckoutBlock(b.ID) || len(st.OrchestrationBlocks()[0].Messages[0].References) != 1 {
+		t.Fatal("switch did not save the first message with its anchor")
+	}
 	tt.Frame()
 	tt.Frame()
 	if st.Text != "second" || len(st.References()) != 0 || len(st.OrchestrationBlocks()[0].Messages[0].Attachments) != 1 {

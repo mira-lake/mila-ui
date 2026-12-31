@@ -182,3 +182,56 @@ func TestSubmitDuringImagePlacement(t *testing.T) {
 		t.Fatalf("submission after placement: %+v", sent)
 	}
 }
+
+func TestCheckoutDuringImagePlacement(t *testing.T) {
+	for _, action := range []string{"keyboard", "commit", "switch turn", "next message"} {
+		t.Run(action, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			f.opts.Orchestration.Enabled = true
+			files := mountAttachmentFiles(t, f)
+			st := &f.state
+			a := st.EnqueueBlock("first", nil, nil)
+			b := st.EnqueueBlock("second", nil, nil)
+			other := st.EnqueueBlock("other", nil, nil)
+			if !st.MergeBlocks(b.ID, a.ID) || !st.CheckoutBlock(a.ID) {
+				t.Fatal("cannot open merged turn")
+			}
+			f.Frame()
+			f.MustFocus("Message composer")
+			f.Key(ui.Cmd, ui.KeyEnd)
+			next := f.MustAccessByRole(ui.RoleButton, "Next message").Bounds.Center()
+			f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+			f.batch(func() { f.Key(ui.Cmd, ui.KeyV) }, func() {
+				files.FlushAsync()
+				switch action {
+				case "keyboard":
+					f.Key(ui.Cmd, ui.KeyEnter)
+				case "commit":
+					st.CommitCheckout()
+				case "switch turn":
+					st.CheckoutBlock(other.ID)
+				case "next message":
+					f.ClickAt(next)
+				}
+			})
+			if st.CheckedOutBlockID() != a.ID || st.Text == "second" {
+				t.Fatalf("%s left first message during placement: %q", action, st.Text)
+			}
+			f.Frame()
+			f.Frame()
+			if action == "next message" {
+				click(t, f.Harness, "Next message")
+				if st.Text != "second" {
+					t.Fatal("cannot switch after placement")
+				}
+			}
+			if !st.CommitCheckout() {
+				t.Fatal("cannot save after placement")
+			}
+			msg := st.OrchestrationBlocks()[0].Messages[0]
+			if len(msg.Attachments) != 1 || len(msg.References) != 1 || msg.References[0].ID != msg.Attachments[0].ID {
+				t.Fatalf("saved %q with %d files and %d references", msg.Text, len(msg.Attachments), len(msg.References))
+			}
+		})
+	}
+}

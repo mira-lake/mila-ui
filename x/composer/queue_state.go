@@ -252,9 +252,6 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if s.orch.orchestration.IsCheckedOut(blockID) {
 		return true
 	}
-	if s.pendingFiles(s.draftFiles()) {
-		return false
-	}
 	firstCheckout := !s.HasActiveCheckout()
 	if firstCheckout && s.tray.draftBox.detachedFiles {
 		return false
@@ -310,7 +307,7 @@ func (s *State) openCheckoutMessage(draft composercore.DraftSnapshot) {
 
 func (s *State) selectCheckoutMessage(index int) {
 	checkout := s.orch.orchestration.Checkout
-	if s.closed || checkout == nil || !s.checkoutFilesAvailable() || s.pendingFiles(s.draftFiles()) {
+	if s.closed || checkout == nil || !s.checkoutFilesAvailable() {
 		return
 	}
 	current, _, ok := s.captureDraftSnapshot(false)
@@ -328,8 +325,7 @@ func (s *State) selectCheckoutMessage(index int) {
 // the last message removes the turn. Pending file preparation blocks commit.
 // Commit returns false if another owner has taken over the file selection.
 func (s *State) CommitCheckout() bool {
-	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() ||
-		s.pendingFiles(s.draftFiles()) {
+	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() {
 		return false
 	}
 	edited, _, ok := s.captureDraftSnapshot(false)

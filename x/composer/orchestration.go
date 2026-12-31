@@ -694,7 +694,8 @@ func checkoutCommitReader(shortcut SubmitShortcut, short bool) prop.Text {
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
-func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool, dir ui.Reader[ui.Direction]) {
+func renderCheckoutBanner(f *composerFrame, dir ui.Reader[ui.Direction]) {
+	state, o, tok, narrow := f.state, f.o, *f.tok, f.narrow
 	if !state.HasActiveCheckout() {
 		return
 	}
@@ -721,7 +722,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 	selectionBorder := tok.Selection.Border
 	actionDisabled := o.disabled || o.readOnly
 	onOrchChange := o.Orchestration.OnChange
-	preparing := state.attachmentsPreparing(o, state.orch.activeFiles)
+	preparing := f.preparing
 
 	banner := surface.Banner(surface.BannerOptions{
 		Tone:       func() surface.BannerTone { return surface.BannerInfo },
