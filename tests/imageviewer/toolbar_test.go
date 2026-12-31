@@ -462,3 +462,24 @@ func TestToolbarRecoversWhenActionsShrink(t *testing.T) {
 	check(false)
 	testkit.AssertZeroIdleRepaints(t, h, 10)
 }
+
+func TestScaleReadoutShieldsStage(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(2400, 1200), Title: "Map"})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.ClickAt(h.MustFind("Map").Center())
+	if !state.IsOpen() {
+		t.Fatal("clicking the caption dismissed the viewer")
+	}
+	h.Key(0, ui.Key1)
+	for range 10 {
+		h.Key(0, ui.KeyUp)
+	}
+	h.ClickAt(h.MustFind("100%").Center())
+	if !state.IsOpen() || state.EffectiveScale() != 1 {
+		t.Fatal("clicking the scale reached the stage")
+	}
+}

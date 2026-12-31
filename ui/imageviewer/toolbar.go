@@ -222,6 +222,8 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		s.Gap(4),
 		s.Align(s.End),
 	)
+	// The scale and gaps belong to the toolbar, even over a pannable image.
+	bar.KeepFocus().OnPointer(func(ui.PointerEvent) {})
 	paintutil.FloatingSurface(bar, vc.tokens)
 
 	// Hand focus off on the shared availability path before Disabled locks out
