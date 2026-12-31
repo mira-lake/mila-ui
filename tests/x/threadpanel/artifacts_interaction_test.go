@@ -633,3 +633,29 @@ func TestArtifactsPanelNoMatchCopyDistinctFromEmpty(t *testing.T) {
 		t.Fatalf("zh-Hans empty dataset missing 暂无产物: texts=%v", ett.Texts())
 	}
 }
+
+func TestArtifactsWideEnterFollowsArrowSelection(t *testing.T) {
+	data := sampleArtifactsData()
+	state := &threadpanel.ArtifactsState{}
+	opts := threadpanel.ArtifactsOptions{Width: 760}
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+	row, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
+	if !ok {
+		t.Fatal("missing artifact row")
+	}
+	// Click the title near the leading icon, not the blank part of the row.
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 44, Y: row.Bounds.Center().Y})
+	tt.Frame()
+	if state.SelectedID != "doc-1" {
+		t.Fatalf("title selected %q", state.SelectedID)
+	}
+	tt.Key(0, ui.KeyDown)
+	next := state.SelectedID
+	if next == "" || next == "doc-1" {
+		t.Fatalf("Down selected %q", next)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.SelectedID != next {
+		t.Fatalf("Enter changed selection from %q to %q", next, state.SelectedID)
+	}
+}
