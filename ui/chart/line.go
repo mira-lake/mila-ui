@@ -480,15 +480,16 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
 					anchorX := anchorFrac * plotBounds.W
 					panelW := min(rm.readout.preferredWidth, avail.W)
-					// Keep the full label width unless the panel crosses the marker.
+					panelH := rm.readout.heightForWidth(panelW, t.Typography)
+					// Give the marker its full clearance without wrapping labels
+					// unless the card would otherwise cross the marker.
 					room := max(anchorX-avail.X, avail.X+avail.W-anchorX)
-					if room < panelW {
-						side := room - 10
-						if rm.readout.fitsRows(side, t.Typography) && rm.readout.heightForWidth(side, t.Typography) <= avail.H {
-							panelW = side
+					if side := room - 10; side < panelW && rm.readout.fitsRows(side, t.Typography) {
+						sideH := rm.readout.heightForWidth(side, t.Typography)
+						if sideH <= avail.H && (room < panelW || sideH == panelH) {
+							panelW, panelH = side, sideH
 						}
 					}
-					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
 					// Without marks a data replacement snaps to its new layout.
 					// A shifted index may still refer to the same inspected point.

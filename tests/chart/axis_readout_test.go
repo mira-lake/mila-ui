@@ -397,17 +397,20 @@ func TestNarrowTrendCardClearsCenterMarker(t *testing.T) {
 		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: prop.Str("Load"), HideLegend: true}})
 	}, 320, 340)
 	s.Inspect("b")
-	tt.Frame()
-	plot, ok := tt.AccessByRole(ui.RoleGroup, "Load")
-	if !ok {
-		t.Fatal("missing plot")
-	}
-	v, ok := tt.Find("Output")
-	if !ok {
-		t.Fatal(tt.Texts())
-	}
-	x := plot.Bounds.Center().X
-	if v.X < x+10 && v.X+v.W > x-10 {
-		t.Fatalf("series label %v covers inspected point at %v", v, x)
+	for _, width := range []float32{320, 420} {
+		tt.Resize(width, 340)
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Load")
+		if !ok {
+			t.Fatal("missing plot")
+		}
+		title, ok := tt.Find(data.Points[1].Label)
+		if !ok || !tt.HasText("Output") {
+			t.Fatal(tt.Texts())
+		}
+		const titleInset = 1 + 12 // border and horizontal padding
+		if gap := title.X - titleInset - plot.Bounds.Center().X; gap < 9.5 {
+			t.Errorf("width %g: card clears marker by %g, want 10", width, gap)
+		}
 	}
 }
