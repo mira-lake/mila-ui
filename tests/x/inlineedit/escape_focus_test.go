@@ -1,8 +1,10 @@
 package inlineedit_test
 
 import (
+	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/x/inlineedit"
@@ -50,5 +52,27 @@ func TestEscapeAfterInstructionClick(t *testing.T) {
 			h.Focused("Rewrite instruction"),
 			s.Instruction(),
 		)
+	}
+}
+
+func TestReturnFocusKeepsEndOfDocumentVisible(t *testing.T) {
+	doc := strings.Repeat("Line of text\n", 40) + "Finish"
+	scroll := ui.NewScrollState()
+	var state inlineedit.State
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(st.Width(st.Fill), st.Height(st.Fill)).TrackScroll(scroll).Children(func() {
+			inlineedit.View(&state, doc, inlineedit.Options{}).Style(st.NoShrink(true))
+		})
+	}, testkit.WithSize(620, 500), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	scroll.ScrollTo(0, 10000)
+	h.SettleFrames(4)
+	selectText(t, &state, doc, len(doc)-6, len(doc))
+	h.SettleFrames(4)
+	h.MustAccessNamed("Rewrite instruction")
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(4)
+	if scroll.Y() < 400 {
+		t.Fatalf("focus returned to document start: %v", scroll.Y())
 	}
 }

@@ -74,7 +74,7 @@ func (a *controls) adopt() {
 	}
 	if change, err := a.state.Accept(a.text()); err == nil {
 		if a.panel.Valid() && a.panel.FocusWithin() && a.body.Valid() {
-			a.body.Focus()
+			a.body.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 		fn(change)
 	}
@@ -93,7 +93,7 @@ func (a *controls) dismiss(outside bool) {
 			a.drag = s.interaction()
 		}
 	} else if a.panel.Valid() && a.panel.FocusWithin() && a.body.Valid() {
-		a.body.Focus()
+		a.body.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 	notify(r, pending)
 }
