@@ -116,23 +116,31 @@ func (v *viewer) closeFind(f *editor.FindBar) {
 		}
 		return
 	}
-	// The old side cancels its own line bar before its mirrored finder.
-	// Let it consume the second Cancel only if the first closed that bar.
-	before := len(v.panels.line.Peek())
-	if d.ActiveSide() == editor.DiffOld && d.Run(editor.Cancel) {
-		ui.Flush()
-		if len(v.panels.line.Peek()) < before && slices.Contains(v.panels.find.Peek(), f) {
-			d.Run(editor.Cancel)
-			ui.Flush()
-		}
-		if !slices.Contains(v.panels.find.Peek(), f) {
-			return
-		}
-	}
 	// The native API cannot refocus the old pane once a manual click
 	// has activated the new one. Do not leave an unrelated edit armed.
-	f.Close()
-	v.stage.Focus(ui.FocusOptions{PreventScroll: true})
+	dismiss := func() {
+		f.Close()
+		v.stage.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+	before := len(v.panels.line.Peek())
+	if d.ActiveSide() != editor.DiffOld || !d.Run(editor.Cancel) {
+		dismiss()
+		return
+	}
+	if !d.BarOpen() {
+		return
+	}
+	// The old pane cancels its own line bar before its mirrored finder.
+	// Let native panels unmount before checking which bar consumed Cancel.
+	v.c.Post(func() {
+		if !v.live() || d.ActiveSide() != editor.DiffOld || !slices.Contains(v.panels.find.Peek(), f) {
+			return
+		}
+		if len(v.panels.line.Peek()) < before && d.Run(editor.Cancel) {
+			return
+		}
+		dismiss()
+	})
 }
 
 func (v *viewer) togglePanel(cmd editor.Command) {
