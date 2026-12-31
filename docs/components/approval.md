@@ -53,4 +53,8 @@ Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a 
 
 ## Layout
 
-Allow the card to fill the reading column. Full paths wrap, the file index scrolls within the card and the selected file owns the current preview. Leave enough vertical space for expanded content.
+Allow the card to fill the reading column and leave room for expanded content.
+The working directory wraps. The file index scrolls within the card, and the
+selected file owns the current preview. The file header keeps the path on one
+line and truncates long paths with an ellipsis. Hover over a truncated path
+to see it in full. The copy button beside the path always copies the full path.

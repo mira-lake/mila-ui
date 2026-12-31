@@ -139,10 +139,10 @@ semantics:
   (`theme.ControlMini` and `theme.ControlCompact` promote to `theme.ControlSmall`
   at 28 DIP), keeping sibling controls in place.
   As the label crosses the top edge, both the 1 DIP border and the outer focus
-  ring open a matching cutout sized to the label width, with a transparent
-  outlined face so the notch blends cleanly over any surface. When a leading
-  icon is present, the label glides diagonally from the text column into the
-  start-side notch.
+  ring open a matching cutout sized to the label width. Editable outlined
+  fields use `tok.FieldSurface()` in light mode and remain transparent in
+  dark and pure black modes. The label has no separate background. With a
+  leading icon, it glides from the text column into the start-side notch.
 - `floatinput.Inside`: keeps the raised label inside a taller framed lane (`46` /
   `52` / `58` DIP) with zero vertical overhang, suited to narrow mobile layouts
   and clipped containers without top padding.
