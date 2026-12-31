@@ -475,7 +475,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	if closeFind == nil {
 		closeFind = f.Close
 	}
-	bindVisiblePanelFocus(panel, f.Close)
+	bindVisiblePanelFocus(panel, closeFind)
 
 	hub := overlay.NewInputHub()
 	var queryEl *ui.TextInputElement

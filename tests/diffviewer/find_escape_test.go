@@ -1,6 +1,7 @@
 package diffviewer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -59,5 +60,77 @@ func TestFindReturnsToOriginalPane(t *testing.T) {
 	tt.Type("X")
 	if d.BarOpen() || d.ActiveSide() != editor.DiffOld || d.New.String() != "after" {
 		t.Fatalf("side %v, new text %q", d.ActiveSide(), d.New.String())
+	}
+}
+
+func TestSplitFindReturnsToNewMatchOrOpeningPane(t *testing.T) {
+	for _, tc := range []struct {
+		name, query string
+		side        editor.DiffSide
+		want        string
+	}{
+		{"button", "before", editor.DiffOld, "after"},
+		{"new match", "after", editor.DiffNew, "X"},
+		{"previous", "same", editor.DiffOld, "same"},
+		{"line panel", "before", editor.DiffNew, "afterX"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, next := "before", "after"
+			if tc.name == "previous" {
+				old, next = "same", "same"
+			}
+			d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(next), Editable: true, ExpandUnchanged: true, NoCaretFind: tc.name == "line panel"}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260}) }, 920, 440)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, "New text")
+			tt.Key(0, ui.KeyEnd)
+			focusNativeCode(t, tt, "Old text")
+			if tc.name == "line panel" {
+				tt.Key(ui.Ctrl, ui.KeyG)
+				focusNativeCode(t, tt, "New text")
+				tt.Key(0, ui.KeyEnd)
+			}
+			tt.Key(ui.Cmd, ui.KeyF)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type(tc.query)
+			switch tc.name {
+			case "button":
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyEscape)
+			case "line panel":
+				focusNativeCode(t, tt, "Old text")
+				clickEditingTool(t, tt, "Close find")
+			case "previous":
+				clickEditingTool(t, tt, "Previous match")
+				clickEditingTool(t, tt, "Close find")
+			default:
+				tt.Key(0, ui.KeyEscape)
+			}
+			tt.Frame()
+			tt.Type("X")
+			if _, visible := tt.AccessNamed("Find text"); visible || d.ActiveSide() != tc.side || d.New.String() != tc.want {
+				t.Fatalf("visible=%t side=%v new=%q", visible, d.ActiveSide(), d.New.String())
+			}
+		})
+	}
+}
+
+func TestCloseFindRevealsReturningEditableCaret(t *testing.T) {
+	ctx := strings.Repeat("context\n", 60)
+	d := editor.DiffState{Old: editor.NewBuffer(ctx + "before"), New: editor.NewBuffer(ctx + "after"), Editable: true, ExpandUnchanged: true, NoCaretFind: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 220}) }, 920, 420)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("before")
+	clickEditingTool(t, tt, "Next match")
+	if d.ScrollY() == 0 {
+		t.Fatal("did not reach old match")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	y := d.LineTop(editor.DiffNew, d.CursorPos().Line) - d.ScrollY()
+	if d.ActiveSide() != editor.DiffNew || y < 0 || y >= d.ViewportHeight() {
+		t.Fatalf("returned to side %v with caret at %g", d.ActiveSide(), y)
 	}
 }

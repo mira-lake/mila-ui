@@ -53,6 +53,7 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 type panels struct {
 	host, installed panelRenderers
 	find            *ui.Signal[[]*editor.FindBar]
+	findFrom        editor.DiffSide
 	line            *ui.Signal[[]*editor.GoToLineBar]
 	blocked         *ui.Signal[bool]
 	epoch           *ui.Signal[uint64]
@@ -99,13 +100,34 @@ func register[T comparable](list *ui.Signal[[]T], item T) {
 	})
 }
 
-// The split find bar belongs to the new editor. Closing it directly
-// would give an editable caret the keyboard after a read-only search.
+// A split search belongs to the new editor even when it was opened
+// from the old pane. Only a current new match overrides that origin.
 func (v *viewer) closeFind(f *editor.FindBar) {
-	if v.d.Editable && v.d.ActiveSide() == editor.DiffOld && v.d.Run(editor.Cancel) {
+	d := v.d
+	if d.Layout != editor.DiffSplit || v.panels.findFrom == editor.DiffNew || v.newMatch(f, true) {
+		f.Close()
+		// Visiting the old pane can scroll the returning insertion point
+		// off screen without moving it.
+		if d.Editable && !d.FitContent {
+			y := d.LineTop(editor.DiffNew, d.CursorPos().Line)
+			if y < d.ScrollY() || y >= d.ScrollY()+d.ViewportHeight() {
+				v.showLine(y)
+			}
+		}
 		return
 	}
+	// Cancel on the old side closes its mirrored finder. A Go To
+	// panel on that side would otherwise consume the same command.
+	for _, g := range v.panels.line.Peek() {
+		g.Close()
+	}
+	if d.ActiveSide() == editor.DiffOld && d.Run(editor.Cancel) {
+		return
+	}
+	// The native API cannot refocus the old pane once a manual click
+	// has activated the new one. Do not leave an unrelated edit armed.
 	f.Close()
+	v.stage.Focus(ui.FocusOptions{PreventScroll: true})
 }
 
 func (v *viewer) togglePanel(cmd editor.Command) {
@@ -242,6 +264,7 @@ func (v *viewer) install() {
 		if v.panels.resetScope {
 			f.InSelection().Set(false)
 		}
+		v.panels.findFrom = d.ActiveSide()
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {

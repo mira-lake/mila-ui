@@ -363,14 +363,9 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleTextField, tool.input); ok {
 				t.Fatal("Escape left the tool open")
 			}
-			// Unified split Find returns focus to the New side; Go to line stays per-side.
-			wantSide := tool.side
-			if tool.key == ui.KeyF {
-				wantSide = "New text"
-			}
-			side, ok := tt.AccessByRole(ui.RoleTextField, wantSide)
+			side, ok := tt.AccessByRole(ui.RoleTextField, tool.side)
 			if !ok || !side.Focused {
-				t.Fatalf("Escape failed to restore focus to %q", wantSide)
+				t.Fatalf("Escape failed to restore focus to %q", tool.side)
 			}
 		})
 	}
