@@ -77,3 +77,28 @@ func TestClosableTabCloseButtonsExposedInAccessTreeAndSteadyEmptyHeight(t *testi
 		})
 	}
 }
+
+func TestDeckClippedCloseCannotDiscardTab(t *testing.T) {
+	closed := ""
+	h := testkit.New(t, func() {
+		tabs.Tabs(ui.NewSignal("a"), []tabs.Item{
+			{ID: "a", Label: "Overview", Closable: true},
+			{ID: "b", Label: "Planning document", Closable: true},
+			{ID: "c", Label: "Another document", Closable: true},
+		}, tabs.Options{Variant: tabs.Deck, OnClose: func(id string) { closed = id }})
+	}, testkit.WithSize(240, 120), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	close := h.MustFind("Close Overview")
+	y := close.Y + close.H/2
+	h.SendScroll(pt(110, y), ui.ScrollEvent{DY: close.X + close.W - 7})
+	h.SettleFrames(3)
+	edge := h.MustFind("Close Overview")
+	if edge.X >= 0 || edge.X+edge.W <= 0 {
+		t.Fatalf("expected clipped close button, got %v", edge)
+	}
+	h.ClickAt(pt(edge.X+edge.W-3, y))
+	if closed != "" {
+		t.Fatalf("closed %q through clipped hit area", closed)
+	}
+}
