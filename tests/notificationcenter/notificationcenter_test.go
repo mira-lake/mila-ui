@@ -887,11 +887,43 @@ func TestEmptyInboxReplacesRemovedRowsWithoutOverprint(t *testing.T) {
 	first := tt.Image()
 	tt.Advance(time.Second)
 	settled := tt.Image()
-	for y := int(label.Y)-50; y < int(label.Y+label.H); y++ {
+	for y := int(label.Y) - 50; y < int(label.Y+label.H); y++ {
 		for x := int(label.Center().X) - 145; x < int(label.Center().X)+145; x++ {
 			if first.RGBAAt(x, y) != settled.RGBAAt(x, y) {
 				t.Fatalf("old row painted over empty label at %d,%d", x, y)
 			}
 		}
+	}
+}
+
+func TestGroupDividerFollowsSurvivingRow(t *testing.T) {
+	state := notificationcenter.NewState()
+	items := []notificationcenter.Item{
+		{ID: "a", Group: "Today", Title: "Current report"},
+		{ID: "b", Group: "Yesterday", Title: "Previous report"},
+		{ID: "c", Group: "Yesterday", Title: "Earlier report"},
+	}
+	if err := state.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	state.SetOpen(true)
+	tt := tester(t, func() { notificationcenter.Center(state, notificationcenter.Options{}) }, 640, 720)
+	tt.Advance(time.Second)
+	gap := func() float32 {
+		header, h := tt.Find("Yesterday")
+		row, r := tt.Find("Previous report")
+		if !h || !r {
+			t.Fatal("missing group or row")
+		}
+		return row.Y - header.Y - header.H
+	}
+	before := gap()
+	if err := state.SetItems(items[1:]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	if got := gap(); got > before+8 || got < before-8 {
+		t.Fatalf("divider moved away from its row during removal: gap %v, was %v", got, before)
 	}
 }

@@ -2,6 +2,7 @@ package notificationcenter
 
 import (
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -56,7 +57,16 @@ type rowView struct {
 	item                   *ui.Memo[*Item]
 }
 
-var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: -1}
+var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
+
+func (v *inbox) rowMotion(presence s.Attr) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if v.reduced.Get() || v.moving.Get() > 0 {
+			return ui.Animate(nil)
+		}
+		return s.Of(ui.Animate(rowTransition), presence)
+	})
+}
 
 func (v *inbox) renderRow(r *rowState, enter bool) {
 	var last *Item
@@ -83,6 +93,10 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 	hover := ui.NewSignal(false)
 	root := ui.Column().Role(ui.RoleGroup).Label(title).OnHover(hover.Set)
 	row.root = root
+	var entry s.Attr
+	if enter {
+		entry = s.Enter(s.Y(4), s.Opacity(0))
+	}
 	root.Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 12), s.Gap(0), s.BorderWidth(1), s.BorderColor(s.Transparent),
 		theme.Style(func(t *theme.Tokens) s.Attr {
 			if r.expanded.Get() {
@@ -93,15 +107,7 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				return s.Of(a, s.Background(t.Surface.Hover), s.BorderColor(t.Border.Hairline))
 			}
 			return a
-		}), s.Dynamic(func() s.Attr {
-			if v.reduced.Get() || v.moving.Get() > 0 {
-				return ui.Animate(nil)
-			}
-			if !enter {
-				return ui.Animate(rowTransition)
-			}
-			return s.Of(ui.Animate(rowTransition), s.Enter(s.Y(4), s.Opacity(0)))
-		}))
+		}), v.rowMotion(s.Of(s.Exit(s.Opacity(0)), entry)))
 	available := func() bool {
 		_, ok := v.state.visible(r)
 		return ok && root.Valid() && v.live()

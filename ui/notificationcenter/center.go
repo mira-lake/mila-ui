@@ -273,9 +273,7 @@ func (v *inbox) render(panelSize ui.Reader[ui.Size]) {
 		})
 	})
 	v.viewport = ui.ScrollView().Label(title).Scrollbars(true).KeepScrollbars(true).TrackScroll(v.scroll).Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(432), s.Shrink(1))
-	v.viewport.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(func() { v.renderRows() })
-	})
+	v.viewport.Children(v.renderRows)
 	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), compact, s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		ui.Text(func() string {
 			return countLabel(i18n.ResolveLocaleIn(c), l.Get().readCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
@@ -395,13 +393,14 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 	return b
 }
 
+type projection struct {
+	keys     []string
+	rows     map[string]*rowState
+	headings map[*rowState]string
+}
+
 func (v *inbox) renderRows() {
 	st := v.state
-	type projection struct {
-		keys     []string
-		rows     map[string]*rowState
-		headings map[*rowState]string
-	}
 	var cached *projection
 	var structure uint64
 	var filtered bool
@@ -445,6 +444,17 @@ func (v *inbox) renderRows() {
 			}
 		}
 	})
+	// Retire the list as a whole when it empties. Row exits only belong
+	// inside the list, never over the replacement empty state.
+	content := s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2))
+	ui.Show(func() bool { return len(visible.Get().rows) > 0 }, func() {
+		ui.Column().Style(content).Children(func() { v.renderList(visible) })
+	}, func() {
+		ui.Column().Style(content).Children(v.empty)
+	})
+}
+
+func (v *inbox) renderList(visible ui.Reader[*projection]) {
 	// InView is reported after layout. Tab can reach a neighbor sooner,
 	// including when the focused row is taller than the entire viewport.
 	before, after := ui.NewSignal(""), ui.NewSignal("")
@@ -452,7 +462,7 @@ func (v *inbox) renderRows() {
 		r := visible.Peek().rows[key]
 		heading := func() string { return visible.Get().headings[r] }
 		ui.Show(func() bool { return heading() != "" }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12, 4, 12), s.PaddingTop(func() float32 {
+			ui.Row().Style(v.rowMotion(s.Attr{}), s.Width(s.Fill), s.Padding(10, 12, 4, 12), s.PaddingTop(func() float32 {
 				if keys := visible.Get().keys; len(keys) > 0 && keys[0] == key {
 					return 4
 				}
@@ -503,7 +513,6 @@ func (v *inbox) renderRows() {
 			}, func() { render(false) })
 		})
 	})
-	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, func() { v.empty() })
 }
 
 func (v *inbox) empty() {
