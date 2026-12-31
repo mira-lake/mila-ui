@@ -96,18 +96,18 @@ type recorderClicks struct {
 }
 
 func (seq *recorderClicks) observe(owner ui.Element) {
+	// Outside presses have no native count. On return, the count tells us
+	// whether the sequence began outside or just missed a later click.
+	outside := 0
+	owner.OnPressOutside(func() { outside++ })
 	mount.ObserveInput(owner, func(ev ui.InputEvent) {
 		seq.count = 0
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 			seq.count = ev.Clicks
-			if ev.Clicks <= 1 {
+			if ev.Clicks <= outside+1 {
 				seq.first = 0
 			}
-		}
-	})
-	owner.OnPressOutside(func() {
-		if !owner.FocusWithin() {
-			seq.first = 0
+			outside = 0
 		}
 	})
 }

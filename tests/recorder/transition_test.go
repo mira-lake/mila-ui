@@ -272,6 +272,17 @@ func TestRecorderClickSequenceAllowsSameAction(t *testing.T) {
 	}
 }
 
+func TestRecorderMissDuringTripleClickDoesNotFinish(t *testing.T) {
+	h, phase, p := recorderClickTarget(t, recorder.InPlace)
+	p.X = h.MustFind("Start recording").X + 1
+	h.ClickAt(p)
+	h.ClickCount(ui.Point{X: p.X - 2, Y: p.Y}, 2)
+	h.ClickCount(p, 3)
+	if phase.Peek() != recorder.Recording {
+		t.Fatalf("returning to the button after a miss left phase %v", phase.Peek())
+	}
+}
+
 func TestRecorderRetryAfterDragOut(t *testing.T) {
 	h, phase, start := recorderClickTarget(t, recorder.SlideLeft)
 	h.ClickAt(start)
