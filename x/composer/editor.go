@@ -420,7 +420,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	}
 
 	if !o.DisableExpand {
-		f.clearance = composerExpandBadgeSize + draftIndicatorGap
+		f.clearance += composerExpandBadgeSize + draftIndicatorGap
 	}
 	if w := draftSlotIndicatorReserveWidth(state, o, *f.tok); w > 0 {
 		f.clearance += w + draftIndicatorGap
@@ -646,6 +646,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		return s.Of(s.Grow(grow), s.PaddingEnd(f.clearance), s.TextColor(f.tok.Text.Primary), s.PlaceholderColor(f.tok.Text.Muted), s.SelectionColor(f.tok.Selection.TextSurface))
 	}))
 	lines := editor.TrackLines()
+	b.trackScrollbar(editor, lines)
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
 	// Losing input can commit an in-flight composition. The final edit
 	// still belongs to this draft even after the host stops new actions.

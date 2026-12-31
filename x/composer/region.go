@@ -102,7 +102,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 				return
 			}
 			f := b.frame.Peek()
-			renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, f.reduced)
+			renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, b.scrollInset, f.reduced)
 		})
 	})
 	ui.Watch(extent.Get, func(v, prev float32) {
@@ -117,6 +117,22 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 				b.editor.SetTextSelection(lo, hi)
 				b.editor.Lines(minL, maxL)
 			}
+		}
+	})
+}
+
+func (b *composerBinding) trackScrollbar(editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
+	// The native vertical thumb is 6 DIP wide and inset 2 DIP from
+	// the physical right edge. Leave another 4 DIP before the badges.
+	readers.WatchFloat32(func() float32 {
+		height := editor.Size().Get().Height
+		if !b.gate.RTL.Get() && height > 0 && lines.Get().Height() > height+0.5 {
+			return 12
+		}
+		return 0
+	}, func(inset, _ float32) {
+		if b.editor == editor {
+			b.scrollInset.Set(inset)
 		}
 	})
 }
@@ -140,7 +156,7 @@ func (b *composerBinding) expandButton() {
 		Style:    button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true},
 		Progress: true,
 	}).Disabled(func() bool { return view().o.disabled })
-	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(0), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
+	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(b.scrollInset.Get), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
 		f := view()
 		face := func(h, p, k bool) s.Attr {
 			bg, edge, ink := expandBadgeColors(*f.tok, f.palette, h, p, k)

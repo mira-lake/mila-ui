@@ -170,6 +170,7 @@ type composerBinding struct {
 	nativeText    string
 	syncSelection func()
 	hovered       *ui.Signal[bool]
+	scrollInset   *ui.Signal[float32]
 	sendRevision  *ui.Signal[uint64]
 	stopGuard     pointerStopGuard
 	holdAnchors   bool
@@ -321,6 +322,7 @@ func Composer(state *State, o Options) ui.Element {
 			current:      func() bool { return alive && !st.closed && st.changes == changes },
 			frame:        ui.NewSignal[*composerFrame](nil),
 			hovered:      ui.NewSignal(false).OwnedWrite(),
+			scrollInset:  ui.NewSignal(float32(0)).OwnedWrite(),
 			sendRevision: ui.NewSignal(uint64(0)),
 		}
 
@@ -415,8 +417,9 @@ func (b *composerBinding) observe() {
 		c.Locale()
 		return &composerFrame{
 			state: st, o: o, armed: -1, armedSpan: -1,
-			paused: b.gate.Paused != nil && b.gate.Paused.Get(),
-			files:  files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
+			clearance: b.scrollInset.Get(),
+			paused:    b.gate.Paused != nil && b.gate.Paused.Get(),
+			files:     files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
 			reduced: o.reduced,
 		}

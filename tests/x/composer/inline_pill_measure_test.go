@@ -546,3 +546,22 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		hoverPill(t, tt, edShrunk, edShrunk.Y+edShrunk.H-1, refs[bottomIdx].Label, ui.LeftToRight)
 	})
 }
+
+func TestExpandLeavesScrollbarDraggable(t *testing.T) {
+	f := newCompletionInputTest(t)
+	f.opts.MaxLines = 5
+	f.state.ReplaceDraft(strings.Repeat("line\n", 25))
+	f.remount()
+	f.MustFocus("Message composer")
+	f.Key(ui.Cmd, ui.KeyHome)
+	f.Frame()
+	r := f.editor.Bounds()
+	p := ui.Point{X: r.X + r.W - 5, Y: r.Y + 8}
+	f.MoveTo(p)
+	f.Frame()
+	f.Drag(p, ui.Point{X: p.X, Y: p.Y + 40})
+	f.Frame()
+	if f.editor.TrackLines().Get().ScrollY <= 0 || f.state.Expanded {
+		t.Fatalf("drag at %v in %v did not scroll the collapsed editor", p, r)
+	}
+}
