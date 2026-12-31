@@ -93,10 +93,17 @@ func BindFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens], invalid prop.
 	})
 }
 
-// InsetFocusRing keeps a button's native ring inside its bounds at the
-// clipped edge of a scroll view. Bind it after the button's own styling.
+// InsetFocusRing binds the native keyboard ring inside a clipped edge.
+// Use it instead of BindFocusRing on elements in a scroll view.
 func InsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
+	if !el.Valid() || readers.IsNil(tokens) {
+		return
+	}
 	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-		el.FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong))
+		if !el.Valid() || tok == nil {
+			return
+		}
+		el.FocusRing(true).FocusRingColor(tok.Focus.Ring).
+			FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong))
 	})
 }

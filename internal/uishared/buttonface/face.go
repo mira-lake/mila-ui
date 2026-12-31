@@ -63,6 +63,7 @@ type StyleOpts struct {
 	NoPressScale    bool
 	SkipBusyControl bool
 	SkipFocusRing   bool
+	InsetFocusRing  bool
 	ExtraBusyKeys   []ui.Key
 	ForcePressed    ui.Reader[bool]
 	OverrideFace    func(tok *theme.Tokens, v Variant, selected, busy, reduced bool) (s.Attr, bool)
@@ -155,7 +156,11 @@ func StyleButton(b ui.Element, o Style, cfg StyleOpts) ui.Element {
 	}
 
 	if !cfg.SkipFocusRing {
-		paintutil.BindFocusRing(b, tokens, nil)
+		if cfg.InsetFocusRing {
+			paintutil.InsetFocusRing(b, tokens)
+		} else {
+			paintutil.BindFocusRing(b, tokens, nil)
+		}
 	}
 
 	if cfg.ApplySize && o.IconOnly {

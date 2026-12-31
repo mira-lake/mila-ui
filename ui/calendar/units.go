@@ -7,11 +7,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -175,13 +175,10 @@ func mountCalendarUnitButton(
 	pick func(time.Time) bool,
 	anchorPointer func(*State),
 ) ui.Element {
-	b := button.Button(
+	b := buttonface.LiveButton(
 		func() string { return unitSnap.Get().label },
-		button.Options{
-			Style: button.Style{
-				Variant: button.Quiet,
-			},
-		},
+		buttonface.ContentOptions{Style: buttonface.Style{Variant: buttonface.Quiet}},
+		buttonface.StyleOpts{SkipFocusRing: true},
 	).OnKey(mount.RepeatActivation).Disabled(func() bool { return unitSnap.Get().disabled }).
 		AccessSelected(func() bool { return unitSnap.Get().selected }).
 		ReadOnly(func() bool { return unitSnap.Get().readOnly }).
@@ -295,7 +292,6 @@ func mountCalendarUnitButton(
 		if !b.Valid() {
 			return
 		}
-		b.FocusRing(false)
 		if !repaintReady {
 			repaintReady = true
 			return

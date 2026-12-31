@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -372,12 +373,10 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 				)
 			})
 
-			copyBtn := button.Button(i18n.Live(c, "inlineTimeCopy"), button.Options{
+			copyBtn := buttonface.LiveButton(i18n.Live(c, "inlineTimeCopy"), buttonface.ContentOptions{
 				Icon:  icons.Copy,
-				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
-
-			paintutil.InsetFocusRing(copyBtn, tokens)
+				Style: buttonface.Style{Variant: buttonface.Neutral, Size: buttonface.Small},
+			}, buttonface.StyleOpts{InsetFocusRing: true}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
 			var (
 				copyTargetGen     uint64

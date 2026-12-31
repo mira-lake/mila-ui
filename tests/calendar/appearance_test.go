@@ -653,3 +653,33 @@ func TestDatePopupKeyboardRingsSurviveScrollClipping(t *testing.T) {
 		}
 	}
 }
+
+func TestDatePopupFocusRingSurvivesNativeThemeSwitch(t *testing.T) {
+	var ctx *ui.Context
+	var state calendar.DateFieldState
+	today := calDay(2026, 11, 12)
+	value := ui.NewSignal(calendar.DateRange{Start: today, End: today})
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ctx.SetTheme(ui.LightTheme())
+		ctx.SetTooltipStyle(s.Shadow(s.BoxShadow{})) // Keep the arrow tooltip from tinting the sampled edge.
+		calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
+			Label: prop.Str("Period"), Today: constTime(today),
+			Presets: constRangePresets([]calendar.DateRangePreset{{ID: "today", Label: "Today", Range: value.Peek()}}),
+		})
+	}, testkit.WithSize(900, 660), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	clickDateField(t, tt.Tester, "Period")
+	dark := *ui.DarkTheme()
+	dark.Focus.A = 255 // Match the ring independently of the surface underneath.
+	ctx.SetTheme(&dark)
+	tt.Frame()
+	tt.Frame()
+	for _, label := range []string{"November 2026", "Next page", "Today"} {
+		tt.MustFocus(label)
+		r := tt.MustAccessByRole(ui.RoleButton, label).Bounds
+		if !tt.AreaHasColor(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: 2, H: 3}, dark.Focus, 1) {
+			t.Errorf("%s lost the top of its ring after a theme switch", label)
+		}
+	}
+}

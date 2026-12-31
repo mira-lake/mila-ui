@@ -552,3 +552,25 @@ func TestRelativeTimeKeyboardRingsSurviveScrollClipping(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeTimeCopyRingSurvivesNativeThemeSwitch(t *testing.T) {
+	var ctx *ui.Context
+	event := constTime(time.Unix(1, 0))
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ctx.SetTheme(ui.LightTheme())
+		timer.RelativeTime(event, event, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	dark := *ui.DarkTheme()
+	dark.Focus.A = 255 // Match the ring independently of the surface underneath.
+	ctx.SetTheme(&dark)
+	tt.Frame()
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	r := tt.MustAccessByRole(ui.RoleButton, "Copy full date").Bounds
+	if !tt.AreaHasColor(ui.Rect{X: r.X, Y: r.Y + r.H/2, W: 3, H: 2}, dark.Focus, 1) {
+		t.Error("copy button lost the left edge of its ring after a theme switch")
+	}
+}

@@ -9,11 +9,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -195,6 +195,13 @@ func (h *calendarHeaderSlots) bindNavigation(el ui.Element, slot *handlepool.Slo
 	el.Disabled(disabled)
 }
 
+func calendarHeaderButton(label prop.Text, icon func() *ui.SVG, sticky bool) ui.Element {
+	return buttonface.LiveButton(label, buttonface.ContentOptions{
+		Style: buttonface.Style{Variant: buttonface.Quiet, Size: buttonface.Small, IconOnly: icon != nil},
+		Icon:  icon,
+	}, buttonface.StyleOpts{InsetFocusRing: sticky})
+}
+
 func buildCalendarHeader(
 	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
@@ -213,11 +220,6 @@ func buildCalendarHeader(
 	if sticky {
 		// Leave room between the inset ring and the first and last glyphs.
 		titlePad = theme.SpaceMicro
-	}
-	bindRing := func(b ui.Element) {
-		if sticky {
-			paintutil.InsetFocusRing(b, tokens)
-		}
 	}
 	isUnitMode := ui.NewMemo(func() bool {
 		g := gridMemo.Get()
@@ -260,7 +262,9 @@ func buildCalendarHeader(
 	row.Children(func() {
 		ui.Show(isUnitMode, func() {
 			title := ui.Text(titleText).Focusable().TabStop(false).HitTest(paintutil.NoHit)
-			bindRing(title)
+			if sticky {
+				paintutil.InsetFocusRing(title, tokens)
+			}
 			gridMemo.Peek().header.title.Bind(title)
 			title.Style(
 				s.Padding(0, titlePad),
@@ -270,13 +274,7 @@ func buildCalendarHeader(
 			)
 		}, func() {
 			headingDisabled := ui.NewMemo(func() bool { g := gridMemo.Get(); return g == nil || g.disabled })
-			heading := button.Button(titleText, button.Options{
-				Style: button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				},
-			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
-			bindRing(heading)
+			heading := calendarHeaderButton(titleText, nil, sticky).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
 			focusOnPrimaryPress(heading)
 			// Keep the original hit area when the shorter year replaces the title.
 			header := gridMemo.Peek().header
@@ -313,15 +311,15 @@ func buildCalendarHeader(
 
 		ui.Show(isLastMonth, func() {
 			ui.Show(showTodayMemo, func() {
-				bindRing(buildCalendarCurrentAction(ctx, tokens, calMemo, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick))
+				buildCalendarCurrentAction(ctx, tokens, calMemo, sticky, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick)
 			})
-			bindRing(buildCalendarArrow(ctx, gridMemo, calMemo, true, anchorPointer))
-			bindRing(buildCalendarArrow(ctx, gridMemo, calMemo, false, anchorPointer))
+			buildCalendarArrow(ctx, gridMemo, calMemo, true, sticky, anchorPointer)
+			buildCalendarArrow(ctx, gridMemo, calMemo, false, sticky, anchorPointer)
 		})
 	})
 }
 
-func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calendarGridSnap], calMemo ui.Reader[calendarViewSnap], back bool, anchorPointer func(*State)) ui.Element {
+func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calendarGridSnap], calMemo ui.Reader[calendarViewSnap], back, sticky bool, anchorPointer func(*State)) {
 	delta := 1
 	labelKey := "Next"
 	if back {
@@ -336,7 +334,7 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 		}
 		return icons.ChevronRight()
 	}
-	arrowBtn := button.Button(
+	arrowBtn := calendarHeaderButton(
 		func() string {
 			label := calendarTextFor(ctx.Value(), labelKey)
 			if g := gridMemo.Get(); g.zoom && g.months == 2 {
@@ -344,14 +342,7 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 			}
 			return label
 		},
-		button.Options{
-			Icon: arrowIcon,
-			Style: button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Small,
-				IconOnly: true,
-			},
-		},
+		arrowIcon, sticky,
 	)
 	header := gridMemo.Peek().header
 	slot := &header.next
@@ -368,7 +359,6 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 			g.state.bump()
 		}
 	})
-	return arrowBtn
 }
 
 func styleCalendarHeaderText(b ui.Element, tokens ui.Reader[*theme.Tokens], disabled ui.Reader[bool], attrs ...s.Attr) ui.Element {
@@ -412,12 +402,13 @@ func buildCalendarCurrentAction(
 	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	calMemo ui.Reader[calendarViewSnap],
+	sticky bool,
 	sampleLiveToday func() time.Time,
 	constraintsFn func() DateConstraints,
 	fixedFirst *time.Weekday,
 	readOnlyProp prop.Bool,
 	pick func(time.Time) bool,
-) ui.Element {
+) {
 	type currentSpec struct {
 		key      string
 		disabled bool
@@ -443,15 +434,9 @@ func buildCalendarCurrentAction(
 	}, func(a, b currentSpec) bool { return a == b })
 
 	actionDisabled := ui.NewMemo(func() bool { return specMemo.Get().disabled })
-	action := button.Button(
-		func() string { return calendarTextFor(ctx.Value(), specMemo.Get().key) },
-		button.Options{
-			Style: button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			},
-		},
-	)
+	action := calendarHeaderButton(func() string {
+		return calendarTextFor(ctx.Value(), specMemo.Get().key)
+	}, nil, sticky)
 	header := calMemo.Peek().grid.header
 	header.bindNavigation(action, &header.today, actionDisabled.Get, calMemo)
 	styleCalendarHeaderText(action, tokens, actionDisabled,
@@ -491,7 +476,6 @@ func buildCalendarCurrentAction(
 		g.state.nav.JumpToToday(liveToday, calendarcore.Mode(g.mode), g.val, cons, first)
 		g.state.bump()
 	})
-	return action
 }
 
 func bindCalendarDayKeys(b ui.Element, calMemo ui.Reader[calendarViewSnap], slot int, anchorPointer func(*State)) {
