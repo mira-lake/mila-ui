@@ -165,3 +165,31 @@ func TestFilesPanelNarrowTreeReopenClosesOnClickOrEnter(t *testing.T) {
 		t.Fatalf("single-clicking guide.md failed: treeOpen=%v active=%q", treeOpen, data.Document.Path)
 	}
 }
+
+func TestExpandActiveFolder(t *testing.T) {
+	var state filepanel.State
+	defer state.Reset()
+	data := filepanel.Data{Tree: sampleFilesTree(), RootPath: "/workspace/atlas", OpenFiles: []string{"README.md", "docs/guide.md"}, Document: &filepanel.Document{Path: "README.md"}}
+	opts := filepanel.Options{Width: 760}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+	toggle := func() {
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, "docs · Contains changed files")
+		if !ok {
+			t.Fatal("missing docs row")
+		}
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 15, Y: row.Bounds.Center().Y})
+		tt.Frame()
+	}
+	toggle()
+	data.Document = &filepanel.Document{Path: "docs/guide.md"}
+	state.Refresh()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "guide.md · M · Unsaved changes"); ok {
+		t.Fatal("folder should stay collapsed")
+	}
+	toggle()
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "guide.md · M · Unsaved changes"); !ok || !row.Selected {
+		t.Fatalf("active file visible=%t selected=%q", ok, state.Tree.Selected)
+	}
+}

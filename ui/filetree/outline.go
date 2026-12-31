@@ -818,6 +818,20 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.restoreKey = ""
 	}
 
+	// A host can select its active document while its parent is
+	// collapsed. Keep it out of keyboard actions until it becomes visible.
+	if item := m.hiddenSelection; item != (Item{}) {
+		key, _ := m.keys.lookup(item)
+		ancestor := m.VisibleAncestor(key, &m.open)
+		if m.pendingSelect || m.cursor != "" || item != st.active || m.query != "" || ancestor == "" {
+			m.hiddenSelection = Item{}
+		} else if ancestor == key {
+			m.hiddenSelection = Item{}
+			m.cursor = key
+			m.chosen.Add(key)
+			st.Selected = item.ID
+		}
+	}
 	if m.pendingSelect {
 		m.cursor = ""
 		m.chosen.Clear()
@@ -833,6 +847,10 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 				if v != nil && v != rt && v.pendingScrollKey == "" {
 					v.pendingScrollKey = chosenKey
 				}
+			}
+		} else if !rt.o.Multiple && st.Selected != "" && st.Selected == st.active.ID && m.query == "" {
+			if key, ok := m.keys.lookup(st.active); ok && m.VisibleAncestor(key, &m.open) != "" {
+				m.hiddenSelection = st.active
 			}
 		}
 		st.Selected = m.keys.item(m.cursor).ID

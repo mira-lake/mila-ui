@@ -181,6 +181,7 @@ func (s *State) SetSelected(id string) {
 		return
 	}
 	m := s.model()
+	m.hiddenSelection = Item{}
 	if s.Selected == id && m.reveal == (Item{}) {
 		if m.pendingSelect || (id == "" && m.chosen.Len() == 0 && m.projectedCursor() == "") {
 			return

@@ -123,6 +123,7 @@ type fileTreeModel struct {
 	cursor          string
 	mounted         bool
 	pendingSelect   bool
+	hiddenSelection Item
 	reveal          Item
 	scrollRevealKey string
 	restoreKey      string
