@@ -98,10 +98,19 @@ func register[T comparable](list *ui.Signal[[]T], item T) {
 	})
 }
 
+// The split find bar belongs to the new editor. Closing it directly
+// would give an editable caret the keyboard after a read-only search.
+func (v *viewer) closeFind(f *editor.FindBar) {
+	if v.d.Editable && v.d.ActiveSide() == editor.DiffOld && v.d.Run(editor.Cancel) {
+		return
+	}
+	f.Close()
+}
+
 func (v *viewer) togglePanel(cmd editor.Command) {
 	find, line := v.panels.find.Peek(), v.panels.line.Peek()
 	for _, f := range find {
-		f.Close()
+		v.closeFind(f)
 	}
 	for _, g := range line {
 		g.Close()

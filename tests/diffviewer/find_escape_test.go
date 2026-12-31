@@ -43,3 +43,21 @@ func TestEscapeAfterFindLayoutChange(t *testing.T) {
 			visible, d.BarOpen(), selected)
 	}
 }
+
+func TestFindReturnsToOriginalPane(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260}) }, 920, 440)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(0, ui.KeyEnd)
+	focusNativeCode(t, tt, "Old text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("before")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Type("X")
+	if d.BarOpen() || d.ActiveSide() != editor.DiffOld || d.New.String() != "after" {
+		t.Fatalf("side %v, new text %q", d.ActiveSide(), d.New.String())
+	}
+}
