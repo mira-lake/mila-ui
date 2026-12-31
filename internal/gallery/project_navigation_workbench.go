@@ -59,7 +59,7 @@ func (d *navWorkbenchDemo) worktreesHidden() bool { d.Filter.Track(); return !d.
 func (d *navWorkbenchDemo) runtimeHidden() bool   { d.Filter.Track(); return !d.Prefs.ShowRuntimeTag() }
 func (d *navWorkbenchDemo) hoverDisabled() bool {
 	d.Filter.Track()
-	return d.Filter.ViewMenuOpen || !d.Prefs.HoverEnabled()
+	return !d.Prefs.HoverEnabled()
 }
 
 func (d *navWorkbenchDemo) watchArchives() {

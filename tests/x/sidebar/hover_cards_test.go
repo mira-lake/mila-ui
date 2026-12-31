@@ -622,3 +622,36 @@ func TestSessionHoverCardFamilyPressLosesFocus(t *testing.T) {
 		t.Fatal("opened family after focus moved")
 	}
 }
+
+func TestWorkspaceRowPressClosesViewMenuBehindHoverCard(t *testing.T) {
+	var filter sidebar.WorkspaceFilterState
+	var scope hovercard.Scope
+	projects := sampleFilterProjects()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(380)).Children(func() {
+			sidebar.WorkspaceSectionBar(&filter, projects, sidebar.WorkspaceSectionBarOptions{})
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Filter: &filter, ShowWorktrees: true,
+				OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+					sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
+						ID: sess.ID, Scope: &scope, Title: prop.Str("Session details"),
+					})
+				},
+			}).Style(s.Height(400))
+		})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("View and filter")
+	p := treeItemBoundsByPrefix(t, h.Tester, "Running task").Center()
+	p.X = 48
+	h.MoveTo(p)
+	h.Advance(time.Second)
+	if !filter.ViewMenuOpen || !scope.Open() {
+		t.Fatalf("expected menu and hover card, got %v %v", filter.ViewMenuOpen, scope.Open())
+	}
+	h.RightClickAt(p)
+	h.Frame()
+	if filter.ViewMenuOpen {
+		t.Fatal("view menu remained open after a row context click")
+	}
+}

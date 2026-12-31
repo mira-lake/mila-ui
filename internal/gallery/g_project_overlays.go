@@ -147,7 +147,7 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 				OpenDelay: hovercard.SlowOpenDelay, WarmDelay: warm,
 				Disabled: func() bool {
 					w := objects.Get().worktrees[id]
-					return w == nil || w.Disabled || d.hoverDisabled() || m.IsOpen() || m.IsContextOpen()
+					return w == nil || w.Disabled || d.hoverDisabled() || d.Filter.ViewMenuOpen || m.IsOpen() || m.IsContextOpen()
 				},
 			}, func() {
 				type summary struct {
@@ -254,7 +254,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 				},
 				Disabled: func() bool {
 					s := objects.Get().sessions[id]
-					return s == nil || s.Exiting || s.Disabled || d.hoverDisabled() || m.IsOpen() || m.IsContextOpen()
+					return s == nil || s.Exiting || s.Disabled || d.hoverDisabled() || d.Filter.ViewMenuOpen || m.IsOpen() || m.IsContextOpen()
 				},
 			}, func() {
 				type summary struct {
