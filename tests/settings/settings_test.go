@@ -1552,3 +1552,24 @@ func TestUnpinAfterVeto(t *testing.T) {
 		t.Fatalf("external unpin left preview above viewport at y=%v", scroll.Y())
 	}
 }
+
+func TestFocusRevealsRowNotice(t *testing.T) {
+	var noticeRow ui.Element
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
+			ui.Column().Children(func() {
+				ui.Button("Before")
+				ui.Box().Style(s.Height(140))
+				noticeRow = settings.Row(settings.RowOptions{Title: prop.Str("Index"), Description: prop.Str("Rebuild now"), Notice: prop.Str("This will clear the index")}, func() { ui.Button("Rebuild") })
+				ui.Box().Style(s.Height(160))
+			})
+		})
+	}, testkit.WithSize(600, 180), testkit.WithReduceMotion(true))
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(4)
+	r := noticeRow.Bounds()
+	if !h.Focused("Rebuild") || r.Y+r.H > 181 {
+		t.Fatalf("Rebuild focused=%t row=%v", h.Focused("Rebuild"), r)
+	}
+}

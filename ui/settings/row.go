@@ -278,6 +278,25 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
+	if o.Notice != nil {
+		// Native Tab scrolling reveals only the control. Keep the warning
+		// visible too, without moving a button under a pointer press.
+		var pointerDown bool
+		mount.ObserveInput(root, func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				pointerDown = true
+			case ui.InputPointerUp, ui.InputKeyDown:
+				pointerDown = false
+			}
+		})
+		ui.Watch(root.FocusWithin, func(in, was bool) {
+			if in && !was && !pointerDown && prop.ReadText(o.Notice) != "" {
+				root.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
+	}
+
 	var rowActive func() bool
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
