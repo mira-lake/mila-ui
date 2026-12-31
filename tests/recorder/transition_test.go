@@ -202,28 +202,36 @@ func TestRecorderCancelStaysAvailableDuringProcessing(t *testing.T) {
 	}
 }
 
+func recorderClickTarget(t *testing.T, mode recorder.Expansion) (*testkit.Harness, *ui.Signal[recorder.Phase], ui.Point) {
+	t.Helper()
+	phase := ui.NewSignal(recorder.Idle)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(480), s.Justify(s.Center)).Children(func() {
+			recorder.Recorder(recorder.Options{
+				Phase: phase.Get, Expansion: mode,
+				OnStart:   func() { phase.Set(recorder.Recording) },
+				OnConfirm: func() { phase.Set(recorder.Processing) },
+				OnCancel:  func() { phase.Set(recorder.Idle) },
+			})
+		})
+	}, testkit.WithSize(480, 120), testkit.WithReduceMotion(mode != recorder.Centered))
+	h.SetLocale("en")
+	return h, phase, h.MustAccessByRole(ui.RoleButton, "Start recording").Bounds.Center()
+}
+
 func TestRecorderDoubleClickDoesNotFinishRecording(t *testing.T) {
 	for _, mode := range []recorder.Expansion{recorder.Centered, recorder.SlideLeft, recorder.InPlace} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			phase := ui.NewSignal(recorder.Idle)
-			h := testkit.New(t, func() {
-				ui.Row().Style(s.Width(480), s.Justify(s.Center)).Children(func() {
-					recorder.Recorder(recorder.Options{
-						Phase: phase.Get, Expansion: mode,
-						OnStart:   func() { phase.Set(recorder.Recording) },
-						OnConfirm: func() { phase.Set(recorder.Processing) },
-						OnCancel:  func() { phase.Set(recorder.Idle) },
-					})
-				})
-			}, testkit.WithSize(480, 120))
-			h.SetLocale("en")
-			p := h.MustAccessByRole(ui.RoleButton, "Start recording").Bounds.Center()
+			h, phase, p := recorderClickTarget(t, mode)
 			h.ClickAt(p)
 			if mode == recorder.Centered {
 				// Even a separate click must not finish while the microphone
 				// is still displayed at the start of the expansion.
 				h.ClickAt(p)
 			} else {
+				if !h.MustFind("Finish recording").Contains(p) {
+					t.Fatal("finish target moved away from the microphone")
+				}
 				h.ClickCount(p, 2)
 			}
 			if phase.Peek() != recorder.Recording {
@@ -234,6 +242,50 @@ func TestRecorderDoubleClickDoesNotFinishRecording(t *testing.T) {
 				t.Fatalf("fresh click failed: phase=%v err=%v", phase.Peek(), err)
 			}
 		})
+	}
+}
+
+func TestRecorderClickSequenceAllowsSameAction(t *testing.T) {
+	for _, mode := range []recorder.Expansion{recorder.SlideLeft, recorder.InPlace} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			h, phase, p := recorderClickTarget(t, mode)
+			h.ClickAt(p)
+			h.Key(0, ui.KeyEscape)
+			if phase.Peek() != recorder.Idle {
+				t.Fatal("Escape did not cancel recording")
+			}
+			h.ClickCount(p, 2)
+			if phase.Peek() != recorder.Recording {
+				t.Fatal("second start was ignored after Escape")
+			}
+			h.ClickCount(p, 3)
+			if phase.Peek() != recorder.Recording {
+				t.Fatal("third click finished the recording")
+			}
+			finish := h.MustFind("Finish recording")
+			h.ClickAt(ui.Point{X: finish.X - 1, Y: p.Y})
+			h.ClickCount(ui.Point{X: finish.X + 1, Y: p.Y}, 2)
+			if phase.Peek() != recorder.Processing {
+				t.Fatal("correcting a near miss did not finish the recording")
+			}
+		})
+	}
+}
+
+func TestRecorderRetryAfterDragOut(t *testing.T) {
+	h, phase, start := recorderClickTarget(t, recorder.SlideLeft)
+	h.ClickAt(start)
+	p := h.MustFind("Cancel recording").Center()
+	h.Press(p, 0)
+	out := ui.Point{X: p.X, Y: 90}
+	h.MoveTo(out)
+	h.Release(out)
+	if phase.Peek() != recorder.Recording {
+		t.Fatal("dragging out canceled the recording")
+	}
+	h.ClickCount(p, 2)
+	if phase.Peek() != recorder.Idle {
+		t.Fatal("retrying Cancel after dragging out was ignored")
 	}
 }
 

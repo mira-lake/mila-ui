@@ -228,7 +228,7 @@ func recorderAnchor(d anchorDeps) ui.Element {
 	})
 
 	// The new hit box can still cover the microphone before the check appears.
-	bindRecorderPress(b, readArmedAction, func() uint8 {
+	bindRecorderPress(b, &d.m.clicks, readArmedAction, func() uint8 {
 		if d.activeTarget && !showFinishSig.Peek() {
 			return uint8(recordercore.ActionNone)
 		}

@@ -168,7 +168,8 @@ func metricsFor(size Size) recorderMetrics {
 }
 
 type recorderMotion struct {
-	core recordercore.StripState
+	clicks recorderClicks
+	core   recordercore.StripState
 	recordercore.ActionSlots
 }
 
@@ -625,6 +626,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 	root.Children(func() {
 		pane := ui.Row().DimDisabled(false)
+		m.clicks.observe(pane)
 
 		// Handle Escape only while active and cancelable so unavailable or idle
 		// strips never swallow Escape meant for an enclosing dialog or popover.
@@ -731,6 +733,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				renderCancel := func() {
 					b := recorderButton(
 						c,
+						&m.clicks,
 						o.CancelLabel,
 						"recorderCancel",
 						icons.X(),
@@ -873,6 +876,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 func recorderButton(
 	c *ui.Context,
+	clicks *recorderClicks,
 	labelOverride prop.Text,
 	key string,
 	icon *ui.SVG,
@@ -930,13 +934,13 @@ func recorderButton(
 		if readUnavailable() {
 			return 0
 		}
-		return 1
+		return uint8(recordercore.ActionCancel)
 	}
 	peekArmed := func() uint8 {
 		if readLiveUnavailable() {
 			return 0
 		}
-		return 1
+		return uint8(recordercore.ActionCancel)
 	}
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
@@ -947,6 +951,6 @@ func recorderButton(
 		}
 		return false
 	})
-	bindRecorderPress(b, readArmed, peekArmed, func(uint8) { action() })
+	bindRecorderPress(b, clicks, readArmed, peekArmed, func(uint8) { action() })
 	return b
 }

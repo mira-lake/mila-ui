@@ -88,11 +88,36 @@ func refreshActions(slots *recordercore.ActionSlots, phase recordercore.Phase, o
 	}, o.OnStart, o.OnConfirm, o.OnCancel)
 }
 
+// recorderClicks follows the native click count across button replacements.
+// A press on empty space starts a sequence without an action.
+type recorderClicks struct {
+	first uint8
+	count int
+}
+
+func (seq *recorderClicks) observe(owner ui.Element) {
+	mount.ObserveInput(owner, func(ev ui.InputEvent) {
+		seq.count = 0
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+			seq.count = ev.Clicks
+			if ev.Clicks <= 1 {
+				seq.first = 0
+			}
+		}
+	})
+	owner.OnPressOutside(func() {
+		if !owner.FocusWithin() {
+			seq.first = 0
+		}
+	})
+}
+
 // bindRecorderPress tracks press validity on an internal recorder button so
 // changes of action, availability or focus invalidate a held press. Cancel
 // remains the same action while a recording moves into processing.
 func bindRecorderPress(
 	btn ui.Element,
+	seq *recorderClicks,
 	readAction func() uint8,
 	peekAction func() uint8,
 	onActivate func(uint8),
@@ -114,17 +139,13 @@ func bindRecorderPress(
 			actionGen++
 		}
 	})
-	// The microphone can change into a different button between clicks.
-	// Observe the native count before it restarts on the new element.
-	var repeat bool
-	mount.ObserveInput(btn, func(ev ui.InputEvent) {
-		repeat = ev.Kind == ui.InputPointerDown && ev.Clicks > 1
-	})
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
-		if repeat {
+		armed := peekAction()
+		if seq.count == 1 {
+			seq.first = armed
+		} else if seq.count > 1 && seq.first != 0 && seq.first != armed {
 			return readers.False
 		}
-		armed := peekAction()
 		gen := actionGen
 		return func() bool {
 			return armed != 0 && actionGen == gen && active.Peek() && !hidden.Peek() && peekAction() == armed
