@@ -74,9 +74,9 @@ type Options struct {
 // releasing sets confirmed to true and runs OnConfirm once. Releasing before
 // the threshold springs smoothly back to rest. Keyboard users step forward with
 // the logical forward arrow key or jump to the armed detent with End, then press
-// Enter or Space to confirm; Escape, blur, hiding, disabling, Busy, or pointer
-// cancel cancels an active gesture. Passing a nil confirmed signal renders
-// disabled safely.
+// Enter or Space to confirm. Moving more than one track height above or below
+// the track cancels the drag. Escape, blur, hiding, disabling, Busy, or pointer
+// cancellation ends an active gesture. A nil confirmed signal disables the control.
 func Confirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Options) ui.Element {
 	readLabel, _, _ := readers.String(label)
 	return mountSlideConfirm(confirmed, readLabel, o)

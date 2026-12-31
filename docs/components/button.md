@@ -434,7 +434,9 @@ customizes the pointer-drag release prompt while keyboard arming uses
 never overrides keyboard instructions). `ArmedIcon` (`func() *ui.SVG`,
 defaults to `icons.LockKeyholeOpen()`) and `ConfirmedIcon` (`func() *ui.SVG`,
 defaults to `icons.Check()`) override the thumb glyph once past the threshold
-and in the confirmed state. `Escape`, focus loss, pointer cancel,
+and in the confirmed state. Moving more than one track height above or below
+the track cancels the drag, even if the pointer returns before release.
+`Escape`, focus loss, pointer cancel,
 hiding, disabling or `Busy` cancels any active gesture. When switching targets
 or signals dynamically, wrap `slideconfirm.Confirm` in `ui.DynamicOn` keyed by
 both the target's stable business ID and the owner `*ui.Signal[bool]` pointer
