@@ -455,7 +455,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			rt.pathDropPoint.Set(nil)
 		}
 	}).Tooltip(func() string {
-		if rt.pathDropPoint.Get() != nil && !content.FocusVisible() {
+		if rt.editorFocusWithin.Get() || rt.pathDropPoint.Get() != nil && !content.FocusVisible() {
 			return ""
 		}
 		if rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != "" {

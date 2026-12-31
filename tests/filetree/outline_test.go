@@ -420,3 +420,22 @@ func TestRenameAtBottom(t *testing.T) {
 		t.Error("Escape did not restore the original row")
 	}
 }
+
+func TestRenameClearsAdjacentPathHint(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	h.MoveTo(h.MustFind("two.go").Center())
+	h.Advance(time.Second)
+	if !h.HasText("/src/two.go") {
+		t.Fatal("missing adjacent path hint")
+	}
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Type("renamed")
+	if h.HasText("/src/two.go") {
+		t.Fatal("path hint obscures rename")
+	}
+}
