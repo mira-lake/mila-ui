@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -619,7 +620,30 @@ func renderQuestionStorySimpleGroup(locale string, d *toolCallQuestionStoryDemo,
 	})
 }
 
-func renderQuestionStoryTurn2(locale string, d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, pos questionStoryClock) {
+// A reply can fold its card under the pointer. Observe the native click
+// count before it restarts on the new target, preserving double-clicks
+// inside the same card (including word selection in an editor).
+type questionClicks struct {
+	first ui.Element
+}
+
+func (clicks *questionClicks) bind(card ui.Element) {
+	c := ui.Current()
+	mount.ObserveInput(card, func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputPointerDown || ev.Button != 0 {
+			return
+		}
+		if ev.Clicks <= 1 {
+			clicks.first = card
+		} else if clicks.first != card {
+			// Exclude only this press from hit testing.
+			card.IgnoreInput(true)
+			c.Post(func() { card.IgnoreInput(false) })
+		}
+	})
+}
+
+func renderQuestionStoryTurn2(locale string, d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, pos questionStoryClock, clicks *questionClicks) {
 	text := func(k string) string { return galleryText(locale, k) }
 
 	// Turn 2 opening: compact single-line cross-turn answer receipt card(s)
@@ -653,6 +677,7 @@ func renderQuestionStoryTurn2(locale string, d *toolCallQuestionStoryDemo, nameW
 			primaryAnswer = slot.receipt.answer
 		}
 		node := slot.receipt.render(nameWidth, prefs)
+		clicks.bind(node)
 		storyRowEnterTransition(node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
 	}
 
@@ -766,6 +791,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			m3 := questionStorySkipMaterial(locale)
 			m4 := questionStoryQueueMaterial(locale)
 			nameWidth := d.measureNameWidth(locale)
+			var clicks questionClicks
 			reset := func() { run.Set(generation + 1) }
 			frame := d.clock.toolFrame(active)
 			d.lastTick = time.Time{}
@@ -827,6 +853,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 				// Scenario 1: Blocking native question — top-level standalone card, settles in place.
 				ui.Show(func() bool { return pos.Get().elapsed >= qStoryBlockingAtMs }, func() {
 					node := d.qBlocking.renderQuestion(nameWidth, &m1, prefs, frame, tick)
+					clicks.bind(node)
 					storyRowEnterTransition(node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
 				})
 				ui.Show(func() bool { return pos.Get().elapsed >= qStoryProse2Ms }, func() {
@@ -846,12 +873,14 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			// Scenario 2: In-turn mid-flight reply — top-level standalone card, settles in place.
 			ui.Show(func() bool { return pos.Get().elapsed >= qStoryInTurnAtMs }, func() {
 				node := d.qInTurn.renderQuestion(nameWidth, &m2, prefs, frame, tick)
+				clicks.bind(node)
 				storyRowEnterTransition(node, d.elapsed-qStoryInTurnAtMs < 180 && d.playing)
 			})
 
 			// Scenario 3: Deferred (parked) -> resumed with draft -> skipped in place — top-level standalone card.
 			ui.Show(func() bool { return pos.Get().elapsed >= qStorySkipAtMs }, func() {
 				node := d.qParkSkip.renderQuestion(nameWidth, &m3, prefs, frame, tick)
+				clicks.bind(node)
 				storyRowEnterTransition(node, d.elapsed-qStorySkipAtMs < 180 && d.playing)
 			})
 
@@ -862,6 +891,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			// stops spinning and settles the instant Turn 2 opens with a receipt card.
 			ui.Show(func() bool { return pos.Get().elapsed >= qStoryQueueAtMs }, func() {
 				node := d.qQueued.renderQuestion(nameWidth, &m4, prefs, frame, tick)
+				clicks.bind(node)
 				storyRowEnterTransition(node, d.elapsed-qStoryQueueAtMs < 180 && d.playing)
 			})
 
@@ -886,7 +916,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 
 			ui.DynamicOn(func() [3]bool { return *dispatched.Get() }, func(mask [3]bool) {
 				if mask != [3]bool{} {
-					renderQuestionStoryTurn2(locale, d, nameWidth, prefs, &m2, &m3, &m4, pos)
+					renderQuestionStoryTurn2(locale, d, nameWidth, prefs, &m2, &m3, &m4, pos, &clicks)
 				}
 			})
 		})

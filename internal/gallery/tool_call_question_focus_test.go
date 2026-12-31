@@ -246,3 +246,35 @@ func TestToolCallQuestionExternalFocus(t *testing.T) {
 	d.qQueued.open.Set(false)
 	check()
 }
+
+func TestToolCallQuestionDoubleClick(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, action := range []string{"callAskSend", "callAskLater"} {
+		t.Run(action, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			tt := interactiveQuestions(t, &d)
+			mustClick(t, tt, questionLabel("callQuestionStorySkipOpt1"))
+			if action == "callAskSend" {
+				mustClick(t, tt, questionLabel("callAskFree"))
+				tt.Type("a\nb\nc\nd")
+			}
+			p := questionStoryBounds(t, tt, questionLabel(action)).Center()
+			tt.ClickAt(p)
+			tt.Advance(120 * time.Millisecond)
+			if d.qInTurn.phase == questionPending {
+				t.Fatal("first click missed")
+			}
+			tt.ClickCount(p, 2)
+			first, ok := tt.AccessNamed(questionLabel("callQuestionStorySkipOpt1"))
+			if d.qParkSkip.phase != questionPending || !ok || !first.Checked {
+				t.Fatalf("second click reached next question at %v, phase=%v, first checked=%v", p, d.qParkSkip.phase, first.Checked)
+			}
+			mustClick(t, tt, questionLabel("callAskSend"))
+			if d.qParkSkip.phase != questionDelivered {
+				t.Fatal("fresh click missed next question")
+			}
+		})
+	}
+}
