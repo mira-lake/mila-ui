@@ -293,12 +293,21 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 	if mode != layoutVertical && env.currentID != nil {
 		// Follow progress and a new failure, without undoing manual scrolling
 		// on unrelated updates to the step list.
-		type progress struct{ current, failed bool }
-		readers.WatchSnapshot(func() progress {
-			current := isCurrentMemo.Get()
-			return progress{current: current, failed: current && entryMemo.get().item.State == status.Failed}
-		}, func(next, prev progress) {
-			if next.current && (!prev.current || next.failed) {
+		const (
+			inactive = iota
+			current
+			failed
+		)
+		readers.WatchInt(func() int {
+			if !isCurrentMemo.Get() {
+				return inactive
+			}
+			if entryMemo.get().item.State == status.Failed {
+				return failed
+			}
+			return current
+		}, func(next, prev int) {
+			if next > prev {
 				row.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 			}
 		})
