@@ -43,6 +43,11 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 			f.ReplaceAll()
 			return
 		}
+		// Expanding a gap changes the set of matches. Never turn a failed
+		// search into a write by exposing text that the user hasn't seen.
+		if !v.newMatch(f, false) {
+			return
+		}
 		pending = true
 		v.toggleExpansion()
 	}
@@ -61,7 +66,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, bindReplace, replaceAll, func() {
+		strip := codechrome.DiffFindBar(f, d.Layout == editor.DiffSplit, func() bool { return !v.config.Get().fit }, refocus, bindReplace, replaceAll, func() { v.closeFind(f) }, func() {
 			// The native placer owns the strip's bounds.
 			bar.Relayout()
 			v.d.Refresh()

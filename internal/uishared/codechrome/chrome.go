@@ -370,9 +370,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, relayout func()) ui.Element {
+func DiffFindBar(f *editor.FindBar, split bool, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, closeFind, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout, replaceAll: replaceAll}, nil, bindReplace)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{split: split, docked: docked, relayout: relayout, replaceAll: replaceAll, closeFind: closeFind}, nil, bindReplace)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -444,6 +444,8 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 }
 
 type findLayout struct {
+	split      bool
+	closeFind  func()
 	replaceAll func()
 	reader     bool
 	docked     func() bool
@@ -469,7 +471,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	ui.OnCleanup(func() { alive = false })
 
 	tokens := paintutil.ObserveTheme(panel)
-	bindVisiblePanelFocus(panel, f.Close)
+	closeFind := layout.closeFind
+	if closeFind == nil {
+		closeFind = f.Close
+	}
+	bindVisiblePanelFocus(panel, closeFind)
 
 	hub := overlay.NewInputHub()
 	var queryEl *ui.TextInputElement
@@ -517,7 +523,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	}
 
 	closeBtn := func() {
-		p.action(QuietTool(i18n.Live(c, "codeBlockCloseFind"), icons.X()).Style(s.Shrink(0)), f.Close)
+		p.action(QuietTool(i18n.Live(c, "codeBlockCloseFind"), icons.X()).Style(s.Shrink(0)), closeFind)
 	}
 	renderToggles := func() {
 		p.findOptionToggle(c, tokens, "codeBlockMatchCase", "Aa", f.CaseSensitive())
@@ -537,18 +543,30 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		if layout.reader || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
-		status := f.Status().Get
-		if layout.docked != nil {
-			status = ui.NewMemo(func() string {
-				text := f.Status().Get()
-				// A split diff can lose every editable match while the old
-				// side still has results. No remaining match is selected.
-				if n, current := f.Matches(); n > 0 && current >= n {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavMatches", map[string]any{"count": n})
-				}
-				return text
-			}).Get
-		}
+		// Native status strings use the locale at editor mount. Keep the
+		// finder as the source of counts while following the window locale.
+		status := ui.NewMemo(func() string {
+			raw := f.Status().Get()
+			locale := i18n.ResolveLocaleIn(c)
+			if f.Invalid().Get() {
+				return i18n.TextFor(locale, "codeFindInvalid", nil)
+			}
+			if raw == "" {
+				return ""
+			}
+			n, current := f.Matches()
+			if n == 0 {
+				return i18n.TextFor(locale, "codeFindNone", nil)
+			}
+			if current >= n {
+				return i18n.TextFor(locale, "messageNavMatches", map[string]any{"count": n})
+			}
+			key := "codeFindCount"
+			if n >= 100000 && !layout.split {
+				key = "codeFindMore"
+			}
+			return i18n.TextFor(locale, key, map[string]any{"current": current + 1, "total": n})
+		}).Get
 		ui.Text(status).Role(ui.RoleStatus).Tooltip(status).Style(statusStyle...)
 		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
 		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
@@ -562,7 +580,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			hub.Wrap(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
-				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
+				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
 				ui.Row().Style(
 					s.Basis(294), s.Grow(1), s.Shrink(1), s.MinWidth(0),
 					s.Wrap(true), s.GapY(4), s.GapX(4), s.Align(s.Center),
@@ -583,7 +601,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			ui.Row().Style(row, s.Gap(4), s.Align(s.Center)).Children(func() {
 				queryEl = panelField(f.Query(), "codeBlockQuery")
 				queryEl.Element.Style(s.Grow(1))
-				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, f.Close)
+				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
 				// State.Refresh can change permissions without publishing text,
 				// selection or replacement mode.
 				canReplace := ui.NewSignal(f.CanReplace())
@@ -627,7 +645,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 					}
 				})
 				el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
-				replaceKeys := p.bindPanelInput(el, hub, f.ReplacementInput, f.Close)
+				replaceKeys := p.bindPanelInput(el, hub, f.ReplacementInput, closeFind)
 				replaceAll := f.ReplaceAll
 				if layout.replaceAll != nil {
 					replaceAll = layout.replaceAll

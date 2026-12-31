@@ -3,6 +3,7 @@ package codeeditor_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -298,5 +299,162 @@ func TestCodeEditorFindRevealsFirstWrappedRow(t *testing.T) {
 	}
 	if tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Y != top {
 		t.Fatal("FitContent retained the previous panel offset")
+	}
+}
+
+func TestFindNavigationKeepsPointerTarget(t *testing.T) {
+	source := "hit" + strings.Repeat(" ", 50) + "hit"
+	st := editor.State{Buffer: editor.NewBuffer(source)}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find in code")
+	top := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
+	tt.Type("hit")
+	tt.Frame()
+	b := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
+	if b != top {
+		t.Errorf("uncovered match moved Next from %v to %v", top, b)
+	}
+	p := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	for _, offset := range []int{strings.LastIndex(source, "hit"), 0} {
+		tt.Press(p, 0)
+		tt.Release(p)
+		tt.Frame()
+		if got := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds; !got.Contains(p) || st.Selection().Start() != offset || st.SelectedText() != "hit" {
+			t.Fatalf("navigation moved button to %v or lost the match %v", got, st.Selection())
+		}
+	}
+	tt.Type("X")
+	if st.Buffer.String() != source {
+		t.Fatalf("navigation sent typing into code: %q", st.Buffer.String())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("hit")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if b := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds; b.Contains(p) || st.Selection().Start() != strings.LastIndex(source, "hit") {
+		t.Fatalf("keyboard step left match covered at %v: %v", b, st.Selection())
+	}
+}
+
+func TestFindKeepsUncoveredHitsFloating(t *testing.T) {
+	rows := strings.Repeat("row\n", 24)
+	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("/", 80) + "\n" + rows + "hit\n" + rows + "hit")}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	st.ScrollTo(24)
+	tt.MustClick("Find and replace")
+	panel := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds
+	height := st.ViewportHeight()
+	tt.Type("hit")
+	tt.Frame()
+	if got := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds; got != panel || st.ViewportHeight() != height || st.SelectedText() != "hit" {
+		t.Fatalf("unrelated first line moved Find from %v to %v, height %g to %g, query %v selection %v", panel, got, height, st.ViewportHeight(), st.FindQuery(), st.Selection())
+	}
+}
+
+func TestFindNavigationKeepsPointerAligned(t *testing.T) {
+	for _, label := range []string{"Find in code", "Find and replace"} {
+		t.Run(label, func(t *testing.T) {
+			first := "hit alpha" + strings.Repeat(" ", 48) + "hit {"
+			source := first + "\n    body\n}\n" + strings.Repeat("line\n", 70)
+			hover := -1
+			st := editor.State{
+				Buffer: editor.NewBuffer(source), KeepFoldMarkers: true, KeepScrollbars: true,
+				OnHover: func(r editor.HoverRequest) { hover = r.Offset },
+			}
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("Source"), Controls: true, Height: 360})
+			}, testkit.WithSize(720, 540))
+			tt.SetLocale("en")
+			tt.MustClick(label)
+			tt.Type("hit")
+			top := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
+			tt.MustClick("Next match")
+			tt.Frame()
+			if b := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds; !b.Contains(top.Center()) || st.Selection().Start() != strings.LastIndex(first, "hit") {
+				t.Fatalf("button moved or missed: %v -> %v, %v", top, b, st.Selection())
+			}
+			tt.MoveTo(ui.Point{X: 100, Y: 200})
+			tt.Frame()
+			code := tt.MustAccessByRole(ui.RoleTextField, "Source").Bounds
+			panel := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds
+			r, _ := st.Rect(0)
+			y := code.Y + r.H/2
+			if panel.Y < code.Y+r.H {
+				y += code.H - float32(st.ViewportHeight())
+			}
+			if panel.Y < y && panel.Y+panel.H > y {
+				t.Fatalf("still covered by %v at %g", panel, y)
+			}
+			at := func(i int) ui.Point {
+				q, _ := st.Rect(i)
+				return ui.Point{X: code.X + q.X + 1, Y: y}
+			}
+			tt.ClickAt(at(5))
+			if st.Cursor() != 5 {
+				t.Fatalf("row zero at %v landed on %v", at(5), st.CursorPos())
+			}
+			tt.ClickAt(ui.Point{X: code.X + 15, Y: y})
+			if st.SelectedText() != first+"\n" {
+				t.Errorf("line number selected %q", st.SelectedText())
+			}
+			tt.Drag(at(4), at(9))
+			if st.SelectedText() != "alpha" {
+				t.Errorf("drag selected %q", st.SelectedText())
+			}
+			tt.ClickCount(at(1), 2)
+			if st.SelectedText() != "hit" {
+				t.Errorf("word selected %q", st.SelectedText())
+			}
+			tt.MoveTo(at(6))
+			tt.Advance(time.Second)
+			if hover != 6 {
+				t.Errorf("hover at %d", hover)
+			}
+			tt.ClickAt(ui.Point{X: code.X + r.X - 14, Y: y})
+			if folded := st.Folded(); len(folded) != 1 || folded[0] != 0 {
+				t.Errorf("folded %v", folded)
+			}
+			thumb := ui.Point{X: code.X + code.W - 5, Y: y}
+			tt.Drag(thumb, ui.Point{X: thumb.X, Y: y + 60})
+			if st.ScrollY() <= 0 {
+				t.Fatal("scrollbar did not move")
+			}
+		})
+	}
+}
+
+func TestFindNavigationWaitsForPointerRelease(t *testing.T) {
+	for _, touch := range []bool{false, true} {
+		st := editor.State{Buffer: editor.NewBuffer("hit" + strings.Repeat(" ", 50) + "hit")}
+		tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+		tt.SetLocale("en")
+		tt.MustClick("Find in code")
+		tt.Type("hit")
+		tt.Frame()
+		button := func() ui.Rect { return tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds }
+		top := button()
+		press, release := func(p ui.Point) { tt.Press(p, 0) }, tt.Release
+		if touch {
+			press, release = tt.FingerDown, tt.FingerUp
+		}
+		press(top.Center())
+		release(top.Center())
+		tt.Frame()
+		if !button().Contains(top.Center()) || st.Selection().Start() == 0 {
+			t.Fatalf("touch=%t navigation %v -> %v, selection=%v", touch, top, button(), st.Selection())
+		}
+		outside := ui.Point{X: 180, Y: 12}
+		press(outside)
+		tt.Frame()
+		if !button().Contains(top.Center()) {
+			t.Fatalf("touch=%t moved during press", touch)
+		}
+		release(outside)
+		tt.Frame()
+		if button().Contains(top.Center()) {
+			t.Fatalf("touch=%t did not move after release", touch)
+		}
 	}
 }

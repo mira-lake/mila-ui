@@ -229,6 +229,15 @@ func (c *columnCounter) count(b *editor.Buffer, pos editor.Pos) int {
 
 func renderStatus(v *view) {
 	var column columnCounter
+	// Find can select a result during layout, after native change
+	// notifications. Only the position label needs another read.
+	var shown editor.Pos
+	var moved ui.Signal[struct{}]
+	ui.AfterFrame(func() {
+		if v.find != nil && mounted[v.st] == v && ui.Untrack(v.st.CursorPos) != shown {
+			moved.Notify()
+		}
+	})
 	tok := theme.TokensOf()
 	caption := s.Of(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
 	ui.Row().
@@ -247,7 +256,9 @@ func renderStatus(v *view) {
 			ui.Spacer()
 			ui.Text(func() string {
 				v.revision()
+				moved.Get()
 				pos := v.st.CursorPos()
+				shown = pos
 				col := column.count(v.st.Buffer, pos)
 				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": col + 1})
 			}).Style(caption, s.SingleLine(true))

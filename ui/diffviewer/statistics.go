@@ -392,6 +392,8 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 			return i18n.TextFor(r.locale, "inlineStatsCopy", nil)
 		}
 		copyBtn := button.Button(copyLabel, button.Options{Icon: icons.Copy, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(blocked.Get).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
+		tokens := theme.TokensOf()
+		ui.Effect(func() { copyBtn.FocusRingOffset(-tokens.Get().Focus.Width) })
 		allow := allowAction(copyBtn, dis, func() any { return source.Peek() })
 		status := clipboard.Bind(copyBtn, func() string { return source.Peek().counts }, clipboard.Options[*receipt]{
 			Source: source, Duration: 2 * time.Second, Disabled: blocked,

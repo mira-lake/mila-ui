@@ -2,24 +2,26 @@ package diffviewer
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
 // A diff folds unchanged runs separately from the editor's own folds.
-// A separator only exists while in view. Keep the destination, never a
-// panel or separator from a previous layout, across the scroll to it.
+// A separator only exists while in view. Keep the destination across
+// the scroll and look up its separator in the new layout.
 type lineJump struct {
 	target                          editor.Pos
 	side                            editor.DiffSide
 	paneGen, oldVersion, newVersion uint64
+	find                            []*editor.FindBar
 	scroll                          float64
 	fit, ignoreWS                   bool
 	expanded, retried               bool
 }
 
-func (v *viewer) revealLine(target editor.Pos) {
+func (v *viewer) revealLine(target editor.Pos, editing bool) {
 	d := v.d
 	v.panels.jump = nil
 	if !v.canJump() {
@@ -27,24 +29,30 @@ func (v *viewer) revealLine(target editor.Pos) {
 	}
 	side := d.ActiveSide()
 	y := d.LineTop(side, target.Line)
-	// Collapsed lines all share the top of their separator. A single
-	// remaining line is always displayed by the native diff.
-	if d.LineTop(side, target.Line+1) != y && (target.Line == 0 || d.LineTop(side, target.Line-1) != y) {
+	if !v.foldedLine(side, target.Line, y) {
 		return
 	}
-	if !v.expandAt(side, y) {
-		v.showLine(y)
-		v.panels.jump = &lineJump{
-			target:     target,
-			side:       side,
-			paneGen:    v.config.Peek().paneGen,
-			scroll:     d.ScrollY(),
-			oldVersion: d.Old.Version(),
-			newVersion: d.New.Version(),
-			fit:        d.FitContent,
-			ignoreWS:   d.IgnoreWhitespace,
-		}
+	expanded := v.expandAt(side, y, editing)
+	// Go To already has a native reveal pending when the separator
+	// is mounted. An edit needs to verify its position after layout.
+	if expanded && !editing {
+		return
 	}
+	if !expanded {
+		v.showLine(y)
+	}
+	v.panels.jump = &lineJump{
+		target: target, side: side, paneGen: v.config.Peek().paneGen,
+		scroll: d.ScrollY(), oldVersion: d.Old.Version(), newVersion: d.New.Version(),
+		fit: d.FitContent, ignoreWS: d.IgnoreWhitespace, expanded: expanded,
+		find: v.panels.find.Peek(),
+	}
+}
+
+// Collapsed lines share a separator top with their preceding or
+// following neighbor. Single remaining lines are always displayed.
+func (v *viewer) foldedLine(side editor.DiffSide, line int, y float64) bool {
+	return v.d.LineTop(side, line+1) == y || line > 0 && v.d.LineTop(side, line-1) == y
 }
 
 func (v *viewer) canJump() bool {
@@ -53,7 +61,7 @@ func (v *viewer) canJump() bool {
 		!d.DraggingLines() && !d.Comparing() && !v.stage.Shown().Empty()
 }
 
-func (v *viewer) expandAt(side editor.DiffSide, y float64) bool {
+func (v *viewer) expandAt(side editor.DiffSide, y float64, keepScroll bool) bool {
 	d := v.d
 	top := v.panels.placedOrigin + y
 	for ds, sep := range v.panels.separators {
@@ -62,8 +70,14 @@ func (v *viewer) expandAt(side editor.DiffSide, y float64) bool {
 		}
 		// Native separators snap to device pixels.
 		if sep.Valid() && math.Abs(float64(sep.LayoutBounds().Y)-top) < 1 {
+			scroll := d.ScrollY()
 			v.noteExpansion(ds)
 			ds.ExpandAll()
+			// Prevent expansion from pinning the row following the gap
+			// when the pending destination owns the scroll instead.
+			if keepScroll && !d.FitContent {
+				d.SetScrollY(scroll)
+			}
 			return true
 		}
 	}
@@ -83,7 +97,10 @@ func (v *viewer) showLine(y float64) {
 func (v *viewer) finishJump() {
 	d, j := v.d, v.panels.jump
 	v.panels.jump = nil
-	if !v.canJump() || v.panels.open() || d.ScrollY() != j.scroll ||
+	// An edit can reveal a line under an already open find strip.
+	find := v.panels.find.Peek()
+	panelChanged := len(v.panels.line.Peek()) != 0 || len(find) != 0 && !slices.Equal(j.find, find)
+	if !v.canJump() || panelChanged || d.ScrollY() != j.scroll ||
 		v.config.Peek().paneGen != j.paneGen || d.FitContent != j.fit || d.IgnoreWhitespace != j.ignoreWS ||
 		d.Old.Version() != j.oldVersion || d.New.Version() != j.newVersion ||
 		d.ActiveSide() != j.side || d.CursorPos() != j.target {
@@ -91,13 +108,10 @@ func (v *viewer) finishJump() {
 	}
 	y := d.LineTop(j.side, j.target.Line)
 	if j.expanded {
-		v.showLine(y)
-	} else if v.expandAt(j.side, y) {
-		// Expansion of the first gap normally pins its next line. The
-		// pending destination owns the scroll until the next layout.
-		if !d.FitContent {
-			d.SetScrollY(j.scroll)
+		if d.FitContent || y < j.scroll || y+float64(v.panelLineHeight()) > j.scroll+d.ViewportHeight() {
+			v.showLine(y)
 		}
+	} else if v.expandAt(j.side, y, true) {
 		j.expanded = true
 		v.panels.jump = j
 	} else if !j.retried {

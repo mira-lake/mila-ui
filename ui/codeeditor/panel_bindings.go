@@ -32,9 +32,11 @@ func (v *view) resetFindScope() {
 	}
 }
 
-type findDock struct{ inset, row *ui.Signal[float32] }
+type findDock struct {
+	inset, row float32
+}
 
-func (v *view) installRenderers(frame ui.Element, dock findDock) {
+func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
@@ -197,15 +199,16 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 
 // Check the selection after native reveal and layout. Manual scrolling and
 // pointer activity in a field must not bring a previous match back into view.
-func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock) {
+func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
 	reset := func() {
-		if dock.inset.Peek() > 0 {
-			dock.inset.Set(0)
+		if dock.Peek().inset > 0 {
+			dock.Set(findDock{})
 			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd))
 		}
 	}
 	ui.OnCleanup(func() {
 		v.findRequested = false
+		v.findHold = ui.Element{}
 		reset()
 	})
 	type placement struct {
@@ -214,11 +217,20 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 		query, status string
 	}
 	var last placement
+	var pointer bool
+	mount.ObserveInput(bar, func(ev ui.InputEvent) {
+		pointer = ev.Kind == ui.InputPointerUp
+	})
 	ui.AfterFrame(func() {
 		if mounted[v.st] != v || !bar.Valid() || !v.input.Valid() {
 			return
 		}
 		requested := v.findRequested
+		if requested {
+			v.findHold = ui.Element{}
+		}
+		clicked := requested && pointer
+		pointer = false
 		v.findRequested = false
 		if v.st.FitContent {
 			reset()
@@ -228,12 +240,18 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 		view, panel := v.input.LayoutBounds(), bar.LayoutBounds()
 		panel.X -= view.X
 		panel.Y -= view.Y
-		docked := dock.inset.Peek() > 0
+		space := dock.Peek()
+		docked := space.inset > 0
 		if docked {
 			panel.Y -= float32(v.st.ViewportHeight())
 		}
 		next := placement{panel, view.H, f.Query().Peek(), f.Status().Peek()}
 		resized := panel != last.panel || view.H != last.height
+		if docked && next.query != last.query && !requested {
+			reset()
+			docked = false
+			space = findDock{}
+		}
 		if !requested && next == last || docked && !resized {
 			return
 		}
@@ -245,7 +263,8 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			if next.query == "" {
 				return
 			}
-			if n, _ := f.Matches(); n == 0 {
+			n, _ := f.Matches()
+			if n == 0 {
 				return
 			}
 		}
@@ -266,14 +285,18 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			}
 		}
 
-		// The native bar's parent spans the text viewport. Attaching to its
-		// bottom moves the panel together with the inset in the same layout.
+		// A pointer step can wrap to a hit under the button itself.
+		// Let another click land on the same button until the pointer leaves.
+		if clicked {
+			v.findHold = bar
+			return
+		}
 		if !docked {
 			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
 		}
-		changed := dock.inset.Peek() != reserve
-		dock.row.Set(start.H)
-		dock.inset.Set(reserve)
+		changed := space.inset != reserve
+		space.inset, space.row = reserve, start.H
+		dock.Set(space)
 		if delta := start.Y + start.H - (view.H - reserve); delta > 0 && (requested || bar.FocusWithin()) {
 			if changed {
 				// The shorter viewport has new scroll limits after layout.
@@ -353,8 +376,30 @@ func (v *view) bindInput(root ui.Element) {
 			v.clearMarkSnapshot()
 		}
 	})
+	// A move and a press can arrive in the same frame. Wait for
+	// release before moving a panel out from under an active gesture.
+	leavePanel := func(x, y float32) {
+		if v.findHold.Valid() {
+			wx, wy := root.LocalToWindow(x, y)
+			if !v.findHold.Bounds().Contains(ui.Point{X: wx, Y: wy}) {
+				v.findRequested = true
+				v.input.Relayout()
+			}
+		}
+	}
+	root.OnPointerMove(leavePanel)
 	var pending bool
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown, ui.InputText:
+			v.findHold = ui.Element{}
+		case ui.InputPointerDown:
+			if v.findHold.Valid() {
+				v.findRequested = false
+			}
+		case ui.InputPointerUp:
+			leavePanel(ev.X, ev.Y)
+		}
 		if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.st.ReadOnly && !v.st.Composing() {
 			v.beforeBuffer = v.st.Buffer
 			v.beforeMark = v.st.Buffer.Snapshot()

@@ -48,12 +48,18 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 	return r
 }
 
+type linePanel struct {
+	*editor.GoToLineBar
+	side editor.DiffSide
+}
+
 // Each side has its own native panel. Keep only mounted parts, including
 // while their default controls are suspended out of view.
 type panels struct {
 	host, installed panelRenderers
 	find            *ui.Signal[[]*editor.FindBar]
-	line            *ui.Signal[[]*editor.GoToLineBar]
+	findFrom        editor.DiffSide
+	line            *ui.Signal[[]linePanel]
 	blocked         *ui.Signal[bool]
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
@@ -63,12 +69,13 @@ type panels struct {
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
 	jump            *lineJump
+	afterExpansion  func()
 	editAnchor      editAnchor
 }
 
 func (p *panels) init() {
 	p.find = ui.NewSignalFunc[[]*editor.FindBar](nil, nil).OwnedWrite()
-	p.line = ui.NewSignalFunc[[]*editor.GoToLineBar](nil, nil).OwnedWrite()
+	p.line = ui.NewSignalFunc[[]linePanel](nil, nil).OwnedWrite()
 	p.blocked = ui.NewSignal(false)
 	p.epoch = ui.NewSignal(uint64(0))
 	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
@@ -98,15 +105,50 @@ func register[T comparable](list *ui.Signal[[]T], item T) {
 	})
 }
 
+// A split search belongs to the new editor even when it was opened
+// from the old pane. Only a current new match overrides that origin.
+func (v *viewer) closeFind(f *editor.FindBar) {
+	d := v.d
+	if d.Layout != editor.DiffSplit || v.panels.findFrom == editor.DiffNew || v.newMatch(f, true) {
+		f.Close()
+		// Visiting the old pane can scroll the returning insertion point
+		// off screen without moving it.
+		if d.Editable && !d.FitContent {
+			y := d.LineTop(editor.DiffNew, d.CursorPos().Line)
+			if y < d.ScrollY() || y >= d.ScrollY()+d.ViewportHeight() {
+				v.showLine(y)
+			}
+		}
+		return
+	}
+	// Cancel on the old side closes its mirrored finder. A Go To
+	// panel on that side would otherwise consume the same command.
+	for _, g := range v.panels.line.Peek() {
+		if g.side == editor.DiffOld {
+			g.Close()
+		}
+	}
+	if d.ActiveSide() == editor.DiffOld && d.Run(editor.Cancel) {
+		return
+	}
+	// The native API cannot refocus the old pane once a manual click
+	// has activated the new one. Do not leave an unrelated edit armed.
+	f.Close()
+	v.stage.Focus(ui.FocusOptions{PreventScroll: true})
+}
+
 func (v *viewer) togglePanel(cmd editor.Command) {
 	find, line := v.panels.find.Peek(), v.panels.line.Peek()
 	for _, f := range find {
-		f.Close()
+		v.closeFind(f)
+	}
+	if cmd == editor.Find && len(find) != 0 {
+		return
 	}
 	for _, g := range line {
 		g.Close()
 	}
-	if cmd == editor.Find && len(find) == 0 || cmd == editor.GoToLine && len(line) == 0 {
+	if cmd == editor.Find || len(line) == 0 {
 		v.d.Run(cmd)
 	}
 }
@@ -232,6 +274,14 @@ func (v *viewer) install() {
 		if v.panels.resetScope {
 			f.InSelection().Set(false)
 		}
+		v.panels.findFrom = d.ActiveSide()
+		// Reopening from either document focuses the existing field without
+		// mounting a new bar. Clicking the close button keeps the old origin.
+		ui.Watch(bar.FocusWithin, func(in, _ bool) {
+			if in && v.c.FocusTakesText() {
+				v.panels.findFrom = d.ActiveSide()
+			}
+		})
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {
@@ -241,7 +291,7 @@ func (v *viewer) install() {
 		v.findBar(bar, bar, f)
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
-		register(v.panels.line, g)
+		register(v.panels.line, linePanel{g, d.ActiveSide()})
 		v.independentInput(bar)
 		if line := v.panels.host.line; line != nil {
 			line(bar, g)
@@ -327,7 +377,7 @@ func (v *viewer) install() {
 func renderLineBar(v *viewer, bar ui.Element, g *editor.GoToLineBar) {
 	v.panel(bar, "codeEditorGoToLine", func() {
 		codechrome.PanelRenderer{}.GoToLineWithReveal(bar, g, func(target editor.Pos) {
-			v.revealLine(target)
+			v.revealLine(target, false)
 		})
 	})
 }
@@ -390,6 +440,11 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 			// preview or scroll can move the model before the next one.
 			r := input.LayoutBounds()
 			p.placedOrigin = float64(r.Y+r.H) - v.d.ViewportHeight() - v.d.ScrollY()
+		}
+		if p.afterExpansion != nil {
+			restore := p.afterExpansion
+			p.afterExpansion = nil
+			restore()
 		}
 		if p.jump != nil {
 			v.finishJump()

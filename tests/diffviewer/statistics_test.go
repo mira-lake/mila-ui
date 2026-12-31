@@ -787,3 +787,28 @@ func TestPartialStatsAccessibleDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestStatisticsCopyFocusClearsClip(t *testing.T) {
+	tt := tester(t, func() {
+		diffviewer.DiffStats(diffviewer.DiffCounts{Added: 1280, Deleted: 3, Status: diffviewer.StatsComplete}, diffviewer.DiffStatsOptions{Label: prop.Str("Changes"), Variant: diffviewer.StatsCompact})
+	}, 360, 220)
+	tt.SetLocale("en")
+	clickEditingTool(t, tt, "Changes")
+	tt.Frame()
+	before := tt.Image()
+	tt.Key(0, ui.KeyTab)
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	if !ok || !btn.Focused {
+		t.Fatal("copy not focused")
+	}
+	after := tt.Image()
+	b := btn.Bounds
+	x := int(b.X + b.W/2)
+	visible := false
+	for y := int(b.Y+b.H) - 4; y <= int(b.Y+b.H)+4; y++ {
+		visible = visible || before.RGBAAt(x, y) != after.RGBAAt(x, y)
+	}
+	if !visible {
+		t.Fatalf("missing bottom focus edge at %v", b)
+	}
+}

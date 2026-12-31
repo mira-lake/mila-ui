@@ -428,3 +428,26 @@ func TestNavigationTypedNilSourcesAndCallerCallbacksPreserved(t *testing.T) {
 			h.FrameRequested(), h.Timers())
 	}
 }
+
+func TestDirectoryFocusShowsBothSides(t *testing.T) {
+	var state tableofcontents.State
+	items := []tableofcontents.Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{Height: 120, OnNavigate: func(string) {}})
+	}, testkit.WithSize(220, 180))
+	h.MustFocus("First")
+	before := h.Image()
+	h.Key(0, ui.KeyDown)
+	row := directoryButton(t, h, "Second")
+	after := h.Image()
+	y := int(row.Bounds.Y + row.Bounds.H/2)
+	for _, edge := range []int{int(row.Bounds.X), int(row.Bounds.X + row.Bounds.W)} {
+		visible := false
+		for x := edge - 4; x <= edge+4; x++ {
+			visible = visible || before.RGBAAt(x, y) != after.RGBAAt(x, y)
+		}
+		if !row.Focused || !visible {
+			t.Errorf("missing focus at %d on %v", edge, row.Bounds)
+		}
+	}
+}

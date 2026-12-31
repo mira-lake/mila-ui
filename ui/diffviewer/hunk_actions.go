@@ -1,6 +1,9 @@
 package diffviewer
 
 import (
+	"math"
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -17,8 +20,9 @@ func stateLineTop(d *editor.DiffState) func(diffviewercore.Side, int) float64 {
 	return func(side diffviewercore.Side, line int) float64 { return d.LineTop(fromCoreSide(side), line) }
 }
 
-func sameHunkBarGeometry(a, b *diffviewercore.HunkBarGeometry) bool {
-	return a == b || (a != nil && b != nil && *a == *b)
+type barGeometry struct {
+	diffviewercore.HunkBarGeometry
+	splitBits uint32
 }
 
 type hunkOverlay struct {
@@ -26,7 +30,7 @@ type hunkOverlay struct {
 	observed       *editor.DiffHunkActions
 	state          diffviewercore.HunkBarState
 	target         *ui.Signal[*editor.DiffHunkActions]
-	geometry       *ui.Signal[*diffviewercore.HunkBarGeometry]
+	geometry       *ui.Signal[barGeometry]
 	grace          *overlay.LeaveGrace
 	bar            ui.Element
 	pending, hover bool
@@ -38,6 +42,7 @@ type hunkOverlay struct {
 // another placement. A stationary pointer schedules no additional frame.
 type barSample struct {
 	anchor                         *editor.DiffHunkActions
+	splitBits                      uint32
 	focused, hover, blocked, valid bool
 	top, bottom, scroll, viewport  float64
 }
@@ -47,7 +52,7 @@ func (v *viewer) sampleBar(blocked bool, a *editor.DiffHunkActions) barSample {
 	if a == nil && h.target.Peek() == nil {
 		return barSample{}
 	}
-	b := barSample{anchor: a, blocked: blocked || !d.HunkActions, hover: h.hover, focused: h.bar.Valid() && h.bar.FocusWithin(), scroll: d.ScrollY(), viewport: d.ViewportHeight()}
+	b := barSample{anchor: a, splitBits: math.Float32bits(d.SplitPercent), blocked: blocked || !d.HunkActions, hover: h.hover, focused: h.bar.Valid() && h.bar.FocusWithin(), scroll: d.ScrollY(), viewport: d.ViewportHeight()}
 	hk := h.state.Hunk
 	if a != nil {
 		hk = toCoreHunk(a.Hunk)
@@ -79,11 +84,35 @@ func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
 	})
 }
 
+// An action must not appear over the text that summoned it. Leave
+// the normal trailing placement alone when the first row has room.
+func (v *viewer) actionTop(a *editor.DiffHunkActions, g barGeometry, bar, stage ui.Size, char float32) float32 {
+	d := v.d
+	if !d.Editable || a.Hunk.NewStart >= a.Hunk.NewEnd || a.Hunk.NewStart >= d.New.LineCount() || bar.Width <= 0 || stage.Width <= 0 {
+		return g.Y
+	}
+	w := stage.Width
+	if d.Layout == editor.DiffSplit {
+		w = v.splitPanes(w, char, math.Float32frombits(g.splitBits), v.app.Get().face.Theme.ScrollbarStyle.TrackWidth).NewW
+	}
+	// Byte length conservatively covers wide glyphs in a monospace face.
+	text := d.New.Line(a.Hunk.NewStart)
+	columns := len(text) + strings.Count(text, "\t")*(max(d.TabSize, 4)-1)
+	room := diffviewercore.SideWrapWidth(w, v.gutterWidth(char, v.panelLineHeight()), char, g.RightInset, d.Indicators == editor.DiffClassic) - bar.Width
+	if float32(columns+1)*char <= room {
+		return g.Y
+	}
+	if y := float32(d.LineTop(editor.DiffNew, a.Hunk.NewEnd) - d.ScrollY()); y+bar.Height <= float32(d.ViewportHeight()) && y >= g.Y+v.panelLineHeight()-2 {
+		return y
+	}
+	return max(0, g.Y-bar.Height-2)
+}
+
 func (v *viewer) hunkBar() {
 	dir := mount.WatchDirection(v.c, v.stage)
 	h := &v.hunk
 	h.target = ui.NewSignal[*editor.DiffHunkActions](nil)
-	h.geometry = ui.NewSignalFunc(&diffviewercore.HunkBarGeometry{}, sameHunkBarGeometry)
+	h.geometry = ui.NewSignal(barGeometry{})
 	h.grace = overlay.NewLeaveGrace()
 	h.state.Clear()
 	ui.Watch(func() bool {
@@ -106,14 +135,8 @@ func (v *viewer) hunkBar() {
 		if a == nil {
 			return
 		}
-		bar := ui.Row().Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4), s.Dynamic(func() s.Attr {
-			g := h.geometry.Get()
-			y := g.Y
-			if inset := v.panels.findInset.Get(); inset > 0 {
-				y = inset + max(0, y)
-			}
-			return s.Of(s.Right(g.RightInset), s.Top(y))
-		})).KeepFocus().OnPointer(func(ui.PointerEvent) {})
+		bar := ui.Row()
+		bar.Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4)).KeepFocus().OnPointer(func(ui.PointerEvent) {})
 		// Keep the host renderer mounted. Disabling also cancels capture
 		// if the panel opens and closes before the button is released.
 		floating := func() bool { return v.panels.floating() }
@@ -147,6 +170,34 @@ func (v *viewer) hunkBar() {
 		} else {
 			v.defaultHunk(bar, a)
 		}
+		barSize, stageSize := bar.Size(), v.stage.Size()
+		char := ui.NewMemo(func() float32 {
+			v.config.Get()
+			v.app.Get()
+			v.c.Scale().Get()
+			v.c.Zoom()
+			return v.c.ShapeText("0", codechrome.EditorFontAttr(v.d.Font), 0).Width
+		})
+		bar.Style(s.Dynamic(func() s.Attr {
+			g := h.geometry.Get()
+			v.config.Get()
+			v.observed.Get()
+			size, stage := barSize.Get(), stageSize.Get()
+			if stage.Width == 0 {
+				r := v.stage.LayoutBounds()
+				stage = ui.Size{Width: r.W, Height: r.H}
+			}
+			if size.Width == 0 {
+				// Size is published after layout. Measure the mounted controls
+				// before the first frame can accept a press.
+				size.Width, size.Height = bar.MeasureWithin(stage.Width, stage.Height)
+			}
+			y := v.actionTop(a, g, size, stage, char.Get())
+			if inset := v.panels.findInset.Get(); inset > 0 {
+				y = inset + max(0, y)
+			}
+			return s.Of(s.Right(g.RightInset), s.Top(y))
+		}))
 	})
 	v.stage.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		d := v.d
@@ -255,7 +306,7 @@ func (v *viewer) syncBar() {
 		h.clear()
 		return
 	}
-	h.geometry.Set(&g)
+	h.geometry.Set(barGeometry{g, sample.splitBits})
 	if a != nil {
 		h.grace.Reset()
 		if prev := h.target.Peek(); prev == nil || prev.Index != a.Index || prev.Hunk != a.Hunk {

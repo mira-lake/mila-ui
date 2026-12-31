@@ -177,3 +177,39 @@ func TestConnectorActiveOutlines(t *testing.T) {
 		}
 	}
 }
+
+func TestHunkActionsClearNarrowEditableLine(t *testing.T) {
+	for _, drag := range []bool{false, true} {
+		percent := float32(72)
+		if drag {
+			percent = 50
+		}
+
+		common := strings.Repeat("context\n", 4)
+		d := editor.DiffState{Old: editor.NewBuffer(common + "    Timeout: 10,"), New: editor.NewBuffer(common + "    Timeout: 30,"), Editable: true, HunkActions: true, ExpandUnchanged: true, SplitPercent: percent}
+		tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 220, HideHeader: true, HideStatus: true}) }, 760, 260)
+		tt.SetLocale("en")
+		tt.Frame()
+		pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+		y := pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 4))
+		p := ui.Point{X: pane.Bounds.X + 150, Y: y + 10}
+		tt.MoveTo(p)
+		tt.Frame()
+		if drag {
+			tt.ClickAt(p)
+			from := ui.Point{X: pane.Bounds.X - .5, Y: p.Y}
+			tt.Drag(from, ui.Point{X: from.X + 170, Y: p.Y})
+			tt.Frame()
+			if d.SplitPercent < 70 {
+				t.Fatalf("split stayed at %v", d.SplitPercent)
+			}
+			pane, _ = tt.AccessByRole(ui.RoleTextField, "New text")
+		}
+		for _, label := range []string{"Revert", "Keep"} {
+			b, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !b.Bounds.Intersect(ui.Rect{X: pane.Bounds.X + 65, Y: y, W: 110, H: 20}).Empty() {
+				t.Errorf("drag=%t %s at %v over editable line at %v", drag, label, b.Bounds, y)
+			}
+		}
+	}
+}

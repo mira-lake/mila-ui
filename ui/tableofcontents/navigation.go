@@ -676,7 +676,10 @@ func mountNavigation(
 					st.rowSlots.Bind(rowKey, b)
 					slotsVer++
 					ui.OnCleanup(func() { slotsVer++ })
-					ui.Effect(func() { tokens.Get().ConfigureFocusRing(b, false) })
+					ui.Effect(func() {
+						tok := tokens.Get()
+						tok.ConfigureFocusRing(b, false).FocusRingOffset(-tok.Focus.Width)
+					})
 					if getView != nil {
 						b.Label(func() string { return getView().label })
 						ui.Effect(func() {
