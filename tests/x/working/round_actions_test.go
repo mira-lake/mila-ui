@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -98,6 +99,13 @@ func testRoundActions(t *testing.T, tc roundActionLabels, reduced bool) {
 					width, stage, before, got, base, row.Bounds(), first, second, copyBtn.Bounds(), fork.Bounds())
 			}
 		}
+		checkRestored := func(stage string) {
+			t.Helper()
+			check(stage)
+			if !bytes.Equal(rest, encodeSubImage(t, tt.Image(), outcome)) {
+				t.Fatalf("outcome was not restored after %s", stage)
+			}
+		}
 		caption := func(label string, icon ui.Rect) {
 			t.Helper()
 			check(label)
@@ -135,10 +143,7 @@ func testRoundActions(t *testing.T, tc roundActionLabels, reduced bool) {
 		tt.MoveTo(outside)
 		check("leave")
 		tt.Advance(time.Second)
-		check("leave")
-		if !bytes.Equal(rest, encodeSubImage(t, tt.Image(), outcome)) {
-			t.Fatal("outcome was not restored after pointer exit")
-		}
+		checkRestored("pointer exit")
 		tab := func(label string, icon ui.Rect) {
 			t.Helper()
 			tt.Key(0, ui.KeyTab)
@@ -151,6 +156,34 @@ func testRoundActions(t *testing.T, tc roundActionLabels, reduced bool) {
 		tab(tc.forkLabel, second)
 		tt.ClickAt(outside)
 		tt.Advance(time.Second)
-		check("blur")
+		checkRestored("blur")
+		assertStopped(t, tt)
 	}
+}
+
+func TestRoundMetricsDangerLabelCoversReading(t *testing.T) {
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		const label = "Delete reply"
+		outcome := ui.NewSignal("Completed")
+		tt := testkit.NewCanvas(t, func() {
+			working.RoundMetrics(func() working.MetricsSnapshot {
+				return working.MetricsSnapshot{Terminal: true, Outcome: outcome.Get()}
+			}, nil, working.MetricsOptions{Actions: func() {
+				button.ExpandingIconButton(label, icons.Trash(), button.Style{Size: button.Small, Variant: button.Danger})
+			}})
+		}, testkit.WithSize(160, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+		tt.Frame()
+		tt.MoveTo(tt.MustFind(label).Center())
+		tt.Advance(time.Second)
+		caption := tt.MustFind(label)
+		if caption.Intersect(tt.MustFind("Completed")).Empty() {
+			t.Fatal("expected the floating label to cover the outcome")
+		}
+		overText := encodeSubImage(t, tt.Image(), caption)
+		outcome.Set("")
+		tt.Frame()
+		if !bytes.Equal(overText, encodeSubImage(t, tt.Image(), caption)) {
+			t.Fatal("outcome showed through the danger label")
+		}
+	})
 }

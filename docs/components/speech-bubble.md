@@ -24,12 +24,12 @@ metadata and independent actions underneath. The gallery places it under
   tooltip for each state, and `IconOnly` renders a non-expanding compact icon
   button for tight `SideAction` slots while `OnToggle` handles clicks.
 
-Set `ExpandLabel: true` on the copy button beside the translation toggle in
-`Options.Actions`. On hover and keyboard focus, the button label extends over
+Set `ExpandLabel: true` on the copy button in `Options.Actions`.
+On hover and keyboard focus, the button label extends over
 the row while the icons and metadata stay in place. Labels and copy receipts
 extend toward the start of an end-aligned message. In a leading action row,
-including `working.MetricsOptions.Actions` with a translation toggle, they
-extend toward the end. Both directions mirror in RTL. The label can cover
+including `working.MetricsOptions.Actions`, they extend toward the end.
+Both directions mirror in RTL. The label can cover
 another icon without taking its clicks. If the visible row has too little
 room in that direction, a tooltip shows the full label. A standalone
 translation toggle can extend beyond a compact group up to the nearest

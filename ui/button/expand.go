@@ -344,7 +344,7 @@ func floatingCaption(b ui.Element, tokens ui.Reader[*theme.Tokens], style Style,
 						}
 						face := buttonface.ResolveActionFace(tok, fs.Variant, true, false, false, true, false)
 						return s.Of(s.Width(w), s.InsetStart(x), s.Top(r.Y), corners,
-							s.Background(face.Background), s.TextColor(face.Ink),
+							s.Background(theme.Composite(face.Background, tok.Surface.Canvas)), s.TextColor(face.Ink),
 							s.FontWeight(s.Medium), s.FontSize(buttonface.FontSize(tok, fs)))
 					})).Children(func() {
 					ui.Text(label).Style(s.SingleLine(true), s.NoShrink(true))
