@@ -554,22 +554,17 @@ func renderExecutionModelList(
 							grow = 0
 						}
 						ui.Row().Style(style.Grow(grow), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
-							// Retire the hovered anchor on keyboard navigation. Clearing
-							// the text alone leaves an empty tooltip over the candidate.
-							ui.DynamicOn(func() bool { return hot.Get() && keyboard() }, func(suppress bool) {
-								name := ui.Text(model.Label).
-									Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
-									AccessHidden(true)
-								if suppress {
-									return
+							// Keep the measured text mounted while keyboard navigation
+							// removes it from hover hit testing.
+							name := ui.Text(model.Label).
+								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
+								AccessHidden(true).IgnoreInput(func() bool { return hot.Get() && keyboard() })
+							cut := name.Truncated()
+							name.Tooltip(func() string {
+								if !cut.Get() {
+									return ""
 								}
-								cut := name.Truncated()
-								name.Tooltip(func() string {
-									if !cut.Get() {
-										return ""
-									}
-									return modelNameHint(model, providers)
-								})
+								return modelNameHint(model, providers)
 							})
 							if showFavDot {
 								ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
@@ -628,6 +623,18 @@ func renderExecutionModelList(
 						Variant:  button.Quiet,
 						Selected: prop.Flag(model.Favorite),
 					}).Style(style.MarginEnd(3), style.NoShrink(true)).KeepFocus()
+					// Only the hover anchor can ignore input. Keep the button
+					// available for clicks, Tab focus and the focused tooltip.
+					starBtn.Tooltip(func() string {
+						if starBtn.FocusVisible() {
+							return favLabel
+						}
+						return ""
+					})
+					starBtn.Children(func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Insets(0)).
+							AccessHidden(true).IgnoreInput(keyboard).Tooltip(favLabel)
+					})
 					if model.Favorite {
 						starBtn.Style(style.TextColor(amber))
 					}
