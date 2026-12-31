@@ -467,3 +467,37 @@ func TestReadOnlyKeepsReadingPosition(t *testing.T) {
 		t.Fatalf("placeholder change scrolled from %d to %d", first, got)
 	}
 }
+
+func TestStationaryPointerKeepsSlashKeyboardChoice(t *testing.T) {
+	for _, filter := range []bool{false, true} {
+		var s markdowneditor.State
+		s.SetMarkdown("")
+		tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 650)
+		focus(t, tt, "Draft")
+		tt.Type("/")
+		settleFrames(tt, 8)
+		want := "# x"
+		if filter {
+			tt.MoveTo(access(t, tt, "Heading 3").Bounds.Center())
+			tt.Frame()
+			tt.Type("list")
+			want = "- x"
+		} else {
+			point := access(t, tt, "Code block").Bounds.Center()
+			tt.Key(0, ui.KeyEscape)
+			tt.Key(0, ui.KeyBackspace)
+			settleFrames(tt, 8)
+			tt.MoveTo(point)
+			tt.Type("/")
+			settleFrames(tt, 8)
+			tt.HoldModifiers(ui.Shift)
+			tt.HoldModifiers(0)
+		}
+		settleFrames(tt, 8)
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("x")
+		if got := s.Markdown(); got != want {
+			t.Errorf("filter %v: got %q, want %q", filter, got, want)
+		}
+	}
+}

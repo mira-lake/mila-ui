@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -488,9 +489,13 @@ func (v *view) slashPanel(anchor ui.Element) {
 		Configure: func(panel ui.Element) { v.panelGuard(panel) },
 	}, func() {
 		items := v.commands
-		// A newly opened panel can appear under a stationary pointer.
-		// After the first move, keep following rows during wheel scrolling.
-		pointerMoved := false
+		// A new result list can appear under a stationary pointer.
+		// Only wheel scrolling within the same list should follow hover.
+		ctx := v.ctx()
+		mods := ui.Untrack(ctx.Modifiers)
+		var hovered *slashList
+		var last ui.Point
+		var sampled bool
 		ui.Show(func() bool { return len(items.Get().keys) == 0 }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
 				ui.Text(v.label("SlashEmpty")).Style(theme.TextRoleStyle(theme.TextCaption), s.TextColor(s.Palette.TextMuted))
@@ -541,13 +546,18 @@ func (v *view) slashPanel(anchor ui.Element) {
 			}
 			// Scrolling can move another row under a stationary pointer.
 			b.OnHover(func(in bool) {
-				if in && pointerMoved {
+				if in && hovered == items.Peek() {
 					selectItem()
 				}
 			})
-			b.OnPointerMove(func(_, _ float32) {
-				pointerMoved = true
-				selectItem()
+			b.OnPointerMove(func(x, y float32) {
+				x, y = b.LocalToWindow(x, y)
+				moved := !sampled && ctx.Modifiers() == mods || sampled && overlay.PointerMoved(x, y, last.X, last.Y, 0.001)
+				last, sampled = ui.Point{X: x, Y: y}, true
+				if moved {
+					hovered = items.Peek()
+					selectItem()
+				}
 			})
 			bindAction(v, b, func() { v.applySlash(cmd) })
 		})
