@@ -446,3 +446,27 @@ func TestStepperErrorNearbyRetryFeedback(t *testing.T) {
 		t.Fatal("nearby status tag did not localize to zh-Hans")
 	}
 }
+
+func TestStepperDotsStayLevelWhenScrollbarAppears(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Stepper-07")
+	tt := newGalleryTester(t, s.View, 1440, 900)
+	level := func() float32 {
+		t.Helper()
+		tt.Frame()
+		for _, step := range tt.AccessAll() {
+			if step.Role == ui.RoleListItem && step.Current == ui.CurrentStep {
+				return step.Bounds.Y
+			}
+		}
+		t.Fatal("current step missing")
+		return 0
+	}
+	top := level()
+	tt.Resize(1024, 900)
+	if got := level(); got != top {
+		t.Fatalf("scrollbar moved the dot row from %g to %g", top, got)
+	}
+}
