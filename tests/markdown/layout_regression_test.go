@@ -341,3 +341,28 @@ func TestTableSelectionWaitsForCaretToLeaveViewport(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkStreamingReaderTable(b *testing.B) {
+	const header = "| Title | Name | Count | Status |\n|---|---|---|---|\n"
+	const row = "| One | Two | Three | Four |\n"
+	base := header + strings.Repeat(row, 150)
+	rows := make([]string, 50)
+	for i := range rows {
+		rows[i] = base + strings.Repeat(row, i+1)
+	}
+	src := ui.NewSignal(base)
+	h := testkit.New(b, func() {
+		markdownui.Reader(nil, src.Get, markdownui.ReaderOptions{HideHeader: true, Streaming: func() bool { return true }})
+	}, testkit.WithSize(600, 300), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	for b.Loop() {
+		b.StopTimer()
+		src.Set(base)
+		h.Frame()
+		b.StartTimer()
+		for _, s := range rows {
+			src.Set(s)
+			h.Frame()
+		}
+	}
+}

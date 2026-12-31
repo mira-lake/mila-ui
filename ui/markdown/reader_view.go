@@ -390,7 +390,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	canTrackRail := m.d.retained || o.FocusRail
 	trackTargets := !m.d.inline && m.d.boundedH > 0
 	trackTables := !m.d.inline && !st.Native.ShareSelection
-	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || trackTables
+	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || trackTables && len(st.tableFit.cols) > 0
 	if !needBlock {
 		return
 	}
