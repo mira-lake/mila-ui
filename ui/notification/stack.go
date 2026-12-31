@@ -853,18 +853,13 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			}
 
 			collapsible := vp.stack == StackCollapsible
-			var padAttr s.Attr
-			var gapAttr s.Attr
-			var revAttr s.Attr
-			var animAttr s.Attr
+			padAttr := s.Padding(scrollShadowPadding)
+			gapAttr := s.Gap(stackGap)
+			revAttr := s.Reverse(collapsible && !bottom)
 			overflow := s.Overflow(s.Scroll)
-
+			var animAttr s.Attr
 			if collapsible {
-				revAttr = s.Reverse(!bottom)
-				if exp {
-					padAttr = s.Padding(scrollShadowPadding)
-					gapAttr = s.Gap(stackGap)
-				} else {
+				if !exp {
 					peekSpace := float32(n-1) * collapsiblePeekStep
 					gapAttr = s.Gap(0)
 					if bottom {
@@ -882,9 +877,6 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 					animAttr = ui.Animate(position)
 				}
 			} else {
-				padAttr = s.Padding(scrollShadowPadding)
-				gapAttr = s.Gap(stackGap)
-				revAttr = s.Reverse(false)
 				// Ease-in height keeps the scroll clip ahead of ease-out reflow and
 				// exiting cards while a notice leaves, without clipping arriving cards.
 				if !red && vp.shrinking.Get() && !vp.movingHold() {
