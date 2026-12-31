@@ -483,8 +483,10 @@ func mountCalendarMonths(
 				monthIdx := m
 				isDayGrid := ui.NewMemo(func() bool { return gridMemo.Get().showsDays(monthIdx) })
 				ui.Column().BaseStyle(calendarMonthColBase).Children(func() {
+					var sticky ui.Element
 					head := ui.Column().BaseStyle(calendarHeaderColBase)
 					if stickyHeader {
+						sticky = head
 						head.Style(
 							s.Position(s.Sticky),
 							s.Top(0),
@@ -513,9 +515,9 @@ func mountCalendarMonths(
 					})
 
 					ui.Show(isDayGrid, func() {
-						mountCalendarDayGrid(pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hover, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, &pageEpoch, pick, anchorPointer)
+						mountCalendarDayGrid(sticky, pulse, styleCache, tokens, tokenStamp, calMemo, previewMemo, hover, focusedDaySlotSig, daySlots, monthIdx, readOnlyProp, readOnlyEpoch, &pageEpoch, pick, anchorPointer)
 					}, func() {
-						buildCalendarUnits(tokens, tokenStamp, calMemo, &unitSlots[monthIdx], readOnlyProp, readOnlyEpoch, pick, anchorPointer)
+						buildCalendarUnits(sticky, tokens, tokenStamp, calMemo, &unitSlots[monthIdx], readOnlyProp, readOnlyEpoch, pick, anchorPointer)
 					})
 				})
 			})
@@ -523,7 +525,28 @@ func mountCalendarMonths(
 	})
 }
 
+// Native focus scrolling considers the full viewport, including the
+// portion covered by the sticky heading. Reveal that space above the cell.
+func bindCalendarReveal(cell, sticky ui.Element) {
+	if !sticky.Valid() {
+		return
+	}
+	cell.OnFocus(func(focused bool) {
+		if !focused || !ui.Untrack(cell.FocusVisible) {
+			return
+		}
+		r, header := cell.Bounds(), sticky.Bounds()
+		if r.H == 0 {
+			// A newly mounted grid has no bounds until the next layout.
+			cell.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End, NearestContainer: true})
+		} else if r.Y < header.Y+header.H {
+			cell.Reveal(ui.Rect{Y: -header.H, W: r.W, H: r.H + header.H})
+		}
+	})
+}
+
 func mountCalendarDayGrid(
+	sticky ui.Element,
 	pulse *choiceface.CellPulse,
 	styleCache *calendarCellStyleCache,
 	tokens ui.Reader[*theme.Tokens],
@@ -669,6 +692,7 @@ func mountCalendarDayGrid(
 							pick(g.grid.Days[slot])
 						},
 					)
+					bindCalendarReveal(cell, sticky)
 					cell.OnPointer(func(ev ui.PointerEvent) {
 						if ev.Kind == ui.PointerPress && ev.Button == 0 {
 							cell.Focus(ui.FocusOptions{NoRing: true, PreventScroll: true})

@@ -65,6 +65,7 @@ func calendarUnitRepaintStamp(tokStamp uint64, un calendarUnitSnap, foc, vis boo
 }
 
 func buildCalendarUnits(
+	sticky ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	calMemo ui.Reader[calendarViewSnap],
@@ -144,6 +145,7 @@ func buildCalendarUnits(
 						}, func(a, b calendarUnitSnap) bool { return a == b })
 
 						b := mountCalendarUnitButton(tokens, tokenStamp, selectedDisabled, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
+						bindCalendarReveal(b, sticky)
 						unitSlots[idx].Bind(b)
 					}
 				})
