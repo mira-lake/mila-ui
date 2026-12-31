@@ -159,3 +159,26 @@ func TestAnchorDeliveryAfterReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestSubmitDuringImagePlacement(t *testing.T) {
+	f := newCompletionInputTest(t)
+	files := mountAttachmentFiles(t, f)
+	var sent []composer.SubmitEvent
+	f.onSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev) }
+	click(t, f.Harness, "Message composer")
+	f.Type("check")
+	f.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, tinyTestPNG(t)))))
+	f.batch(func() { f.Key(ui.Cmd, ui.KeyV) }, func() {
+		files.FlushAsync()
+		f.Key(ui.Cmd, ui.KeyEnter)
+	})
+	if len(sent) != 0 {
+		t.Fatalf("submitted during placement: %q, %d files, %d references", sent[0].Text, len(sent[0].Attachments), len(sent[0].References))
+	}
+	f.Frame()
+	f.Frame()
+	f.Key(ui.Cmd, ui.KeyEnter)
+	if len(sent) != 1 || len(sent[0].Attachments) != 1 || len(sent[0].References) != 1 || sent[0].References[0].ID != sent[0].Attachments[0].ID {
+		t.Fatalf("submission after placement: %+v", sent)
+	}
+}
