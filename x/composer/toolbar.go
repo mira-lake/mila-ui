@@ -113,6 +113,10 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 			if len(actionsMemo.Get().items) > 0 {
 				count++
 			}
+			if f.plan && !hasPinnedPlanAction(st, actionsMemo.Get().items) {
+				count++
+				labels++
+			}
 			if o.Toolbar.Context.State != nil {
 				count++
 			}
@@ -194,12 +198,12 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 			}
 			// Keep the fold button and, where possible, a scrollable chip
 			// reserved across submissions so the picker stays in place.
-			ui.Row().Style(s.Width(func() float32 {
+			ui.Row().Style(s.MinWidth(func() float32 {
 				if gap() < toolbarCompactGap {
 					return toolbarControlHeight
 				}
 				return 2 * toolbarControlHeight
-			}), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(b.dock)
+			}), s.Grow(1), s.Align(s.Center)).Children(b.dock)
 		})
 		ui.Row().Key("trailing-group").Style(s.MinWidth(0), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			if o.TrailingToolbar != nil {

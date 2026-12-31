@@ -1166,8 +1166,8 @@ func TestSendHintSingleLineGap(t *testing.T) {
 
 func TestComposerToolbarWrapping(t *testing.T) {
 	type scenario struct {
-		width, pins                         int
-		hint, voice, attachment, menu, host bool
+		width, pins, attachments                 int
+		hint, voice, collapsed, menu, host, plan bool
 	}
 	rng := rand.New(rand.NewPCG(75, 35))
 	coin := func() bool { return rng.IntN(2) == 1 }
@@ -1175,15 +1175,18 @@ func TestComposerToolbarWrapping(t *testing.T) {
 		for _, lo := range []int{1, 2} {
 			cases := []scenario{
 				{width: 390, hint: true},
-				{width: 320, pins: 2, hint: true, voice: true, attachment: true, menu: true},
+				{width: 320, pins: 2, hint: true, voice: true, attachments: 1, menu: true},
+				{width: 320, pins: 1, hint: true, voice: true, menu: true, collapsed: true, attachments: 1},
+				{width: 345, pins: 2, hint: true, voice: true, menu: true, collapsed: true, attachments: 12},
 				{width: 360, pins: 2, voice: true, menu: true},
 				{width: 421, pins: 1, menu: true},
+				{width: 438, pins: 1, voice: true, menu: true, plan: true},
 				{width: 450, pins: 1, voice: true, menu: true},
 				{width: 450, pins: 1, voice: true, menu: true, hint: true, host: true},
 				{width: 480, pins: 1, voice: true, menu: true},
 			}
 			for _, width := range []int{320, 421, 1100, 320 + rng.IntN(781), 320 + rng.IntN(781)} {
-				cases = append(cases, scenario{width: width, pins: rng.IntN(3), hint: coin(), voice: coin(), attachment: coin(), menu: coin()})
+				cases = append(cases, scenario{width: width, pins: rng.IntN(3), hint: coin(), voice: coin(), attachments: rng.IntN(2), menu: coin()})
 			}
 			for _, tc := range cases {
 				t.Run(fmt.Sprintf("%g/%d/%d", size, lo, tc.width), func(t *testing.T) {
@@ -1196,7 +1199,9 @@ func TestComposerToolbarWrapping(t *testing.T) {
 					for _, a := range actions[:tc.pins] {
 						st.PinAction(a.ID)
 					}
-					if tc.attachment {
+					st.PlanMode = tc.plan
+					st.SetDockCollapsed(tc.collapsed)
+					for range tc.attachments {
 						st.AddPastedSnippet("text")
 					}
 					if lo == 1 {
