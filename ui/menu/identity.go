@@ -286,7 +286,7 @@ func menuHeader(
 			s.MinWidth(0),
 			s.NoShrink(true),
 			s.Padding(6, 0, 0, 0),
-			menuHeaderStyle(tokens),
+			menuStickyHeaderStyle(tokens),
 		).Children(func() {
 			ui.Row().Style(
 				s.Width(s.Fill),

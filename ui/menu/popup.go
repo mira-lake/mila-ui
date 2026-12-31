@@ -502,7 +502,7 @@ func buildPopupInternal(
 						s.MinWidth(0),
 						s.NoShrink(true),
 						s.Padding(6, 0, 0, 0),
-						menuHeaderStyle(panelTokens),
+						menuStickyHeaderStyle(panelTokens),
 					).Children(func() {
 						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(10), s.Align(s.Center)).Children(func() {
 							menuIdentityContent(panelTokens, func() MenuIdentity {
@@ -943,6 +943,10 @@ func menuHasChildren(groups []MenuGroup) bool {
 		}
 	}
 	return false
+}
+
+func menuStickySurface(tok *theme.Tokens) s.Color {
+	return tok.RestingSurface(tok.Surface.Overlay)
 }
 
 func menuSeparator() {

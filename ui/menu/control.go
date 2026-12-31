@@ -288,7 +288,7 @@ func renderSubmenuSearchBar(
 		s.Padding(8, 4, 6, 4),
 		s.Gap(4),
 		s.Align(s.Center),
-		menuHeaderStyle(tokens),
+		menuStickyHeaderStyle(tokens),
 	)
 	row.Children(func() {
 		// A native menu consumes alphanumeric keys even when the focused
