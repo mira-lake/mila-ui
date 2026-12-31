@@ -189,9 +189,12 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	effFace.Busy = readBusy
 
 	buttonface.StyleButton(b, effFace, buttonface.StyleOpts{
-		Tokens:    tokens,
-		Reduced:   reduced,
-		Locked:    readLocked,
+		Tokens:  tokens,
+		Reduced: reduced,
+		Locked:  readLocked,
+		RetainFocus: func() bool {
+			return state.Phase() == Committing || state.Phase() == Succeeded
+		},
 		TabStop:   prop.True,
 		ApplySize: true,
 		OverrideFace: func(tok *theme.Tokens, variant buttonface.Variant, selected, busy, red bool) (s.Attr, bool) {

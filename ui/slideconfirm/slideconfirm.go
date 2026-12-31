@@ -27,9 +27,11 @@ const (
 
 // Options configures a deliberate horizontal slide-to-confirm control.
 // The host owns confirmed and the underlying business action: OnConfirm runs once
-// when a slide reaches the threshold and is released, or when confirmed via keyboard
-// after arming. Reset confirmed to false after undo, failure, or to permit another
-// confirmation; Confirm never auto-resets or simulates business completion.
+// when a slide reaches the threshold and is released, or when confirmed via
+// keyboard after arming. Moving more than one track height above or below the
+// track cancels the drag. Reset confirmed to false after undo, failure, or to
+// permit another confirmation. Confirm never auto-resets or simulates business
+// completion.
 // Disable via native Element.Disabled on the returned element or an ancestor
 // container, and configure reduced motion via theme.WithReducedMotion.
 type Options struct {
@@ -72,9 +74,9 @@ type Options struct {
 // releasing sets confirmed to true and runs OnConfirm once. Releasing before
 // the threshold springs smoothly back to rest. Keyboard users step forward with
 // the logical forward arrow key or jump to the armed detent with End, then press
-// Enter or Space to confirm; Escape, blur, hiding, disabling, Busy, or pointer
-// cancel cancels an active gesture. Passing a nil confirmed signal renders
-// disabled safely.
+// Enter or Space to confirm. Moving more than one track height above or below
+// the track cancels the drag. Escape, blur, hiding, disabling, Busy, or pointer
+// cancellation ends an active gesture. A nil confirmed signal disables the control.
 func Confirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Options) ui.Element {
 	readLabel, _, _ := readers.String(label)
 	return mountSlideConfirm(confirmed, readLabel, o)

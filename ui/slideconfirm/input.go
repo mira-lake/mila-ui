@@ -290,8 +290,10 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	}
 	// Map both endpoints through the same transform so layout motion never
 	// counts as a drag, including flicks with no intermediate move.
-	start, _, ok := ctrl.track.WindowToLocal(st.grabStart.X, st.grabStart.Y)
-	if !ok || span != st.grabSpan {
+	// Allow one track height of vertical drift on either side of the rail
+	// for both the pointer and the original press. Horizontal overshoot is fine.
+	start, startY, ok := ctrl.track.WindowToLocal(st.grabStart.X, st.grabStart.Y)
+	if !ok || span != st.grabSpan || min(y, startY) < -r.H || max(y, startY) > 2*r.H {
 		st.cancelGesture()
 		return
 	}

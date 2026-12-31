@@ -275,7 +275,9 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 			}
 			return false
 		})
-		bindRecorderPress(b, func() uint8 { return uint8(readEffectiveAction()) }, peekLiveAction, dispatchAction)
+		var clicks recorderClicks
+		clicks.observe(b)
+		bindRecorderPress(b, &clicks, func() uint8 { return uint8(readEffectiveAction()) }, peekLiveAction, dispatchAction)
 
 		b.Children(func() {
 			// Passive inner acoustic breath ring painted strictly inside the fixed circle.

@@ -178,7 +178,6 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		}
 		return false
 	})
-	bindRecorderPress(b, readArmedAction, peekArmedAction, dispatchAction)
 
 	// Paint the animated circular anchor disc directly without rebuilding styles.
 	ui.Watch(d.expandAnim.Get, func(_, _ float32) {
@@ -227,6 +226,14 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		showMicSig.Set(next&(1<<0) != 0)
 		showFinishSig.Set(next&(1<<1) != 0)
 	})
+
+	// The new hit box can still cover the microphone before the check appears.
+	bindRecorderPress(b, &d.m.clicks, readArmedAction, func() uint8 {
+		if d.activeTarget && !showFinishSig.Peek() {
+			return uint8(recordercore.ActionNone)
+		}
+		return peekArmedAction()
+	}, dispatchAction)
 
 	inset := (m.GlyphBox - m.iconSize) / 2
 	b.Children(func() {

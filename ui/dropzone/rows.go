@@ -669,11 +669,13 @@ func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLea
 						return v.state != nil && v.state.core.Epoch() == pressEpoch && v.unavailableSeq == pressSeq
 					}
 				})
+				activate := v.rowClicks.Guard(btn, rowAction{itemID, retry}, func() bool {
+					return v.activateRow(itemID, retry)
+				})
 				btn.OnClick(func() {
-					if blocked() {
-						return
+					if !blocked() {
+						activate()
 					}
-					v.activateRow(itemID, retry)
 				})
 			}
 
