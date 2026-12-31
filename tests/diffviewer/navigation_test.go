@@ -872,3 +872,35 @@ func TestExpandUpKeepsFollowingChange(t *testing.T) {
 		t.Fatalf("change moved from %v to %v", before, y())
 	}
 }
+
+func TestExpandAllAtSeparatorKeepsFollowingChange(t *testing.T) {
+	ctx := strings.Repeat("context\n", 50)
+	d := editor.DiffState{Old: editor.NewBuffer("before\n" + ctx + "old"), New: editor.NewBuffer("after\n" + ctx + "new"), ScrollPastEnd: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 220}) }, 760, 340)
+	tt.SetLocale("en")
+	d.SetScrollY(d.LineTop(editor.DiffNew, 20))
+	tt.Frame()
+	y := func() float64 { return d.LineTop(editor.DiffNew, 51) - d.ScrollY() }
+	before := y()
+	clickEditingTool(t, tt, "Expand all context")
+	tt.Frame()
+	if math.Abs(y()-before) > 1 {
+		t.Fatalf("change moved from %g to %g", before, y())
+	}
+}
+
+func TestExpandUpUsesConnectorPane(t *testing.T) {
+	ctx := strings.Repeat("context\n", 50)
+	d := editor.DiffState{Old: editor.NewBuffer(strings.Repeat("removed\n", 20) + "before\n" + ctx + "old"), New: editor.NewBuffer("after\n" + ctx + "new"), Connectors: true, ExpansionLines: 10, ScrollPastEnd: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 300}) }, 760, 420)
+	tt.SetLocale("en")
+	d.SetScrollY(d.LineTop(editor.DiffOld, 23))
+	tt.Frame()
+	y := func() float64 { return d.LineTop(editor.DiffOld, 71) - d.ScrollY() }
+	before := y()
+	clickEditingTool(t, tt, "Expand up")
+	tt.Frame()
+	if math.Abs(y()-before) > 1 {
+		t.Fatalf("change moved from %g to %g", before, y())
+	}
+}

@@ -24,7 +24,7 @@ func (v *viewer) keepContext(gap *editor.DiffSeparator) {
 	scroll := d.ScrollY()
 	side, line := d.ActiveSide(), d.CursorPos().Line
 	y := d.LineTop(side, line)
-	if gap != nil || y < scroll || y >= scroll+d.ViewportHeight() || d.LineTop(side, line+1) == y {
+	if gap != nil || y < scroll || y >= scroll+d.ViewportHeight() || v.foldedLine(side, line, y) {
 		top := scroll
 		if gap != nil {
 			sep := v.panels.separators[gap].LayoutBounds()
@@ -32,7 +32,17 @@ func (v *viewer) keepContext(gap *editor.DiffSeparator) {
 		}
 		side = editor.DiffNew
 		n := d.New.LineCount()
+		if gap != nil && d.Connectors && d.Layout == editor.DiffSplit && !gap.Blank {
+			side, n = editor.DiffOld, d.Old.LineCount()
+		}
 		line = sort.Search(n, func(i int) bool { return d.LineTop(side, i) >= top })
+		// A separator is the shared top of all its hidden lines.
+		if line < n {
+			y = d.LineTop(side, line)
+			if v.foldedLine(side, line, y) {
+				line += sort.Search(n-line, func(i int) bool { return d.LineTop(side, line+i) > y })
+			}
+		}
 		if line == n {
 			return
 		}

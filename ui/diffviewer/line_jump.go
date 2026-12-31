@@ -27,9 +27,7 @@ func (v *viewer) revealLine(target editor.Pos) {
 	}
 	side := d.ActiveSide()
 	y := d.LineTop(side, target.Line)
-	// Collapsed lines all share the top of their separator. A single
-	// remaining line is always displayed by the native diff.
-	if d.LineTop(side, target.Line+1) != y && (target.Line == 0 || d.LineTop(side, target.Line-1) != y) {
+	if !v.foldedLine(side, target.Line, y) {
 		return
 	}
 	if !v.expandAt(side, y) {
@@ -45,6 +43,12 @@ func (v *viewer) revealLine(target editor.Pos) {
 			ignoreWS:   d.IgnoreWhitespace,
 		}
 	}
+}
+
+// Collapsed lines share a separator top with their preceding or
+// following neighbor. Single remaining lines are always displayed.
+func (v *viewer) foldedLine(side editor.DiffSide, line int, y float64) bool {
+	return v.d.LineTop(side, line+1) == y || line > 0 && v.d.LineTop(side, line-1) == y
 }
 
 func (v *viewer) canJump() bool {
