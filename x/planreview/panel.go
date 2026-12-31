@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	md "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -172,13 +173,20 @@ func (r *review) renderBlock(c *ui.Context, panel ui.Element, p *Plan, b *block,
 		})
 		ui.Show(func() bool { return editing() == nil && b.text.Get() != b.original }, func() {
 			button.ActionGroup().Children(func() {
+				compare, back := l.t("Edited · Compare", "已修改 · 看原文"), l.t("Back to plan", "返回计划")
 				label := func() string {
 					if comparing() {
-						return l.t("Back to plan", "返回计划")
+						return back
 					}
-					return l.t("Edited · Compare", "已修改 · 看原文")
+					return compare
 				}
-				smallAction(label, func() { expanded.Set(!ui.Untrack(comparing)) }).Key("plan-compare")
+				smallAction(label, func() { expanded.Set(!ui.Untrack(comparing)) }).Key("plan-compare").Style(theme.Style(func(t *theme.Tokens) s.Attr {
+					// Keep Restore out of the toggle's previous hit area.
+					pad, _ := buttonface.SizeSpacing(button.Mini, t)
+					font := t.Typography.Caption
+					width := max(buttonface.MeasureLabelWidth(c, t, compare, font), buttonface.MeasureLabelWidth(c, t, back, font))
+					return s.MinWidth(width + 2*(pad+theme.BorderWidthBase))
+				}))
 				if p.Phase == Ready {
 					smallAction(prop.Str(l.t("Restore", "还原")), func() {
 						if canEdit() && r.complete() {

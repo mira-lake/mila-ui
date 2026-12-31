@@ -516,3 +516,18 @@ func TestHeldDraftSave(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareKeepsRestoreAwayFromToggle(t *testing.T) {
+	f := mountReview(t)
+	f.selectBlock("First paragraph", false, "Edit block")
+	f.Type("Changed")
+	f.MustClick("Done")
+	f.SettleFrames(4)
+	compare := f.MustAccessNamed("Edited · Compare").Bounds
+	f.MustClick("Edited · Compare")
+	f.SettleFrames(4)
+	restore := f.MustAccessNamed("Restore").Bounds
+	if !restore.Intersect(compare).Empty() {
+		t.Fatalf("compare %v became restore %v", compare, restore)
+	}
+}
