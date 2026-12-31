@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/changespanel"
 )
@@ -169,18 +170,31 @@ func TestWrappedOffscreenFileFitsBeforeNextHeader(t *testing.T) {
 		{Path: "middle.go", OldText: "old\nend", NewText: strings.Repeat("wrapped words ", 12) + "\nend"},
 		{Path: "last.go", NewText: "final"},
 	}}
-	var state changespanel.State
-	state.ExpandAll(data.Files)
-	tt, _ := reviewPanel(t, &state, &data, &changespanel.Prefs{IndexClosed: true, WrapLines: true, SplitMode: changespanel.DiffSplitSideBySide}, changespanel.Options{})
-	settleNote(tt)
-	state.Scroll.ScrollTo(0, 10000)
-	settleNote(tt)
-	last, ok := tt.AccessByRole(ui.RoleButton, "last.go")
-	if !ok {
-		t.Fatal("missing next header")
-	}
-	end := findAccessLineContaining(t, tt, "end")
-	if end.Y+end.H > last.Bounds.Y {
-		t.Fatalf("wrapped end %v clipped by next file at %v", end, last.Bounds)
+	for mode, width := range map[changespanel.DiffSplitPreference]float32{changespanel.DiffSplitSideBySide: 800, changespanel.DiffSplitUnified: 300} {
+		t.Run(string(mode), func(t *testing.T) {
+			var state changespanel.State
+			state.ExpandAll(data.Files)
+			src := ui.NewSignal(&data)
+			prefs := &changespanel.Prefs{IndexClosed: true, WrapLines: true, SplitMode: mode}
+			h := testkit.New(t, func() {
+				changespanel.Panel(&state, src, changespanel.Options{Prefs: prefs})
+			}, testkit.WithSize(width, 600), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))
+			h.SetLocale("en")
+			tt := h.Tester
+			for _, size := range []float32{13, 16, 13} {
+				h.SetAppearanceOptions(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: size}})
+				settleNote(tt)
+				state.Scroll.ScrollTo(0, 10000)
+				settleNote(tt)
+				last, ok := tt.AccessByRole(ui.RoleButton, "last.go")
+				if !ok {
+					t.Fatal("missing next header")
+				}
+				end := findAccessLineContaining(t, tt, "end")
+				if gap := last.Bounds.Y - end.Y - end.H; gap < 0 || gap >= end.H {
+					t.Errorf("type %v: end %v, next header %v, gap %v", size, end, last.Bounds, gap)
+				}
+			}
+		})
 	}
 }
