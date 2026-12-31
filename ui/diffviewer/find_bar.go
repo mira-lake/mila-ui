@@ -66,7 +66,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		if bar != slot {
 			slot.Style(s.Width(s.Fill), s.MinWidth(0))
 		}
-		strip := codechrome.DiffFindBar(f, func() bool { return !v.config.Get().fit }, refocus, bindReplace, replaceAll, func() { v.closeFind(f) }, func() {
+		strip := codechrome.DiffFindBar(f, d.Layout == editor.DiffSplit, func() bool { return !v.config.Get().fit }, refocus, bindReplace, replaceAll, func() { v.closeFind(f) }, func() {
 			// The native placer owns the strip's bounds.
 			bar.Relayout()
 			v.d.Refresh()

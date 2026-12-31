@@ -370,9 +370,9 @@ func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Eleme
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
-func DiffFindBar(f *editor.FindBar, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, closeFind, relayout func()) ui.Element {
+func DiffFindBar(f *editor.FindBar, split bool, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, closeFind, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{docked: docked, relayout: relayout, replaceAll: replaceAll, closeFind: closeFind}, nil, bindReplace)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{split: split, docked: docked, relayout: relayout, replaceAll: replaceAll, closeFind: closeFind}, nil, bindReplace)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -444,6 +444,7 @@ func (p PanelRenderer) findOptionToggle(c *ui.Context, tokens ui.Reader[*theme.T
 }
 
 type findLayout struct {
+	split      bool
 	closeFind  func()
 	replaceAll func()
 	reader     bool
@@ -561,7 +562,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				return i18n.TextFor(locale, "messageNavMatches", map[string]any{"count": n})
 			}
 			key := "codeFindCount"
-			if n >= 100000 && layout.docked == nil {
+			if n >= 100000 && !layout.split {
 				key = "codeFindMore"
 			}
 			return i18n.TextFor(locale, key, map[string]any{"current": current + 1, "total": n})

@@ -418,3 +418,15 @@ func checkPeerResize(t *testing.T, action string) {
 		t.Fatalf("peer match remains hidden at %g", bottom)
 	}
 }
+
+func TestUnifiedFindShowsTruncatedCount(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer(strings.Repeat(strings.Repeat("cat ", 100)+"\n", 1001)), Layout: editor.DiffUnified}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260, Controls: true}) }, 920, 440)
+	tt.SetLocale("en")
+	clickEditingTool(t, tt, "Find in code")
+	tt.Type("cat")
+	tt.Frame()
+	if !tt.HasText("1 of 100,000+") {
+		t.Fatal(tt.Texts())
+	}
+}
