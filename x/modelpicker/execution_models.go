@@ -168,11 +168,19 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		scope := state.executionScope(provs, models, eb.providerID(), modelID, eb.o.OnToggleFavorite != nil)
 		return &modelList{slices.Clone(models), slices.Clone(provs), modelID, scope, eb.o.OnToggleFavorite != nil}
 	}, sameModelList)
+	var scroll *ui.ScrollState
+	var previous executionScope
 	opening := eb.picker
 	ui.Dynamic(func() {
 		v := list.Get()
 		clear(buttons)
 		scope := v.scope
+		// Search spans providers, so selecting a result can change the
+		// provider without changing the list under the pointer.
+		if scroll == nil || scope.Query != previous.Query || scope.Query == "" && scope.ProviderID != previous.ProviderID {
+			scroll = ui.NewScrollState()
+		}
+		previous = scope
 		rows := projectExecutionCatalog(catalog, v.models, scope)
 		queryChanged := state.Query != state.lastQuery
 		state.highlightID = highlightExecutionRow(rows, v.models, state.highlightID, v.selected, queryChanged)
@@ -184,7 +192,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		}
 		opening = false
 		highlight = ui.NewSignal(state.highlightID).OwnedWrite()
-		renderExecutionModelList(eb, panel, highlight, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
+		renderExecutionModelList(eb, panel, scroll, highlight, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
 }
 
@@ -339,6 +347,7 @@ func executionModelViewport(modelCount int, searching bool, narrow func() bool) 
 func renderExecutionModelList(
 	eb *execBinding,
 	panel ui.Element,
+	scroll *ui.ScrollState,
 	highlight *ui.Signal[string],
 	models []Model,
 	providers []Provider,
@@ -359,7 +368,7 @@ func renderExecutionModelList(
 	canStar := eb.o.OnToggleFavorite != nil && !hostDisabled
 
 	divider.Divider(divider.Options{Decorative: true})
-	executionModelViewport(len(models), scope.Query != "", narrow).
+	executionModelViewport(len(models), scope.Query != "", narrow).TrackScroll(scroll).
 		Role(ui.RoleListBox).Label(i18n.Live(eb.ctx, "composerModelLabel")).Children(func() {
 		pendingStarFocus := *focusStarID
 		*focusStarID = ""
