@@ -734,15 +734,23 @@ func TestFindStatusFollowsLocale(t *testing.T) {
 }
 
 func TestPositionTracksNewFindQuery(t *testing.T) {
-	st := editor.State{Buffer: editor.NewBuffer("message\nreturn")}
-	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
-	tt.SetLocale("en")
-	tt.MustClick("Find in code")
-	tt.Type("message")
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("return")
-	tt.Frame()
-	if !tt.HasText("Ln 2 · Col 7") {
-		t.Fatalf("cursor %v, status %v", st.CursorPos(), tt.Texts())
+	for _, custom := range []bool{false, true} {
+
+		st := editor.State{Buffer: editor.NewBuffer("message\nreturn")}
+		if custom {
+			st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+				bar.Children(func() { f.QueryInput(ui.TextInputBase(f.Query())).Element.Style(s.Width(150)) })
+			}
+		}
+		tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+		tt.SetLocale("en")
+		tt.MustClick("Find in code")
+		tt.Type("message")
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type("return")
+		tt.Frame()
+		if !tt.HasText("Ln 2 · Col 7") {
+			t.Fatalf("cursor %v, status %v", st.CursorPos(), tt.Texts())
+		}
 	}
 }
