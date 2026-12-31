@@ -352,3 +352,48 @@ func TestLinkedCardAfterChange(t *testing.T) {
 		})
 	}
 }
+
+func TestImageAnchorInteriorDeletion(t *testing.T) {
+	for name, key := range map[string]ui.Key{"backspace": ui.KeyBackspace, "delete": ui.KeyDelete} {
+		t.Run(name, func(t *testing.T) {
+			f := newCompletionInputTest(t)
+			files := mountAttachmentFiles(t, f)
+			png := makeTestPNG(t, 8, 8, color.RGBA{R: 180, A: 255})
+			row, ok := files.AddPNGBytes("view.png", png)
+			if !ok {
+				t.Fatal("missing image")
+			}
+			f.state.InsertAttachmentAnchor(row.ID, "image", row.Name, "[截图1]", "截图1", 0, 0)
+			f.Frame()
+			click(t, f.Harness, "Message composer")
+			f.Key(ui.Cmd, ui.KeyEnd)
+			f.Key(0, ui.KeyLeft)
+			f.Key(0, ui.KeyLeft)
+			before := f.state.Text
+			f.Compose("ni", 2)
+			f.Key(0, ui.KeyBackspace)
+			f.Compose("n", 1)
+			f.Key(0, ui.KeyEnter)
+			if !f.editor.Composing() || f.state.Text != before || files.Len() != 1 {
+				t.Fatal("preedit keys changed the draft")
+			}
+			f.Compose("", 0)
+			f.Key(0, key)
+			a, b := f.editor.TextSelection()
+			if a == b || f.state.Text != before || files.Len() != 1 {
+				t.Fatalf("first key left %q, selection %d..%d and %d images", f.state.Text, a, b, files.Len())
+			}
+			f.Key(0, key)
+			if strings.TrimSpace(f.state.Text) != "" || files.Len() != 0 {
+				t.Fatalf("confirmed deletion left %q and %d images", f.state.Text, files.Len())
+			}
+			f.Key(ui.Cmd, ui.KeyZ)
+			f.Frame()
+			data, ok := files.ItemData(row.ID)
+			refs := f.state.References()
+			if !ok || string(data) != string(png) || f.state.Text != before || len(refs) != 1 || refs[0].ID != row.ID {
+				t.Fatalf("undo restored %q refs=%v image=%t", f.state.Text, refs, ok)
+			}
+		})
+	}
+}
