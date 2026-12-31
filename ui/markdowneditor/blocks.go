@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
@@ -27,64 +28,158 @@ func (s *State) exportBlocks(text richtext.Text) string {
 		return text.Markdown()
 	}
 	raw := s.richSnapshotRaw[len(s.frontmatter):]
-	// Keep a second parse off the synchronous typing path for large files.
+	current := paragraphsOf(text)
+	// Keep a second full parse off the synchronous typing path for large files.
 	const maxCheckedSize = 64 << 10
-	if len(raw) > maxCheckedSize || text.Len() > maxCheckedSize {
-		return s.serializeLarge(paragraphsOf(text))
+	large := len(raw) > maxCheckedSize || text.Len() > maxCheckedSize
+	if large && text.ParagraphCount() != s.richSnapshotText.ParagraphCount() {
+		return s.serializeLarge(current)
 	}
 	if s.original == nil {
-		s.original = paragraphsOf(s.richSnapshotText)
+		s.original = sourceBlocks(raw, paragraphsOf(s.richSnapshotText))
 	}
-	current := paragraphsOf(text)
-	if candidate, ok := patchProse(raw, s.original, current); ok {
-		parsed := richtext.ParseMarkdown(candidate)
-		if slices.EqualFunc(current, paragraphsOf(parsed), sameParagraph) {
+	if candidate, ok := patchBlocks(raw, s.original, current, large); ok {
+		if large || slices.EqualFunc(current, paragraphsOf(richtext.ParseMarkdown(candidate)), sameParagraph) {
 			return candidate
 		}
+	}
+	if large {
+		return s.serializeLarge(current)
 	}
 	return text.Markdown()
 }
 
-// Only splice complete, isolated paragraphs. Parser content offsets can
-// exclude closing syntax, and one source block can own zero or many paragraphs.
-func patchProse(raw string, old, current []richtext.Paragraph) (string, bool) {
-	const gap = "\n\n"
-	rest := gap + strings.ReplaceAll(raw, "\r\n", "\n") + gap
-	var out strings.Builder
-	for i, p := range old {
-		if len(current) == 0 || current[0].Style.ID != p.Style.ID {
-			return "", false
-		}
-		// Include inserted paragraphs up to the next retained identity.
-		count := 1
-		for count < len(current) && (i+1 == len(old) || current[count].Style.ID != old[i+1].Style.ID) {
-			count++
-		}
-		part := current[:count]
-		current = current[count:]
-		if count == 1 && sameParagraph(p, part[0]) {
+// A source block may own several editor paragraphs. Pair source ranges with
+// the editor's original identities so duplicate text cannot move the splice.
+type sourceBlock struct {
+	start, end  int
+	inner, tail int
+	paragraphs  []richtext.Paragraph
+}
+
+func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
+	d := parser.New(parser.GFM | parser.ExtFootnotes)
+	d.Set(raw)
+	blocks := make([]sourceBlock, 0, len(old))
+	for i := 1; i < d.Len(); {
+		b := d.Block(i)
+		if b.Kind == parser.List {
+			// Split at items, not lists. A sibling may use another marker.
+			i++
 			continue
 		}
-		style := p.Style
-		style.ID = ""
-		if style != (richtext.ParagraphStyle{}) || len(p.Runs) == 0 {
-			return "", false
+		first := i
+		i = b.Next
+		if b.Kind == parser.ThematicBreak {
+			continue
 		}
-		before := richtext.TextOf(p).Markdown()
-		start := strings.Index(rest, gap+before+gap)
-		if start < 0 {
-			return "", false
+		start, end := b.Start, sourceBlockEnd(raw, b)
+		inner, tail := start, end
+		count := 1
+		switch {
+		case b.Kind == parser.Paragraph || b.Kind == parser.Heading:
+		case b.Kind == parser.Item && first+2 == i && d.Block(first+1).Kind == parser.Paragraph:
+			inner = d.Block(first + 1).Start
+		case b.Kind == parser.CodeBlock && b.Fenced && d.LineCount(first) > 0:
+			count = d.LineCount(first)
+			_, inner = d.Line(first, 0)
+			last, offset := d.Line(first, count-1)
+			tail = offset + len(last)
+		default:
+			count = richtext.ParseMarkdown(raw[start:end]).ParagraphCount()
 		}
-		out.WriteString(rest[:start])
-		out.WriteString(gap)
-		out.WriteString(richtext.TextOf(part...).Markdown())
-		rest = rest[start+len(gap)+len(before):]
+		if count > len(old) {
+			return nil
+		}
+		blocks = append(blocks, sourceBlock{start, end, inner, tail, old[:count]})
+		old = old[count:]
 	}
-	if len(current) != 0 || out.Len() == 0 {
+	if len(old) != 0 {
+		return nil
+	}
+	return blocks
+}
+
+// Parser offsets can stop before closing hashes, an underline, or trailing
+// empty quote lines. Include that syntax without consuming the block's EOL.
+func sourceBlockEnd(raw string, b *parser.Block) int {
+	lineEnd := func(at int) int {
+		if n := strings.IndexAny(raw[at:], "\r\n"); n >= 0 {
+			return at + n
+		}
+		return len(raw)
+	}
+	end := lineEnd(b.End)
+	if b.Kind == parser.Quote || b.Kind == parser.Heading && raw[b.Start] != '#' {
+		for end < len(raw) {
+			at := end + 1
+			if strings.HasPrefix(raw[end:], "\r\n") {
+				at++
+			}
+			next := lineEnd(at)
+			line := strings.TrimSpace(raw[at:next])
+			if b.Kind == parser.Heading {
+				if line != "" && (strings.Trim(line, "=") == "" || strings.Trim(line, "-") == "") {
+					end = next
+				}
+				break
+			}
+			if line == "" || strings.Trim(line, "> \t") != "" {
+				break
+			}
+			end = next
+		}
+	}
+	return end
+}
+
+func patchBlocks(raw string, blocks []sourceBlock, current []richtext.Paragraph, large bool) (string, bool) {
+	var out strings.Builder
+	from := 0
+	for i, block := range blocks {
+		old := block.paragraphs
+		if len(current) < len(old) || current[0].Style.ID != old[0].Style.ID {
+			return "", false
+		}
+		n := len(old)
+		for n < len(current) && (i+1 == len(blocks) || current[n].Style.ID != blocks[i+1].paragraphs[0].Style.ID) {
+			n++
+		}
+		part := current[:n]
+		current = current[n:]
+		if slices.EqualFunc(old, part, sameParagraph) {
+			continue
+		}
+		replacement := block.markdown(raw, part)
+		if large && !slices.EqualFunc(part, paragraphsOf(richtext.ParseMarkdown(replacement)), sameParagraph) {
+			return "", false
+		}
+		out.WriteString(raw[from:block.start])
+		out.WriteString(replacement)
+		from = block.end
+	}
+	if len(current) != 0 || from == 0 {
 		return "", false
 	}
-	out.WriteString(rest)
-	return out.String()[len(gap) : out.Len()-len(gap)], true
+	out.WriteString(raw[from:])
+	return out.String(), true
+}
+
+// Unchanged list structure and code fences belong to the source. Serialize
+// only the edited content, preserving the marker or the opening and closing lines.
+func (b sourceBlock) markdown(raw string, part []richtext.Paragraph) string {
+	if b.inner > b.start && b.tail <= b.end && slices.EqualFunc(b.paragraphs, part, func(a, b richtext.Paragraph) bool {
+		return a.Style == b.Style
+	}) {
+		var body string
+		if part[0].Style.CodeBlock {
+			body = richtext.TextOf(part...).String()
+		} else {
+			body = richtext.TextOf(richtext.Paragraph{Runs: part[0].Runs}).Markdown()
+		}
+		return raw[b.start:b.inner] + body + raw[b.tail:b.end]
+	}
+	return richtext.TextOf(part...).Markdown()
 }
 
 type serializedPart struct {

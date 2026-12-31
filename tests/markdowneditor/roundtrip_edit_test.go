@@ -160,3 +160,40 @@ func TestLargeMarkdownExportMatchesSerializer(t *testing.T) {
 		}
 	}
 }
+
+func TestRichEditPreservesOtherSourceBlocks(t *testing.T) {
+	const body = "---\ntitle: Sunny\n---\n\n# Notes\n\nAlpha.\n\n\n* one\n* two\n\n+ third\n+ fourth\n\n*italic* and _other_\n\n| key | value |\n|:---|---:|\n| a | b |\n\n~~~go\nx := 1\n~~~\n\nAlpha.\n"
+	for _, word := range []string{"Notes", "Alpha.", "two", "third", "x := 1"} {
+		t.Run(word, func(t *testing.T) {
+			raw := strings.ReplaceAll(body, "\n", "\r\n")
+			var s markdowneditor.State
+			s.SetMarkdown(raw)
+			d := s.Document()
+			at := strings.LastIndex(d.Text().String(), word)
+			if at < 0 {
+				t.Fatal("missing text")
+			}
+			d.SetSelection(at, at+len(word))
+			d.InsertText("Edited")
+			start := strings.LastIndex(raw, word)
+			want := raw[:start] + "Edited" + raw[start+len(word):]
+			s.SetMode(markdowneditor.ModeSource)
+			if got := s.Markdown(); got != want {
+				t.Errorf("source after edit %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestLargeRichCodeEditPreservesOtherBlocks(t *testing.T) {
+	raw := "* one\n* two\n\n~~~go\nvalue\n~~~\n\n" + strings.Repeat("_unchanged_\n\n", 5200)
+	var s markdowneditor.State
+	s.SetMarkdown(raw)
+	d := s.Document()
+	start := strings.Index(d.Text().String(), "value")
+	d.SetSelection(start, start+5)
+	d.InsertText("changed")
+	if s.Markdown() != strings.Replace(raw, "value", "changed", 1) {
+		t.Fatal("editing one code line rewrote other source blocks")
+	}
+}

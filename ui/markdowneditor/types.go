@@ -213,7 +213,7 @@ type documentModel struct {
 	richHasBareCR    bool
 	richEnding       string
 	richSnapshotText richtext.Text
-	original         []richtext.Paragraph
+	original         []sourceBlock
 	serialized       map[string]serializedPart
 	syncedRichVer    uint64
 	cachedRichVer    uint64
