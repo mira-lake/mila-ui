@@ -48,6 +48,9 @@ type rangeLayout struct {
 	part               *ui.Memo[*prosePassage]
 	diff               *ui.Memo[*inlineDiff]
 	cache              rangeCache
+
+	reviewY, reviewHeight float32
+	reviewWidth           float32
 }
 
 // ContentSize leaves the intrinsic size to the underlying text.
@@ -161,6 +164,16 @@ func (p *rangeLayout) Place(w, h float32) {
 		} else {
 			anchorH += p.followingHeight(y, anchorH, h, shown)
 		}
+	}
+	// Keep the toggle in place when the clean revision removes lines.
+	// Visibility still follows the actual run (or the deletion caret).
+	if a := p.cache.part; a != nil && a.reading && p.reviewWidth == w {
+		y, anchorH = p.reviewY, p.reviewHeight
+	} else if a != nil && a.cmp != nil && !a.dim {
+		p.reviewY, p.reviewHeight = y, anchorH
+		p.reviewWidth = w
+	} else {
+		p.reviewWidth = 0
 	}
 	p.anchor.Place(x, y, anchorW, anchorH)
 	if p.cache.hasMarkers {

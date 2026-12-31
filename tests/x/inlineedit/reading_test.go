@@ -524,3 +524,32 @@ func TestReviewClearsShortMultilineSelection(t *testing.T) {
 		t.Errorf("panel %v covers passage %v", panel, body)
 	}
 }
+
+func TestReviewPointerTargets(t *testing.T) {
+	const doc = "First line\nSecond line\nThird line\nFourth line\nKeep this."
+	for _, target := range []string{"deletion", "preview"} {
+		t.Run(target, func(t *testing.T) {
+			var s inlineedit.State
+			selectText(t, &s, doc, 0, strings.Index(doc, "Keep"))
+			resolve(t, &s, begin(t, &s), "")
+			h := testkit.New(t, func() {
+				inlineedit.View(&s, doc, inlineedit.Options{OnAccept: func(inlineedit.Change) { t.Fatal("unexpected acceptance") }})
+			}, testkit.WithSize(620, 500), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(4)
+			if target == "preview" {
+				at := h.MustAccessNamed("Read revision").Bounds.Center()
+				h.ClickAt(at)
+				h.SettleFrames(4)
+				h.MustAccessNamed("Show edits")
+				h.ClickAt(at)
+			} else {
+				h.ClickAt(ui.Point{X: 15, Y: 12})
+			}
+			h.SettleFrames(4)
+			if s.Phase() != inlineedit.Review || !h.HasText("Read revision") {
+				t.Fatalf("lost review after clicking %s", target)
+			}
+		})
+	}
+}
