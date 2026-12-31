@@ -1333,7 +1333,6 @@
   "aiTodoTaskverify": "Run regression checks",
   "entryElapsed": "Elapsed",
   "entryTotal": "Total",
-  "entryStop": "Stop",
   "entryGoal": "Goal",
   "entryTasks": "Background tasks",
   "entryJob": "Build {number}",

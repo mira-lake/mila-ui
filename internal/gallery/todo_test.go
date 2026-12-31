@@ -216,6 +216,9 @@ func TestStatusEntryControls(t *testing.T) {
 		}
 	}
 	click("Hide all")
+	if _, ok := h.AccessByRole(ui.RoleButton, "Stop"); ok {
+		t.Fatal("hiding all entries left a stop button on the status bar")
+	}
 	check(false, false, false)
 	click("Add one")
 	click("Finish one")

@@ -3,8 +3,6 @@ package todoexamples
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
@@ -26,9 +24,8 @@ func TodoList01(todoPopup *todo.State) {
 		{ID: "verify", Title: "Verify keyboard interactions", Status: todo.Pending},
 	}, nil)
 	jobs := ui.NewSignalFunc([]taskmonitor.Task{{ID: "build", Title: "Build preview", Status: taskmonitor.TaskRunning}}, nil)
-	phase := ui.NewSignal(working.ExecutionWorking)
 	working.Bar(func() working.BarData {
-		return working.BarData{Visible: true, Execution: phase.Get(), Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+		return working.BarData{Visible: true, Execution: working.ExecutionWorking, Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
 			{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "12s", Known: true},
 			{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true},
 		}}}
@@ -39,8 +36,5 @@ func TodoList01(todoPopup *todo.State) {
 			OnResume: func() { status.Set(goal.Active) }, OnCancel: clear, OnClear: clear,
 		})
 		taskmonitor.Popover(&monitor, jobs, taskmonitor.Options{HideWhenEmpty: true})
-		button.IconButton("Stop", icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet}).
-			Disabled(func() bool { return phase.Get() == working.ExecutionStopped }).
-			OnClick(func() { phase.Set(working.ExecutionStopped) })
 	}})
 }

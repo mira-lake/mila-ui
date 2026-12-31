@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/goal"
@@ -23,15 +22,15 @@ func chatCaption() style.Attr {
 }
 
 type todoDemo struct {
-	popup                         todo.State
-	completed                     int // Initial progress supplied by the gallery.
-	done                          *ui.Signal[int]
-	loading, empty, long, stopped *ui.Signal[bool]
-	target                        goal.State
-	status                        *ui.Signal[goal.Status]
-	monitor                       taskmonitor.State
-	tasks                         *ui.Signal[[]taskmonitor.Task]
-	next                          int
+	popup                todo.State
+	completed            int // Initial progress supplied by the gallery.
+	done                 *ui.Signal[int]
+	loading, empty, long *ui.Signal[bool]
+	target               goal.State
+	status               *ui.Signal[goal.Status]
+	monitor              taskmonitor.State
+	tasks                *ui.Signal[[]taskmonitor.Task]
+	next                 int
 }
 
 func (d *todoDemo) init() {
@@ -50,7 +49,6 @@ func (d *todoDemo) directory() {
 
 func (d *todoDemo) seed(status goal.Status, tasks []taskmonitor.Task) {
 	d.done = ui.NewSignal(d.completed)
-	d.stopped = ui.NewSignal(false)
 	d.status = ui.NewSignal(status)
 	d.next = len(tasks)
 	d.tasks = ui.NewSignalFunc(tasks, nil)
@@ -112,18 +110,11 @@ func (d *todoDemo) preview(_ float32) {
 		})
 		ui.Text(liveGallery("aiTodoWorkspaceBody")).Style(chatCaption())
 		working.Bar(func() working.BarData {
-			phase := working.ExecutionWorking
-			if d.stopped.Get() {
-				phase = working.ExecutionStopped
-			}
-			return working.BarData{Visible: true, Execution: phase, Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+			return working.BarData{Visible: true, Execution: working.ExecutionWorking, Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
 				{ID: working.MetricIDElapsed, Label: galleryText(c.Locale(), "entryElapsed"), Value: "12s", Known: true},
 				{ID: working.MetricIDTotal, Label: galleryText(c.Locale(), "entryTotal"), Value: "24.8k", Known: true},
 			}}}
-		}, working.BarOptions{Trailing: func() {
-			d.entries()
-			button.IconButton(liveGallery("entryStop"), icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet}).Disabled(d.stopped).OnClick(func() { d.stopped.Set(true) })
-		}})
+		}, working.BarOptions{Trailing: d.entries})
 	})
 }
 
@@ -193,7 +184,6 @@ func (d *todoDemo) reset() {
 	d.empty.Set(false)
 	d.loading.Set(false)
 	d.long.Set(false)
-	d.stopped.Set(false)
 }
 
 func (d *todoDemo) settings(ref string) {
