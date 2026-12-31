@@ -240,3 +240,24 @@ func TestActionMenuHomeClearsHeader(t *testing.T) {
 		t.Fatalf("first action %v hidden by header %v", first, header)
 	}
 }
+
+func TestMenuNavigationBeforeResizedFrame(t *testing.T) {
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{
+			{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
+		}}}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	menuClick(t, h.Tester, "Options")
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Alpha") {
+		t.Fatal("missing initial focus")
+	}
+	// Change the content size without presenting the next frame yet.
+	c.SetZoom(1.1)
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Beta") {
+		t.Fatal("navigation lost during resize")
+	}
+}

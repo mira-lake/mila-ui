@@ -270,15 +270,16 @@ type kbRevealGuard struct {
 	reveal    mount.FocusReveal
 	order     *ui.Signal[int]
 	panel     ui.Element
-	root      ui.Element
+	parent    *kbRevealGuard
+	opener    ui.Element
 	frameSize ui.Size
 	armed     bool
 	kbTarget  ui.Element
 }
 
-func attachKBRevealGuard(panel, root ui.Element, parts *ui.MenuParts) *kbRevealGuard {
+func attachKBRevealGuard(panel ui.Element, parent *kbRevealGuard, parts *ui.MenuParts) *kbRevealGuard {
 	size := ui.Current().Size()
-	g := &kbRevealGuard{panel: panel, root: root, frameSize: size.Peek(), order: ui.NewSignal(0).OwnedWrite()}
+	g := &kbRevealGuard{panel: panel, parent: parent, opener: parts.Trigger, frameSize: size.Peek(), order: ui.NewSignal(0).OwnedWrite()}
 	if !panel.Valid() {
 		return g
 	}
@@ -291,6 +292,7 @@ func attachKBRevealGuard(panel, root ui.Element, parts *ui.MenuParts) *kbRevealG
 	})
 	ui.AfterFrame(func() { g.frameSize = size.Peek(); g.armed = false; g.kbTarget = ui.Element{} })
 	panel.OnPointerMove(func(_, _ float32) {
+		g.frameSize = size.Peek()
 		g.armed = false
 		g.kbTarget = ui.Element{}
 	})
@@ -312,6 +314,17 @@ func attachKBRevealGuard(panel, root ui.Element, parts *ui.MenuParts) *kbRevealG
 		return false
 	})
 	return g
+}
+
+// Each submenu has a separate native focus tree. Only its openers can
+// regain pointer focus while the same branch remains open across a resize.
+func (g *kbRevealGuard) rehoveredOpener(size ui.Size) bool {
+	for ; g.parent != nil; g = g.parent {
+		if g.parent.frameSize != size && ui.Untrack(g.opener.Focused) && !ui.Untrack(g.opener.FocusVisible) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
@@ -351,9 +364,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 
 			return
 		}
-		// A resize can put the root opener back under a stationary pointer.
-		// Each native level only remembers keyboard navigation in its own panel.
-		if prev == 3 && cur == 0 && g.frameSize != c.Size().Peek() && g.root.Valid() && ui.Untrack(g.root.FocusWithin) && item.Valid() {
+		if prev == 3 && cur == 0 && g.rehoveredOpener(c.Size().Peek()) && item.Valid() {
 			item.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 			return
 		}

@@ -309,31 +309,46 @@ func TestMenu01SteadyFeedbackAndMenu04PlacementHeadroom(t *testing.T) {
 }
 
 func TestNestedMenuResizeKeepsKeyboardTarget(t *testing.T) {
-	s := New()
-	defer s.Close()
-	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Menu-08")
-	tt := newGalleryTester(t, s.View, 1024, 540)
-	mustClick(t, tt, menuCopy("zh-Hans", "Trigger"))
-	parent, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "Move"))
-	if !ok {
-		t.Fatal("missing submenu opener")
-	}
-	// As the window widens, the opener slides under the pointer again.
-	tt.MoveTo(ui.Point{X: parent.Bounds.X + 60, Y: parent.Bounds.Center().Y})
-	tt.Advance(time.Second)
-	for _, key := range []ui.Key{ui.KeyRight, ui.KeyEnd, ui.KeyRight, ui.KeyDown} {
-		tt.Key(0, key)
-	}
-	if !tt.Focused("Archive") {
-		t.Fatal("could not reach nested action")
-	}
-	tt.Resize(1140, 585)
-	tt.Advance(time.Second)
-	tt.Resize(1024, 540)
-	tt.Advance(time.Second)
-	tt.Key(0, ui.KeyEnter)
-	if got := s.Menus.Forms[menuIndex("menu-submenu")].Last.Peek(); got != "archive" {
-		t.Fatalf("after resize invoked %q, want archive", got)
+	for _, opener := range []string{"Move", "MoreProjects"} {
+		t.Run(opener, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Menu-08")
+			tt := newGalleryTester(t, s.View, 1024, 540)
+			mustClick(t, tt, menuCopy("zh-Hans", "Trigger"))
+			parent, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "Move"))
+			if !ok {
+				t.Fatal("missing submenu opener")
+			}
+			// As the window widens, the opener slides under the pointer again.
+			tt.MoveTo(ui.Point{X: parent.Bounds.X + 60, Y: parent.Bounds.Center().Y})
+			tt.Advance(time.Second)
+			if opener == "MoreProjects" {
+				sub, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", opener))
+				if !ok {
+					t.Fatal("missing nested opener")
+				}
+				tt.MoveTo(ui.Point{X: sub.Bounds.X + 60, Y: sub.Bounds.Center().Y})
+				tt.Advance(time.Second)
+			} else {
+				tt.Key(0, ui.KeyRight)
+				tt.Key(0, ui.KeyEnd)
+			}
+			for _, key := range []ui.Key{ui.KeyRight, ui.KeyDown} {
+				tt.Key(0, key)
+			}
+			if !tt.Focused("Archive") {
+				t.Fatal("could not reach nested action")
+			}
+			tt.Resize(1140, 585)
+			tt.Advance(time.Second)
+			tt.Resize(1024, 540)
+			tt.Advance(time.Second)
+			tt.Key(0, ui.KeyEnter)
+			if got := s.Menus.Forms[menuIndex("menu-submenu")].Last.Peek(); got != "archive" {
+				t.Fatalf("after resize invoked %q, want archive", got)
+			}
+		})
 	}
 }

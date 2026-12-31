@@ -100,7 +100,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 		placement.panel = panel
 		root.rootPanel = panel
 		root.press.drag = anchor.drag
-		root.panel(m, panel, p.session.openActions, nil, pl.Side)
+		root.panel(m, panel, nil, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
 
@@ -147,7 +147,7 @@ func (p *actionPopup) reasonWrapHeight(tok *theme.Tokens, viewportWidth float32,
 	return extra
 }
 
-func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
+func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, parent *kbRevealGuard, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
 	panel.Direction(o.dir.Peek())
 	readers.WatchInt(func() int { return int(o.dir.Get()) }, func(raw, _ int) {
 		if panel.Valid() {
@@ -158,7 +158,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	panel.MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 	p := o.popup
-	root := len(prefix) == 0
+	root := parent == nil
 	c := ui.Current()
 	viewport := c.Size()
 	var subDir ui.Reader[ui.Direction]
@@ -228,7 +228,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	if !root {
 		o.press.drag.ChildPanel(panel)
 	}
-	guard := attachKBRevealGuard(panel, o.rootPanel, m)
+	guard := attachKBRevealGuard(panel, parent, m)
 	rows := func() {
 		o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
 		if root {

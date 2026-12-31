@@ -525,7 +525,7 @@ func buildPopupInternal(
 				levelPanel ui.Element,
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
-				root bool,
+				parent *kbRevealGuard,
 				readSearchPlaceholder func() string,
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
@@ -536,11 +536,12 @@ func buildPopupInternal(
 				levelPanel ui.Element,
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
-				root bool,
+				parent *kbRevealGuard,
 				readSearchPlaceholder func() string,
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
+				root := parent == nil
 				if root {
 					nav.drag.Panel(levelPanel)
 				} else {
@@ -602,7 +603,7 @@ func buildPopupInternal(
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)
-				kbGuard := attachKBRevealGuard(levelPanel, panel, parts)
+				kbGuard := attachKBRevealGuard(levelPanel, parent, parts)
 				if root {
 					rootGuard = kbGuard
 				}
@@ -824,7 +825,7 @@ func buildPopupInternal(
 									hover.observePanel(subPanel)
 									buildLevel(
 										subParts, subPanel, restore, subTokens,
-										false, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
+										kbGuard, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
 									)
 								})
 							} else {
@@ -869,7 +870,7 @@ func buildPopupInternal(
 
 			buildLevel(
 				m, panel, func() { restorePanelFocus(c, panel) }, panelTokens,
-				true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
+				nil, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
 			)
 			menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, rootGuard)
 			if nav.navigate != nil {
