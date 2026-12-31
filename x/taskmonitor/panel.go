@@ -69,7 +69,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 				m.click(b, available, func() { st.SetFullHeight(!st.fullHeight.Peek()) })
 			})
 		})
-		m.details(st, available)
+		m.details(root, st, available)
 	})
 	mount.RestoreDisclosureFocus(st.expanded, root, trigger, readers.Func[bool](blocked))
 	root.OnKey(func(k ui.KeyEvent) bool {
@@ -82,7 +82,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 	return root
 }
 
-func (m *monitor) details(st *State, available func() bool) {
+func (m *monitor) details(root ui.Element, st *State, available func() bool) {
 	compactMaxH := uimath.FinitePositiveOr(m.CompactMaxHeight, float32(212))
 	ui.Show(st.expanded, func() {
 		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0), s.MinHeight(0), s.Overflow(s.ClipY), s.Shrink(1))
@@ -114,7 +114,7 @@ func (m *monitor) details(st *State, available func() bool) {
 						return s.Attr{}
 					}
 					return s.MaxHeight(compactMaxH)
-				})).TrackScroll(st.panelScroll).Scrollbars(true).Children(func() { m.list(false, available) })
+				})).TrackScroll(st.panelScroll).Scrollbars(true).Children(func() { m.list(root, false, available) })
 				m.footer(false, available)
 			})
 		})

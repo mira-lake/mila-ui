@@ -74,33 +74,37 @@ type taskClick struct {
 
 type taskClicks struct {
 	mount.RowClicks[taskClick]
-	pointer bool
-	stopped *taskActionTarget
-	at      ui.Point
+	holdOrder *ui.Signal[bool]
+	stopped   *ui.Signal[*taskActionTarget]
+	button    ui.Rect
 }
 
-// A stop can reorder the list and scroll the next button under a stationary
-// pointer. Keep keyboard activation and fresh pointer gestures independent.
-func (g *taskClicks) watch(list ui.Element) {
-	move := func(x, y float32) {
-		x, y = list.LocalToWindow(x, y)
-		p := ui.Point{X: x, Y: y}
-		if p != g.at {
-			g.at, g.stopped = p, nil
-		}
+func (g *taskClicks) watch(list, owner ui.Element, scroll *ui.ScrollState) {
+	g.holdOrder = ui.NewSignal(false)
+	g.stopped = ui.NewSignal[*taskActionTarget](nil)
+	release := func() {
+		g.holdOrder.Set(false)
+		g.stopped.Set(nil)
 	}
-	list.OnPointerMove(move).OnHover(func(in bool) {
+	list.OnHover(func(in bool) {
 		if !in {
-			g.stopped = nil
+			release()
 		}
 	})
-	mount.ObserveInput(list, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown, ui.InputPointerUp:
-			move(ev.X, ev.Y)
-			g.pointer = true
-		case ui.InputKeyDown:
-			g.pointer = false
+	ui.Watch(scroll.Y, func(_, _ float32) { release() })
+	mount.ObserveInput(owner, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown {
+			release()
+		}
+	})
+	// Hosts may remove a stopped task altogether. Keep replacement actions
+	// concealed until the pointer leaves the old button, even with slight jitter.
+	list.OnPointerMove(func(x, y float32) {
+		if g.stopped.Peek() != nil {
+			x, y = list.LocalToWindow(x, y)
+			if !g.button.Contains(ui.Point{X: x, Y: y}) {
+				g.stopped.Set(nil)
+			}
 		}
 	})
 }
@@ -116,6 +120,7 @@ func (k taskRowKey) String() string {
 }
 
 type taskList struct {
+	held  bool
 	order []string
 	byKey map[string]int
 	rows  []*rowData
@@ -123,8 +128,10 @@ type taskList struct {
 
 // update keeps immutable row snapshots in host order. A host can publish
 // the same backing slice after an edit, so never compare against that slice.
-func (l *taskList) update(tasks []Task) bool {
-	if len(tasks) == len(l.rows) {
+func (l *taskList) update(tasks []Task, hold bool) bool {
+	restore := l.held && !hold
+	l.held = hold
+	if !restore && len(tasks) == len(l.rows) {
 		changed := false
 		for i, t := range tasks {
 			old := l.rows[i]
@@ -145,6 +152,7 @@ func (l *taskList) update(tasks []Task) bool {
 }
 
 func (l *taskList) rebuild(tasks []Task) {
+	previous, known := l.order, l.byKey
 	l.order = make([]string, 0, len(tasks))
 	l.byKey = make(map[string]int, len(tasks))
 	l.rows = make([]*rowData, len(tasks))
@@ -154,9 +162,25 @@ func (l *taskList) rebuild(tasks []Task) {
 		l.byKey[id] = i
 		l.rows[i] = &rowData{tasks[i], target}
 	})
+	if l.held {
+		// Preserve only the positions of surviving rows. New tasks still
+		// appear in priority order after them, with all task facts live.
+		order := make([]string, 0, len(tasks))
+		for _, k := range previous {
+			if _, ok := l.byKey[k]; ok {
+				order = append(order, k)
+			}
+		}
+		for _, k := range l.order {
+			if _, ok := known[k]; !ok {
+				order = append(order, k)
+			}
+		}
+		l.order = order
+	}
 }
 
-func (m *monitor) list(pop bool, available func() bool) {
+func (m *monitor) list(owner ui.Element, pop bool, available func() bool) {
 	list := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.NoShrink(true)).Role(ui.RoleList).Label(m.title.Get)
 	if pop {
 		list.Style(s.Padding(6, 8, 8, 8))
@@ -172,8 +196,12 @@ func (m *monitor) list(pop bool, available func() bool) {
 	list.Children(func() {
 		var data taskList
 		var clicks taskClicks
-		clicks.watch(list)
-		version := readers.VersionMemo(func() bool { return data.update(m.tasks()) })
+		scroll := m.state.panelScroll
+		if pop {
+			scroll = m.state.scroll
+		}
+		clicks.watch(list, owner, scroll)
+		version := readers.VersionMemo(func() bool { return data.update(m.tasks(), clicks.holdOrder.Get()) })
 		order := readers.MemoFunc(func() []string { version.Get(); return data.order }, slices.Equal[[]string])
 		ui.Show(func() bool { return len(order.Get()) == 0 }, func() {
 			ui.Text(func() string { return m.emptyLabel() }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
@@ -206,8 +234,15 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 		}
 		return s.Of(s.Radius(t.Radius.Control), s.Background(bg), s.Hover(s.Background(t.Surface.Hover)), s.Disabled(s.Background(s.Transparent)))
 	}))
-	hover := ui.NewSignal(false).OwnedWrite()
-	row.OnHover(hover.Set)
+	over := ui.NewSignal(false).OwnedWrite()
+	row.OnHover(over.Set)
+	hover := ui.NewMemo(func() bool {
+		if !over.Get() {
+			return false
+		}
+		stopped := clicks.stopped.Get()
+		return stopped == nil || *stopped == data.Get().target
+	})
 	row.Children(func() {
 		mount.KeyedInt(func() int { return int(task().Status) }, func(raw int) {
 			m.mark(TaskStatus(raw))
@@ -326,11 +361,10 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 					if fn == nil {
 						return false
 					}
-					if a == stopTask && clicks.pointer {
-						if clicks.stopped != nil && *clicks.stopped != target {
-							return false
-						}
-						clicks.stopped = &target
+					if a == stopTask && !b.FocusVisible() {
+						clicks.button = b.Bounds()
+						clicks.stopped.Set(&target)
+						clicks.holdOrder.Set(true)
 					}
 					fn(current.ID)
 					return true
