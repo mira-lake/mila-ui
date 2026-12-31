@@ -323,3 +323,23 @@ func TestReplaceAllWithoutReportedMatches(t *testing.T) {
 		t.Fatalf("empty search expanded or edited the document: %q", d.New.String())
 	}
 }
+
+func TestReplaceAllIgnoresOldOnlyMatches(t *testing.T) {
+	prefix := "cat\n" + strings.Repeat("context\n", 15)
+	d := editor.DiffState{Old: editor.NewBuffer(prefix + "cat"), New: editor.NewBuffer(prefix + "after"), Editable: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260, Controls: true}) }, 920, 440)
+	tt.SetLocale("en")
+	clickEditingTool(t, tt, "Find in code")
+	tt.Type("cat")
+	clickEditingTool(t, tt, "Find and replace")
+	tt.Type("dog")
+	clickEditingTool(t, tt, "Previous match")
+	if !tt.HasText("1 of 1") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Frame()
+	if d.ExpandUnchanged || d.New.String() != prefix+"after" {
+		t.Fatalf("old match expanded or changed new text: %q", d.New.String())
+	}
+}

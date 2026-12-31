@@ -40,7 +40,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		}
 		// Expanding a gap changes the set of matches. Never turn a failed
 		// search into a write by exposing text that the user hasn't seen.
-		if n, _ := f.Matches(); n == 0 || f.Invalid().Peek() {
+		if !v.newMatch(f, false) {
 			return
 		}
 		last := d.New.LineCount() - 1
