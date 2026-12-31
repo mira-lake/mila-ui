@@ -154,7 +154,7 @@ type composerFrame struct {
 	armed                    int
 	armedSpan                int
 	slot                     string
-	clearance                float32
+	clearance, badgeInset    float32
 }
 
 type composerBinding struct {
@@ -170,7 +170,8 @@ type composerBinding struct {
 	nativeText    string
 	syncSelection func()
 	hovered       *ui.Signal[bool]
-	scrollInset   *ui.Signal[float32]
+	edge          *ui.Signal[editorEdge]
+	hintWidth     *ui.Memo[float32]
 	sendRevision  *ui.Signal[uint64]
 	stopGuard     pointerStopGuard
 	holdAnchors   bool
@@ -322,8 +323,24 @@ func Composer(state *State, o Options) ui.Element {
 			current:      func() bool { return alive && !st.closed && st.changes == changes },
 			frame:        ui.NewSignal[*composerFrame](nil),
 			hovered:      ui.NewSignal(false).OwnedWrite(),
-			scrollInset:  ui.NewSignal(float32(0)).OwnedWrite(),
+			edge:         ui.NewSignal(editorEdge{}).OwnedWrite(),
 			sendRevision: ui.NewSignal(uint64(0)),
+		}
+
+		if (o.queueCaption() || o.SendHint != nil) && o.OnSubmit != nil {
+			b.hintWidth = ui.NewMemo(func() float32 {
+				locale := i18n.ResolveLocaleIn(ctx)
+				style := sendHintStyle(gate.Tokens.Get())
+				measure := func(label string) float32 { return ctx.ShapeText(label, style, 0).Width }
+				width := measure(sendModeLabelFor(locale, SendModeQueue))
+				// Size for common host actions without tracking the live caption.
+				if i18n.IsChineseLocale(locale) {
+					width = max(width, measure("拒绝"))
+				} else {
+					width = max(width, measure("Decline"), measure("Reject"))
+				}
+				return max(toolbarControlHeight+2*b.sendInset(), float32(math.Ceil(float64(width)))+1)
+			})
 		}
 
 		// DynamicOn may install another composer for this state before retiring
@@ -417,9 +434,9 @@ func (b *composerBinding) observe() {
 		c.Locale()
 		return &composerFrame{
 			state: st, o: o, armed: -1, armedSpan: -1,
-			clearance: b.scrollInset.Get(),
-			paused:    b.gate.Paused != nil && b.gate.Paused.Get(),
-			files:     files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
+			badgeInset: b.edge.Get().scrollInset,
+			paused:     b.gate.Paused != nil && b.gate.Paused.Get(),
+			files:      files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
 			reduced: o.reduced,
 		}
@@ -805,7 +822,8 @@ func composerContent(shell ui.Element, b *composerBinding) {
 				f := b.frame.Peek()
 				renderAttachmentErrorRow(f.state, f.files, f.o, *f.tok)
 			})
-			b.editorRegion(shell)
+			face := b.sendFace()
+			b.editorRegion(shell, face)
 			ui.Dynamic(func() {
 				hint := commandHintMemo.Get()
 				if hint.token == "" {
@@ -813,7 +831,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 				}
 				renderLeadingCommandHint(hint, *b.frame.Peek().tok)
 			})
-			toolbar(b)
+			toolbar(b, face)
 		})
 		ui.Dynamic(func() {
 			snap := dropVeilMemo.Get()

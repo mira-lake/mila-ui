@@ -250,11 +250,13 @@ sending is disabled. A custom name hides the delivery mode badge. The
 tooltip appends the current shortcut to either name. Nil or empty restores
 the localized action name and the usual badge during streaming.
 
-Use `Options.SendHint` (`prop.Text`) for a short visual caption beside the
+Use `Options.SendHint` (`prop.Text`) for a short visual caption above the
 button. It works independently of `SendLabel` and the queue. It appears
-only for a nonempty draft that can be sent on a wide layout. Longer text
-extends to the left and truncates when space runs out. Screen readers use
-the button name. With no hint or an empty hint, the usual Queue caption
+for a nonempty draft ready to send, including on narrow layouts. The editor
+reserves a fixed margin for common hints such as Queue, Decline and Reject.
+Longer hints truncate without rewrapping the draft or moving toolbar buttons. Use
+`SendLabel` for the full action name in the tooltip and for screen readers.
+With no hint or an empty hint, the usual Queue caption
 appears only when the button uses its default name.
 
 Neither option changes delivery mode. Stop, submission progress, attachment

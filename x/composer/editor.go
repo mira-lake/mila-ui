@@ -419,12 +419,7 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 		syncDisplayProjection(state, o)
 	}
 
-	if !o.DisableExpand {
-		f.clearance += composerExpandBadgeSize + draftIndicatorGap
-	}
-	if w := draftSlotIndicatorReserveWidth(state, o, *f.tok); w > 0 {
-		f.clearance += w + draftIndicatorGap
-	}
+	b.editorClearance(f)
 	// Anchor reconciliation can retire native history during this frame.
 	f.slot = state.editorSlotKey()
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
@@ -615,6 +610,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	applyLines := func(minL, maxL int) {
 		if editor.Valid() && b.editor == editor {
 			editor.Lines(minL, maxL)
+			if b.hintWidth != nil {
+				state.Refresh()
+			}
 		}
 	}
 	state.ed.applyLineBounds = applyLines
@@ -645,6 +643,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 		return s.Of(s.Grow(grow), s.PaddingEnd(f.clearance), s.TextColor(f.tok.Text.Primary), s.PlaceholderColor(f.tok.Text.Muted), s.SelectionColor(f.tok.Selection.TextSurface))
 	}))
+	if b.hintWidth != nil {
+		// A centered caption can extend into the card padding.
+		editor.Style(s.HitSlopEnd(b.hintOutset))
+	}
 	lines := editor.TrackLines()
 	b.trackScrollbar(editor, lines)
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })

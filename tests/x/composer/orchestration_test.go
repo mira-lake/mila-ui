@@ -132,14 +132,14 @@ func TestQueueHintFollowsDraftAndKeepsSendTarget(t *testing.T) {
 		}
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "guide", Kind: "file", Name: "guide.md"})
 		h.Frame()
-		if _, ok := h.Find("Queue message"); !ok || hasHint() != (width == 760) {
+		if _, ok := h.Find("Queue message"); !ok || !hasHint() {
 			t.Fatalf("attachment-only draft at %d: %v", width, h.Texts())
 		}
 		f.state.ClearDraft()
 		h.Frame()
 		h.Type("Review notes")
 		send, ok := h.Find("Queue message")
-		if !ok || send != stop || hasHint() != (width == 760) {
+		if !ok || send != stop || !hasHint() {
 			t.Fatalf("draft at %d: stop=%v send=%v text=%v", width, stop, send, h.Texts())
 		}
 		for _, mode := range []composer.SendMode{composer.SendModeSteer, composer.SendModeInterrupt} {

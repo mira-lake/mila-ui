@@ -803,8 +803,8 @@ type Options struct {
 	// localized action name. A custom name hides the delivery mode badge.
 	// Stop, progress, preparation and Save are unchanged.
 	SendLabel prop.Text
-	// SendHint shows a short visual caption beside Send for a nonempty,
-	// submittable draft on wider layouts. Nil or empty keeps the default
+	// SendHint shows a short visual caption above Send for a nonempty,
+	// submittable draft. Long captions truncate. Nil or empty keeps the default
 	// queue caption unless SendLabel supplies a custom name.
 	SendHint prop.Text
 	// AllowEmptySubmit allows the configured submit shortcut and send button to
