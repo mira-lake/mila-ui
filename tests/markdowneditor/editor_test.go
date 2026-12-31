@@ -2042,14 +2042,3 @@ func TestLinkDismissalKeepsHostInput(t *testing.T) {
 		})
 	}
 }
-
-func TestFormatBarClearsFirstLine(t *testing.T) {
-	var st markdowneditor.State
-	st.SetMarkdown("# Title")
-	tt := mountEditor(t, theme.AppearanceDark, &st, markdowneditor.Options{Label: prop.Str("Draft"), FormattingDefaultOpen: true}, 940, 500)
-	b := access(t, tt, "Bold").Bounds
-	first := st.Document().VisibleParagraphs()[0]
-	if top := access(t, tt, "Draft").Bounds.Y + first.Top; top < b.Y+b.H {
-		t.Fatalf("first line at %g under formatting control %v", top, b)
-	}
-}

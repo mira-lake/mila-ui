@@ -45,14 +45,13 @@ func (v *view) richBody() {
 	if v.o.Frameless {
 		pad = s.Padding(theme.SpaceControl, theme.SpaceGroup)
 	}
-	// Keep the first visible line below the floating formatting controls.
-	colStyle := s.Of(pad, s.When(v.FormattingOpen, s.PaddingTop(toolbarHeight+theme.SpaceTight)))
+	colStyle := pad
 	maxW := v.o.MaxWidth
 	if maxW == 0 {
 		maxW = defaultReadingWidth
 	}
 	if maxW > 0 && maxW <= math.MaxFloat32 {
-		colStyle = s.Of(colStyle, s.MaxWidth(maxW))
+		colStyle = s.Of(pad, s.MaxWidth(maxW))
 	}
 	host.Children(func() {
 		col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), colStyle)
