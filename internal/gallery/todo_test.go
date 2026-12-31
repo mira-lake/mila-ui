@@ -232,6 +232,16 @@ func TestStatusEntryControls(t *testing.T) {
 	click("Resume")
 	click("Cancel goal")
 	check(true, false, true)
+	click("Blocked")
+	click("Goal")
+	if !h.HasText("Usage limit reached") {
+		t.Fatal("blocked goal did not explain the limit")
+	}
+	click("Resume")
+	if h.HasText("Usage limit reached") || !h.HasText("Pause") {
+		t.Fatal("resumed goal kept the blocked presentation")
+	}
+	click("Cancel goal")
 	click("Completed")
 	click("Goal")
 	click("Clear")

@@ -2077,6 +2077,7 @@
   "composerGoalLabel": "目标",
   "composerGoalStatusActive": "进行中",
   "composerGoalStatusPaused": "已暂停",
+  "composerGoalStatusBlocked": "受阻",
   "composerGoalStatusCompleted": "已完成",
   "composerGoalStatusStopped": "已中止",
   "composerGoalPause": "暂停",

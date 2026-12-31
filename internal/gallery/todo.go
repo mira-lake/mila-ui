@@ -133,6 +133,12 @@ func (d *todoDemo) entries() {
 	clear := func() { d.status.Set(goal.Inactive) }
 	goal.Popover(&d.target, goal.Options{
 		Status: d.status.Get, Title: liveGallery("aiTodoWorkspace"),
+		Summary: func() string {
+			if d.status.Get() == goal.Blocked {
+				return galleryText(c.Locale(), "entryUsageLimit")
+			}
+			return ""
+		},
 		OnPause: func() { d.status.Set(goal.Paused) }, OnResume: func() { d.status.Set(goal.Active) },
 		OnCancel: clear, OnClear: clear,
 	})
@@ -209,10 +215,15 @@ func (d *todoDemo) settings(ref string) {
 			checkbox.Checkbox(d.long, checkbox.Options{Label: liveGallery("aiTodoLong")})
 		})
 		group("entryGoal", func() {
-			for i, key := range []string{"aiTodoEmpty", "entryActive", "entryPaused", "entryCompleted", "entryStopped"} {
-				status := goal.Status(i)
+			choice := func(key string, status goal.Status) {
 				workingChoice(liveGallery(key), func() bool { return d.status.Get() == status }, func() { d.status.Set(status) })
 			}
+			choice("aiTodoEmpty", goal.Inactive)
+			choice("entryActive", goal.Active)
+			choice("entryPaused", goal.Paused)
+			choice("entryBlocked", goal.Blocked)
+			choice("entryCompleted", goal.Completed)
+			choice("entryStopped", goal.Stopped)
 		})
 		group("entryTasks", func() {
 			action("entryAdd", d.addTask)

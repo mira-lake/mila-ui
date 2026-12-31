@@ -1887,6 +1887,7 @@
   "composerGoalLabel": "Goal",
   "composerGoalStatusActive": "Active",
   "composerGoalStatusPaused": "Paused",
+  "composerGoalStatusBlocked": "Blocked",
   "composerGoalStatusCompleted": "Completed",
   "composerGoalStatusStopped": "Stopped",
   "composerGoalPause": "Pause",

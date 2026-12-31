@@ -35,6 +35,9 @@ const (
 	Completed
 	// Stopped means the goal ended before completion or was canceled.
 	Stopped
+	// Blocked means the goal cannot progress without user intervention.
+	// The host supplies the reason in Options.Summary.
+	Blocked
 )
 
 // State retains presentation state for one mounted Popover instance.
@@ -101,7 +104,7 @@ type Options struct {
 	BudgetRatio prop.Float64
 	// OnPause is invoked when the user activates the pause action while active; nil hides the button.
 	OnPause func()
-	// OnResume is invoked when the user activates the resume action while paused; nil hides the button.
+	// OnResume is invoked when the user resumes a paused or blocked goal; nil hides the button.
 	OnResume func()
 	// OnCancel is invoked when the user activates the stop/cancel action; nil hides the button.
 	OnCancel func()
@@ -124,7 +127,7 @@ func readGoalBudget(fn func() float64) float64 {
 }
 
 // Popover renders a calm, non-spinning status pill and upward control
-// popover for an active, paused, completed, or stopped /goal run. A nil state hides
+// popover for an active, paused, blocked, completed, or stopped /goal run. A nil state hides
 // the trigger. Inactive collapses Open and hides the trigger unless
 // ShowWhenInactive is set. To switch owners, wrap Popover in
 // ui.DynamicOn keyed by the active *State.
@@ -211,7 +214,7 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 		var face style.Attr
 		ink := tok.Text.Muted
 		switch status {
-		case Active:
+		case Active, Blocked:
 			face = tok.ToneInteractiveStyle(tone(), false)
 			ink = accentCol()
 		case Completed:
@@ -374,9 +377,10 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 }
 
 func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr) {
-	cancel := (status == Active || status == Paused) && o.OnCancel != nil
+	resumable := status == Paused || status == Blocked
+	cancel := (status == Active || resumable) && o.OnCancel != nil
 	pause := status == Active && o.OnPause != nil
-	resume := status == Paused && o.OnResume != nil
+	resume := resumable && o.OnResume != nil
 	clearGoal := (status == Completed || status == Stopped) && o.OnClear != nil
 	if !pause && !resume && !cancel && !clearGoal {
 		return
@@ -444,6 +448,8 @@ func goalStatusLabelIn(c *ui.Context, st Status) string {
 		return i18n.TextFor(loc, "composerGoalStatusActive", nil)
 	case Paused:
 		return i18n.TextFor(loc, "composerGoalStatusPaused", nil)
+	case Blocked:
+		return i18n.TextFor(loc, "composerGoalStatusBlocked", nil)
 	case Completed:
 		return i18n.TextFor(loc, "composerGoalStatusCompleted", nil)
 	case Stopped:
@@ -457,6 +463,8 @@ func goalStatusTone(tok theme.Tokens, st Status) theme.Tone {
 	switch st {
 	case Active:
 		return tok.Status.Info
+	case Blocked:
+		return tok.Status.Warning
 	case Completed:
 		return tok.Status.Success
 	default:

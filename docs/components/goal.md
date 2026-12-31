@@ -29,11 +29,17 @@ func View(state *goal.State, status *ui.Signal[goal.Status], pause, resume func(
 ```
 
 The trigger hides when the state is nil or the status is `goal.Inactive`
-unless `ShowWhenInactive` keeps an inactive goal visible. Pause and resume
-apply to active and paused goals respectively. Supply `OnCancel` to stop
-work and `OnClear` to remove completed or stopped goals. Omitted callbacks
-hide their buttons. The host formats `Elapsed`, `Rounds` and `Usage` and
-supplies `BudgetRatio` as a fraction from 0 to 1.
+unless `ShowWhenInactive` keeps an inactive goal visible. Use `goal.Paused`
+for a deliberate pause. Use `goal.Blocked` when the goal needs user action
+to proceed, such as after reaching a usage or budget limit. The trigger and
+status label use the warning tone. Supply the reason in `Summary` and update
+it when the goal resumes.
+
+Supply `OnPause` for active goals, `OnResume` for paused or blocked goals,
+`OnCancel` for any of these three states and `OnClear` for completed or
+stopped goals. Omitted callbacks hide their buttons. The host formats
+`Elapsed`, `Rounds` and `Usage` and supplies `BudgetRatio` as a fraction
+from 0 to 1. The ratio alone does not change the goal status.
 
 Use `state.SetOpen(true)` to open the panel and `state.Dismiss()` to close
 it for reuse. Call `state.Refresh()` after writing `Open` directly.

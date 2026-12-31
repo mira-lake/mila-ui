@@ -8469,6 +8469,7 @@ pkg x/filepanel
 
 pkg x/goal
   const Active Status = 1
+  const Blocked Status = 5
   const Completed Status = 3
   const Inactive Status = 0
   const Paused Status = 2

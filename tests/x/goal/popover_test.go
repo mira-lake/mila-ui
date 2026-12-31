@@ -154,6 +154,78 @@ func TestGoalPhaseChangeDuringPress(t *testing.T) {
 	}
 }
 
+func TestBlockedGoal(t *testing.T) {
+	var state goal.State
+	status := ui.NewSignal(goal.Active)
+	const reason = "Usage limit reached"
+	h := testkit.NewDeferred(t, func() {
+		goal.Popover(&state, goal.Options{
+			Status: status.Get, Title: prop.Str("Review"),
+			Summary: func() string {
+				if status.Get() == goal.Blocked {
+					return reason
+				}
+				return ""
+			},
+			BudgetRatio: testkit.Fixed(1.0),
+			OnPause:     func() { status.Set(goal.Paused) },
+			OnResume:    func() { status.Set(goal.Active) },
+			OnCancel:    func() { status.Set(goal.Inactive) },
+		})
+	}, 640, 480)
+	trigger := h.MustAccessByRole(ui.RoleButton, "Goal")
+	if !strings.Contains(trigger.Description, "Active · Review") {
+		t.Fatalf("budget overrode host status: %q", trigger.Description)
+	}
+	status.Set(goal.Blocked)
+	h.SettleFrames(16)
+	got := h.MustAccessByRole(ui.RoleButton, "Goal")
+	if got.ID != trigger.ID || got.Bounds != trigger.Bounds || !strings.Contains(got.Description, "Blocked · Review") {
+		t.Fatalf("blocked trigger: %d %v %q", got.ID, got.Bounds, got.Description)
+	}
+	h.MustHover("Goal")
+	h.Advance(time.Second)
+	if !h.HasText("Goal · Blocked · Review") {
+		t.Fatalf("missing blocked tooltip: %q", h.Texts())
+	}
+	h.MustClick("Goal")
+	if !h.HasText("Blocked") || !h.HasText(reason) || !h.HasText("100%") || h.HasText("Pause") {
+		t.Fatalf("blocked panel: %q", h.Texts())
+	}
+	testkit.AssertButtonOrder(t, ui.LeftToRight, h.MustFind("Cancel goal"), h.MustFind("Resume"))
+	h.MustClick("Resume")
+	if status.Peek() != goal.Active || !h.HasText("Pause") || h.HasText(reason) {
+		t.Fatalf("after resume: %q", h.Texts())
+	}
+	status.Set(goal.Blocked)
+	h.Frame()
+	// Both phases expose Resume. A press must belong to just one phase.
+	p := h.MustFind("Resume").Center()
+	h.Press(p, 0)
+	status.Set(goal.Paused)
+	h.Release(p)
+	if status.Peek() != goal.Paused {
+		t.Fatal("stale resume crossed phases")
+	}
+	status.Set(goal.Blocked)
+	h.Frame()
+	h.MustClick("Cancel goal")
+	if state.Open || status.Peek() != goal.Inactive {
+		t.Fatal("blocked goal did not cancel")
+	}
+}
+
+func TestBlockedGoalWithoutActions(t *testing.T) {
+	var state goal.State
+	h := testkit.NewDeferred(t, func() {
+		goal.Popover(&state, goal.Options{Status: testkit.Fixed(goal.Blocked)})
+	}, 640, 480)
+	h.MustClick("Goal")
+	if !h.HasText("Blocked") || h.HasText("Resume") || h.HasText("Cancel goal") {
+		t.Fatalf("read-only goal exposed actions: %q", h.Texts())
+	}
+}
+
 func TestGoalKeyboardAfterPause(t *testing.T) {
 	var state goal.State
 	status := ui.NewSignal(goal.Active)
@@ -291,25 +363,31 @@ func TestGoalStatusKeepsTriggerAndTransitions(t *testing.T) {
 		return sum
 	}
 	before := sample()
-	status.Set(goal.Paused)
-	h.SettleFrames(3)
-	mid := sample()
-	h.SettleFrames(16)
-	after := sample()
-	if h.MustAccessByRole(ui.RoleButton, "Goal").ID != first.ID {
-		t.Fatal("status replaced the trigger")
-	}
-	for i := range mid {
-		if mid[i] == before[i] || mid[i] == after[i] {
-			t.Fatalf("abrupt status change %v -> %v -> %v", before, mid, after)
+	for _, next := range []goal.Status{goal.Paused, goal.Blocked} {
+		h.SetReduceMotion(false)
+		status.Set(next)
+		h.SettleFrames(3)
+		mid := sample()
+		h.SettleFrames(16)
+		after := sample()
+		if h.MustAccessByRole(ui.RoleButton, "Goal").ID != first.ID {
+			t.Fatal("status replaced the trigger")
 		}
-	}
-	h.AssertIdle()
-	h.SetReduceMotion(true)
-	status.Set(goal.Active)
-	h.Frame()
-	if sample() != before {
-		t.Fatal("reduced motion did not snap to active")
+		for i := range mid {
+			if mid[i] == before[i] || mid[i] == after[i] {
+				t.Fatalf("abrupt status change %v -> %v -> %v", before, mid, after)
+			}
+		}
+		if next == goal.Blocked && !h.AreaHasColor(first.Bounds, h.Tokens().Peek().Status.Warning.Text, 3) {
+			t.Fatal("blocked goal missing warning icon")
+		}
+		h.AssertIdle()
+		h.SetReduceMotion(true)
+		status.Set(goal.Active)
+		h.Frame()
+		if sample() != before {
+			t.Fatal("reduced motion did not snap to active")
+		}
 	}
 }
 

@@ -3905,6 +3905,8 @@
   "entryJob": "构建任务 {number}",
   "entryActive": "进行中",
   "entryPaused": "暂停",
+  "entryBlocked": "受阻",
+  "entryUsageLimit": "已达到用量上限",
   "entryCompleted": "完成",
   "entryStopped": "停止",
   "entryAdd": "添加一个",

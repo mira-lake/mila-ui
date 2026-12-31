@@ -21,7 +21,8 @@ Show a long-running goal in a compact status pill with an upward popover.
 
 - Keep one zero-ready `goal.State` per mounted popover. Key siblings with `.Key(...)`. Use `ui.DynamicOn` to switch owners.
 - Use `State.SetOpen` for programmatic changes. Call `State.Refresh()` after writing `Open` directly. `State.Dismiss()` closes the popover for reuse.
-- Supply a live `Status` getter returning `goal.Inactive`, `goal.Active`, `goal.Paused`, `goal.Completed` or `goal.Stopped`. The host handles `OnPause`, `OnResume`, `OnCancel` and `OnClear`.
+- Supply a live `Status` getter returning `goal.Inactive`, `goal.Active`, `goal.Paused`, `goal.Blocked`, `goal.Completed` or `goal.Stopped`. The host handles `OnPause`, `OnResume`, `OnCancel` and `OnClear`.
+- Use `goal.Blocked` when progress requires user action. Explain the reason in `Summary`. Blocked goals use a warning tone and offer the same `OnResume` and `OnCancel` actions as paused goals.
 
 ## Key Contracts & Pitfalls
 

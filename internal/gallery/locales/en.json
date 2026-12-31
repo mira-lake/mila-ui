@@ -1339,6 +1339,8 @@
   "entryJob": "Build {number}",
   "entryActive": "In progress",
   "entryPaused": "Paused",
+  "entryBlocked": "Blocked",
+  "entryUsageLimit": "Usage limit reached",
   "entryCompleted": "Completed",
   "entryStopped": "Stopped",
   "entryAdd": "Add one",
