@@ -64,44 +64,21 @@ type ToolbarOptions struct {
 	Context ContextOptions
 }
 
-type toolbarActionSnap struct {
-	items []ToolbarAction
-}
-
-func sameToolbarActionSnap(a, b *toolbarActionSnap) bool {
-	if len(a.items) != len(b.items) {
-		return false
-	}
-	for i := range a.items {
-		if a.items[i] != b.items[i] {
-			return false
-		}
-	}
-	return true
-}
+type toolbarActionSnap struct{ items []ToolbarAction }
 
 type toolbarTools struct {
-	tok                                       *theme.Tokens
-	status                                    Status
-	narrow, disabled, readOnly, reduced, plan bool
-	mode                                      SendMode
-	locale                                    string
-	pins                                      []string
-	actions                                   *toolbarActionSnap
+	*toolbarControls
+	tok    *theme.Tokens
+	status Status
+	plan   bool
+	mode   SendMode
+	pins   []string
 }
 
 func sameToolbarTools(a, b *toolbarTools) bool {
-	return a.tok == b.tok &&
-		a.status == b.status &&
-		a.narrow == b.narrow &&
-		a.disabled == b.disabled &&
-		a.readOnly == b.readOnly &&
-		a.reduced == b.reduced &&
-		a.plan == b.plan &&
-		a.mode == b.mode &&
-		a.locale == b.locale &&
-		a.actions == b.actions &&
-		slices.Equal(a.pins, b.pins)
+	return a.toolbarControls == b.toolbarControls &&
+		a.tok == b.tok && a.status == b.status && a.plan == b.plan &&
+		a.mode == b.mode && slices.Equal(a.pins, b.pins)
 }
 
 type toolbarControls struct {
@@ -115,16 +92,7 @@ type escapeStopSnap struct {
 	armedAt time.Time
 }
 
-func sameToolbarControls(a, b *toolbarControls) bool {
-	return a.narrow == b.narrow &&
-		a.disabled == b.disabled &&
-		a.readOnly == b.readOnly &&
-		a.reduced == b.reduced &&
-		a.locale == b.locale &&
-		a.actions == b.actions
-}
-
-func toolbar(b *composerBinding) {
+func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 	st := b.state
 	o := b.o
 	view := func() *composerFrame { return b.frame.Get() }
@@ -134,67 +102,13 @@ func toolbar(b *composerBinding) {
 		}
 		return 6
 	}
-	row := ui.Row().Key("toolbar")
-	compact := b.narrow
-	leadingSize, trailingSize := s.MinWidth(0), s.NoShrink(true)
-	queueCaption := o.Orchestration.Enabled && o.SendModeVisibility == SendModeHidden
-	face := b.sendFace(queueCaption)
-	var hintWidth *ui.Memo[float32]
-	if (queueCaption || o.SendHint != nil) && o.OnSubmit != nil {
-		hintWidth = ui.NewMemo(func() float32 {
-			if b.narrow.Get() {
-				return 0
-			}
-			text := face.Get().sendHint
-			if text == "" && queueCaption {
-				// Preserve the default slot when the draft clears or Save replaces Send.
-				text = sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue)
-			}
-			return b.ctx.ShapeText(text, sendHintStyle(b.gate.Tokens.Get()), 0).Width
-		})
-		// Use compact controls when the hint leaves a narrow toolbar.
-		// Let longer model names ellipsize before they displace pinned actions.
-		compact = ui.NewMemo(func() bool {
-			if b.narrow.Get() {
-				return true
-			}
-			available := row.Size().Get().Width - gap() - hintWidth.Get()
-			return available <= composerNarrowThreshold
-		})
-		leadingSize = s.MinWidth(s.MaxContent)
-		trailingSize = s.MinWidth(0)
-	}
-
 	actionsMemo := readers.MemoFunc(func() *toolbarActionSnap {
-		src := readToolbarActions(o.Toolbar)
-		if len(src) == 0 {
-			return &toolbarActionSnap{}
-		}
-		cp := make([]ToolbarAction, len(src))
-		copy(cp, src)
-		return &toolbarActionSnap{items: cp}
-	}, sameToolbarActionSnap)
-	keyMemo := readers.MemoFunc(func() *toolbarTools {
-		f := view()
-		value := toolbarTools{
-			tok:      f.tok,
-			status:   f.o.status,
-			narrow:   compact.Get(),
-			disabled: f.o.disabled,
-			readOnly: f.o.readOnly,
-			reduced:  f.reduced,
-			plan:     f.plan,
-			mode:     st.SendMode,
-			locale:   b.ctx.Locale(),
-			pins:     slices.Clone(st.PinnedActions),
-			actions:  actionsMemo.Get(),
-		}
-		return &value
-	}, sameToolbarTools)
+		return &toolbarActionSnap{items: slices.Clone(readToolbarActions(o.Toolbar))}
+	}, func(a, b *toolbarActionSnap) bool { return slices.Equal(a.items, b.items) })
 	// Keep the open menu mounted as the palette changes.
 	controlKeyMemo := readers.MemoFunc(func() *toolbarControls {
 		f := view()
-		value := toolbarControls{
+		return &toolbarControls{
 			narrow:   f.narrow,
 			disabled: f.o.disabled,
 			readOnly: f.o.readOnly,
@@ -202,10 +116,24 @@ func toolbar(b *composerBinding) {
 			locale:   b.ctx.Locale(),
 			actions:  actionsMemo.Get(),
 		}
-		return &value
-	}, sameToolbarControls)
+	}, func(a, b *toolbarControls) bool { return *a == *b })
+	keyMemo := readers.MemoFunc(func() *toolbarTools {
+		f := view()
+		return &toolbarTools{
+			toolbarControls: controlKeyMemo.Get(),
+			tok:             f.tok,
+			status:          f.o.status,
+			plan:            f.plan,
+			mode:            st.SendMode,
+			pins:            slices.Clone(st.PinnedActions),
+		}
+	}, sameToolbarTools)
+	row := ui.Row().Key("toolbar")
+	if b.hintWidth != nil {
+		row.Style(s.PaddingEnd(b.sendInset))
+	}
 	row.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
-		ui.Row().Key("leading-group").Style(leadingSize, s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("leading-group").Style(s.MinWidth(s.MaxContent), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			mount.Keyed(controlKeyMemo.Get, func(k *toolbarControls) {
 				f := b.frame.Peek()
 				renderPlusMenu(f.state, f.o, b.gate.Tokens, k.actions.items, k.reduced)
@@ -223,22 +151,18 @@ func toolbar(b *composerBinding) {
 					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale, k.actions.items)
 				}
 			})
-			if hintWidth != nil {
-				// Keep room for the fold button and a scrollable chip even when
-				// a submission clears the last attachment.
-				ui.Row().Style(s.Width(2*toolbarControlHeight), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(func() { b.dock() })
-			} else {
-				b.dock()
-			}
+			// Keep room for the fold button and a scrollable chip even when
+			// a submission clears the last attachment.
+			ui.Row().Style(s.Width(2*toolbarControlHeight), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(b.dock)
 		})
-		ui.Row().Key("trailing-group").Style(trailingSize, s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("trailing-group").Style(s.MinWidth(0), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			if o.TrailingToolbar != nil {
 				o.TrailingToolbar()
 			}
 			ui.Show(func() bool { return o.Toolbar.Execution.HasChoices() }, func() {
 				opts := o.Toolbar.Execution
 				when := opts.CompactTrigger
-				opts.CompactTrigger = func() bool { return compact.Get() || prop.ReadBool(when) }
+				opts.CompactTrigger = func() bool { return b.narrow.Get() || prop.ReadBool(when) }
 				modelpicker.Picker(&st.tray.execState, opts).
 					Disabled(func() bool { f := view(); return f.o.disabled || f.o.readOnly })
 			})
@@ -253,9 +177,6 @@ func toolbar(b *composerBinding) {
 			})
 			if o.Voice.Enabled {
 				renderVoiceButton(b)
-			}
-			if hintWidth != nil {
-				b.sendHint(hintWidth, face)
 			}
 			ui.Show(func() bool { return view().checkout }, func() {
 				label := ui.NewMemo(func() string {
@@ -575,11 +496,11 @@ func (b *composerBinding) captureSend() func() bool {
 	}
 }
 
-func sendHintStyle(tok *theme.Tokens) s.Attr {
-	return s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
+func (o Options) queueCaption() bool {
+	return o.Orchestration.Enabled && o.SendModeVisibility == SendModeHidden
 }
 
-func (b *composerBinding) sendFace(queueCaption bool) ui.Reader[*sendFace] {
+func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 	c := ui.Current()
 	return readers.MemoFunc(func() *sendFace {
 		f := b.frame.Get()
@@ -608,9 +529,9 @@ func (b *composerBinding) sendFace(queueCaption bool) ui.Reader[*sendFace] {
 			}
 			canSend := !out.disabled && o.OnSubmit != nil
 			out.showModeBadge = canSend && o.status == StatusStreaming && out.sendLabel == ""
-			if canSend && !f.narrow {
+			if canSend {
 				out.sendHint = prop.ReadText(o.SendHint)
-				if out.sendHint == "" && queueCaption && out.showModeBadge && mode == SendModeQueue {
+				if out.sendHint == "" && o.queueCaption() && out.showModeBadge && mode == SendModeQueue {
 					out.sendHint = sendModeLabelFor(i18n.ResolveLocaleIn(c), mode)
 				}
 			}
@@ -620,17 +541,6 @@ func (b *composerBinding) sendFace(queueCaption bool) ui.Reader[*sendFace] {
 		}
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
-}
-
-// The button owns the spoken label. Let the caption shrink before Send moves.
-func (b *composerBinding) sendHint(width *ui.Memo[float32], face ui.Reader[*sendFace]) {
-	ui.Show(func() bool { return !b.narrow.Get() }, func() {
-		ui.Text(func() string { return face.Get().sendHint }).AccessHidden(true).IgnoreInput(true).
-			Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1), s.TextAlign(s.End), s.Dynamic(func() s.Attr {
-				tok := b.gate.Tokens.Get()
-				return s.Of(sendHintStyle(tok), s.Width(width.Get()), s.TextColor(tok.Text.Muted))
-			}))
-	})
 }
 
 func (b *composerBinding) send(face ui.Reader[*sendFace]) {

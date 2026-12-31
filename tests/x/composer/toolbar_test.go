@@ -2,7 +2,9 @@ package composer_test
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -608,7 +610,7 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 				check := func(send string, armed bool) {
 					t.Helper()
 					checkPosition(send)
-					if got := slices.Contains(h.Texts(), tc.queue); got != (send == tc.enqueue && width != 334) {
+					if got := slices.Contains(h.Texts(), tc.queue); got != (send == tc.enqueue) {
 						t.Errorf("%s: queue hint visible=%v", send, got)
 					}
 					if hint, ok := h.AccessByRole(ui.RoleStatus, tc.escape); ok != armed {
@@ -824,7 +826,7 @@ func TestSendLabelFollowsAction(t *testing.T) {
 					t.Errorf("send %q: got %q at %v, expected shortcut and bounds %v", name, b.Description, b.Bounds, start)
 				}
 				for _, text := range []string{"Queue", "排队", "Decline"} {
-					if slices.Contains(h.Texts(), text) != (text == hint && width == 760) {
+					if slices.Contains(h.Texts(), text) != (text == hint) {
 						t.Fatalf("queue hint %q, want %q at width %g: %v", text, hint, width, h.Texts())
 					}
 				}
@@ -908,8 +910,12 @@ func TestSendHintWithoutQueue(t *testing.T) {
 	hint.Set("Decline")
 	h.Frame()
 	long := h.MustFind("Decline")
-	if long.X >= short.X || long.X+long.W != short.X+short.W || long.X+long.W > button.X || h.MustFind("Send") != button {
-		t.Fatalf("hint should expand left: %v -> %v beside %v", short, long, button)
+	if long != short || long.Y+long.H > button.Y || long.Center().X != button.Center().X || h.MustFind("Send") != button {
+		t.Fatalf("hint should stay above Send: %v -> %v over %v", short, long, button)
+	}
+	h.ClickAt(ui.Point{X: long.X + long.W - 1, Y: long.Center().Y})
+	if !h.Focused("Message composer") {
+		t.Fatal("clicking the outer edge of the hint missed the editor")
 	}
 	if _, ok := h.AccessNamed("Decline"); ok {
 		t.Fatal("screen reader would repeat the visual hint")
@@ -922,7 +928,7 @@ func TestSendHintWithoutQueue(t *testing.T) {
 	blocked.Set(false)
 	hint.Set("A very long hint that needs to be truncated before it can crowd out the composer controls or shift the send button")
 	h.Frame()
-	if box := h.MustFind(hint.Peek()); box.X < 0 || box.X+box.W > button.X || h.MustFind("Send") != button {
+	if box := h.MustFind(hint.Peek()); box != short || h.MustFind("Send") != button {
 		t.Fatalf("oversized hint %v moved or obscured the send button at %v", box, button)
 	}
 }
@@ -1012,4 +1018,107 @@ func TestImmediateDeliveryMenu(t *testing.T) {
 		t.Fatalf("immediate delivery selected %v", f.state.SendMode)
 	}
 	h.MustAccessByRole(ui.RoleButton, "立即发送")
+}
+
+func TestSendHintEditorClearance(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	hint := ui.NewSignal("")
+	h := testkit.NewToolbar(t, 390, 480, false, func() {
+		composer.Composer(st, composer.Options{
+			MinLines: 1, MaxLines: 3,
+			Toolbar:  composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{{ID: "web", Label: "Web", Icon: icons.Globe()}})},
+			SendHint: hint.Get, SendModeVisibility: composer.SendModeHidden,
+			Voice:    composer.VoiceOptions{Enabled: true, OnStart: func() {}},
+			OnSubmit: func(composer.SubmitEvent) {},
+		})
+	})
+	h.SetLocale("en")
+	rng := rand.New(rand.NewPCG(42, 19))
+	toolbar := func() [3]ui.Rect {
+		return [3]ui.Rect{h.MustFind("More actions"), h.MustFind("Start recording"), h.MustFind("Send")}
+	}
+	for i := range 24 {
+		if i == 12 {
+			st.SelectDraftSlot(1)
+		}
+		width := []float32{390, 1100, float32(390 + rng.IntN(710))}[rng.IntN(3)]
+		h.Resize(width, 480)
+		st.SetSendMode(composer.SendMode(rng.IntN(3)))
+		n := []int{1, 2, 9}[rng.IntN(3)]
+		draft := strings.Repeat("notes\n", n-1) + strings.Repeat("m", 1+rng.IntN(int(width/12)))
+		st.ReplaceDraft(draft)
+		hint.Set("")
+		h.Advance(time.Second)
+		before, editor := toolbar(), h.MustFind("Message composer")
+		hint.Set([]string{"拒绝", "Queue", "Send for review"}[rng.IntN(3)])
+		h.Advance(time.Second)
+		box := h.MustFind(hint.Peek())
+		expand := h.MustFind("Expand composer")
+		slots, _ := h.Find("Draft box 2/2")
+		if toolbar() != before || h.MustFind("Message composer") != editor {
+			t.Fatalf("hint %v displaced editor or toolbar at width %g", box, width)
+		}
+		if !editor.Contains(box.Center()) || !box.Intersect(expand).Empty() || !box.Intersect(slots).Empty() ||
+			n > 3 && box.X+box.W > editor.X+editor.W-8 {
+			t.Fatalf("hint %v conflicts with editor %v, expand %v, slots %v or scrollbar", box, editor, expand, slots)
+		}
+		h.ClickAt(box.Center())
+		if caret, ok := h.TextCaret(); !ok || caret.X+caret.W > box.X || st.Expanded {
+			t.Fatalf("clicking hint %v should place the caret at the end of a clear line, got %v", box, caret)
+		}
+	}
+}
+
+func TestSendHintFitsCommonActions(t *testing.T) {
+	for _, tc := range []struct {
+		locale, send, expand string
+		hints                []string
+	}{
+		{"en", "Send", "Expand composer", []string{"Queue", "Decline", "Reject"}},
+		{"zh-Hans", "发送", "展开输入框", []string{"排队", "拒绝"}},
+	} {
+		for _, size := range []float32{14, theme.BaseSizeMax} {
+			t.Run(fmt.Sprintf("%s/%g", tc.locale, size), func(t *testing.T) {
+				st := composer.NewState()
+				t.Cleanup(st.Close)
+				hint := ui.NewSignal("")
+				app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: size}})
+				var ctx *ui.Context
+				var card ui.Element
+				h := testkit.NewDeferred(t, func() {
+					ctx = ui.Current()
+					theme.AdoptAppearance(app)
+					card = composer.Composer(st, composer.Options{SendHint: hint.Get, MaxLines: 2, OnSubmit: func(composer.SubmitEvent) {}})
+				}, 390, 360, testkit.WithReduceMotion(true))
+				h.SetLocale(tc.locale)
+				for i, draft := range []string{"first\nsecond", strings.Repeat("notes ", 100)} {
+					st.ReplaceDraft(draft)
+					h.Frame()
+					h.Frame()
+					send, expand := h.MustFind(tc.send), h.MustFind(tc.expand)
+					var initial ui.Rect
+					for _, label := range tc.hints {
+						hint.Set(label)
+						h.Frame()
+						box := h.MustFind(label)
+						if initial.Empty() {
+							initial = box
+						}
+						typ := app.Tokens().Typography
+						needed := ctx.ShapeText(label, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Micro)), 0).Width
+						if box.W < needed || box != initial || box.X+box.W > card.Bounds().X+card.Bounds().W-4 ||
+							i == 0 && box.Center().X != send.Center().X || i == 1 && box.X+box.W > expand.X+expand.W ||
+							!box.Intersect(expand).Empty() || send != h.MustFind(tc.send) {
+							t.Fatalf("%q needs %g, got %v in %v above %v beside %v", label, needed, box, card.Bounds(), send, expand)
+						}
+						h.ClickAt(box.Center())
+						if caret, ok := h.TextCaret(); !ok || caret.X+caret.W > box.X {
+							t.Fatalf("%q at %v overlaps the line ending at %v", label, box, caret)
+						}
+					}
+				}
+			})
+		}
+	}
 }

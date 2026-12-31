@@ -25,7 +25,7 @@ type draftIndicatorSnap struct {
 	locale      string
 }
 
-func (b *composerBinding) editorRegion(shell ui.Element) {
+func (b *composerBinding) editorRegion(shell ui.Element, face ui.Reader[*sendFace]) {
 	view := func() *composerFrame { return b.frame.Get() }
 	target := func() float32 {
 		if view().expanded {
@@ -67,8 +67,12 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		wrap.Children(func() {
 			mount.KeyedString(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
 		})
+		if b.hintWidth != nil {
+			b.sendHint(face)
+		}
+		inset := readers.Func[float32](func() float32 { return view().badgeInset })
 		if !b.o.DisableExpand {
-			b.expandButton()
+			b.expandButton(inset)
 		}
 		draftIndicatorMemo := readers.MemoFunc(func() draftIndicatorSnap {
 			f := view()
@@ -102,7 +106,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 				return
 			}
 			f := b.frame.Peek()
-			renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, b.scrollInset, f.reduced)
+			renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, inset, f.reduced)
 		})
 	})
 	ui.Watch(extent.Get, func(v, prev float32) {
@@ -121,23 +125,87 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 	})
 }
 
+type editorEdge struct {
+	scrollInset float32
+	short       bool
+}
+
 func (b *composerBinding) trackScrollbar(editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
 	// The native vertical thumb is 6 DIP wide and inset 2 DIP from
 	// the physical right edge. Leave another 4 DIP before the badges.
-	readers.WatchFloat32(func() float32 {
+	readers.WatchFunc(func() editorEdge {
 		height := editor.Size().Get().Height
+		var edge editorEdge
 		if !b.gate.RTL.Get() && height > 0 && lines.Get().Height() > height+0.5 {
-			return 12
+			edge.scrollInset = 12
 		}
-		return 0
-	}, func(inset, _ float32) {
+		edge.short = b.hintWidth != nil && height < composerExpandBadgeSize+b.gate.Tokens.Get().Typography.Micro*theme.LineHeightCaption
+		return edge
+	}, func(inset, _ editorEdge) {
 		if b.editor == editor {
-			b.scrollInset.Set(inset)
+			b.edge.Set(inset)
 		}
+	}, func(a, b editorEdge) bool { return a == b })
+}
+
+func (b *composerBinding) editorClearance(f *composerFrame) {
+	f.clearance = f.badgeInset
+	if !f.o.DisableExpand {
+		f.clearance += composerExpandBadgeSize + draftIndicatorGap
+	}
+	if b.hintWidth != nil {
+		w := b.hintWidth.Peek()
+		short := b.edge.Peek().short
+		if short {
+			f.badgeInset += w
+		}
+		// Reserve both columns at a one-line minimum so wrapping cannot
+		// toggle the editor between one and two lines.
+		if lo, _ := b.liveLineBounds(); lo == 1 || short {
+			f.clearance += w
+		} else {
+			f.clearance = max(f.clearance, f.badgeInset+w)
+		}
+	}
+	if w := draftSlotIndicatorReserveWidth(f.state, f.o, *f.tok); w > 0 {
+		f.clearance += w + draftIndicatorGap
+	}
+}
+
+func sendHintStyle(tok *theme.Tokens) s.Attr {
+	return s.Of(tok.Typography.Attr(theme.TextCaption), s.FontSize(tok.Typography.Micro), s.LetterSpacing(0))
+}
+
+// Keep the same trailing margin for all languages, including narrow cards.
+func (b *composerBinding) sendInset() float32 {
+	if b.narrow.Get() {
+		return 4
+	}
+	return 0
+}
+
+func (b *composerBinding) hintOutset() float32 {
+	return (b.hintWidth.Get()-toolbarControlHeight)/2 - b.sendInset()
+}
+
+func (b *composerBinding) sendHint(face ui.Reader[*sendFace]) {
+	ui.Show(func() bool { return face.Get().sendHint != "" }, func() {
+		fade := ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}})
+		ui.Text(func() string { return face.Get().sendHint }).AccessHidden(true).IgnoreInput(true).
+			Style(s.Position(s.Absolute), s.Bottom(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center),
+				s.When(func() bool { return !b.frame.Get().reduced }, s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), fade),
+				s.Dynamic(func() s.Attr {
+					tok := b.gate.Tokens.Get()
+					w, inset := b.hintWidth.Get(), b.edge.Get().scrollInset
+					if inset == 0 {
+						inset = -b.hintOutset()
+					}
+					return s.Of(sendHintStyle(tok), s.Width(w), s.InsetEnd(inset), s.TextColor(tok.Text.Muted))
+				}))
 	})
 }
 
-func (b *composerBinding) expandButton() {
+func (b *composerBinding) expandButton(inset ui.Reader[float32]) {
 	view := func() *composerFrame { return b.frame.Get() }
 	tip := func() string {
 		if view().expanded {
@@ -156,7 +224,7 @@ func (b *composerBinding) expandButton() {
 		Style:    button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true},
 		Progress: true,
 	}).Disabled(func() bool { return view().o.disabled })
-	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(b.scrollInset.Get), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
+	btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(inset.Get), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
 		f := view()
 		face := func(h, p, k bool) s.Attr {
 			bg, edge, ink := expandBadgeColors(*f.tok, f.palette, h, p, k)
