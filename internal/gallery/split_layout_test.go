@@ -617,3 +617,36 @@ func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
 			midY, div.Bounds, leftOK, rightOK)
 	}
 }
+
+func TestResizableModuleDividerRetainsKeyboardControl(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/resizable")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for range 12 {
+		tt.Scroll(ui.Point{X: 750, Y: 700}, 0, 400)
+	}
+	d := s.Layouts.ModuleSplits[5]
+	if d == nil {
+		t.Fatal("missing last split")
+	}
+	var rail ui.AccessInfo
+	for _, el := range tt.AccessAll() {
+		if el.Role == ui.RoleSplitter && !el.Offscreen {
+			rail = el
+		}
+	}
+	if rail.Bounds.Empty() {
+		t.Fatal("missing last divider")
+	}
+	tt.ClickAt(rail.Bounds.Center())
+	for range 24 {
+		tt.Key(0, ui.KeyRight)
+	}
+	limit := d.First.Peek()
+	tt.Key(0, ui.KeyLeft)
+	if d.First.Peek() <= limit {
+		t.Fatalf("divider stopped responding at %v, initial bounds %v", limit, rail.Bounds)
+	}
+}
