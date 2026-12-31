@@ -3,6 +3,7 @@ package buttonface
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -26,6 +27,7 @@ var currentExpansion *ExpansionScope
 // container. Width excludes fixed controls outside the row, such as the
 // details button. ContentWidth measures the row including custom actions.
 type ExpansionRow struct {
+	Container    ui.Element
 	TowardStart  bool
 	Floating     bool
 	Width        func() float32
@@ -72,14 +74,44 @@ func WithFloatingLabels(build func()) {
 		build()
 		return
 	}
-	WithExpansionScope(ExpansionRow{Floating: true}, build)
+	// A standalone toggle has no registered row. Measure its parent without
+	// adding an in-flow child or changing the button's hit area.
+	container := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).AccessHidden(true)
+	WithExpansionScope(ExpansionRow{Container: container, Floating: true}, build)
+}
+
+// CaptionSide keeps a label between its icon and the opposite edge of
+// the visible row. Standalone toggles can use either side of their parent.
+func (s *ExpansionScope) CaptionSide(icon ui.Rect, width float32, rtl bool) ui.Side {
+	// The icon follows translations. Also track a resize at its fixed edge.
+	container := s.row.Container
+	_ = container.Size().Get()
+	visible := container.Shown()
+	if visible.Empty() {
+		return 0
+	}
+	start := container.Bounds().X + visible.X
+	left, right := icon.X-start, start+visible.W-icon.X-icon.W
+	towardLeft := s.row.TowardStart != rtl
+	if s.row.Width == nil && (towardLeft && left < width || !towardLeft && right < width) {
+		towardLeft = !towardLeft
+	}
+	if towardLeft && left >= width {
+		return ui.SideLeft
+	}
+	if !towardLeft && right >= width {
+		return ui.SideRight
+	}
+	return 0
 }
 
 // Floating reports whether labels are painted outside the row's layout.
 func (s *ExpansionScope) Floating() bool { return s != nil && s.floating.Get() }
 
-// Hovered reports whether the pointer is over the action row.
-func (s *ExpansionScope) Hovered() bool { return s.row.Hovered != nil && s.row.Hovered() }
+// ShowReceipt lets a copy result linger without covering the next action.
+func (s *ExpansionScope) ShowReceipt(button ui.Element) bool {
+	return (s.row.Hovered == nil || !s.row.Hovered()) && (button.Focused() || !s.row.Container.FocusWithin())
+}
 
 // TowardStart keeps the glyph on the trailing side of an end-aligned row.
 func (s *ExpansionScope) TowardStart() bool { return s != nil && s.row.TowardStart }
@@ -166,32 +198,29 @@ func allocateLabels(labels []*expansionLabel, space float32, towardStart bool) [
 
 // HoldHover keeps a revealed label in place when moving to an icon it
 // displaced. Release it on the way back or on leaving the action row.
-func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retain func(), preferStart func() bool) {
+func (s *ExpansionScope) HoldHover(hovered, focused func() bool) (over func() bool, retain func(), current func() bool) {
 	if s == nil || s.pointer == nil {
-		return hovered, nil, s.TowardStart
+		return hovered, nil, readers.True
 	}
 	index := s.nextHover
 	s.nextHover++
 	held := ui.NewSignal(false)
-	readers.WatchBool(hovered, func(in, _ bool) {
+	// A Tab press can move focus while the pointer stays on a neighbor.
+	// Only the most recently reached action may paint over that neighbor.
+	activate := func(in, _ bool) {
 		if in {
 			s.pointer.Set(index)
 		}
-	})
+	}
+	readers.WatchBool(hovered, activate)
+	readers.WatchBool(func() bool { return s.Floating() && focused() }, activate)
+	current = func() bool { return !s.row.Hovered() || s.pointer.Get() == index }
 	readers.WatchInt(s.pointer.Get, func(i, _ int) {
 		if i < 0 || (s.row.TowardStart && i > index) || (!s.row.TowardStart && i < index) {
 			held.Set(false)
 		}
 	})
-	// Prefer the unoccupied side of the first and last action. The count
-	// is final once the synchronous build returns and hover can begin.
-	preferStart = func() bool {
-		if s.nextHover > 1 && (index == 0 || index == s.nextHover-1) {
-			return index == 0
-		}
-		return s.TowardStart()
-	}
-	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }, preferStart
+	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }, current
 }
 
 // State reports whether any buttons are registered and whether any are expanded.

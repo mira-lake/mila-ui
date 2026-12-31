@@ -26,11 +26,13 @@ metadata and independent actions underneath. The gallery places it under
 
 Set `ExpandLabel: true` on the copy button beside the translation toggle in
 `Options.Actions`. On hover and keyboard focus, the button label extends over
-the row while the icons and metadata stay in place. Only the icon accepts
-clicks. If neither side has room for the full label, a tooltip shows it.
-The same behavior applies to expanding actions built alongside a translation
-toggle in `working.MetricsOptions.Actions`. Buttons with `Style.Selected` keep
-their in-flow labels.
+the row while the icons and metadata stay in place. Labels and copy receipts
+extend toward the start of an end-aligned message. In a leading action row,
+including `working.MetricsOptions.Actions` with a translation toggle, they
+extend toward the end. Both directions mirror in RTL. The label can cover
+another icon without taking its clicks. If the visible row has too little
+room in that direction, a tooltip shows the full label. Buttons with
+`Style.Selected` keep their in-flow labels.
 Bind copy to the same live text as the bubble so the clipboard matches the
 version on screen.
 

@@ -97,7 +97,7 @@ func mountExpandingButton(
 
 	scope := buttonface.CurrentExpansion()
 	floating := func() bool { return style.Selected == nil && scope.Floating() }
-	over, retain, preferStart := scope.HoldHover(hovered.Get)
+	over, retain, current := scope.HoldHover(hovered.Get, b.FocusVisible)
 	wanted := ui.NewMemo(func() bool {
 		if floating() || readUnavailable() {
 			return false
@@ -128,15 +128,15 @@ func mountExpandingButton(
 	var hasCaption ui.Reader[bool]
 	if scope != nil && style.Selected == nil {
 		hasCaption = floatingCaption(b, tokens, style, readShown, readShownWidth, func() bool {
-			if !floating() || readUnavailable() || !gate.Get().CanAct() {
+			if !floating() || !current() || readUnavailable() || !gate.Get().CanAct() {
 				return false
 			}
-			return hovered.Get() || b.FocusVisible() || forceExpand != nil && forceExpand() && !scope.Hovered()
-		}, preferStart, reduced)
+			return hovered.Get() || b.FocusVisible() || forceExpand != nil && forceExpand() && scope.ShowReceipt(b)
+		}, scope, reduced)
 	}
 	tooltipShown := ui.NewMemo(func() bool {
 		if floating() {
-			return !hasCaption.Get()
+			return current() && !hasCaption.Get()
 		}
 		return !expandedMemo.Get() || readShownWidth() > 200
 	})
@@ -232,7 +232,7 @@ var captionReveal = &ui.Transition{ClipInset: true, Animation: ui.Animation{Dura
 
 // A caption continues the button face across the row without enlarging its
 // native target. The anchor keeps its original icon, focus and click handlers.
-func floatingCaption(b ui.Element, tokens ui.Reader[*theme.Tokens], style Style, label func() string, width func() float32, wanted, towardStart func() bool, reduced ui.Reader[bool]) ui.Reader[bool] {
+func floatingCaption(b ui.Element, tokens ui.Reader[*theme.Tokens], style Style, label func() string, width func() float32, wanted func() bool, scope *buttonface.ExpansionScope, reduced ui.Reader[bool]) ui.Reader[bool] {
 	c := ui.Current()
 	bounds := overlay.WatchAnchorLayout(b).Bounds()
 	span := ui.NewMemo(func() float32 { return float32(math.Ceil(float64(width()))) + 2*theme.SpaceInline })
@@ -244,16 +244,7 @@ func floatingCaption(b ui.Element, tokens ui.Reader[*theme.Tokens], style Style,
 		if r.Empty() {
 			return 0
 		}
-		left, right := r.X, c.Size().Get().Width-r.X-r.W
-		w := span.Get()
-		if max(left, right) < w {
-			return 0
-		}
-		rtl := mount.Direction(c, b) == ui.RightToLeft
-		if left >= w && (right < w || towardStart() != rtl) {
-			return ui.SideLeft
-		}
-		return ui.SideRight
+		return scope.CaptionSide(r, span.Get(), mount.Direction(c, b) == ui.RightToLeft)
 	})
 	fs := faceStyle(style)
 	b.Style(s.Dynamic(func() s.Attr {

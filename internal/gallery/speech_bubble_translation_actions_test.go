@@ -207,13 +207,16 @@ func TestTranslationCopySourceChanges(t *testing.T) {
 	}
 }
 
-func TestTranslationReplyExpansionPastWindowCenter(t *testing.T) {
+func TestTranslationExpansionInsideMessageColumn(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(dir), func(t *testing.T) {
-			const width = 820
+			const width = 1200
 			var d speechBubbleTranslationDemo
+			var column ui.Element
 			tt := newGalleryTester(t, func() {
-				ui.Column().Style(style.Width(style.Fill), style.PaddingStart(420)).Children(func() { d.preview(400) })
+				ui.Column().Style(style.Width(style.Fill), style.PaddingStart(600)).Children(func() {
+					column = ui.Column().Style(style.Width(400), style.Overflow(style.Clip)).Children(func() { d.preview(400) })
+				})
 			}, width, 1440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
@@ -224,31 +227,41 @@ func TestTranslationReplyExpansionPastWindowCenter(t *testing.T) {
 			if dir == ui.LeftToRight && rest.Center().X <= width/2 || dir == ui.RightToLeft && rest.Center().X >= width/2 {
 				t.Fatalf("toggle must be past the window midpoint, got %v", rest)
 			}
-			// The leading action has room away from its neighbors.
-			copyBox := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy"))
-			before := tt.Image()
+			// Tester's Find sees the painted overlay before the button's own name.
+			inside := func(label string, icon ui.Rect, towardStart bool) {
+				t.Helper()
+				requireExpandedAction(t, tt, label)
+				caption, ok := tt.Find(label)
+				row := column.Bounds()
+				left := towardStart != (dir == ui.RightToLeft)
+				if !ok || caption.X < row.X || caption.X+caption.W > row.X+row.W ||
+					(left && caption.X+caption.W > icon.X) || (!left && caption.X < icon.X+icon.W) {
+					t.Errorf("%q caption %v must extend inward from %v within %v", label, caption, icon, row)
+				}
+			}
+			user := galleryText("en", "translationDemoViewSentEN")
+			userBox := translationActionBounds(t, tt, ui.RoleToggleButton, user)
+			tt.MoveTo(userBox.Center())
+			tt.Advance(time.Second)
+			inside(user, userBox, true)
+			copyLabel := roundMetricsCopy("en", "ActionCopy")
+			copyBox := translationActionBounds(t, tt, ui.RoleButton, copyLabel)
 			tt.MoveTo(copyBox.Center())
 			tt.Advance(time.Second)
-			after := tt.Image()
-			ink := 0
-			for dx := 8; dx < 68; dx++ {
-				x := int(copyBox.X) - dx
-				if dir == ui.RightToLeft {
-					x = int(copyBox.X+copyBox.W) + dx
-				}
-				for y := int(copyBox.Y); y < int(copyBox.Y+copyBox.H); y++ {
-					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
-						ink++
-					}
-				}
+			inside(copyLabel, copyBox, false)
+			tt.ClickAt(copyBox.Center())
+			tt.Advance(200 * time.Millisecond)
+			receipt, ok := tt.Find("Copied")
+			if !ok || receipt.X < column.Bounds().X || receipt.X+receipt.W > column.Bounds().X+column.Bounds().W {
+				t.Errorf("receipt %v outside %v", receipt, column.Bounds())
 			}
-			if ink < 30 {
-				t.Fatal("copy label covered neighboring icons despite space on the leading side")
-			}
+			tt.MoveTo(fork.Center())
+			tt.Advance(200 * time.Millisecond)
+			inside(roundMetricsCopy("en", "ActionFork"), fork, false)
 			tt.MoveTo(rest.Center())
 			tt.Advance(time.Second)
 			got := toggle()
-			requireExpandedAction(t, tt, "Show original")
+			inside("Show original", rest, false)
 			if got != rest || translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")) != fork {
 				t.Fatalf("translation or fork moved: %v -> %v", rest, got)
 			}
@@ -364,8 +377,14 @@ func TestTranslationReplyCopyTabOrder(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
-	if !tt.Focused(roundMetricsCopy("en", "ActionFork")) {
+	fork := roundMetricsCopy("en", "ActionFork")
+	if !tt.Focused(fork) {
 		t.Fatal("Tab after copying the reply skipped the adjacent fork button")
+	}
+	tt.Advance(time.Second)
+	requireExpandedAction(t, tt, fork)
+	if tt.HasExactText("Copied") {
+		t.Fatal("the old copy receipt covers the focused fork button")
 	}
 }
 

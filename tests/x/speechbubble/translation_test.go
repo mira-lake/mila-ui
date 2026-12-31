@@ -322,3 +322,27 @@ func TestTranslationExpansionKeepsKeyboardOutline(t *testing.T) {
 		t.Fatalf("caption covered the focus outline: left=%v right=%v", left, right)
 	}
 }
+
+func TestTranslationFallsBackInsideNarrowColumn(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		const label = "Display the original response in English"
+		var toggle ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(148), s.Overflow(s.Clip)).Children(func() {
+				action := func() {
+					toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{ShowOriginalLabel: prop.Str(label)})
+				}
+				if standalone {
+					action()
+				} else {
+					speechbubble.Bubble(speechbubble.Options{Text: prop.Str("OK"), Alignment: speechbubble.End, Actions: action})
+				}
+			})
+		}, testkit.WithSize(820, 180))
+		h.MoveTo(toggle.Bounds().Center())
+		h.Advance(time.Second)
+		if tip, ok := h.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen {
+			t.Errorf("missing fallback inside narrow column (standalone=%v)", standalone)
+		}
+	}
+}
