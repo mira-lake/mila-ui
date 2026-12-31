@@ -241,6 +241,42 @@ func TestActionMenuHomeClearsHeader(t *testing.T) {
 	}
 }
 
+func TestMenuHomeClearsHeader(t *testing.T) {
+	for _, header := range []string{"Description", "Search"} {
+		t.Run(header, func(t *testing.T) {
+			groups := []menu.MenuGroup{{}}
+			for _, name := range []string{"First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Last"} {
+				groups[0].Items = append(groups[0].Items, menu.Entry{ID: name, Label: name})
+			}
+			h := testkit.New(t, func() {
+				opts := menu.Options{Label: prop.Str("Actions"), MaxHeight: 180, OnAction: func(string) {}}
+				if header == "Search" {
+					groups = []menu.MenuGroup{{Items: []menu.Entry{{ID: "tools", Label: "Tools", SearchPlaceholder: header, Children: groups}}}}
+				} else {
+					opts.Title, opts.Detail = prop.Str("Project"), prop.Str(header)
+				}
+				menu.DropdownMenu(ui.NewSignal(false), groups, opts)
+			}, testkit.WithSize(850, 480), testkit.WithReduceMotion(true))
+			menuClick(t, h.Tester, "Actions")
+			if header == "Search" {
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyRight)
+				h.Key(0, ui.KeyDown)
+			}
+			h.Key(0, ui.KeyEnd)
+			if last, ok := h.AccessNamed("Last"); !ok || last.Offscreen || !last.Focused {
+				t.Fatal("End did not show the last item")
+			}
+			h.Key(0, ui.KeyHome)
+			h.SettleFrames(2)
+			top, first := h.MustFind(header), h.MustFind("First")
+			if !h.Focused("First") || first.Y < top.Y+top.H {
+				t.Fatalf("first item %v hidden by %v", first, top)
+			}
+		})
+	}
+}
+
 func TestMenuNavigationBeforeResizedFrame(t *testing.T) {
 	var c *ui.Context
 	h := testkit.New(t, func() {

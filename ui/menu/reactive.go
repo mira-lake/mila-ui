@@ -157,11 +157,11 @@ func (r staticSVGReader) Get() *ui.SVG { return r.svg }
 // Peek returns the static SVG asset without subscribing.
 func (r staticSVGReader) Peek() *ui.SVG { return r.svg }
 
-func menuStickyHeaderStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
+func menuHeaderStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		r := theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase)
-		return s.Of(s.Background(menuStickySurface(tok)), s.Radius(r, r, 0, 0))
+		return s.Of(s.Background(tok.RestingSurface(tok.Surface.Overlay)), s.Radius(r, r, 0, 0))
 	})
 }
 
