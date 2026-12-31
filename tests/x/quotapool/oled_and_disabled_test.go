@@ -348,21 +348,25 @@ func absByte(x, y uint8) int { return int(max(x, y) - min(x, y)) }
 func TestHighContrastQuotaLength(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true})
-		h := testkit.New(t, func() {
-			ui.Current().SetTheme(app.Theme)
-			quotapool.DetailCard(staticPool(quotapool.Pool{Label: "Plan", Groups: []quotapool.Group{{
-				Windows: []quotapool.Window{{Label: "Week", Remaining: 60}},
-			}}}), quotapool.DetailCardOptions{})
-		}, testkit.WithoutTheme(), testkit.WithReduceMotion(true))
-		bar := h.MustAccessByRole(ui.RoleMeter, "").Bounds
-		img := h.Image()
-		sample := func(fraction float32) s.Color {
-			c := img.RGBAAt(int(bar.X+bar.W*fraction), int(bar.Center().Y))
-			return s.Color{R: c.R, G: c.G, B: c.B, A: c.A}
-		}
-		fill, track := sample(.2), sample(.8)
-		if ratio := theme.ContrastRatio(fill, track); ratio < theme.ContrastNonText {
-			t.Errorf("%v quota fill %v against track %v has contrast %.2f", mode, fill, track, ratio)
+		for _, remaining := range []float64{39, 18, 8} {
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				quotapool.DetailCard(staticPool(quotapool.Pool{Label: "Plan", Groups: []quotapool.Group{{
+					Windows: []quotapool.Window{{Label: "Week", Remaining: remaining}},
+				}}}), quotapool.DetailCardOptions{})
+			}, testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			bar := h.MustAccessByRole(ui.RoleMeter, "").Bounds
+			img := h.Image()
+			sample := func(fraction float32, y float32) s.Color {
+				c := img.RGBAAt(int(bar.X+bar.W*fraction), int(y))
+				return s.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+			}
+			fill, track := sample(.04, bar.Center().Y), sample(.96, bar.Center().Y)
+			card := sample(.5, bar.Y+bar.H+1)
+			used, empty := theme.ContrastRatio(fill, card), theme.ContrastRatio(track, card)
+			if used < theme.ContrastNonText || used <= empty || empty < 1.2 || theme.ContrastRatio(fill, track) < theme.ContrastNonText {
+				t.Errorf("%v remaining %.0f: fill %v (%.2f), empty %v (%.2f), card %v, fill/track %.2f", mode, remaining, fill, used, track, empty, card, theme.ContrastRatio(fill, track))
+			}
 		}
 	}
 }

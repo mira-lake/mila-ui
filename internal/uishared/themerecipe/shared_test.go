@@ -82,8 +82,11 @@ func TestSharedPaintIndependentTraits(t *testing.T) {
 		}
 		rest, rail, subtle := s.Transparent, tok.Border.Base, tok.Border.Subtle
 		diff := tok.Diff
+		if flat || hc {
+			rail, subtle = tok.Surface.Well, tok.Surface.Well
+		}
 		if flat {
-			rest, rail, subtle = tok.Surface.Canvas, tok.Surface.Well, tok.Surface.Well
+			rest = tok.Surface.Canvas
 			diff.AddedSurface = tok.InlineWash(tok.Status.Success)
 			diff.DeletedSurface = tok.Surface.Canvas.Mix(tok.Status.Danger.Mark, .30)
 			diff.AddedText = themerecipe.FitInk(diff.AddedText, diff.AddedSurface, theme.ContrastNormalText, tok.Text.Primary)

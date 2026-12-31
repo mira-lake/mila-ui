@@ -111,7 +111,7 @@ func NavOutline(tok *theme.Tokens, focused, selected, selectionOverlay bool) (in
 
 // EmptyTrack returns the rail behind a meter's populated segments.
 func EmptyTrack(tok *theme.Tokens, subtle bool) s.Color {
-	if tok.Traits.FlatRestingSurfaces {
+	if tok.Traits.FlatRestingSurfaces || tok.HighContrast {
 		return tok.Surface.Well
 	}
 	if subtle {
