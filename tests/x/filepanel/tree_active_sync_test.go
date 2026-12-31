@@ -233,3 +233,31 @@ func TestTypingKeepsVisibleTabs(t *testing.T) {
 		t.Fatalf("before %v, after %v", tabNames(before), tabNames(visibleFileTabAccess(tt)))
 	}
 }
+
+func TestSaveRestoresFittingTabs(t *testing.T) {
+	var state filepanel.State
+	defer state.Reset()
+	paths := []string{"README.md", "view.go", "path_formatter.go", "diagram.svg", "snapshot.bin"}
+	data := filepanel.Data{Tree: sampleFilesTree(), OpenFiles: paths[:4], Document: &filepanel.Document{Path: paths[0], Content: "# Notes"}}
+	opts := filepanel.Options{Width: 772, OnCloseFile: func(string) {}, OnSave: func(req filepanel.SaveRequest, done func(string, error)) {
+		done("r2", nil)
+	}}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceDark, 772, 560, "en")
+	before, ok := tt.AccessByRole(ui.RoleTab, paths[1])
+	clickEditorBody(t, tt, paths[0])
+	tt.Type("x")
+	if after, found := tt.AccessByRole(ui.RoleTab, paths[1]); !ok || !found || after.Bounds.X != before.Bounds.X {
+		t.Errorf("typing moved the next tab from %v to %v", before.Bounds, after.Bounds)
+	}
+	data.OpenFiles = paths
+	state.Refresh()
+	tt.Frame()
+	if !state.HasUnsavedChanges(paths[0]) || len(visibleFileTabAccess(tt)) != 4 {
+		t.Fatalf("expected overflow while dirty: %v", tabNames(visibleFileTabAccess(tt)))
+	}
+	tt.Key(ui.Cmd, ui.KeyS)
+	tt.Frame()
+	if state.HasUnsavedChanges(paths[0]) || !slices.Equal(tabNames(visibleFileTabAccess(tt)), paths) {
+		t.Fatalf("after save: %v", tabNames(visibleFileTabAccess(tt)))
+	}
+}

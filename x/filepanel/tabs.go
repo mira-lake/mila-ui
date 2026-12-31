@@ -317,11 +317,12 @@ func renderFilesRow1Header(
 					openFiles: openFiles, activePath: activePath, previewPath: previewPath,
 					dirtyPaths: dirty, rootPath: snap.data.RootPath, panelLabel: labelText,
 				}
-				// Keep a visible tab under the pointer. A heavier label or
-				// dirty dot can use the existing ellipsis within its slot.
+				// Preserve the visible group during overflow and keep close
+				// buttons in place when a dirty dot appears. Once hidden
+				// tabs fit again, let the whole strip reclaim its space.
 				geometry := layoutKey{next.rootPath, key.locale, key.font, key.size, key.zoom, stripW}
-				if previous != nil && geometry == layout && (previous.overflow || overflow) &&
-					previous.widths[activePath] > 0 && slices.Equal(previous.openFiles, openFiles) {
+				if previous != nil && geometry == layout && previous.widths[activePath] > 0 &&
+					(overflow || closable && !previous.overflow && dirty[activePath]) && slices.Equal(previous.openFiles, openFiles) {
 					next.visiblePaths, next.widths, next.overflow = previous.visiblePaths, previous.widths, previous.overflow
 				} else {
 					next.visiblePaths = make([]string, len(visibleIdx))
