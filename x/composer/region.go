@@ -12,6 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	editorTopPadding  = 3
+	editorScrollInset = 12
+)
+
 type draftIndicatorSnap struct {
 	visible     bool
 	slots       int
@@ -63,7 +68,7 @@ func (b *composerBinding) editorRegion(shell ui.Element, face ui.Reader[*sendFac
 	region.OnHover(b.hovered.Set)
 	fill := func() bool { return extent.Get() > 0 || view().o.maxHeight > 0 }
 	region.Children(func() {
-		wrap := ui.Column().Key("editor-wrap").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(3, 0, 0, 0), s.Grow(1))
+		wrap := ui.Column().Key("editor-wrap").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(editorTopPadding, 0, 0, 0), s.Grow(1))
 		wrap.Children(func() {
 			mount.KeyedString(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
 		})
@@ -135,11 +140,15 @@ func (b *composerBinding) trackScrollbar(editor *ui.TextAreaElement, lines ui.Re
 	// the physical right edge. Leave another 4 DIP before the badges.
 	readers.WatchFunc(func() editorEdge {
 		height := editor.Size().Get().Height
-		var edge editorEdge
-		if !b.gate.RTL.Get() && height > 0 && lines.Get().Height() > height+0.5 {
-			edge.scrollInset = 12
+		if height <= 0 {
+			// A new draft has no measured size until its first layout.
+			return b.edge.Peek()
 		}
-		edge.short = b.hintWidth != nil && height < composerExpandBadgeSize+b.gate.Tokens.Get().Typography.Micro*theme.LineHeightCaption
+		var edge editorEdge
+		if !b.gate.RTL.Get() && lines.Get().Height() > height+0.5 {
+			edge.scrollInset = editorScrollInset
+		}
+		edge.short = b.hintWidth != nil && height+editorTopPadding < composerExpandBadgeSize+b.gate.Tokens.Get().Typography.Micro*theme.LineHeightCaption
 		return edge
 	}, func(inset, _ editorEdge) {
 		if b.editor == editor {
@@ -149,26 +158,29 @@ func (b *composerBinding) trackScrollbar(editor *ui.TextAreaElement, lines ui.Re
 }
 
 func (b *composerBinding) editorClearance(f *composerFrame) {
-	f.clearance = f.badgeInset
 	if !f.o.DisableExpand {
-		f.clearance += composerExpandBadgeSize + draftIndicatorGap
-	}
-	if b.hintWidth != nil {
-		w := b.hintWidth.Peek()
-		short := b.edge.Peek().short
-		if short {
-			f.badgeInset += w
-		}
-		// Reserve both columns at a one-line minimum so wrapping cannot
-		// toggle the editor between one and two lines.
-		if lo, _ := b.liveLineBounds(); lo == 1 || short {
-			f.clearance += w
-		} else {
-			f.clearance = max(f.clearance, f.badgeInset+w)
-		}
+		f.clearance = composerExpandBadgeSize + draftIndicatorGap
 	}
 	if w := draftSlotIndicatorReserveWidth(f.state, f.o, *f.tok); w > 0 {
 		f.clearance += w + draftIndicatorGap
+	}
+	if b.hintWidth == nil {
+		f.clearance += f.badgeInset
+		return
+	}
+	w := b.hintWidth.Peek() + draftIndicatorGap
+	if b.edge.Peek().short {
+		f.badgeInset += w
+	}
+	// Wrapping determines measured height, so only the configured bounds
+	// can decide how many columns of badges the text must clear.
+	if lo, _ := b.liveLineBounds(); lo == 1 || f.o.maxHeight > 0 {
+		f.clearance += w
+	} else {
+		f.clearance = max(f.clearance, w)
+	}
+	if !f.rtl {
+		f.clearance += editorScrollInset
 	}
 }
 

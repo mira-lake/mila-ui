@@ -31,6 +31,8 @@ const (
 	sendModeIDInterrupt = "interrupt"
 
 	toolbarControlHeight float32 = 28
+	toolbarGap           float32 = 6
+	toolbarCompactGap    float32 = 4
 )
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
@@ -96,20 +98,56 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 	st := b.state
 	o := b.o
 	view := func() *composerFrame { return b.frame.Get() }
-	gap := func() float32 {
-		if b.narrow.Get() {
-			return 4
-		}
-		return 6
-	}
+	row := ui.Row().Key("toolbar")
 	actionsMemo := readers.MemoFunc(func() *toolbarActionSnap {
 		return &toolbarActionSnap{items: slices.Clone(readToolbarActions(o.Toolbar))}
 	}, func(a, b *toolbarActionSnap) bool { return slices.Equal(a.items, b.items) })
+	hasPicker := ui.NewMemo(o.Toolbar.Execution.HasChoices)
+	gap := ui.NewMemo(func() float32 {
+		f := view()
+		if hasPicker.Get() {
+			// Keep two button widths for the picker icons. Labeled actions
+			// use a second slot and the delivery menu needs room for its chevron.
+			count := 3 + len(st.PinnedActions) // Picker, Send and pinned actions.
+			labels := len(st.PinnedActions)
+			if len(actionsMemo.Get().items) > 0 {
+				count++
+			}
+			if o.Toolbar.Context.State != nil {
+				count++
+			}
+			if o.Voice.Enabled {
+				count++
+			}
+			if showSendModeSelector(o.SendModeVisibility, f.o.status) {
+				count++
+				labels += 3
+			}
+			if b.hintWidth != nil {
+				count += 2
+			} else if !st.draftEmpty("", false, f.files) {
+				count++
+			}
+			if w := row.Size().Get().Width; w > 0 {
+				if w < float32(count)*(toolbarControlHeight+toolbarCompactGap) {
+					return 2
+				}
+				if w < float32(count+labels)*(toolbarControlHeight+toolbarGap) {
+					return toolbarCompactGap
+				}
+			}
+		}
+		if f.narrow {
+			return toolbarCompactGap
+		}
+		return toolbarGap
+	}).Get
+	compact := func() bool { return gap() < toolbarGap }
 	// Keep the open menu mounted as the palette changes.
 	controlKeyMemo := readers.MemoFunc(func() *toolbarControls {
 		f := view()
 		return &toolbarControls{
-			narrow:   f.narrow,
+			narrow:   compact(),
 			disabled: f.o.disabled,
 			readOnly: f.o.readOnly,
 			reduced:  f.reduced,
@@ -128,12 +166,11 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 			pins:            slices.Clone(st.PinnedActions),
 		}
 	}, sameToolbarTools)
-	row := ui.Row().Key("toolbar")
 	if b.hintWidth != nil {
 		row.Style(s.PaddingEnd(b.sendInset))
 	}
 	row.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
-		ui.Row().Key("leading-group").Style(s.MinWidth(s.MaxContent), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("leading-group").Style(s.MinWidth(s.MaxContent), s.Grow(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			mount.Keyed(controlKeyMemo.Get, func(k *toolbarControls) {
 				f := b.frame.Peek()
 				renderPlusMenu(f.state, f.o, b.gate.Tokens, k.actions.items, k.reduced)
@@ -151,18 +188,27 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale, k.actions.items)
 				}
 			})
-			// Keep room for the fold button and a scrollable chip even when
-			// a submission clears the last attachment.
-			ui.Row().Style(s.Width(2*toolbarControlHeight), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(b.dock)
+			if b.hintWidth == nil {
+				b.dock()
+				return
+			}
+			// Keep the fold button and, where possible, a scrollable chip
+			// reserved across submissions so the picker stays in place.
+			ui.Row().Style(s.Width(func() float32 {
+				if gap() < toolbarCompactGap {
+					return toolbarControlHeight
+				}
+				return 2 * toolbarControlHeight
+			}), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(b.dock)
 		})
 		ui.Row().Key("trailing-group").Style(s.MinWidth(0), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			if o.TrailingToolbar != nil {
-				o.TrailingToolbar()
+				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap)).Children(o.TrailingToolbar)
 			}
-			ui.Show(func() bool { return o.Toolbar.Execution.HasChoices() }, func() {
+			ui.Show(hasPicker.Get, func() {
 				opts := o.Toolbar.Execution
 				when := opts.CompactTrigger
-				opts.CompactTrigger = func() bool { return b.narrow.Get() || prop.ReadBool(when) }
+				opts.CompactTrigger = func() bool { return compact() || prop.ReadBool(when) }
 				modelpicker.Picker(&st.tray.execState, opts).
 					Disabled(func() bool { f := view(); return f.o.disabled || f.o.readOnly })
 			})
@@ -170,7 +216,7 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
-					renderSendModeMenu(st, f.o, b.gate.Tokens, k.mode, k.narrow, k.locale)
+					ui.Row().Style(s.NoShrink(true)).Children(func() { renderSendModeMenu(st, f.o, b.gate.Tokens, k.mode, k.narrow, k.locale) })
 				} else {
 					st.tray.sendMenuOpen = false
 				}

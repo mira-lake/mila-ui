@@ -1078,7 +1078,7 @@ func TestSendHintFitsCommonActions(t *testing.T) {
 		{"en", "Send", "Expand composer", []string{"Queue", "Decline", "Reject"}},
 		{"zh-Hans", "发送", "展开输入框", []string{"排队", "拒绝"}},
 	} {
-		for _, size := range []float32{14, theme.BaseSizeMax} {
+		for _, size := range []float32{theme.BaseSizeMin, 14, theme.BaseSizeMax} {
 			t.Run(fmt.Sprintf("%s/%g", tc.locale, size), func(t *testing.T) {
 				st := composer.NewState()
 				t.Cleanup(st.Close)
@@ -1121,4 +1121,168 @@ func TestSendHintFitsCommonActions(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestSendHintDraftSlotFirstFrame(t *testing.T) {
+	for _, lo := range []int{1, 2} {
+		t.Run(fmt.Sprint(lo), func(t *testing.T) {
+			st := composer.NewState()
+			t.Cleanup(st.Close)
+			h := testkit.NewToolbar(t, 438, 360, false, func() {
+				composer.Composer(st, composer.Options{MinLines: lo, SendHint: prop.Str("Decline"), OnSubmit: func(composer.SubmitEvent) {}})
+			})
+			h.Frame()
+			want := h.MustFind("Expand composer")
+			st.SelectDraftSlot(1)
+			for range 2 {
+				h.Frame()
+				if got := h.MustFind("Expand composer"); got != want {
+					t.Fatalf("expand moved on slot change: %v → %v", want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestSendHintSingleLineGap(t *testing.T) {
+	for _, disable := range []bool{false, true} {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+		st.SelectDraftSlot(1)
+		st.ReplaceDraft("abc\ndef")
+		h := testkit.NewToolbar(t, 438, 360, false, func() {
+			composer.Composer(st, composer.Options{MinLines: 1, MaxLines: 1, DisableExpand: disable, SendHint: prop.Str("Decline"), OnSubmit: func(composer.SubmitEvent) {}})
+		})
+		h.Frame()
+		name := "Expand composer"
+		if disable {
+			name = "Draft box 2/2"
+		}
+		if badge, hint := h.MustFind(name), h.MustFind("Decline"); badge.X+badge.W >= hint.X {
+			t.Errorf("%s %v touches hint %v", name, badge, hint)
+		}
+	}
+}
+
+func TestComposerToolbarWrapping(t *testing.T) {
+	type scenario struct {
+		width, pins                         int
+		hint, voice, attachment, menu, host bool
+	}
+	rng := rand.New(rand.NewPCG(75, 35))
+	coin := func() bool { return rng.IntN(2) == 1 }
+	for _, size := range []float32{theme.BaseSizeMin, 14, theme.BaseSizeMax} {
+		for _, lo := range []int{1, 2} {
+			cases := []scenario{
+				{width: 390, hint: true},
+				{width: 320, pins: 2, hint: true, voice: true, attachment: true, menu: true},
+				{width: 360, pins: 2, voice: true, menu: true},
+				{width: 421, pins: 1, menu: true},
+				{width: 450, pins: 1, voice: true, menu: true},
+				{width: 450, pins: 1, voice: true, menu: true, hint: true, host: true},
+				{width: 480, pins: 1, voice: true, menu: true},
+			}
+			for _, width := range []int{320, 421, 1100, 320 + rng.IntN(781), 320 + rng.IntN(781)} {
+				cases = append(cases, scenario{width: width, pins: rng.IntN(3), hint: coin(), voice: coin(), attachment: coin(), menu: coin()})
+			}
+			for _, tc := range cases {
+				t.Run(fmt.Sprintf("%g/%d/%d", size, lo, tc.width), func(t *testing.T) {
+					st := composer.NewState()
+					t.Cleanup(st.Close)
+					actions := []composer.ToolbarAction{
+						{ID: "web", Label: "Web", Icon: icons.Globe(), Pinnable: true},
+						{ID: "pin", Label: "Pin", Icon: icons.Layers(), Pinnable: true},
+					}
+					for _, a := range actions[:tc.pins] {
+						st.PinAction(a.ID)
+					}
+					if tc.attachment {
+						st.AddPastedSnippet("text")
+					}
+					if lo == 1 {
+						st.SetSendMode(composer.SendMode(rng.IntN(3)))
+					}
+					model := toolbarModel()
+					o := composer.Options{
+						MinLines: lo, Status: func() composer.Status { return composer.StatusStreaming },
+						Voice:    composer.VoiceOptions{Enabled: tc.voice, OnStart: func() {}},
+						OnSubmit: func(composer.SubmitEvent) {}, OnStop: func() {},
+						Toolbar: composer.ToolbarOptions{
+							Actions:   actionsVal(actions),
+							Execution: modelpicker.Options{ModelID: prop.Str(model.ID), Models: testkit.Fixed([]modelpicker.Model{model}), Effort: prop.Str("high")},
+							Context:   composer.ContextOptions{State: sampleComposerContextState()},
+						},
+					}
+					if !tc.menu {
+						o.SendModeVisibility = composer.SendModeHidden
+					}
+					if tc.hint {
+						o.SendHint = prop.Str("Decline")
+					}
+					var card, host ui.Element
+					if tc.host {
+						o.TrailingToolbar = func() {
+							host = ui.Row().Style(s.MinWidth(0)).Children(func() { ui.Text("Extra").Style(s.Width(40), s.SingleLine(true)) })
+						}
+					}
+					h := testkit.NewDeferred(t, func() {
+						theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: size}}))
+						card = composer.Composer(st, o)
+					}, float32(tc.width), 360, testkit.WithReduceMotion(true))
+					h.MustFocus("Message composer")
+					h.Frame()
+					first := h.MustFind("Message composer")
+					for n := 1; n <= tc.width; n++ {
+						h.Type("a ")
+						h.Frame()
+						editor := h.MustFind("Message composer")
+						bounds := toolbarTargets(t, h, card.Bounds(), host, tc.hint)
+						for range 3 {
+							h.Frame()
+							if next := h.MustFind("Message composer"); next != editor || !slices.Equal(bounds, toolbarTargets(t, h, card.Bounds(), host, tc.hint)) {
+								t.Fatalf("%+v after %d words: layout changed, editor %v → %v", tc, n, editor, next)
+							}
+						}
+						if editor.H > first.H {
+							return
+						}
+					}
+					t.Fatal("text never wrapped past minimum height")
+				})
+			}
+		}
+	}
+}
+
+func toolbarTargets(t *testing.T, h *testkit.Harness, card ui.Rect, host ui.Element, hint bool) []ui.Rect {
+	t.Helper()
+	var boxes []ui.Rect
+	if host.Valid() {
+		if host.Bounds().W < 40 {
+			t.Fatalf("host squeezed: %v", host.Bounds())
+		}
+		boxes = append(boxes, host.Bounds())
+	}
+	if hint {
+		box := h.MustFind("Decline")
+		if caret, ok := h.TextCaret(); !ok || caret.X+caret.W > box.X {
+			t.Fatalf("caret %v conflicts with hint %v", caret, box)
+		}
+		boxes = append(boxes, box)
+	}
+	for _, n := range h.AccessAll() {
+		if n.Bounds.Empty() || n.Role != ui.RoleButton && n.Role != ui.RoleMenuButton {
+			continue
+		}
+		for _, p := range boxes {
+			if !p.Intersect(n.Bounds).Empty() {
+				t.Fatalf("%s %v overlaps %v", n.Name, n.Bounds, p)
+			}
+		}
+		if n.Bounds.X < card.X || n.Bounds.X+n.Bounds.W > card.X+card.W {
+			t.Fatalf("%s %v outside %v", n.Name, n.Bounds, card)
+		}
+		boxes = append(boxes, n.Bounds)
+	}
+	return boxes
 }

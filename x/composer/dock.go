@@ -102,7 +102,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 		chipOrder = append(chipOrder, "paste-"+keyPart(sn.ID))
 	}
 
-	dock := ui.Row().Key(state.key("dock")).Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5))
+	dock := ui.Row().Key(state.key("dock")).Style(s.Width(toolbarControlHeight), s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5))
 
 	var scroll, track, toggle, scope ui.Element
 	var chips []ui.Element
