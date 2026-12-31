@@ -435,12 +435,13 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 
 	// A host may replace the public root's scroll handler.
 	st.watchMarkerScroll(card)
-	var readOnlyBody ui.Element
+	var readOnlyBody, doneBtn ui.Element
 	revealCard := func() {
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		// In a short viewport the quote may occupy the entire visible card.
 		body := readingSlot.Element()
 		if editingMemo.Peek() {
+			doneBtn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			body = editorSlot.Element()
 		} else if peekBool(rv.readOnly) {
 			body = readOnlyBody
@@ -660,7 +661,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			})
 		}
 
-		doneBtn := button.Button(i18n.Live(c, "annotationDone"), button.Options{
+		doneBtn = button.Button(i18n.Live(c, "annotationDone"), button.Options{
 			Style: button.Style{
 				Size:    button.Small,
 				Variant: button.Quiet,

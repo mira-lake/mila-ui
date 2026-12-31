@@ -284,3 +284,37 @@ func TestReviewExpandShowsDone(t *testing.T) {
 		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
 	}
 }
+
+func TestReviewEditShowsDoneBelowExpandedQuote(t *testing.T) {
+	text := strings.Repeat("sample ", 100)
+	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: text}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("p", 0, len(text)-1), "comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scroll ui.Element
+	h := testkit.New(t, func() {
+		scroll = ui.ScrollView().Style(s.Size(420, 220)).Children(func() {
+			annotation.Review(&st, d, annotation.ReviewOptions{})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	if err := h.Click("Show full quote"); err != nil {
+		t.Fatal(err)
+	}
+	h.SettleFrames(3)
+	st.LocateNote(note.ID)
+	h.SettleFrames(3)
+	h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Annotation 1").Bounds.Center())
+	h.SettleFrames(4)
+	done := h.MustAccessByRole(ui.RoleButton, "Done")
+	if done.Offscreen || done.Bounds.Y+done.Bounds.H > scroll.Bounds().Y+scroll.Bounds().H {
+		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
+	}
+}
