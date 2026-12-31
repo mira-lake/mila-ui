@@ -82,3 +82,31 @@ func TestCheckboxCardsOLEDWhiteCheckAndInlineIconLayout(t *testing.T) {
 		t.Fatalf("disabled OLED card title luminance (%d) not brighter than description (%d)", peakLum(lockedTitle), peakLum(lockedDesc))
 	}
 }
+
+func TestWrappedCardIconStaysOnFirstLine(t *testing.T) {
+	const long = "Desktop notifications"
+	h := testkit.New(t, func() {
+		checkboxcard.CheckboxCards([]checkboxcard.Option{
+			{ID: "desktop", Label: long, Description: "Immediate", Icon: icons.Bell(), Checked: ui.NewSignal(false)},
+			{ID: "mail", Label: "Mail", Description: "Daily", Icon: icons.Bell(), Checked: ui.NewSignal(false)},
+		}, checkboxcard.Options{Label: prop.Str("Channels")})
+	}, testkit.WithSize(200, 300), testkit.WithMode(theme.AppearanceBlack))
+	wrapped := h.MustAccessByRole(ui.RoleCheckBox, long).Bounds
+	single := h.MustAccessByRole(ui.RoleCheckBox, "Mail").Bounds
+	if wrapped.H <= single.H {
+		t.Fatal("expected a wrapped title")
+	}
+	iconTop := func(card ui.Rect, description string) float32 {
+		desc := h.MustFind(description)
+		top := card.Y + theme.SpaceInline
+		area := ui.Rect{X: desc.X, Y: top, W: theme.IconDefault, H: desc.Y - top}
+		bounds, ok := h.PaintedBoundsIn(area, h.Tokens().Peek().Surface.Canvas, 8)
+		if !ok {
+			t.Fatalf("missing icon above %q", description)
+		}
+		return float32(bounds.Min.Y) - card.Y
+	}
+	if delta := iconTop(wrapped, "Immediate") - iconTop(single, "Daily"); math.Abs(float64(delta)) > 1 {
+		t.Fatalf("wrapping the title moved its icon by %.1f DIP", delta)
+	}
+}
