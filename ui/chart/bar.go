@@ -463,7 +463,10 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					horizontal, hideValueAxis := o.Horizontal, o.HideValueAxis
 					ticks, value := d.ticks, d.value
 					baselineColor, gridColor, hoverColor := t.Chart.Baseline, t.Chart.Grid, t.Surface.Hover
-					selected, numPoints := s.SelectedIndex(), len(s.Points())
+					selected := s.SelectedIndex()
+					if selected >= 0 && reading.Peek() == nil {
+						selected = -1
+					}
 					p.Clip(r, 0, func() {
 						if !hideValueAxis {
 							if horizontal {
@@ -488,7 +491,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 							q = m.progress(p.Now())
 						}
 						positions.sample(m, q, state.layoutRevision(), r)
-						if selected >= 0 && selected < numPoints && !emptyPlot.Peek() {
+						if selected >= 0 {
 							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
 							if m.byCat[selected] != 0 {

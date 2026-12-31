@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -155,12 +156,16 @@ func TestHiddenSeriesLeaveNoReadout(t *testing.T) {
 	tt := newReducedPlotTester(t, func() { chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend")}) }, 600, 380)
 	s.SetSeriesVisible("s", false)
 	tt.Frame()
-	before := tt.Texts()
+	before := tt.Image()
+	texts := tt.Texts()
 	s.Inspect("b")
 	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
-	if !ok || plot.Value != "" || len(tt.Texts()) != len(before) {
+	if !ok || s.InspectedID() != "b" || plot.Value != "" || len(tt.Texts()) != len(texts) {
 		t.Fatalf("hidden series opened a reading: %q, %v", plot.Value, tt.Texts())
+	}
+	if !testkit.ImagesEqual(testkit.CropRGBA(before, plot.Bounds), testkit.CropRGBA(tt.Image(), plot.Bounds)) {
+		t.Error("inspecting an empty category painted a guide")
 	}
 }
 
@@ -171,6 +176,8 @@ func TestHiddenSeriesLeaveOnlyBarTargets(t *testing.T) {
 	}
 	tt := newReducedPlotTester(t, func() { chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Volume"), Mode: chart.BarStacked}) }, 600, 380)
 	s.SetSeriesVisible("s", false)
+	tt.Frame()
+	before := tt.Image()
 	s.Inspect("a")
 	tt.Frame()
 	if tt.HasText("合计") || !hasReadoutPair(tt, "Goal", "12") {
@@ -179,7 +186,10 @@ func TestHiddenSeriesLeaveOnlyBarTargets(t *testing.T) {
 	s.Inspect("b")
 	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Volume")
-	if !ok || plot.Value != "" || tt.HasText("合计") {
+	if !ok || s.InspectedID() != "b" || plot.Value != "" || tt.HasText("合计") {
 		t.Fatalf("empty category reported a total: %q, %v", plot.Value, tt.Texts())
+	}
+	if !testkit.ImagesEqual(testkit.CropRGBA(before, plot.Bounds), testkit.CropRGBA(tt.Image(), plot.Bounds)) {
+		t.Error("inspecting an empty category painted a guide")
 	}
 }

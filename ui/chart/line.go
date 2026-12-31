@@ -244,13 +244,13 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 				}
 				readoutIndex := func(d *model) int {
-					s.updates.cursor.Get()
 					if d.status != "" || d.footer == "lineAllHidden" {
 						return -1
 					}
 					return s.core.SelectedIndex()
 				}
 				reading := func() string {
+					s.updates.cursor.Get()
 					d := data.Get()
 					i := readoutIndex(d)
 					if i < 0 {
@@ -351,7 +351,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					base := tokens.Peek()
 					t := paintutil.PainterTokens(p.Theme(), base)
-					selected := s.core.SelectedIndex()
+					selected := readoutIndex(d)
 					highlighted := ui.Untrack(highlight)
 					q := float32(1)
 					// Once a paused data transition has settled, let this paint
@@ -436,6 +436,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				}
 				// Stage 1: format and measure readout content only when inspected point, data, or theme change.
 				readoutModel := ui.NewMemo(func() *lineReadoutModel {
+					s.updates.cursor.Get()
 					d := data.Get()
 					readoutCache.sync(s.core.TextStructRev())
 					selected := readoutIndex(d)
