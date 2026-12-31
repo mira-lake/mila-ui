@@ -601,7 +601,7 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 						Label: msg("inputSpecRollingLabel"), Prefix: prop.Str("$"), Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 						ReadOnly: d.ReadOnly.Get,
 					}).Disabled(d.Disabled.Get)
-				})
+				}).Style(style.Width(style.Fill), style.MinWidth(0))
 				return
 			}
 			lo, hi, step, label := "0", "10", "1", msg("renderInputExample23")

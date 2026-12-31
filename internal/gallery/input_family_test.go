@@ -1096,3 +1096,16 @@ func TestInputGroupAddressUntouchedValueFollowsLocaleSwitch(t *testing.T) {
 		t.Fatalf("user-edited address overwritten on en->zh = %q", got)
 	}
 }
+
+func TestRollingAmountEditorFitsExtraDigit(t *testing.T) {
+	d := newInputExample("rolling")
+	tt := newGalleryTester(t, func() { renderInputExample("rolling", d) }, 320, 140)
+	label := galleryText("zh-Hans", "inputSpecRollingLabel")
+	mustClick(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("125.35")
+	field, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || !field.Focused || field.Value != "125.35" || field.Bounds.W < 60 {
+		t.Fatalf("amount did not fit: %+v", field)
+	}
+}
