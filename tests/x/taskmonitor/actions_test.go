@@ -598,3 +598,22 @@ func TestPopoverClearKeepsFooter(t *testing.T) {
 		t.Fatal("clear must leave its footer disabled until the popup closes")
 	}
 }
+
+func TestPopoverKeyboardCannotStopScrolledOutTask(t *testing.T) {
+	h := taskActionHost{}
+	for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+		h.rawTasks = append(h.rawTasks, taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning, CanStop: true})
+	}
+	var calls []string
+	h.OnStop = func(id string) { calls = append(calls, id) }
+	tt := h.mount(t, taskSurfaces[1])
+	if err := tt.Focus("Stop task: A"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyEnter)
+	if len(calls) != 0 {
+		t.Fatalf("stopped %v after scrolling", calls)
+	}
+}

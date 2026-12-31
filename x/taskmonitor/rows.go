@@ -270,7 +270,12 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(rowActionSize))
 				m.trackActionFocus(buttons[:], i, b, available)
+				// Scrolling with the keyboard can leave focus on a clipped button.
+				visible := b.InView(ui.InViewOptions{Amount: .5})
 				invoke := func() bool {
+					if !visible.Peek() {
+						return false
+					}
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if !ok {
 						return false
