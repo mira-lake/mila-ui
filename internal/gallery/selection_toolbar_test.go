@@ -115,7 +115,9 @@ func TestSelectionToolbarUsesCompiledExample(t *testing.T) {
 	want := compiledExample("SelectionBar-01")
 	for _, wantSub := range []string{
 		"Disabled: allReviewed()",
-		"style.Bottom(12), style.Align(style.Center)",
+		"floatingOptions.Floating = true",
+		"style.Align(style.Center)",
+		".Children(renderTable)",
 		`.Key("floating-selection-bar")`,
 	} {
 		if !strings.Contains(want, wantSub) {
@@ -203,8 +205,7 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		rows := *d.Rows.Peek()
 		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), rows[len(rows)-1], &narrowBar)
 
-		// Clearing selection keeps bottom clearance stable during the exit fade,
-		// then shrinks cleanly once the exit transition finishes.
+		// The table keeps its scroll range through the entire exit.
 		beforeClearMaxY := d.Scroll.MaxY()
 		beforeClearY := d.Scroll.Y()
 		d.clear()
@@ -216,9 +217,9 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		}
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		if d.Scroll.MaxY() >= beforeClearMaxY-10 {
-			t.Fatalf("scroll clearance did not release after floating bar finished exiting: before=%v after=%v",
-				beforeClearMaxY, d.Scroll.MaxY())
+		if d.Scroll.MaxY() != beforeClearMaxY || d.Scroll.Y() != beforeClearY {
+			t.Fatalf("scroll geometry changed after exit: maxY %v->%v, y %v->%v",
+				beforeClearMaxY, d.Scroll.MaxY(), beforeClearY, d.Scroll.Y())
 		}
 	})
 
@@ -471,8 +472,8 @@ func TestSelectionToolbarInitialStatesAndFloatingScrollDistance(t *testing.T) {
 			t.Fatalf("clear selection at bottom altered records or result: selected=%d rows=%d/%d result=%+v",
 				floating.Selected.Len(), len(*floating.Rows.Peek()), len(floating.Source), *floating.Result.Peek())
 		}
-		if floating.Scroll.MaxY() >= maxYWithBar-10 {
-			t.Fatalf("floating clearance did not release after clearing selection: before=%.1f after=%.1f", maxYWithBar, floating.Scroll.MaxY())
+		if floating.Scroll.MaxY() != maxYWithBar {
+			t.Fatalf("scroll range changed after clearing selection: before=%.1f after=%.1f", maxYWithBar, floating.Scroll.MaxY())
 		}
 		assertFloatingRowVisible(t, tt, floating.Focus.Bounds(), lastRow, nil)
 	})
@@ -520,5 +521,126 @@ func assertFloatingRowVisible(t *testing.T, tt *ui.Tester, rowsBox ui.Rect, row 
 		if rowFull.Y+rowFull.H >= barTop {
 			t.Fatalf("row %q full box %+v overlaps or touches floating toolbar %+v (visible=%+v)", row.Name, rowFull, barFull, bar.Bounds)
 		}
+	}
+}
+
+func TestFloatingActionsStayOutsideRowTargets(t *testing.T) {
+	for _, w := range []float32{800, 340} {
+		d := newSelectionToolbarDemoWithRows(selectionToolbarFloatingRows(), 0)
+		d.Reduced.Set(true)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Children(func() { renderSelectionToolbar(d, true) })
+		}, w, 500)
+		tt.SetLocale("en")
+		tt.Frame()
+		d.Scroll.ScrollTo(0, d.Scroll.MaxY())
+		tt.Frame()
+		rows := *d.Rows.Peek()
+		last := rows[len(rows)-1]
+		before := d.Focus.Bounds()
+		reset, ok := tt.Find("Reset all projects")
+		if !ok {
+			t.Fatal("missing reset button")
+		}
+		check, ok := tt.Find("Select " + last.Name)
+		if !ok {
+			t.Fatal("missing last checkbox")
+		}
+		tt.ClickAt(check.Center())
+		tt.Frame()
+		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("missing floating actions")
+		}
+		if bar.Bounds.Y < before.Y+before.H || bar.Bounds.Y < d.Focus.Bounds().Y+d.Focus.Bounds().H {
+			t.Errorf("width %.0f: toolbar %v took over a row target in %v", w, bar.Bounds, before)
+		}
+		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), last, &bar)
+		if after, ok := tt.Find("Reset all projects"); !ok || after.Y != reset.Y {
+			t.Errorf("width %.0f: reset moved from %v to %v", w, reset, after)
+		}
+		tt.ClickAt(check.Center())
+		if d.Selected.PeekLen() != 0 || len(*d.Rows.Peek()) != len(d.Source) {
+			t.Errorf("width %.0f: repeat click left %v selected and %d rows", w, d.Selected.PeekKeys(), len(*d.Rows.Peek()))
+		}
+		tt.Close()
+	}
+}
+
+func TestSelectionCheckboxArrowAndSpaceShareTarget(t *testing.T) {
+	d := newSelectionToolbarDemo(0)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() { renderSelectionToolbar(d, false) })
+	}, 800, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Aurora redesign")
+	mustClick(t, tt, "Select Mobile onboarding")
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Select Cinder analytics") || d.Selected.PeekLen() != 2 {
+		t.Errorf("Down from third checkbox: selection %v, fourth focused %v", d.Selected.PeekKeys(), tt.Focused("Select Cinder analytics"))
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Selected.PeekLen() != 3 || !d.Selected.PeekHas("aurora") || !d.Selected.PeekHas("mobile") || !d.Selected.PeekHas("cinder") {
+		t.Fatalf("Space changed the wrong selection: %v", d.Selected.PeekKeys())
+	}
+}
+
+func TestRowCheckArrowShowsKeyboardFocusAfterClick(t *testing.T) {
+	d := newSelectionToolbarDemo(0)
+	ids := []string{"aurora", "mobile"}
+	var target ui.Element
+	tt := newGalleryTester(t, func() {
+		focus := ui.NewSignal("")
+		ui.Column().Children(func() {
+			for _, id := range ids {
+				target = d.rowCheck(id, id, false)
+				bindRowCheck(target, id, focus, func() []string { return ids }, func(int) {})
+			}
+		})
+	}, 300, 200)
+	mustClick(t, tt, "aurora")
+	tt.Key(0, ui.KeyDown)
+	if !ui.Untrack(target.FocusVisible) {
+		t.Fatal("Down did not show keyboard focus on the next checkbox")
+	}
+}
+
+func TestRowCheckPreservesSelectionDuringListNavigation(t *testing.T) {
+	embedded := newSelectionToolbarDemo(0)
+	sortable := newTableDemo()
+	managed := (&tableFamily{}).columnsDemo(false, false)
+	for _, page := range []struct {
+		name     string
+		selected *ui.Set[string]
+		render   func()
+	}{
+		{"embedded", embedded.Selected, func() { renderSelectionToolbar(embedded, false) }},
+		{"sortable", sortable.Selected, func() { renderTable(sortable, false) }},
+		{"managed", managed.Selected, func() { renderTable(managed, false) }},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			selected := page.selected
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Children(page.render)
+			}, 940, 550)
+			tt.SetLocale("en")
+			tt.Frame()
+			mustClick(t, tt, "Aurora redesign")
+			mustClick(t, tt, "Select Mobile onboarding")
+			for _, k := range []ui.KeyEvent{
+				{Key: ui.KeyHome}, {Key: ui.KeyEnd}, {Key: ui.KeyPageUp}, {Key: ui.KeyPageDown},
+				{Key: ui.KeyDown, Mods: ui.Shift}, {Key: ui.KeyD},
+			} {
+				tt.Key(k.Mods, k.Key)
+				if !tt.Focused("Select Mobile onboarding") || selected.PeekLen() != 2 || !selected.PeekHas("aurora") || !selected.PeekHas("mobile") {
+					t.Fatalf("after %v: focus or selection changed: %v", k, selected.PeekKeys())
+				}
+			}
+			tt.Key(0, ui.KeySpace)
+			if selected.PeekLen() != 1 || !selected.PeekHas("aurora") {
+				t.Fatalf("Space toggled the wrong row: %v", selected.PeekKeys())
+			}
+		})
 	}
 }

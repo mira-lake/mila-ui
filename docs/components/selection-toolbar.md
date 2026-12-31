@@ -8,7 +8,7 @@ action result means.
 
 | Entry | Form | Contract |
 | --- | --- | --- |
-| `SelectionBar-01` | Embedded and bounded floating | Count, bulk actions and clear over the host's selectable table |
+| `SelectionBar-01` | Embedded and bounded floating | Count, bulk actions and clear below the host's selectable table |
 
 Example imports for this page:
 
@@ -93,27 +93,24 @@ after the collection in the host's layout. It is content-sized up to the
 available width and wraps its children, so narrow containers keep every action
 reachable.
 
-Set `Floating: true` for the shared raised overlay surface and soft shadow. The
-component still only returns a content-sized slot: the host owns the bounded
-container, the inset and the position. A host can place the slot at the bottom
-of its own table panel. Replace the final `selectionbar.Bar(selectedCount, actions, options)`
-above with this block. The host's `renderTable` sets `tableFocus`.
+Set `Floating: true` for the raised surface and soft shadow. The host controls
+placement. In the gallery the table scrolls within a fixed height and the
+actions sit in a separate row below it. A second click on a checkbox stays on
+that checkbox when the bar appears. Wrapped actions expand the panel downward.
+
+Replace the final `selectionbar.Bar(selectedCount, actions, options)` above
+with this block. The host's `renderTable` fills the available height and sets
+`tableFocus`.
 
 ```go
-ui.Box().Style(s.Width(s.Fill), s.Height(304), s.Overflow(s.Clip)).Children(func() {
-	ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(renderTable)
-	ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(12), s.Align(s.Center)).Children(func() {
+ui.Column().Style(s.Width(s.Fill), s.MinHeight(296), s.Padding(12), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(216)).Children(renderTable)
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 		options.Floating = true
 		selectionbar.Bar(selectedCount, actions, options)
 	})
 })
 ```
-
-The bar is never fixed to the window edge. The host's bounded container decides
-which content it may cover; outside that container the slot has no clickable
-area. The gallery lets the floating bar overlay the table's lower inset. A host
-that must keep every row exposed can reserve a bottom inset in its own table
-column instead; the component does not impose either layout.
 
 ## Focus and keyboard
 

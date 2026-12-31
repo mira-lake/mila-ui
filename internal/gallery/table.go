@@ -3,6 +3,7 @@ package gallery
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/egoist/mygo/style"
@@ -247,7 +248,9 @@ func renderTable(d *tableDemo, compact bool) {
 					OnClick(func() { d.selectAll(len(snap.Peek().ids), ui.CheckState(all.Peek()) != ui.CheckOn) })
 			}
 			galleryWithReduced(d.Reduced, func() {
-				tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+				focus := ui.NewSignal("")
+				var tbl *ui.TableElement[string, string]
+				tbl = table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
 					row := snap.Peek().byID[id]
 					if columns[col].ID == "selection" {
 						selected := ui.NewMemo(func() bool { return d.Selected.Has(id) })
@@ -263,7 +266,8 @@ func renderTable(d *tableDemo, compact bool) {
 								rowSig.Set(ui.CheckOff)
 							}
 						})
-						checkbox.TriState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
+						check := checkbox.TriState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
+						bindRowCheck(check, id, focus, func() []string { return snap.Peek().ids }, func(i int) { tbl.Rows.ScrollTo(i, 0) })
 						return
 					}
 					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -372,4 +376,42 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 func tableCatalogEntry() CatalogEntry {
 	return CatalogEntry{key: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.tableSections() }}
+}
+
+// Keep checkbox navigation local. Letting arrows bubble to the list moves
+// its separate range cursor while Space still activates the old checkbox.
+func bindRowCheck(check ui.Element, id string, focus *ui.Signal[string], ids func() []string, reveal func(int)) {
+	check.FocusBind(focus, id).OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods&^ui.Shift != 0 {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyUp, ui.KeyDown:
+			if k.Mods == ui.Shift {
+				return true
+			}
+		case ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
+			return true
+		default:
+			// The list also selects rows by typing a label prefix.
+			return k.Key >= ui.KeyA && k.Key <= ui.KeyZ || k.Key >= ui.Key0 && k.Key <= ui.Key9
+		}
+		rows := ids()
+		i := slices.Index(rows, id)
+		if i < 0 {
+			return true
+		}
+		if k.Key == ui.KeyUp {
+			i--
+		} else {
+			i++
+		}
+		if i >= 0 && i < len(rows) {
+			// FocusBind carries the current focus visibility to the next row.
+			check.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+			reveal(i)
+			focus.Set(rows[i])
+		}
+		return true
+	})
 }

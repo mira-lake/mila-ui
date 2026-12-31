@@ -680,3 +680,56 @@ func TestTableFixedNaNWidthBecomesResizable(t *testing.T) {
 		t.Fatalf("resized width = %g, want 140", got)
 	}
 }
+
+func TestColumnEscapeIsolation(t *testing.T) {
+	t.Run("button", func(t *testing.T) {
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		cols := []ui.TableColumn{{Title: "A", Width: 200}, {Title: "B", Width: 100}}
+		clicks := 0
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, nil, table.Options{
+				Layout: layout,
+				HeaderCell: func(el ui.Element, col int) {
+					if col == 0 {
+						ui.Button("Filter").KeepFocus().OnClick(func() { clicks++ })
+					}
+				},
+			}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160))
+		at := h.MustAccessByRole(ui.RoleButton, "Filter").Bounds.Center()
+		h.Press(at, 0)
+		h.Key(0, ui.KeyEscape)
+		h.Release(at)
+		if clicks != 1 {
+			t.Fatalf("header action fired %d times", clicks)
+		}
+	})
+	t.Run("released-outside", func(t *testing.T) {
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		cols := []ui.TableColumn{{Title: "A", Width: 100, Sortable: true}, {Title: "B", Width: 100}}
+		blurs := 0
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, nil, table.Options{
+				Layout: layout, Sort: ui.NewSignal(ui.SortOrder{}),
+				HeaderCell: func(el ui.Element, col int) {
+					if col == 0 {
+						el.OnFocus(func(on bool) {
+							if !on {
+								blurs++
+							}
+						})
+					}
+				},
+			}).Style(s.Width(s.Fill), s.Height(100))
+		}, testkit.WithSize(380, 240))
+		at := h.MustAccessByRole(ui.RoleColumnHeader, "A").Bounds.Center()
+		h.Press(at, 0)
+		at.Y = 180
+		h.MoveTo(at)
+		h.Release(at)
+		h.Key(0, ui.KeyEscape)
+		if blurs != 0 {
+			t.Fatalf("idle header lost focus %d times", blurs)
+		}
+	})
+}
