@@ -368,3 +368,16 @@ func TestStopCannotResubmitDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestSendHintClearsDraft(t *testing.T) {
+	var d sendButtonDemo
+	tt := newGalleryTester(t, func() { renderSendButtonComposer(&d) }, 520, 280)
+	b, _ := tt.AccessByRole(ui.RoleButton, "发送")
+	tt.MoveTo(b.Bounds.Center())
+	tt.Advance(time.Second)
+	field, _ := tt.Find("消息")
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "发送")
+	if !ok || field.Empty() || !field.Intersect(tip.Bounds).Empty() {
+		t.Fatalf("send tip %v overlaps draft %v", tip.Bounds, field)
+	}
+}

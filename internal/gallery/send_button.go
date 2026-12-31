@@ -117,7 +117,7 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 						d.Status.Set(int(sendbutton.Idle))
 						d.Stopped.Set(true)
 					},
-				}).Disabled(d.Disabled.Get)
+				}).Disabled(d.Disabled.Get).TooltipPlacement(ui.Placement{Side: ui.SideBottom, Align: style.Center, Offset: theme.SpaceInline})
 				bindButtonDeadline(send, d.until, func() {
 					d.until.Set(time.Time{})
 					d.Status.Set(int(sendbutton.Streaming))
