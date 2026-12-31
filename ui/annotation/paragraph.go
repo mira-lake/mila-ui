@@ -298,6 +298,20 @@ func buildParaHitCache(c *ui.Context, ps *paraRenderState, width float32) *paraH
 	return cache
 }
 
+func (ps *paraRenderState) hits(c *ui.Context, text ui.Element) *paraHitCache {
+	if ps == nil || !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
+		return nil
+	}
+	w := text.LayoutBounds().W
+	if w <= 0 {
+		return nil
+	}
+	if ps.hitCache == nil || ps.hitCache.width != w {
+		ps.hitCache = buildParaHitCache(c, ps, w)
+	}
+	return ps.hitCache
+}
+
 func mountReaderParagraph(r *readerMount, paraID string, index int) {
 	c := r.c
 	st := r.st
@@ -502,20 +516,8 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 			})
 
 			hitNotes := func(x, y float32) []uint64 {
-				ps := paraMemo.Peek()
-				if ps == nil || !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
-					return nil
-				}
-				w := textEl.LayoutBounds().W
-				if w <= 0 {
-					return nil
-				}
-				hc := ps.hitCache
-				if hc == nil || hc.width != w {
-					hc = buildParaHitCache(c, ps, w)
-					ps.hitCache = hc
-				}
-				if len(hc.rects) == 0 || y < hc.minY || y >= hc.maxY {
+				hc := paraMemo.Peek().hits(c, textEl)
+				if hc == nil || len(hc.rects) == 0 || y < hc.minY || y >= hc.maxY {
 					return nil
 				}
 				for _, hr := range hc.rects {
@@ -623,7 +625,18 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 		rail.Children(func() {
 			ui.For(func() []string { return markerIDs.Get().keys }, func(id string) string { return id }, func(key string) {
 				noteID := markerIDs.Peek().ids[key]
-				mountParagraphMarker(r, noteID)
+				mountParagraphMarker(r, noteID, func() {
+					// A number may wrap onto a separate line. Reveal the
+					// first highlighted line as well as its focus target.
+					if hits := paraMemo.Peek().hits(c, textEl); hits != nil {
+						for _, hit := range hits.rects {
+							if slices.Contains(hit.notes, noteID) {
+								textEl.Reveal(hit.rect)
+								return
+							}
+						}
+					}
+				})
 			})
 		})
 	})
@@ -636,7 +649,7 @@ func noteOrderNumber(st *State, noteID uint64) int {
 	return 0
 }
 
-func mountParagraphMarker(r *readerMount, noteID uint64) {
+func mountParagraphMarker(r *readerMount, noteID uint64, revealText func()) {
 	c := r.c
 	st := r.st
 
@@ -720,14 +733,14 @@ func mountParagraphMarker(r *readerMount, noteID uint64) {
 		}
 	})
 
-	attachLocationReveal(c, st, marker, nil, noteID, true, r.locSeqSig, r.gate, func() bool { return r.disabledNow() }, r.currentMemo)
+	attachLocationReveal(c, st, marker, revealText, noteID, true, r.locSeqSig, r.gate, func() bool { return r.disabledNow() }, r.currentMemo)
 }
 
 func attachLocationReveal(
 	c *ui.Context,
 	st *State,
 	target ui.Element,
-	revealCard func(),
+	revealContent func(),
 	noteID uint64,
 	source bool,
 	locSeqSig *ui.Signal[uint64],
@@ -768,19 +781,18 @@ func attachLocationReveal(
 	}
 
 	reveal := func() {
-		if revealCard != nil {
-			revealCard()
-			return
+		revealContent()
+		if source {
+			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
-		target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 	}
 	// Show the comment first, then bring the quote back just far enough
 	// to keep keyboard focus visible in a short viewport.
-	focus := ui.FocusOptions{PreventScroll: revealCard != nil}
+	focus := ui.FocusOptions{PreventScroll: !source}
 	revealAndFocus := func() {
 		reveal()
 		target.Focus(focus)
-		if revealCard != nil && ui.Untrack(target.FocusVisible) {
+		if !source && ui.Untrack(target.FocusVisible) {
 			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 	}
