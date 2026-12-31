@@ -175,8 +175,9 @@ func TestToolCallTruncatedSummary(t *testing.T) {
 	const summary = "Write a very long path with a file name at the end of the summary"
 	for _, kind := range []string{"static", "disclosure"} {
 		t.Run(kind, func(t *testing.T) {
+			text := ui.NewSignal(summary)
 			h := testkit.New(t, func() {
-				o := toolcall.Options{Name: prop.Str("Edit"), Summary: prop.Str(summary)}
+				o := toolcall.Options{Name: prop.Str("Edit"), Summary: text.Get}
 				var open *ui.Signal[bool]
 				if kind == "disclosure" {
 					open = ui.NewSignal(false)
@@ -192,9 +193,50 @@ func TestToolCallTruncatedSummary(t *testing.T) {
 			}
 			h.MoveTo(ui.Point{X: r.X + 10, Y: r.Center().Y})
 			h.Advance(time.Second)
-			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok || !h.HasExactText(summary) {
+			if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name != summary {
 				t.Fatalf("hover did not reveal the full summary at %v: %v", r, h.Texts())
 			}
+			h.MoveTo(ui.Point{})
+			text.Set("short")
+			h.Frame()
+			h.Frame()
+			short, ok := h.Find("short")
+			if !ok {
+				t.Fatal("missing short summary")
+			}
+			h.MoveTo(short.Center())
+			h.Advance(time.Second)
+			if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+				t.Fatalf("unexpected tooltip on short summary: %q", tip.Name)
+			}
 		})
+	}
+}
+
+func TestToolCallHiddenSummary(t *testing.T) {
+	const summary = "Write a very long path with a file name at the end of the summary"
+	status := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		toolcall.ToolCall(ui.NewSignal(false), toolcall.Options{
+			Name: prop.Str("Edit"), Summary: prop.Str(summary), Elapsed: prop.Str("1.5 s"),
+			Status: status.Get, Detail: func() { ui.Text("Details") },
+		})
+	}, testkit.WithSize(170, 160), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
+	r, ok := h.Find(summary)
+	if !ok {
+		t.Fatal("missing summary")
+	}
+	status.Set("Waiting for approval")
+	h.Frame()
+	h.Frame()
+	if _, ok := h.Find(summary); ok {
+		t.Fatal("summary still visible")
+	}
+	h.MoveTo(r.Center())
+	h.Advance(time.Second)
+	if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); ok && tip.Name == summary {
+		t.Fatal("hidden summary still responds to hover")
 	}
 }

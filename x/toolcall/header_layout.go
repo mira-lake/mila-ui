@@ -384,9 +384,11 @@ func (l *toolHeaderLayout) mountCallSummary(
 	}
 
 	summaryRow.Children(func() {
-		ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
-			actions.mountSummaryLink(l.state, summarySwap, env)
-		}, func() {
+		if actions.openSummary != nil {
+			ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
+				actions.mountSummaryLink(l.state, summarySwap, env)
+			})
+		} else {
 			wrap := renderToolCallRollText(
 				summarySwap,
 				func() s.Color { return headerColorsOf(colorsMemo).summaryInk },
@@ -405,15 +407,18 @@ func (l *toolHeaderLayout) mountCallSummary(
 			summary := func() string { return headerStateOf(l.state).Summary }
 			wrap.IgnoreInput(l.split).Hidden(func() bool { return summary() == "" })
 			size := wrap.Size()
-			width := ui.NewMemo(func() float32 {
-				t := tokens.Get().Typography
-				return textmeasure.WidthIn(env.ctx(), nil, summary(), t.UIFont, t.Caption, 0, "")
-			})
+			var measure textmeasure.Single
 			l.compactTooltip(head, wrap, func() bool {
+				if rowPlanOf(l.row).HideSummary || summary() == "" {
+					return false
+				}
 				w := size.Get().Width
-				return w > 0 && width.Get() > w+0.5
+				t := tokens.Get().Typography
+				return w > 0 && measure.MeasureIn(env.ctx(), textmeasure.Key{
+					Text: summary(), Font: t.UIFont, Size: t.Caption,
+				}) > w+0.5
 			}, summary)
-		})
+		}
 
 		// DiffStats inline addition / deletion counts.
 		diffRow := ui.Row().Style(
