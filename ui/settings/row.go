@@ -301,7 +301,7 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 	var rowActive func() bool
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
-		handoff = &mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}
+		handoff = &mount.HandoffOnRemoval{PreventScroll: true}
 	}
 
 	return root.Children(func() {
@@ -341,17 +341,26 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 			})
 		})
 		if control != nil {
-			ui.Row().
-				Style(
-					s.NoShrink(true),
-					s.MinWidth(0),
-					s.MaxWidth(s.Percent(100)),
-					s.Wrap(true),
-					s.Align(s.Center),
-					s.Gap(8),
-				).Children(control)
+			controls := ui.Row()
+			if handoff != nil {
+				handoff.Target = resetFocusTarget(controls)
+			}
+			controls.Style(
+				s.NoShrink(true),
+				s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)),
+				s.Wrap(true),
+				s.Align(s.Center),
+				s.Gap(8),
+			).Children(control)
 		}
 	})
+}
+
+// Use the control slot as the Tab origin after reset. Making the entire
+// row focusable would turn its label into a separate press target.
+func resetFocusTarget(slot ui.Element) ui.Element {
+	return slot.TabStop(false).HitTest(paintutil.NoHit)
 }
 
 func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, desc prop.Text, nested bool) {
@@ -412,10 +421,12 @@ func renderStackedRowWithControl(
 	}
 
 	var rowActive func() bool
+	var fallback mount.HandoffOnRemoval
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
 		if handoff == nil {
-			handoff = &mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}
+			fallback.PreventScroll = true
+			handoff = &fallback
 		}
 	}
 
@@ -494,8 +505,11 @@ func renderStackedRowWithControl(
 			})
 		})
 		if control != nil {
-			ui.Column().
-				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
+			controls := ui.Column()
+			if handoff == &fallback {
+				fallback.Target = resetFocusTarget(controls)
+			}
+			controls.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
 				Children(func() {
 					control(tokens, hostDisabled)
 				})

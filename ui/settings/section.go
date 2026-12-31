@@ -113,7 +113,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 	hostDisabled := observeHostDisabled(root)
 
 	return root.Children(func() {
-		renderSectionHeader(cWeak, tokens, hostDisabled, o, root)
+		renderSectionHeader(cWeak, tokens, hostDisabled, o)
 		renderSectionFrame(tokens, o, body)
 	})
 }
@@ -123,7 +123,6 @@ func renderSectionHeader(
 	tokens ui.Reader[*theme.Tokens],
 	hostDisabled *settingsDisabled,
 	o SectionOptions,
-	root ui.Element,
 ) {
 	// Reserve the reset slot only when a count can make it visible.
 	hasReset := o.OnReset != nil && o.ModifiedCount != nil
@@ -151,7 +150,8 @@ func renderSectionHeader(
 					// MinHeight(22) aligns the section title and trailing reset
 					// micro-action on the same baseline with zero vertical jump
 					// when ModifiedCount toggles between 0 and > 0.
-					ui.Row().Style(
+					header := ui.Row()
+					header.Style(
 						s.Width(s.Fill),
 						s.MinWidth(0),
 						s.MinHeight(22),
@@ -191,7 +191,7 @@ func renderSectionHeader(
 									if hasReset {
 										ui.Show(showReset, func() {
 											btn := renderSectionReset(cWeak, tokens, o)
-											(&mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}).Watch(btn)
+											(&mount.HandoffOnRemoval{Target: resetFocusTarget(header), PreventScroll: true}).Watch(btn)
 										})
 									}
 								})
