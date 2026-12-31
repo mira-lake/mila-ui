@@ -401,3 +401,41 @@ func TestUndoCommitThemeLifetime(t *testing.T) {
 		t.Fatalf("archived=%t adopted theme retained=%t", archived, c.Theme() == dark)
 	}
 }
+
+func TestUndoCommitKeepsKeyboardPosition(t *testing.T) {
+	for _, fail := range []bool{true, false} {
+		var state undobutton.State
+		var ticket uint64
+		h := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				ui.Button("Before")
+				undobutton.Button(&state, "Archive", undobutton.Options{
+					Duration: 200 * time.Millisecond,
+					OnCommit: func(id uint64) { ticket = id },
+				})
+				ui.Button("After")
+			})
+		})
+		h.MustFocus("Archive")
+		h.Key(0, ui.KeyEnter)
+		h.Advance(300 * time.Millisecond)
+		if state.Phase() != undobutton.Committing {
+			t.Fatal("commit did not start")
+		}
+		if fail {
+			state.Complete(ticket, errors.New("offline"))
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			if state.Phase() != undobutton.Pending {
+				t.Error("Enter did not retry the failed action")
+			}
+		} else {
+			state.Complete(ticket, nil)
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("After") {
+				t.Error("Tab lost its position after commit")
+			}
+		}
+	}
+}
