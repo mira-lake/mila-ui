@@ -71,8 +71,8 @@ func TestFormatConvertsColorModels(t *testing.T) {
 	if got := FormatRGBA8(opaque, FormatRGB); got != "rgb(47 107 255)" {
 		t.Fatalf("RGB opaque = %q, want rgb(47 107 255)", got)
 	}
-	if got := FormatRGBA8(opaque, FormatHSL); got != "hsl(223 100% 59%)" {
-		t.Fatalf("HSL opaque = %q, want hsl(223 100%% 59%%)", got)
+	if got := FormatRGBA8(opaque, FormatHSL); got != "hsl(222.69 100% 59.2%)" {
+		t.Fatalf("HSL opaque = %q, want hsl(222.69 100%% 59.2%%)", got)
 	}
 	if got := FormatRGBA8(opaque, FormatOKLCH); got != "oklch(58.1% 0.229 263.9)" {
 		t.Fatalf("OKLCH opaque = %q, want oklch(58.1%% 0.229 263.9)", got)
@@ -85,8 +85,8 @@ func TestFormatConvertsColorModels(t *testing.T) {
 	if got := FormatRGBA8(translucent, FormatRGB); got != "rgb(47 107 255 / 80%)" {
 		t.Fatalf("RGB alpha = %q, want rgb(47 107 255 / 80%%)", got)
 	}
-	if got := FormatRGBA8(translucent, FormatHSL); got != "hsl(223 100% 59% / 80%)" {
-		t.Fatalf("HSL alpha = %q, want hsl(223 100%% 59%% / 80%%)", got)
+	if got := FormatRGBA8(translucent, FormatHSL); got != "hsl(222.69 100% 59.2% / 80%)" {
+		t.Fatalf("HSL alpha = %q, want hsl(222.69 100%% 59.2%% / 80%%)", got)
 	}
 	if got := FormatRGBA8(translucent, FormatOKLCH); got != "oklch(58.1% 0.229 263.9 / 80%)" {
 		t.Fatalf("OKLCH alpha = %q, want oklch(58.1%% 0.229 263.9 / 80%%)", got)

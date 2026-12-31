@@ -1621,3 +1621,15 @@ func TestColorPickerDisabledContract(t *testing.T) {
 		Fires: func() int { return fires },
 	})
 }
+
+func TestColorClipboardRoundTrip(t *testing.T) {
+	for _, format := range []colorpicker.Format{colorpicker.FormatHSL, colorpicker.FormatOKLCH} {
+		for _, hex := range []string{"#1772EB", "#2F6BFFCC", "#808080", "#0000FF"} {
+			text := colorpicker.FormatColor(s.Hex(hex), format)
+			got, _, err := colorpicker.ParseColor(text)
+			if err != nil || colorpicker.FormatColor(got, colorpicker.FormatHex) != hex {
+				t.Errorf("%s via %s became %s (%v)", hex, text, colorpicker.FormatColor(got, colorpicker.FormatHex), err)
+			}
+		}
+	}
+}
