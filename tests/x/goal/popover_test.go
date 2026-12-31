@@ -399,11 +399,128 @@ func TestGoalTriggerRejectsStalePress(t *testing.T) {
 	})
 	h.SetLocale("en")
 	p := h.MustAccessByRole(ui.RoleButton, "Goal").Bounds.Center()
-	h.Press(p, 0)
-	status.Set(goal.Paused)
+	for _, phases := range [][]goal.Status{{goal.Paused}, {goal.Paused, goal.Active}, {goal.Blocked, goal.Active}} {
+		status.Set(goal.Active)
+		h.Frame()
+		h.Press(p, 0)
+		for _, phase := range phases {
+			status.Set(phase)
+			h.Frame()
+		}
+		h.Release(p)
+		if state.Open {
+			t.Fatalf("press survived phase changes %v", phases)
+		}
+	}
+}
+
+func TestGoalHiddenStatusSettles(t *testing.T) {
+	var state goal.State
+	status := ui.NewSignal(goal.Active)
+	h := testkit.New(t, func() { goal.Popover(&state, goal.Options{Status: status.Get}) })
+	h.SetLocale("en")
+	h.SetWindowHidden(true)
+	status.Set(goal.Blocked)
+	ui.Flush()
+	if h.Animating() {
+		t.Error("hidden goal kept animating")
+	}
+	h.SetWindowHidden(false)
 	h.Frame()
-	h.Release(p)
-	if state.Open {
-		t.Fatal("press on an earlier goal phase opened the panel")
+	r := h.MustFind("Goal")
+	if !h.AreaHasColor(r, h.Tokens().Peek().Status.Warning.Text, 3) {
+		t.Fatal("restored goal did not show the current status immediately")
+	}
+}
+
+func TestGoalPendingPauseRejectsKeyRepeat(t *testing.T) {
+	var state goal.State
+	calls := 0
+	h := testkit.NewDeferred(t, func() {
+		goal.Popover(&state, goal.Options{Status: testkit.Fixed(goal.Active), OnPause: func() { calls++ }})
+	}, 640, 480)
+	h.MustClick("Goal")
+	h.MustFocus("Pause")
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("held Enter issued %d pause requests", calls)
+	}
+}
+
+func TestGoalActionClickOwnership(t *testing.T) {
+	phases := []struct {
+		status       goal.Status
+		name, action string
+	}{
+		{goal.Active, "active", "Pause"},
+		{goal.Paused, "paused", "Resume"},
+		{goal.Blocked, "blocked", "Resume"},
+		{goal.Completed, "completed", "Clear"},
+	}
+	for _, from := range phases {
+		for _, to := range phases {
+			if from.status == to.status {
+				continue
+			}
+			t.Run(from.name+" to "+to.name, func(t *testing.T) {
+				var state goal.State
+				status := ui.NewSignal(from.status)
+				calls := 0
+				run := func() { calls++; status.Set(to.status) }
+				h := testkit.NewDeferred(t, func() {
+					goal.Popover(&state, goal.Options{
+						Status: status.Get, OnPause: run, OnResume: run, OnCancel: run, OnClear: run,
+					})
+				}, 640, 480)
+				h.MustClick("Goal")
+				p := h.MustFind(from.action).Center()
+				h.ClickAt(p)
+				if from.status == goal.Completed {
+					if state.Open {
+						t.Fatal("clear did not dismiss the panel")
+					}
+				} else if !h.MustFind(to.action).Contains(p) {
+					t.Fatal("replacement outside the click location")
+				}
+				h.ClickCount(p, 2)
+				if calls != 1 {
+					t.Fatalf("repeat activated the replacement, calls=%d", calls)
+				}
+				if !state.Open {
+					h.MustClick("Goal")
+				}
+				h.MustClick(to.action)
+				if calls != 2 {
+					t.Fatal("fresh click rejected")
+				}
+			})
+		}
+	}
+}
+
+func TestGoalPauseRepeatDoesNotCancel(t *testing.T) {
+	var state goal.State
+	status := ui.NewSignal(goal.Active)
+	canceled := false
+	h := testkit.NewDeferred(t, func() {
+		goal.Popover(&state, goal.Options{
+			Status: status.Get, OnPause: func() { status.Set(goal.Paused) }, OnCancel: func() { canceled = true },
+		})
+	}, 640, 480)
+	h.MustClick("Goal")
+	p := h.MustFind("Pause").Center()
+	h.ClickAt(p)
+	if !h.MustFind("Cancel goal").Contains(p) {
+		t.Fatal("cancel did not move into the pause slot")
+	}
+	h.ClickCount(p, 2)
+	if canceled || !state.Open {
+		t.Fatal("repeat canceled the paused goal")
+	}
+	h.ClickAt(p)
+	if !canceled {
+		t.Fatal("fresh click did not cancel the goal")
 	}
 }

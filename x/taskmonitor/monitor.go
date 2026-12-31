@@ -50,7 +50,7 @@ func mountPopover(state *State, split readers.List[Task], o Options) ui.Element 
 
 func (m *monitor) mountPopoverTrigger(face ui.Reader[*taskCounts]) ui.Element {
 	st := m.state
-	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
+	desc := func() string { return m.triggerDescription(*face.Get()) }
 	headerDesc := func() string { return m.popupSummary(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
 		Style:   button.Style{Variant: button.Quiet, Size: button.Compact},

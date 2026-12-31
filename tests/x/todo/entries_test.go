@@ -72,12 +72,15 @@ func TestEntryPresence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bit := 1 << i
 			e := entries{mask: ui.NewSignal(bit)}
+			owner := ui.NewSignal(0)
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Gap(8)).Children(func() {
 					ui.Button("Before")
-					e.mount(i)
-					// A flat witness behind the icon isolates the slot's opacity.
-					e.slots[i].Style(s.Background(s.Palette.Accent))
+					ui.DynamicOn(owner.Get, func(int) {
+						e.mount(i)
+						// A flat witness behind the icon isolates the slot's opacity.
+						e.slots[i].Style(s.Background(s.Palette.Accent))
+					})
 					ui.Button("After")
 				})
 			})
@@ -96,6 +99,11 @@ func TestEntryPresence(t *testing.T) {
 				t.Fatalf("initial gap/color %v/%v settled at %v/%v", full, opaque, gap(), marker())
 			}
 			h.AssertIdle()
+			owner.Set(1)
+			h.Frame()
+			if gap() != full || marker() != opaque || h.Animating() {
+				t.Fatal("remounted entry replayed its entrance")
+			}
 			h.MustClickRole(ui.RoleButton, name)
 			open := func() bool { return e.plan.IsOpen() || e.target.Open || e.tasks.Open() }
 			if !open() {
@@ -275,4 +283,103 @@ func TestEntryBarReflow(t *testing.T) {
 			t.Fatalf("mask %d extra gap, x=%v base=%v", mask, x, base)
 		}
 	}
+}
+
+func TestEntryExitContent(t *testing.T) {
+	plan := ui.NewSignalFunc([]todo.Item{{ID: "a", Title: "First", Status: todo.Completed}, {ID: "b", Title: "Second"}}, nil)
+	status := ui.NewSignal(goal.Blocked)
+	jobs := ui.NewSignalFunc([]taskmonitor.Task{
+		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning},
+		{ID: "b", Title: "Test", Status: taskmonitor.TaskRunning},
+	}, nil)
+	var e entries
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Row().Children(func() {
+				e.slots[0] = todo.Popover(&e.plan, plan, todo.Options{HideWhenEmpty: true})
+			})
+			ui.Row().Children(func() {
+				e.slots[1] = goal.Popover(&e.target, goal.Options{Status: status.Get})
+			})
+			ui.Row().Children(func() {
+				e.slots[2] = taskmonitor.Popover(&e.tasks, jobs, taskmonitor.Options{HideWhenEmpty: true})
+			})
+			// Isolate content from the fade. Only compare the unclipped half.
+			for _, slot := range e.slots {
+				slot.Style(s.Opacity(1))
+			}
+		})
+	}, testkit.WithSize(240, 140))
+	h.SettleFrames(16)
+	if !h.HasText("1 / 2") || !h.HasText("2") {
+		t.Fatalf("missing counts: %q", h.Texts())
+	}
+	before := h.Image()
+	plan.Set(nil)
+	status.Set(goal.Inactive)
+	jobs.Set(nil)
+	h.Frame()
+	if !h.HasText("1 / 2") || !h.HasText("2") || h.HasText("—") {
+		t.Errorf("counts changed on exit: %q", h.Texts())
+	}
+	after := h.Image()
+	for i, slot := range e.slots {
+		r := slot.Bounds()
+		r.W /= 2
+		if r.Empty() || !testkit.ImagesEqual(testkit.CropRGBA(before, r), testkit.CropRGBA(after, r)) {
+			t.Errorf("%s changed on first exit frame", entryNames[i])
+		}
+	}
+}
+
+func TestEntryLifecycleChurn(t *testing.T) {
+	owner := ui.NewSignal(0)
+	mask := ui.NewSignal(7)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Button("Before")
+			ui.DynamicOn(owner.Get, func(int) {
+				e := entries{mask: mask}
+				for i := range entryNames {
+					e.mount(i)
+				}
+			})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(480, 100))
+	h.SetLocale("en")
+	rng := rand.New(rand.NewPCG(8, 35))
+	var reduced, hidden bool
+	for range 256 {
+		switch rng.IntN(6) {
+		case 0:
+			owner.Set(owner.Peek() + 1)
+		case 1:
+			hidden = !hidden
+			h.SetWindowHidden(hidden)
+		case 2:
+			reduced = !reduced
+			h.SetReduceMotion(reduced)
+		default:
+			mask.Set(mask.Peek() ^ (1 << rng.IntN(3)))
+		}
+		ui.Flush()
+		if !hidden && rng.IntN(2) == 0 {
+			h.Frame()
+		}
+	}
+	mask.Set(0)
+	h.SetWindowHidden(false)
+	h.SetReduceMotion(false)
+	h.SettleFrames(32)
+	for _, name := range entryNames {
+		if _, ok := h.Find(name); ok {
+			t.Fatalf("retained empty %s", name)
+		}
+	}
+	b := h.MustFind("Before")
+	if gap := h.MustFind("After").X - b.X - b.W; gap != 8 {
+		t.Fatalf("empty gap %v", gap)
+	}
+	h.AssertIdle()
 }

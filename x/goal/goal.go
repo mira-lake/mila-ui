@@ -208,7 +208,8 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 		trigger.Disabled(true).TabStop(false)
 	}
 
-	trigger.Style(motion.Animate(motion.ColorTransition(theme.DurationFast), false), style.Dynamic(func() style.Attr {
+	// Clear the button's press transition so hiding the window stops all tracks.
+	trigger.Style(ui.Animate(nil), motion.Animate(motion.ColorTransition(theme.DurationFast), c.WindowHidden().Get), style.Dynamic(func() style.Attr {
 		status := status.Get()
 		tok := tokens.Get()
 		var face style.Attr
@@ -236,9 +237,11 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 	}
 
 	mount.IgnoreInheritedRepeat(trigger)
+	var revision uint64
+	ui.Watch(status.Get, func(Status, Status) { revision++ })
 	blocked := mount.GuardTargetRelease(trigger, func() func() bool {
-		phase := status.Peek()
-		return func() bool { return readGoalStatus(o.Status) == phase }
+		phase, start := status.Peek(), revision
+		return func() bool { return revision == start && readGoalStatus(o.Status) == phase }
 	})
 	trigger.OnClick(func() {
 		if !blocked() && enabled() {
@@ -359,6 +362,7 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 				})
 			})
 
+			var clicks mount.RowClicks[ui.Element]
 			mount.KeyedInt(func() int { return int(status.Get()) }, func(code int) {
 				status := Status(code)
 				renderGoalActions(root, state, o, status, func() bool {
@@ -370,13 +374,13 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 						return ui.IsPending(func() { matches = readGoalStatus(o.Status) == status })
 					})
 					return matches && !pending
-				}, border)
+				}, border, &clicks)
 			})
 		})
 	})
 }
 
-func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr) {
+func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr, clicks *mount.RowClicks[ui.Element]) {
 	resumable := status == Paused || status == Blocked
 	cancel := (status == Active || resumable) && o.OnCancel != nil
 	pause := status == Active && o.OnPause != nil
@@ -401,9 +405,13 @@ func renderGoalActions(root ui.Element, state *State, o Options, status Status, 
 					startOK := guard()
 					return func() bool { return startOK && guard() }
 				})
-				btn.OnClick(func() {
+				click := clicks.Guard(btn, btn, func() bool {
+					fn()
+					return true
+				})
+				btn.OnKey(mount.RepeatActivation).OnClick(func() {
 					if !blocked() && guard() {
-						fn()
+						click()
 					}
 				})
 			}

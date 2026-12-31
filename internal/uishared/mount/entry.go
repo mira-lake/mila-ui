@@ -13,20 +13,25 @@ import (
 func StatusEntry[T comparable](slot ui.Element, read func() T, empty T, build func(*ui.Memo[T])) ui.Element {
 	value := ui.NewMemo(read)
 	gone := ui.NewMemo(func() bool { return value.Get() == empty })
-	reduced := motion.Reduced()
+	reduced, hidden := motion.Reduced(), ui.Current().WindowHidden()
 	slot.IgnoreInput(gone).AccessHidden(gone).Style(
 		s.NoShrink(true), s.Collapse(gone),
 		s.When(gone, s.Opacity(0)),
-		motion.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}}, false),
+		motion.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}}, hidden.Get),
 	)
 	moving := slot.Transitioning()
 	// Transitioning reports the previous frame. Keep the content through
 	// the first closing layout, before the transition has started.
 	shown := ui.NewSignal(false).OwnedWrite()
-	ui.AfterFrame(func() { shown.Set(!gone.Peek()) })
+	ui.AfterFrame(func() { shown.Set(!gone.Peek() && !slot.Bounds().Empty()) })
 	slot.Children(func() {
-		ui.Show(func() bool { return !gone.Get() || !reduced.Get() && (shown.Get() || moving.Get()) }, func() {
-			last := value.Peek()
+		last := empty
+		ui.Show(func() bool {
+			// A transition may retain content, never mount an empty slot.
+			return !gone.Get() || last != empty && !hidden.Get() && !reduced.Get() && (shown.Get() || moving.Get())
+		}, func() {
+			last = value.Peek()
+			ui.OnCleanup(func() { last = empty })
 			build(ui.NewMemo(func() T {
 				if v := value.Get(); v != empty {
 					last = v
