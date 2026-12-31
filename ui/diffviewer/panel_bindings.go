@@ -48,13 +48,18 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 	return r
 }
 
+type linePanel struct {
+	*editor.GoToLineBar
+	side editor.DiffSide
+}
+
 // Each side has its own native panel. Keep only mounted parts, including
 // while their default controls are suspended out of view.
 type panels struct {
 	host, installed panelRenderers
 	find            *ui.Signal[[]*editor.FindBar]
 	findFrom        editor.DiffSide
-	line            *ui.Signal[[]*editor.GoToLineBar]
+	line            *ui.Signal[[]linePanel]
 	blocked         *ui.Signal[bool]
 	epoch           *ui.Signal[uint64]
 	findInset       *ui.Signal[float32]
@@ -70,7 +75,7 @@ type panels struct {
 
 func (p *panels) init() {
 	p.find = ui.NewSignalFunc[[]*editor.FindBar](nil, nil).OwnedWrite()
-	p.line = ui.NewSignalFunc[[]*editor.GoToLineBar](nil, nil).OwnedWrite()
+	p.line = ui.NewSignalFunc[[]linePanel](nil, nil).OwnedWrite()
 	p.blocked = ui.NewSignal(false)
 	p.epoch = ui.NewSignal(uint64(0))
 	p.findInset = ui.NewSignal(float32(0)).OwnedWrite()
@@ -119,7 +124,9 @@ func (v *viewer) closeFind(f *editor.FindBar) {
 	// Cancel on the old side closes its mirrored finder. A Go To
 	// panel on that side would otherwise consume the same command.
 	for _, g := range v.panels.line.Peek() {
-		g.Close()
+		if g.side == editor.DiffOld {
+			g.Close()
+		}
 	}
 	if d.ActiveSide() == editor.DiffOld && d.Run(editor.Cancel) {
 		return
@@ -135,10 +142,13 @@ func (v *viewer) togglePanel(cmd editor.Command) {
 	for _, f := range find {
 		v.closeFind(f)
 	}
+	if cmd == editor.Find && len(find) != 0 {
+		return
+	}
 	for _, g := range line {
 		g.Close()
 	}
-	if cmd == editor.Find && len(find) == 0 || cmd == editor.GoToLine && len(line) == 0 {
+	if cmd == editor.Find || len(line) == 0 {
 		v.d.Run(cmd)
 	}
 }
@@ -281,7 +291,7 @@ func (v *viewer) install() {
 		v.findBar(bar, bar, f)
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
-		register(v.panels.line, g)
+		register(v.panels.line, linePanel{g, d.ActiveSide()})
 		v.independentInput(bar)
 		if line := v.panels.host.line; line != nil {
 			line(bar, g)

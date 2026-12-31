@@ -160,3 +160,29 @@ func TestReopenFindReturnsToLatestPane(t *testing.T) {
 		})
 	}
 }
+
+func TestClosingFindKeepsOtherPaneLineBar(t *testing.T) {
+	for _, origin := range []string{"Old text", "New text"} {
+		t.Run(origin, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260}) }, 920, 440)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, origin)
+			tt.Key(ui.Ctrl, ui.KeyG)
+			if !tt.Focused("Go to line") {
+				t.Fatal("line bar did not open")
+			}
+			focusNativeCode(t, tt, "Old text")
+			tt.Key(ui.Cmd, ui.KeyF)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("before")
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			_, find := tt.AccessNamed("Find text")
+			_, line := tt.AccessNamed("Close go to line")
+			if find || line != (origin == "New text") || !tt.Focused("Old text") {
+				t.Fatalf("find=%t line=%t old focus=%t", find, line, tt.Focused("Old text"))
+			}
+		})
+	}
+}
