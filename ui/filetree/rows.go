@@ -221,6 +221,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	// transitions leave zero timers.
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	rowInView := rowEl.InView(ui.InViewOptions{})
+	mounted.inView = rowInView
 
 	seenRowInView := false
 	sweepPainted := false

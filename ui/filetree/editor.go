@@ -43,6 +43,18 @@ func (rt *treeRuntime) bindTextEdits(input *ui.TextInputElement, value *ui.Signa
 	})
 }
 
+// The caption takes space from the outline. Reveal the focused rename
+// after layout, before clipping can disable its input.
+func (rt *treeRuntime) revealRenameOnStatus(text, _ string) {
+	ed := rt.activeEditorInput
+	if text == "" || ed == nil || !ed.Valid() || !ed.Focused() || rt.boundModel.editAction != FileTreeRename {
+		return
+	}
+	if row := rt.mountedRows[rt.boundModel.editKey()]; row != nil {
+		rt.tr.ScrollTo(row.row.Index(), 0)
+	}
+}
+
 func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, target Item, action FileTreeAction) {
 	st := rt.st
 	if st == nil || model == nil || rt.boundModel != model || model.Edit != target || model.editGen != editGen {
@@ -126,7 +138,21 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	row.Disabled(func() bool {
 		// Subscribe before the focus watcher so re-entry enables the input first.
 		visible := edInView.Get()
-		return rt.offscreenOrHidden() || (!visible && laidOut.Get())
+		if rt.offscreenOrHidden() {
+			return true
+		}
+		if visible || !laidOut.Get() {
+			return false
+		}
+		// The inline overlay follows the committed row one frame later.
+		// During a reveal the row can already be visible at its new
+		// location while the previous overlay position is clipped.
+		if action != FileTreeRename || !rt.editorFocusWithin.Get() {
+			return true
+		}
+		_ = rt.labelSlotVer.Get()
+		slot := rt.mountedRows[model.editKey()]
+		return slot == nil || !slot.inView.Get()
 	}).DimDisabled(false)
 
 	row.Children(func() {

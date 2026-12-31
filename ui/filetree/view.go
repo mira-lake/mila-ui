@@ -105,6 +105,7 @@ type Options struct {
 }
 
 type mountedRow struct {
+	inView    ui.Reader[bool]
 	label     ui.Element
 	menu      *ui.Signal[bool]
 	protected ui.Element
@@ -952,6 +953,7 @@ func FileTree(st *State, o Options) ui.Element {
 			}
 			return m.errorText
 		}
+		ui.Watch(status, rt.revealRenameOnStatus)
 		ui.Show(func() bool { return status() != "" }, func() {
 			ui.Text(status).Style(
 				paintutil.CaptionSize(rt.tokensReader),

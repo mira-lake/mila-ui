@@ -394,3 +394,29 @@ func TestOperationsUseReplacementBeforeRender(t *testing.T) {
 		t.Fatal("removed source remains writable")
 	}
 }
+
+func TestRenameAtBottom(t *testing.T) {
+	st := filetree.State{Ref: fileTestRef()}
+	for i := range 30 {
+		name := fmt.Sprintf("file-%d", i)
+		st.Nodes = append(st.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
+	}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 416, Multiple: true, Search: true, OnAction: func(filetree.FileTreeActionRequest) { t.Fatal("invalid rename") }})
+	}, testkit.WithSize(240, 480))
+	clickControl(t, h, "file-13")
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Type("bad/name")
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	ed, ok := h.AccessByRole(ui.RoleTextField, "名称")
+	issue := h.MustFind("名称不能为空，且不能包含路径分隔符。")
+	if !ok || !ed.Focused || ed.Value != "bad/name" || ed.Bounds.Y+ed.Bounds.H > issue.Y {
+		t.Errorf("rename lost after validation: focused=%t text=%q", ed.Focused, ed.Value)
+	}
+	h.Key(0, ui.KeyEscape)
+	if !h.HasText("file-13") {
+		t.Error("Escape did not restore the original row")
+	}
+}
