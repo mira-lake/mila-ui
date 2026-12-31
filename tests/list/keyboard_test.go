@@ -98,3 +98,44 @@ func TestTitleNavigationActivatesSelectedRow(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleTypeAheadActivatesMatchAndRespectsShortcut(t *testing.T) {
+	items := numberedItems(32)
+	items[0].Title, items[1].Title, items[31].Title = "Alpha", "Beta", "Zebra"
+	for _, tc := range []struct {
+		key  ui.Key
+		want list.Item
+	}{{ui.KeyB, items[1]}, {ui.KeyZ, items[31]}} {
+		t.Run(tc.want.Title, func(t *testing.T) {
+			var state list.State
+			selected := ui.NewSignal(items[0].ID)
+			var activated []string
+			var shortcut bool
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyR, func() { shortcut = true })
+				list.List(&state, items, list.Options{
+					SelectedID: selected.Get,
+					OnSelect:   selected.Set,
+					OnActivate: func(id string) { activated = append(activated, id) },
+				}).Style(s.Size(320, 140))
+			}, testkit.WithSize(340, 160))
+			state.Focus()
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyR)
+			if !shortcut || selected.Peek() != items[0].ID || !h.MustAccessByRole(ui.RoleButton, "Alpha").Focused {
+				t.Fatal("window shortcut changed the selection or took title focus")
+			}
+			h.Key(0, tc.key)
+			h.SettleFrames(3)
+			row := h.MustAccessByRole(ui.RoleListItem, tc.want.Title)
+			if !row.Selected || row.Offscreen || len(activated) != 0 {
+				t.Fatalf("type-ahead did not select and reveal %q independently", tc.want.Title)
+			}
+			h.Key(0, ui.KeyEnter)
+			if len(activated) != 1 || activated[0] != tc.want.ID {
+				t.Fatalf("Enter after selecting %q activated %v", tc.want.ID, activated)
+			}
+		})
+	}
+}

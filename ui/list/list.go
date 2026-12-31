@@ -338,6 +338,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		}
 	})
 
+	var activeNative *ui.ListElement[string, string]
 	ui.Watch(selSig.Get, func(next, _ string) {
 		if !selWatchMounted {
 			selWatchMounted = true
@@ -347,6 +348,11 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 			return
 		}
 		if next != "" && o.OnSelect != nil && canActivate() {
+			// Type-ahead yields to window shortcuts. Follow only a native
+			// selection change, before the host can direct focus elsewhere.
+			if activeNative != nil && ui.Untrack(activeNative.Element.FocusWithin) && !ui.Untrack(activeNative.Element.Focused) {
+				activeNative.Element.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 			o.OnSelect(next)
 		}
 		hostSel := ui.Untrack(readSelectedID)
@@ -356,7 +362,6 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		}
 	})
 
-	var activeNative *ui.ListElement[string, string]
 	var nativeInView ui.Reader[bool]
 	var nativeSize ui.Reader[ui.Size]
 	shared := &rowSharedEnv{
