@@ -275,6 +275,13 @@ func TestComposerStageWidthToggleRegularAndExpanded(t *testing.T) {
 		t.Fatalf("Composer-08 draft lost across width switch: %q", s.Composers.SettingsForm.Composer.Text)
 	}
 
+	regular := originalSizeBounds(t, tt, "Regular").Center()
+	tt.ClickAt(regular)
+	tt.Frame()
+	if !originalSizeBounds(t, tt, "Regular").Contains(regular) {
+		t.Fatal("changing the preview width moved Regular away from the pointer")
+	}
+
 	// Verify Composer-07 original-size conversation stage switches Regular <-> Expanded.
 	s.RestoreBrowserLocation("#components/Composer-07")
 	tt.Frame()
