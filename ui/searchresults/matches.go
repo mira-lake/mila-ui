@@ -41,6 +41,9 @@ func (st *State) selectedKey() string {
 func (v *panelView) matches() {
 	st := v.state
 	chosen := ui.NewSignal(st.selectedKey())
+	// A stationary pointer can leave the previous row's path over the
+	// keyboard selection. Show it again on actual pointer movement.
+	pathHints := ui.NewSignal(true)
 	list := ui.List[string, string](func() []string { v.batch.Get(); return st.keyStrs }, func(k string) string { return k }, func(key string, row ui.ListRow) {
 		// A new receipt may reuse the automation key for a different hit.
 		mount.KeyedUint64(func() uint64 {
@@ -55,7 +58,7 @@ func (v *panelView) matches() {
 			}
 			if i, ok := st.byKey[key]; ok {
 				r := st.results[i]
-				v.row(r, r.hitKey(st.searchID), row)
+				v.row(r, r.hitKey(st.searchID), row, pathHints.Get)
 			}
 		})
 	}).RowHeight(80).Select(chosen).SelectionColor(s.Transparent).RowLabel(func(k string) string {
@@ -67,6 +70,7 @@ func (v *panelView) matches() {
 		return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
 	}).Role(ui.RoleListBox).Label(v.label("Matches"))
 	v.list = list.Element.Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(6)).Hidden(func() bool { return v.empty() }).Disabled(func() bool { return !v.hasHit() })
+	v.list.OnPointerMove(func(_, _ float32) { pathHints.Set(true) })
 	v.list.OnChange(func() {
 		key := chosen.Peek()
 		if i, ok := st.byKey[key]; ok && v.current() {
@@ -107,7 +111,10 @@ func (v *panelView) matches() {
 			idx = -1
 		}
 		return cursorSnap{serial: serial, idx: idx}
-	}, func(_, _ any) {
+	}, func(_, previous any) {
+		if previous != nil {
+			pathHints.Set(false)
+		}
 		chosen.Set(st.selectedKey())
 		if v.selSerial.Peek() != 0 && st.selected >= 0 {
 			list.ScrollTo(st.selected, 0)
@@ -116,7 +123,7 @@ func (v *panelView) matches() {
 	paintutil.BindFocusRing(v.list, v.tokens, nil)
 }
 
-func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
+func (v *panelView) row(r Result, k hitKey, row ui.ListRow, pathHints func() bool) {
 	st := v.state
 	selected := ui.NewMemo(func() bool { return row.Selected() })
 	hover, press := ui.NewSignal(false), ui.NewSignal(false)
@@ -172,9 +179,12 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 		})
 		indent := s.Of(s.Width(s.Fill), s.MinWidth(0), s.PaddingStart(20))
 		ui.Box().Style(indent).Children(func() {
-			v.rich(r.document.path, pathRanges, func() s.Color { return v.tokens.Get().Text.Muted }, rowBaseFill).Style(
+			path := v.rich(r.document.path, pathRanges, func() s.Color { return v.tokens.Get().Text.Muted }, rowBaseFill).Style(
 				s.Width(s.Fill), paintutil.CaptionSize(v.tokens), paintutil.MutedText(v.tokens),
-			).Tooltip(r.document.path)
+			)
+			ui.TooltipBase(path, r.document.path, func(tip ui.Element) {
+				tip.Hidden(func() bool { return !pathHints() || !v.hasHit() })
+			})
 		})
 		ui.Box().Style(indent).Children(func() {
 			ui.Row().Style(

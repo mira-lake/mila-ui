@@ -462,3 +462,85 @@ func TestToolbarRecoversWhenActionsShrink(t *testing.T) {
 	check(false)
 	testkit.AssertZeroIdleRepaints(t, h, 10)
 }
+
+func TestScaleReadoutShieldsStage(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(2400, 1200), Title: "Map"})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.ClickAt(h.MustFind("Map").Center())
+	if !state.IsOpen() {
+		t.Fatal("clicking the caption dismissed the viewer")
+	}
+	h.Key(0, ui.Key1)
+	for range 10 {
+		h.Key(0, ui.KeyUp)
+	}
+	h.ClickAt(h.MustFind("100%").Center())
+	if !state.IsOpen() || state.EffectiveScale() != 1 {
+		t.Fatal("clicking the scale reached the stage")
+	}
+}
+
+func TestFitRingClearsActualSize(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(1200, 800)})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for range 3 {
+		h.Key(0, ui.KeyTab)
+	}
+	h.Key(0, ui.KeyEnter)
+	fit := h.MustAccessByRole(ui.RoleButton, "Fit to window")
+	if !fit.Focused {
+		t.Fatal("fit did not receive focus")
+	}
+	img := h.Image()
+	r := fit.Bounds
+	y := int(r.Center().Y)
+	left, right := img.RGBAAt(int(r.X)-3, y), img.RGBAAt(int(r.X+r.W)+2, y)
+	if left != right {
+		t.Fatalf("uneven focus outline: left=%v right=%v", left, right)
+	}
+}
+
+func TestToolbarClickFocusAndDrag(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(2400, 1200)})
+	note := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{Actions: func() {
+			ui.TextInput(note).Label("Note").Style(s.Width(120))
+		}})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Note")
+	h.Type("a")
+	if note.Peek() != "a" {
+		t.Error("toolbar input did not receive typed text")
+	}
+	h.MustClick("Zoom in")
+	if !h.Focused("Zoom in") {
+		t.Error("pointer did not focus Zoom in")
+	}
+	scale := state.EffectiveScale()
+	h.Key(0, ui.KeyEnter)
+	if !state.IsOpen() || state.EffectiveScale() <= scale {
+		t.Fatal("Enter did not repeat the focused zoom command")
+	}
+	h.Key(0, ui.Key1)
+	at := h.MustFind("100%").Center()
+	x, y := state.Pan()
+	h.Press(at, 0)
+	at.X -= 100
+	at.Y += 100
+	h.MoveTo(at)
+	h.Release(at)
+	if px, py := state.Pan(); px != x || py != y || !h.Focused("Zoom in") {
+		t.Fatalf("toolbar drag moved image or lost focus: pan=(%v,%v)", px, py)
+	}
+}

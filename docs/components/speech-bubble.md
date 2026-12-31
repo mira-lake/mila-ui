@@ -24,12 +24,17 @@ metadata and independent actions underneath. The gallery places it under
   tooltip for each state, and `IconOnly` renders a non-expanding compact icon
   button for tight `SideAction` slots while `OnToggle` handles clicks.
 
-Build a copy action with `ExpandLabel: true` and the default translation
-toggle together in `Options.Actions`. In an end-aligned bubble the icons
-anchor at the trailing edge and labels open toward the start. In a
-start-aligned bubble the direction reverses. Captions move the metadata
-and neighboring actions out of the way. Move directly onto a displaced
-icon to use it. Where a full caption cannot fit, the icon keeps its tooltip.
+Set `ExpandLabel: true` on the copy button beside the translation toggle in
+`Options.Actions`. On hover and keyboard focus, the button label extends over
+the row while the icons and metadata stay in place. Labels and copy receipts
+extend toward the start of an end-aligned message. In a leading action row,
+including `working.MetricsOptions.Actions` with a translation toggle, they
+extend toward the end. Both directions mirror in RTL. The label can cover
+another icon without taking its clicks. If the visible row has too little
+room in that direction, a tooltip shows the full label. A standalone
+translation toggle can extend beyond a compact group up to the nearest
+clip or window edge. Partially clipped icons do not expand. Buttons with
+`Style.Selected` keep their in-flow labels.
 Bind copy to the same live text as the bubble so the clipboard matches the
 version on screen.
 
@@ -100,8 +105,9 @@ func View() {
 			},
 			Actions: func() {
 				button.CopyButton("Copy message", body, button.CopyButtonOptions{
+					ExpandLabel: true,
 					Style: button.Style{
-						Variant: button.Quiet, Size: button.Small, IconOnly: true,
+						Variant: button.Quiet, Size: button.Small,
 					},
 				})
 			},

@@ -119,6 +119,11 @@ func (m *message) composite(custom func()) {
 			if p.full == 0 && p.limit > 0 && !m.expanded.Get() {
 				return s.MaxHeight(p.limit)
 			}
+			// Fully visible inline actions can paint their focus ring past
+			// the last line of text. Keep previews clipped during disclosure.
+			if custom == nil && m.OnInlineTagClick != nil && m.hasInlineTags() {
+				return s.Overflow(s.Visible)
+			}
 			return s.Attr{}
 		}))
 		content.Children(func() {

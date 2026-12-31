@@ -853,20 +853,21 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			}
 
 			collapsible := vp.stack == StackCollapsible
-			var padAttr s.Attr
-			var gapAttr s.Attr
-			var revAttr s.Attr
+			padAttr := s.Padding(scrollShadowPadding)
+			gapAttr := s.Gap(stackGap)
+			revAttr := s.Reverse(collapsible && !bottom)
+			overflow := s.Overflow(s.Scroll)
 			var animAttr s.Attr
-
 			if collapsible {
-				revAttr = s.Reverse(!bottom)
-				if exp {
-					padAttr = s.Padding(scrollShadowPadding)
-					gapAttr = s.Gap(stackGap)
-				} else {
+				if !exp {
 					peekSpace := float32(n-1) * collapsiblePeekStep
 					gapAttr = s.Gap(0)
 					if bottom {
+						// The clip shrinks before the viewport slides down. Keep
+						// the anchored front card visible while the stack folds.
+						if !red && cards[n-1].size.Get().Height+peekSpace+2*scrollShadowPadding <= maxH {
+							overflow = s.Overflow(s.Visible)
+						}
 						padAttr = s.Padding(scrollShadowPadding+peekSpace, scrollShadowPadding, scrollShadowPadding, scrollShadowPadding)
 					} else {
 						padAttr = s.Padding(scrollShadowPadding, scrollShadowPadding, scrollShadowPadding+peekSpace, scrollShadowPadding)
@@ -876,9 +877,6 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 					animAttr = ui.Animate(position)
 				}
 			} else {
-				padAttr = s.Padding(scrollShadowPadding)
-				gapAttr = s.Gap(stackGap)
-				revAttr = s.Reverse(false)
 				// Ease-in height keeps the scroll clip ahead of ease-out reflow and
 				// exiting cards while a notice leaves, without clipping arriving cards.
 				if !red && vp.shrinking.Get() && !vp.movingHold() {
@@ -893,7 +891,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 				s.Width(w),
 				s.MaxHeight(maxH),
 				s.MinHeight(0),
-				s.Overflow(s.Scroll),
+				overflow,
 				padAttr,
 				gapAttr,
 				revAttr,

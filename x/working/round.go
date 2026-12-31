@@ -197,12 +197,17 @@ func roundActions(actions func(), expanded *ui.Signal[bool], room func() float32
 		}
 	}
 	ui.OnCleanup(stopSettle)
-	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Height(roundBaseHeight-1), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
+	// Extend the clip past the leading focus ring without shifting the
+	// actions or widening their budget toward the details button.
+	clip := ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Height(roundBaseHeight-1),
+		s.InsetStart(-theme.SpaceInline), s.PaddingStart(theme.SpaceInline),
+		s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center))
+	clip.Children(func() {
 		over := ui.NewSignal(false).OwnedWrite()
 		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set)
 		size := row.Size()
 		scope := buttonface.WithExpansionScope(buttonface.ExpansionRow{
-			Width: room, Gap: theme.SpaceHairline, Hovered: over.Get,
+			Container: clip, Width: room, Gap: theme.SpaceHairline, Hovered: over.Get,
 			ContentWidth: func() float32 { return size.Get().Width },
 		}, func() { row.Children(actions) })
 		var settle time.Time

@@ -13,8 +13,9 @@ type ExpansionScope struct {
 	context         *ui.Context
 	mounted, active *ui.Signal[int]
 	addLabel        func(*expansionLabel) func() bool
-	nextHover       int
+	buttons         []ui.Element
 	pointer         *ui.Signal[int]
+	floating        *ui.Signal[bool]
 }
 
 // MyGo builds views on the UI thread. Restore the enclosing scope even when
@@ -25,7 +26,9 @@ var currentExpansion *ExpansionScope
 // container. Width excludes fixed controls outside the row, such as the
 // details button. ContentWidth measures the row including custom actions.
 type ExpansionRow struct {
+	Container    ui.Element
 	TowardStart  bool
+	Floating     bool
 	Width        func() float32
 	ContentWidth func() float32
 	Gap          float32
@@ -35,6 +38,7 @@ type ExpansionRow struct {
 // WithExpansionScope collects buttons built by build in the current window.
 func WithExpansionScope(row ExpansionRow, build func()) *ExpansionScope {
 	scope := &ExpansionScope{row: row, context: ui.Current(), mounted: ui.NewSignal(0).OwnedWrite(), active: ui.NewSignal(0)}
+	scope.floating = ui.NewSignal(row.Floating).OwnedWrite()
 	if row.Width != nil {
 		scope.addLabel = labelBudget(row, scope.mounted, scope.active)
 	}
@@ -59,6 +63,68 @@ func CurrentExpansion() *ExpansionScope {
 		return currentExpansion
 	}
 	return nil
+}
+
+// WithFloatingLabels keeps a conversation action and its neighbors on
+// fixed targets, including buttons built earlier in the same row.
+func WithFloatingLabels(build func()) {
+	if scope := CurrentExpansion(); scope != nil {
+		scope.floating.Set(true)
+		build()
+		return
+	}
+	WithExpansionScope(ExpansionRow{Floating: true}, build)
+}
+
+// Standalone reports whether the button can use either side up to its
+// surrounding clip, without a message row constraining the direction.
+func (s *ExpansionScope) Standalone() bool { return !s.row.Container.Valid() }
+
+// CaptionWidth extends an inward label to the far edge of any button it
+// would otherwise cut in half. A zero width requests the tooltip.
+func (s *ExpansionScope) CaptionWidth(icon ui.Rect, width float32, left bool) float32 {
+	row := s.row.Container
+	_ = row.Size().Get()
+	visible := row.Shown()
+	if visible.Empty() {
+		return 0
+	}
+	start := row.Bounds().X + visible.X
+	room := start + visible.W - icon.X - icon.W
+	if left {
+		room = icon.X - start
+	}
+	for _, button := range s.buttons {
+		r := button.Bounds()
+		if r.Empty() || r.Y >= icon.Y+icon.H || r.Y+r.H <= icon.Y {
+			continue
+		}
+		gap := r.X - icon.X - icon.W
+		if left {
+			gap = icon.X - r.X - r.W
+		}
+		if gap >= 0 && gap < width {
+			// Carry the rounded edge into the gap so its antialiasing
+			// does not blend with the neighboring outline.
+			far := gap + r.W
+			if far > room {
+				return 0
+			}
+			width = max(width, min(room, far+s.row.Gap))
+		}
+	}
+	if width > room {
+		return 0
+	}
+	return width
+}
+
+// Floating reports whether labels are painted outside the row's layout.
+func (s *ExpansionScope) Floating() bool { return s != nil && s.floating.Get() }
+
+// ShowReceipt lets a copy result linger without covering the next action.
+func (s *ExpansionScope) ShowReceipt(button ui.Element) bool {
+	return (s.row.Hovered == nil || !s.row.Hovered()) && (button.Focused() || !s.row.Container.FocusWithin())
 }
 
 // TowardStart keeps the glyph on the trailing side of an end-aligned row.
@@ -146,24 +212,32 @@ func allocateLabels(labels []*expansionLabel, space float32, towardStart bool) [
 
 // HoldHover keeps a revealed label in place when moving to an icon it
 // displaced. Release it on the way back or on leaving the action row.
-func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retain func()) {
+func (s *ExpansionScope) HoldHover(button ui.Element, hovered func() bool) (over func() bool, retain func(), current func() bool) {
 	if s == nil || s.pointer == nil {
-		return hovered, nil
+		return hovered, nil, readers.True
 	}
-	index := s.nextHover
-	s.nextHover++
+	index := len(s.buttons)
+	s.buttons = append(s.buttons, button)
 	held := ui.NewSignal(false)
-	readers.WatchBool(hovered, func(in, _ bool) {
+	// A Tab press can move focus while the pointer stays on a neighbor.
+	// Only the most recently reached action may paint over that neighbor.
+	activate := func(in, _ bool) {
 		if in {
 			s.pointer.Set(index)
 		}
-	})
+	}
+	readers.WatchBool(hovered, activate)
+	readers.WatchBool(func() bool { return s.Floating() && button.FocusVisible() }, activate)
+	current = func() bool {
+		i := s.pointer.Get()
+		return !s.row.Hovered() || i == index || hovered() && (i < 0 || !s.buttons[i].FocusVisible())
+	}
 	readers.WatchInt(s.pointer.Get, func(i, _ int) {
 		if i < 0 || (s.row.TowardStart && i > index) || (!s.row.TowardStart && i < index) {
 			held.Set(false)
 		}
 	})
-	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }
+	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }, current
 }
 
 // State reports whether any buttons are registered and whether any are expanded.

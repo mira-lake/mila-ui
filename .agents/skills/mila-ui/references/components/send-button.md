@@ -32,7 +32,7 @@ Experimental fixed-footprint AI conversation submit and stop trigger (`sendbutto
 - Use `CaptureTarget` to snapshot the destination on press. Return a predicate that checks the original destination again on release.
 - `sendbutton.Options.Empty` only makes `sendbutton.Idle` inactive while keeping the button focusable and readable for assistive technology; `sendbutton.Streaming` always offers `OnStop` even when empty.
 - Chain native `.Disabled(...)` on the returned `ui.Element` (or an ancestor) for unavailable state, which removes the button from the `Tab` order, unlike `Empty`.
-- A nil `OnSend` or `OnStop` leaves that specific phase inactive without dropping focus; callbacks fire on initial key-down (`Enter`/`Space`) or complete pointer press within the same available phase.
+- A nil `OnSend` or `OnStop` leaves that phase inactive without dropping focus. Holding Enter or Space activates once. Only the first successful click of a native multi-click series activates the button. Canceled and inactive presses leave the next click available. A fresh press can immediately resend a retained draft.
 - `sendbutton.Options.Size` defaults to `theme.ControlMedium` (`36` DIP) and `Shape` defaults to `sendbutton.Round`; reduced motion inherits from `theme.WithReducedMotion`, `motion.Adopt`, and system preferences to keep the crossfade while removing transforms/blur and showing a static loader glyph.
 
 ## Related & Next Hop

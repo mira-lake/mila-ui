@@ -392,7 +392,8 @@ func (m *message) footer(root ui.Element) {
 				})
 				size := actions.Size()
 				buttonface.WithExpansionScope(buttonface.ExpansionRow{
-					TowardStart: m.align == s.End, Width: room.Get, Gap: theme.SpaceMicro, Hovered: over.Get,
+					Container: root, Floating: true, TowardStart: m.align == s.End,
+					Width: room.Get, Gap: theme.SpaceMicro, Hovered: over.Get,
 					ContentWidth: func() float32 { return size.Get().Width },
 				}, func() { actions.Children(m.Actions) })
 			}

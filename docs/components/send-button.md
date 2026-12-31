@@ -147,8 +147,10 @@ with the chosen size and the target keeps that size across state changes.
 - Empty Idle and Submitting buttons stay focusable. Assistive technology
   reports them as unavailable, and Submitting also exposes the busy state.
 - `OnSend` and `OnStop` run on activation. A pointer press must retain the
-  same available action through release. Holding Enter or Space activates
-  the focused button only on the initial key press.
+  same available action through release. Only the first successful click
+  in a native multi-click series activates the button. A canceled or inactive
+  press leaves the next click available. Holding Enter or Space activates once.
+  A fresh click or key press can immediately send a retained draft.
 - The host handles composer-level Enter and Escape shortcuts. `KeyShortcuts`
   only advertises them to assistive technology. Each call adds a shortcut
   for the lifetime of the element.

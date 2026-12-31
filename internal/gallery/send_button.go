@@ -96,7 +96,8 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 				ui.Text(func() string { return d.hint(c.Locale()) }).Role(ui.RoleStatus).
 					Style(style.Shrink(1), style.MinWidth(0), style.TextAlign(style.End), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				send := sendbutton.Button(sendbutton.Options{
-					Status: func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) }, Empty: d.empty,
+					Status:       func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) },
+					Empty:        d.empty,
 					SendRevision: revision.Get,
 					OnSend:       submit,
 					OnStop: func() {
@@ -104,7 +105,7 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 						d.Status.Set(int(sendbutton.Idle))
 						d.Stopped.Set(true)
 					},
-				}).Disabled(d.Disabled.Get)
+				}).Disabled(d.Disabled.Get).TooltipPlacement(ui.Placement{Side: ui.SideBottom, Align: style.Center, Offset: theme.SpaceInline})
 				bindButtonDeadline(send, d.until, func() {
 					d.until.Set(time.Time{})
 					d.Status.Set(int(sendbutton.Streaming))

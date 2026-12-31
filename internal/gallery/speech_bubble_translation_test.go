@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestTranslationActionsSlideInwardAndRestoreLayout(t *testing.T) {
+func TestTranslationLabelsFloatWithoutReflow(t *testing.T) {
 	var d speechBubbleTranslationDemo
 	var row ui.Element
 	tt := newGalleryTester(t, func() {
@@ -34,13 +34,13 @@ func TestTranslationActionsSlideInwardAndRestoreLayout(t *testing.T) {
 	}
 	completed := workCopy("en", "Completed")
 	for _, tc := range []struct {
-		action         string
-		round, reduced bool
+		action  string
+		reduced bool
 	}{
-		{galleryText("en", "translationDemoViewSentEN"), false, false},
-		{"Show original", true, false},
-		{galleryText("en", "translationDemoViewSentEN"), false, true},
-		{"Show original", true, true},
+		{galleryText("en", "translationDemoViewSentEN"), false},
+		{"Show original", false},
+		{galleryText("en", "translationDemoViewSentEN"), true},
+		{"Show original", true},
 	} {
 		name := tc.action
 		if tc.reduced {
@@ -76,41 +76,12 @@ func TestTranslationActionsSlideInwardAndRestoreLayout(t *testing.T) {
 			}
 			button, reading, rest := toggle(), bounds(completed), height()
 			tt.MoveTo(button.Center())
-			tt.Advance(2 * theme.DurationNormal)
-			open, pushed, tall := toggle(), bounds(completed), height()
-			if open.W <= button.W || open.H != button.H || open.Y != button.Y {
-				t.Fatalf("expected horizontal expansion from %+v, got %+v", button, open)
-			}
-			if tc.round {
-				if open.X != button.X || !open.Intersect(pushed).Empty() {
-					t.Fatalf("reply must expand toward the readings: %v -> %v, readings %v", button, open, pushed)
-				}
-			} else {
-				if open.X+open.W != button.X+button.W {
-					t.Fatalf("trailing icon drifted: %v -> %v", button, open)
-				}
-				for _, name := range []string{galleryText("en", "translationDemoUserMetaNative"), galleryText("en", "bubbleCopy")} {
-					prev, got := before[name], bounds(name)
-					if got.X >= prev.X || got.Y != prev.Y || !open.Intersect(got).Empty() {
-						t.Fatalf("%q did not yield space: %v -> %v", name, prev, got)
-					}
-				}
-			}
-			if tall != rest || pushed != reading {
-				t.Fatalf("readings moved with spare room: %v -> %v, height %v -> %v", reading, pushed, rest, tall)
-			}
-			during := make(map[string]ui.Rect)
-			for name, rect := range before {
-				during[name] = bounds(name)
-				movable := !tc.round && (name == galleryText("en", "translationDemoUserMetaNative") || name == galleryText("en", "bubbleCopy"))
-				if !movable && during[name] != rect {
-					t.Fatalf("%q unexpectedly moved from %v to %v", name, rect, during[name])
-				}
-			}
+			tt.Advance(time.Second)
+			requireExpandedAction(t, tt, tc.action)
 			for range 16 {
-				checkNeighbors(during)
+				checkNeighbors(before)
 				tt.Frame()
-				if toggle() != open || bounds(completed) != pushed || height() != tall {
+				if toggle() != button || bounds(completed) != reading || height() != rest {
 					t.Fatal("layout shifted under a stationary pointer")
 				}
 			}

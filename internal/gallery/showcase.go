@@ -60,10 +60,25 @@ func (s *State) View() {
 	}
 }
 
-// Mount the toast layer below the shell's interactive popups. Its constraints
-// follow the viewport without dropping notices when the window is resized.
+// Keep the window's notifications mounted across page and size changes.
 func (s *State) noticeViewport() {
 	size := ui.Current().Size()
+	// Native toasts sit above popovers. Yield that layer to the inbox
+	// without dismissing notices or recreating the stack.
+	for i := range s.NotificationCenter {
+		center := &s.NotificationCenter[i].center
+		if center.Open == nil {
+			center.Open = ui.NewSignal(false)
+		}
+	}
+	inboxOpen := func() bool {
+		for i := range s.NotificationCenter {
+			if s.NotificationCenter[i].center.Open.Get() {
+				return true
+			}
+		}
+		return false
+	}
 	top := showcaseToolbarHeight
 	if s.ComponentsOnly {
 		top = browserToolbarHeight
@@ -79,6 +94,7 @@ func (s *State) noticeViewport() {
 			Placement: g.placement,
 			Margin:    g.margin,
 		})
+		viewport.Hidden(inboxOpen)
 		if s.ComponentsOnly && g.placement == notification.TopEnd {
 			s.NoticeFamily.avoidBrowserControls(viewport)
 		}

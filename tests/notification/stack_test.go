@@ -110,6 +110,20 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 				t.Fatal("moving pointer across inter-card gap collapsed the stack")
 			}
 
+			// Keep the whole front action in view throughout collapse.
+			front := h.MustAccessByRole(ui.RoleButton, "Retry").Bounds
+			h.MoveTo(ui.Point{X: 12, Y: awayY})
+			for range 12 {
+				h.Advance(16 * time.Millisecond)
+				btn := h.MustAccessByRole(ui.RoleButton, "Retry")
+				if btn.Offscreen || btn.Bounds.W != front.W || btn.Bounds.H != front.H ||
+					math.Abs(float64(btn.Bounds.Y-front.Y)) > 0.001 || btn.Bounds.X != front.X {
+					t.Fatalf("front action clipped or displaced while folding: %v -> %v", front, btn.Bounds)
+				}
+			}
+			h.MoveTo(rFront.Center())
+			h.Advance(500 * time.Millisecond)
+
 			// Dismissing the front card via its action button reflows remaining two cards and keeps stack expanded under pointer.
 			if err := h.Click("Retry"); err != nil {
 				t.Fatal(err)

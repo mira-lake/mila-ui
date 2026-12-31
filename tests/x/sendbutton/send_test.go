@@ -1022,3 +1022,55 @@ func TestSendPointerQueuedDestination(t *testing.T) {
 		t.Fatal("thread did not switch")
 	}
 }
+
+func TestStopClickSeriesDoesNotStartAnotherRequest(t *testing.T) {
+	phase := ui.NewSignal(sendbutton.Streaming)
+	sends := 0
+	h := testkit.New(t, func() {
+		sendbutton.Button(sendbutton.Options{Status: phase.Get, Labels: sendLabels(),
+			OnStop: func() { phase.Set(sendbutton.Idle) }, OnSend: func() { sends++ },
+		})
+	})
+	at := h.MustFind("Stop generating").Center()
+	for count := 1; count <= 3; count++ {
+		h.PressButton(at, 0, count)
+		h.ReleaseButton(at, 0)
+	}
+	if sends != 0 {
+		t.Errorf("repeat dispatched %d requests", sends)
+	}
+	h.ClickAt(at)
+	if sends != 1 {
+		t.Fatalf("want a single fresh send, got %d", sends)
+	}
+}
+
+func TestStopClickAfterInactivePress(t *testing.T) {
+	for _, initial := range []sendbutton.Status{sendbutton.Streaming, sendbutton.Submitting} {
+		phase := ui.NewSignal(initial)
+		stops := 0
+		var b ui.Element
+		h := testkit.New(t, func() {
+			b = sendbutton.Button(sendbutton.Options{Status: phase.Get, OnStop: func() { stops++ }})
+		})
+		at := b.Bounds().Center()
+		h.PressButton(at, 0, 1)
+		release := at
+		if initial == sendbutton.Streaming {
+			release.X += b.Bounds().W
+		}
+		h.ReleaseButton(release, 0)
+		if stops != 0 {
+			t.Fatal("inactive click stopped the stream")
+		}
+		phase.Set(sendbutton.Streaming)
+		h.Frame()
+		for count := 2; count <= 3; count++ {
+			h.PressButton(at, 0, count)
+			h.ReleaseButton(at, 0)
+			if stops != 1 {
+				t.Errorf("phase %v click %d: got %d stops, want 1", initial, count, stops)
+			}
+		}
+	}
+}

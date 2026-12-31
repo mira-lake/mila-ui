@@ -25,7 +25,7 @@ func (vc *viewerController) mountViewerFooter() {
 		s.Padding(6, 12),
 		s.Gap(2),
 		s.Align(s.Center),
-	).IgnoreInput(true)
+	).KeepFocus().OnPointer(func(ui.PointerEvent) {})
 	paintutil.FloatingSurface(pill, vc.tokens)
 
 	type footerInfo struct {

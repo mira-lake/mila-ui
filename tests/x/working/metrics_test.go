@@ -697,7 +697,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
-	t.Run("translation label fits beside displaced readings", func(t *testing.T) {
+	t.Run("translation label floats without moving readings", func(t *testing.T) {
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
@@ -713,11 +713,24 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		if !ok {
 			t.Fatal("missing translation toggle")
 		}
+		before, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok {
+			t.Fatal("missing cache reading")
+		}
 		tt.MoveTo(toggle.Bounds.Center())
-		tt.Advance(500 * time.Millisecond)
+		tt.Advance(time.Second)
+		labels := 0
+		for _, text := range tt.Texts() {
+			if text == "Read original" {
+				labels++
+			}
+		}
+		if _, tip := tt.AccessByRole(ui.RoleTooltip, "Read original"); tip || labels < 2 {
+			t.Fatal("translation did not expand in place")
+		}
 		hit, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
-		if !ok || hit.Bounds.Y < toggle.Bounds.Y+toggle.Bounds.H {
-			t.Fatalf("translation label did not push readings down: toggle=%v reading=%v", toggle.Bounds, hit.Bounds)
+		if !ok || hit.Bounds != before.Bounds {
+			t.Fatalf("translation label moved the reading: %v -> %v", before.Bounds, hit.Bounds)
 		}
 	})
 
@@ -1053,4 +1066,35 @@ func TestRoundMetricsUnavailableHoverDoesNotLatch(t *testing.T) {
 	if first.Bounds() != base || second.Bounds().W <= base.W {
 		t.Fatalf("unrevealed label stole the pointer after resize: first %v, second %v", first.Bounds(), second.Bounds())
 	}
+}
+
+func TestRoundActionFocusRingClearsLeadingEdge(t *testing.T) {
+	ref := working.MetricsRef{Round: "4", Window: "readings"}
+	snap := working.MetricsSnapshot{Ref: ref, Terminal: true, Outcome: "Completed"}
+	tt := newWindow(t, func() {
+		ui.Column().Style(st.Size(st.Fill), st.Padding(20)).Children(func() {
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{Actions: func() {
+				button.IconButton("Copy reply", icons.Copy(), button.Style{Size: button.Small, Variant: button.Quiet})
+			}})
+		})
+	}, 360, 130)
+	tt.Advance(time.Second)
+	r, ok := tt.Find("Copy reply")
+	if !ok {
+		t.Fatal("missing copy action")
+	}
+	before := tt.Image()
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.Focused("Copy reply") {
+		t.Fatal("first action did not receive focus")
+	}
+	after := tt.Image()
+	y := int(r.Center().Y)
+	for x := int(r.X) - 6; x < int(r.X); x++ {
+		if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+			return
+		}
+	}
+	t.Fatal("focus ring clipped at leading edge")
 }

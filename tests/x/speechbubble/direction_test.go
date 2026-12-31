@@ -2,6 +2,7 @@ package speechbubble_test
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,16 +19,25 @@ func TestTranslationAncestorDirection(t *testing.T) {
 			button = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{OnToggle: func() {}})
 		})
 	}, testkit.WithSize(820, 510), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
 	h.SettleFrames(3)
 
 	for _, dir := range []ui.Direction{ui.RightToLeft, ui.LeftToRight} {
 		parent.Direction(dir)
 		h.SettleFrames(3)
-		h.MoveTo(button.Bounds().Center())
-		h.SettleFrames(3)
-		r := button.Bounds()
-		if r.W < 50 || r.X < 0 || r.X+r.W > 820 {
-			t.Fatalf("%v expanded translation button outside window or collapsed: %v", dir, r)
+		rest := button.Bounds()
+		h.MoveTo(rest.Center())
+		h.Advance(time.Second)
+		if button.Bounds() != rest || !expandedText(h.Tester, "Show original") {
+			t.Fatalf("%v caption missing or anchor moved: %v", dir, button.Bounds())
+		}
+		caption := h.MustFind("Show original")
+		gap := caption.X - rest.X - rest.W
+		if dir == ui.RightToLeft {
+			gap = rest.X - caption.X - caption.W
+		}
+		if caption.X < 0 || caption.X+caption.W > 820 || gap < 0 || gap > 10 {
+			t.Fatalf("%v caption %v not beside %v within window", dir, caption, rest)
 		}
 		h.MoveTo(ui.Point{X: 410, Y: 400})
 		h.SettleFrames(2)

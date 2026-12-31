@@ -304,6 +304,10 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 	var row ui.Element
 	bar.Children(func() {
+		// Shield the stage under the scale and gaps. KeepFocus applies to
+		// descendants too, so the controls must sit beside the shield.
+		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+			KeepFocus().OnPointer(func(ui.PointerEvent) {}).AccessHidden(true)
 		row = ui.Row().Key("toolbar-primary").Style(
 			s.MaxWidth(s.Percent(100)),
 			s.MinWidth(0),
@@ -519,6 +523,7 @@ func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Sl
 		},
 	}).Key(key).Style(
 		s.NoShrink(true),
+		s.FocusVisible(s.ZIndex(1)),
 		s.Dynamic(func() s.Attr {
 			if !selectedFn() {
 				return s.Attr{}
