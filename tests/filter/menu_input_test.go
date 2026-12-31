@@ -663,23 +663,31 @@ func TestNarrowMenuOverlapsAddButton(t *testing.T) {
 }
 
 func TestClickMenuDoubleClickStaysOnValues(t *testing.T) {
-	var st filter.State
-	conditions := projectConditions()
-	conditions[0].Values[0] = "p2"
-	changes := 0
-	h := testkit.New(t, func() {
-		filter.Editor(&st, conditions, fields(), filter.Options{OnChange: func([]filter.Condition) { changes++ }})
-	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
-	h.SetLocale("en")
-	click(t, h.Tester, ui.RoleButton, "Add filter")
-	point := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds.Center()
-	h.ClickAt(point)
-	h.ClickCount(point, 2)
-	if changes != 0 || !st.Open() {
-		t.Fatalf("field double click changed conditions %d times, open=%t", changes, st.Open())
-	}
-	h.ClickAt(point)
-	if changes != 1 {
-		t.Fatal("fresh value click did not commit")
+	for _, counts := range [][]int{{2}, {1, 2}} {
+		var st filter.State
+		conditions := projectConditions()
+		conditions[0].Values[0] = "p2"
+		changes := 0
+		h := testkit.New(t, func() {
+			filter.Editor(&st, conditions, fields(), filter.Options{OnChange: func([]filter.Condition) { changes++ }})
+		}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		click(t, h.Tester, ui.RoleButton, "Add filter")
+		point := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds.Center()
+		h.ClickAt(point)
+		for _, count := range counts {
+			press := point
+			if len(counts) == 1 {
+				press.X++ // Still part of the native double-click.
+			}
+			h.ClickCount(press, count)
+		}
+		if changes != 0 || !st.Open() {
+			t.Fatalf("field repeat %v changed conditions %d times, open=%t", counts, changes, st.Open())
+		}
+		h.ClickAt(point)
+		if changes != 1 {
+			t.Fatal("fresh value click did not commit")
+		}
 	}
 }

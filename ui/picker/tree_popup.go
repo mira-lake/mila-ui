@@ -720,18 +720,18 @@ func mountTreeSelect(
 					return ro.hasStatus()
 				}
 
-				click := watchPopupRowClick(panel)
+				click := overlay.WatchRowClick(panel)
 				treeBody := func(setMultiple func([]string), height func() float32) {
 					const padTop, padBottom = 2, 6
 					confirmID := func(id string) {
-						if click.allows(id) {
+						if click.Allows(id) {
 							confirmTreeID(id, setMultiple, false)
 						}
 					}
 					toggleExpand := func(id string, keepFocus bool) {
-						if click.allows(id) {
+						if click.Allows(id) {
 							toggleExpandWith(id, keepFocus, false)
-							click.displaced = id
+							click.Displace(id)
 						}
 					}
 					treeRoot = ui.Column().
