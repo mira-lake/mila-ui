@@ -82,6 +82,13 @@ func (v *navView) mount(id string) {
 		})
 		tree := ui.TreeBase(readers.Fixed([]string{id}), func(key string) string { return key }, func(string) []string { return []string{} }, func(_ string, r ui.TreeRow) {
 			row := r.Element().Focusable().FocusRing(false).DimDisabled(false).Style(s.Direction(s.Horizontal))
+			// Native focus reveal stops at the disclosure's one-row virtual
+			// tree. Continue through it to the surrounding navigation pane.
+			row.OnFocus(func(focused bool) {
+				if focused && row.FocusVisible() {
+					row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+			})
 			v.mountRow(id, row, item, s.Attr{})
 		})
 		tree.Expanded(open)
