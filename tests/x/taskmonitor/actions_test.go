@@ -582,3 +582,19 @@ func TestTaskActionAfterPostedChange(t *testing.T) {
 		})
 	}
 }
+
+func TestPopoverClearKeepsFooter(t *testing.T) {
+	h := taskActionHost{rawTasks: []taskmonitor.Task{
+		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskCompleted},
+	}}
+	h.OnClearFinished = func() { h.tasks.Set(h.rawTasks[:1]) }
+	tt := h.mount(t, taskSurfaces[1])
+	if err := tt.Click("Clear finished"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Clear finished"); !ok || !b.Disabled {
+		t.Fatal("clear must leave its footer disabled until the popup closes")
+	}
+}

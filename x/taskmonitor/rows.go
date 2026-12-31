@@ -363,8 +363,12 @@ func (m *monitor) footer(pop bool, available func() bool) {
 	if m.OnClearFinished == nil {
 		return
 	}
+	// Keep the cleared footer in this popup so a bottom-anchored list
+	// cannot put the last row's Stop button under the pointer.
+	cleared := ui.NewSignal(false).OwnedWrite()
 	ui.Show(func() bool {
-		return m.counts.Get().finished > 0
+		n := m.counts.Get()
+		return n.finished > 0 || cleared.Get() && (n.running > 0 || !m.ProcessMode && n.waiting > 0)
 	}, func() {
 		footer := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
 		if pop {
@@ -375,9 +379,13 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
 			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+			b.Disabled(func() bool { return m.counts.Get().finished == 0 })
 			m.trackActionFocus(nil, 0, b, available)
 			m.click(b, available, func() {
 				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
+					if pop {
+						cleared.Set(!b.FocusVisible())
+					}
 					m.OnClearFinished()
 				}
 			})
