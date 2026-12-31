@@ -24,30 +24,64 @@ type submenuSlot[G any] struct {
 }
 
 // MenuDrag belongs to one trigger press and its entire open panel chain.
-type MenuDrag struct{ active bool }
+type MenuDrag struct{ origin *MenuDrag }
 
 // BindMenuDrag observes the press before the native popup takes capture.
 func BindMenuDrag(trigger ui.Element, button bool) *MenuDrag {
 	var drag MenuDrag
 	// ObservePress reaches nested buttons, but would make a context catcher intercept clicks.
 	if button {
-		mount.ObservePress(trigger, func(down bool) { drag.active = drag.active || down })
+		mount.ObservePress(trigger, func(down bool) {
+			if down {
+				drag.origin = &drag
+			}
+		})
 	}
-	mount.ObserveInput(trigger, func(ev ui.InputEvent) { drag.active = drag.active || ev.Kind == ui.InputPointerDown })
+	mount.ObserveInput(trigger, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if !button || ev.Button == 0 {
+				drag.origin = &drag
+			}
+		case ui.InputPointerUp:
+			drag.Cancel()
+		}
+	})
 	return &drag
 }
 
 // Cancel prevents a native release from selecting in a later opening.
-func (d *MenuDrag) Cancel() { d.active = false }
+func (d *MenuDrag) Cancel() { d.origin = nil }
 
 // Reject reports whether a release without a row press has lost its owner.
-func (d *MenuDrag) Reject() bool { return d != nil && !d.active }
+func (d *MenuDrag) Reject() bool { return d != nil && d.origin == nil }
 
-// Panel ends the drag even when Escape only clears search or closes a child.
+// TakeFrom transfers an opening press across sibling triggers on hover.
+func (d *MenuDrag) TakeFrom(from *MenuDrag) {
+	d.origin = from.origin
+	from.Cancel()
+}
+
+// TakePeerRelease consumes a release that the original native popup cannot
+// select because another top-level menu is now showing.
+func (d *MenuDrag) TakePeerRelease(ev ui.InputEvent) bool {
+	if d == nil || d.origin == nil || d.origin == d || ev.Kind != ui.InputPointerUp {
+		return false
+	}
+	d.Cancel()
+	return !ev.Canceled && ev.Button == 0 && ev.Pointer == ui.PointerMouse
+}
+
+// Panel ends ownership when the whole menu closes.
 func (d *MenuDrag) Panel(panel ui.Element) {
-	ui.OnCleanup(func() { d.Cancel() })
+	ui.OnCleanup(d.Cancel)
+	d.ChildPanel(panel)
+}
+
+// ChildPanel keeps the drag alive when hover closes only a submenu.
+func (d *MenuDrag) ChildPanel(panel ui.Element) {
 	mount.ObserveInput(panel, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape || ev.Kind == ui.InputPointerDown {
 			d.Cancel()
 		}
 	})

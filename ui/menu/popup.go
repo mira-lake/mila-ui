@@ -541,7 +541,11 @@ func buildPopupInternal(
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
-				nav.drag.Panel(levelPanel)
+				if root {
+					nav.drag.Panel(levelPanel)
+				} else {
+					nav.drag.ChildPanel(levelPanel)
+				}
 				if register != nil {
 					register(levelPanel)
 				}
@@ -834,6 +838,17 @@ func buildPopupInternal(
 									d := readers.UntrackValue(data)
 									env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 								}
+							}
+							if subParts == nil && captured.Drag != nil {
+								mount.ObserveInput(item, func(ev ui.InputEvent) {
+									if !nav.drag.TakePeerRelease(ev) || isDisabled.Peek() {
+										return
+									}
+									if !sl.keepOpen {
+										m.Close()
+									}
+									click()
+								})
 							}
 							press.bind(item, pressedSig, isDisabled, click)
 							if env.rootSource != nil && sl.kind == menucore.KindCheck {

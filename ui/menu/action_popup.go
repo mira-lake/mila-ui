@@ -222,7 +222,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		firstFocus = startMenuFocus(panel)
 	}
 	if !root {
-		o.press.drag.Panel(panel)
+		o.press.drag.ChildPanel(panel)
 	}
 	guard := attachKBRevealGuard(panel, m)
 	o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)

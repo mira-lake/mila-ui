@@ -224,3 +224,46 @@ func TestActionDragInsideContextRow(t *testing.T) {
 		t.Fatal("drag from embedded trigger did not select")
 	}
 }
+
+func TestMenuDragRetarget(t *testing.T) {
+	for _, bar := range []bool{false, true} {
+		t.Run(fmt.Sprintf("bar=%t", bar), func(t *testing.T) {
+			var calls []string
+			run := func(id string) { calls = append(calls, id) }
+			other := []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}
+			target := menu.Entry{ID: "copy", Label: "Copy"}
+			h := testkit.New(t, func() {
+				if bar {
+					menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{
+						{ID: "file", Label: "File", Groups: other},
+						{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{Items: []menu.Entry{target}}}},
+					}, menubar.Options{OnAction: run})
+					return
+				}
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{
+					{ID: "tools", Label: "Tools", Children: other}, target,
+				}}}, menu.Options{Label: prop.Str("File"), OnAction: run})
+			}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+			h.Press(h.MustFind("File").Center(), 0)
+			if bar {
+				h.MoveTo(h.MustFind("Edit").Center())
+			} else {
+				h.MoveTo(h.MustFind("Tools").Center())
+			}
+			h.Advance(time.Second)
+			if !bar && !h.HasText("New") {
+				t.Fatal("submenu did not open")
+			}
+			pt := h.MustFind("Copy").Center()
+			h.MoveTo(pt)
+			h.Advance(time.Second)
+			if h.HasText("New") {
+				t.Fatal("previous menu stayed open")
+			}
+			h.Release(pt)
+			if len(calls) != 1 || calls[0] != "copy" || h.HasText("Copy") {
+				t.Fatalf("drag invoked %v, open=%v", calls, h.HasText("Copy"))
+			}
+		})
+	}
+}
