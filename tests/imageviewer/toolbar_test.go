@@ -507,3 +507,40 @@ func TestFitRingClearsActualSize(t *testing.T) {
 		t.Fatalf("uneven focus outline: left=%v right=%v", left, right)
 	}
 }
+
+func TestToolbarClickFocusAndDrag(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(2400, 1200)})
+	note := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{Actions: func() {
+			ui.TextInput(note).Label("Note").Style(s.Width(120))
+		}})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Note")
+	h.Type("a")
+	if note.Peek() != "a" {
+		t.Error("toolbar input did not receive typed text")
+	}
+	h.MustClick("Zoom in")
+	if !h.Focused("Zoom in") {
+		t.Error("pointer did not focus Zoom in")
+	}
+	scale := state.EffectiveScale()
+	h.Key(0, ui.KeyEnter)
+	if !state.IsOpen() || state.EffectiveScale() <= scale {
+		t.Fatal("Enter did not repeat the focused zoom command")
+	}
+	h.Key(0, ui.Key1)
+	at := h.MustFind("100%").Center()
+	x, y := state.Pan()
+	h.Press(at, 0)
+	at.X -= 100
+	at.Y += 100
+	h.MoveTo(at)
+	h.Release(at)
+	if px, py := state.Pan(); px != x || py != y || !h.Focused("Zoom in") {
+		t.Fatalf("toolbar drag moved image or lost focus: pan=(%v,%v)", px, py)
+	}
+}
