@@ -334,3 +334,25 @@ func TestUsageMeterTrackAnimationRefreshZeroAllocs(t *testing.T) {
 		t.Fatalf("UsageMeter track animation refresh allocated %.1f times per frame, want 0", allocs)
 	}
 }
+
+func TestUsageHeadlinePaintsWithOverage(t *testing.T) {
+	used := ui.NewSignal(12.4)
+	h := testkit.New(t, func() { meterui.UsageMeter(used, 20.0, meterui.UsageMeterOptions{Label: prop.Str("Storage")}) }, testkit.WithSize(460, 220))
+	h.Advance(time.Second)
+	used.Set(22.6)
+	h.Frame()
+	r, ok := h.Find("22.6")
+	if !ok {
+		t.Fatal(h.Texts())
+	}
+	first := h.Image()
+	h.Advance(time.Second)
+	last := h.Image()
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if first.RGBAAt(x, y) != last.RGBAAt(x, y) {
+				t.Fatal("headline still rolling after the overage appeared")
+			}
+		}
+	}
+}

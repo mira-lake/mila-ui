@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -15,7 +14,6 @@ import (
 )
 
 type usageHeadlineSnap struct {
-	val     float64
 	numText string
 	caption string
 }
@@ -48,7 +46,7 @@ func mountUsageInspectionHeadline(
 				"percent": fmt.Sprintf("%.1f%%", val/limit*100),
 			})
 		}
-		return updateReading(&headline, usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr})
+		return updateReading(&headline, usageHeadlineSnap{numText: metercore.FormatUsageNumber(val), caption: capStr})
 	})
 	readHeadline := func() usageHeadlineSnap { version.Get(); return headline }
 
@@ -58,10 +56,9 @@ func mountUsageInspectionHeadline(
 		s.Align(s.Baseline),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		metertrack.MetricText(
-			func() string { return readHeadline().numText },
-			func() float64 { return readHeadline().val },
-		).Style(
+		// Switch the quantity, caption and warning in the same frame.
+		ui.Text(func() string { return readHeadline().numText }).Style(
+			s.FontFeatures("tnum"),
 			s.FontWeight(s.Semibold),
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(60)),
