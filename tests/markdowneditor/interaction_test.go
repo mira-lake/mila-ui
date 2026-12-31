@@ -442,3 +442,22 @@ func TestSlashOpensUnderStationaryPointer(t *testing.T) {
 		t.Fatalf("default command produced %q", got)
 	}
 }
+
+func TestReadOnlyKeepsReadingPosition(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown(strings.Repeat("line\n\n", 40))
+	readOnly := ui.NewSignal(false)
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: readOnly.Get}, 940, 500)
+	tt.Scroll(access(t, tt, "Draft").Bounds.Center(), 0, 350)
+	settleFrames(tt, 8)
+	doc := s.Document()
+	first := doc.VisibleParagraphs()[0].Index
+	if first < 3 {
+		t.Fatal("did not scroll")
+	}
+	readOnly.Set(true)
+	settleFrames(tt, 8)
+	if got := doc.VisibleParagraphs()[0].Index; got < first-1 || got > first+1 {
+		t.Fatalf("first paragraph changed from %d to %d", first, got)
+	}
+}
