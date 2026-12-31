@@ -857,6 +857,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 			var gapAttr s.Attr
 			var revAttr s.Attr
 			var animAttr s.Attr
+			overflow := s.Overflow(s.Scroll)
 
 			if collapsible {
 				revAttr = s.Reverse(!bottom)
@@ -867,6 +868,11 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 					peekSpace := float32(n-1) * collapsiblePeekStep
 					gapAttr = s.Gap(0)
 					if bottom {
+						// The clip shrinks before the viewport slides down. Keep
+						// the anchored front card visible while the stack folds.
+						if !red && cards[n-1].size.Get().Height+peekSpace+2*scrollShadowPadding <= maxH {
+							overflow = s.Overflow(s.Visible)
+						}
 						padAttr = s.Padding(scrollShadowPadding+peekSpace, scrollShadowPadding, scrollShadowPadding, scrollShadowPadding)
 					} else {
 						padAttr = s.Padding(scrollShadowPadding, scrollShadowPadding, scrollShadowPadding+peekSpace, scrollShadowPadding)
@@ -893,7 +899,7 @@ func Viewport(st *State, o ViewportOptions) ui.Element {
 				s.Width(w),
 				s.MaxHeight(maxH),
 				s.MinHeight(0),
-				s.Overflow(s.Scroll),
+				overflow,
 				padAttr,
 				gapAttr,
 				revAttr,
