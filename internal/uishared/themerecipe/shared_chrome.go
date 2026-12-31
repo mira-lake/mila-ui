@@ -120,13 +120,5 @@ func EmptyTrack(tok *theme.Tokens, subtle bool) s.Color {
 	return tok.Border.Base
 }
 
-// ReadingTrack keeps a rail distinct from the highlighted row behind it.
-func ReadingTrack(tok *theme.Tokens, highlighted bool) s.Color {
-	if highlighted && tok.Traits.FlatRestingSurfaces {
-		return tok.Border.Control
-	}
-	return EmptyTrack(tok, false)
-}
-
 // ReserveFill leaves the hatch and perimeter at full ink strength.
 func ReserveFill(ink, surface s.Color) s.Color { return ink.Mix(surface, .88) }
