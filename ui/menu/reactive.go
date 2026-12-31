@@ -267,15 +267,18 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32, anchor
 // pre-paint rehover pass. The guard expires as soon as the frame paints so any
 // subsequent real pointer movement moves focus normally.
 type kbRevealGuard struct {
-	reveal   mount.FocusReveal
-	order    *ui.Signal[int]
-	panel    ui.Element
-	armed    bool
-	kbTarget ui.Element
+	reveal    mount.FocusReveal
+	order     *ui.Signal[int]
+	panel     ui.Element
+	root      ui.Element
+	frameSize ui.Size
+	armed     bool
+	kbTarget  ui.Element
 }
 
-func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
-	g := &kbRevealGuard{panel: panel, order: ui.NewSignal(0).OwnedWrite()}
+func attachKBRevealGuard(panel, root ui.Element, parts *ui.MenuParts) *kbRevealGuard {
+	size := ui.Current().Size()
+	g := &kbRevealGuard{panel: panel, root: root, frameSize: size.Peek(), order: ui.NewSignal(0).OwnedWrite()}
 	if !panel.Valid() {
 		return g
 	}
@@ -286,7 +289,7 @@ func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
 			parts.Item().Disabled(true).Hidden(true).AccessHidden(true)
 		}
 	})
-	ui.AfterFrame(func() { g.armed = false; g.kbTarget = ui.Element{} })
+	ui.AfterFrame(func() { g.frameSize = size.Peek(); g.armed = false; g.kbTarget = ui.Element{} })
 	panel.OnPointerMove(func(_, _ float32) {
 		g.armed = false
 		g.kbTarget = ui.Element{}
@@ -346,6 +349,12 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 			g.kbTarget = item
 			g.armed = false
 
+			return
+		}
+		// A resize can put the root opener back under a stationary pointer.
+		// Each native level only remembers keyboard navigation in its own panel.
+		if prev == 3 && cur == 0 && g.frameSize != c.Size().Peek() && g.root.Valid() && ui.Untrack(g.root.FocusWithin) && item.Valid() {
+			item.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 			return
 		}
 		if prev == 3 && cur == 0 && g.kbTarget == item {

@@ -602,7 +602,7 @@ func buildPopupInternal(
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)
-				kbGuard := attachKBRevealGuard(levelPanel, parts)
+				kbGuard := attachKBRevealGuard(levelPanel, panel, parts)
 				if root {
 					rootGuard = kbGuard
 				}

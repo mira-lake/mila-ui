@@ -228,7 +228,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	if !root {
 		o.press.drag.ChildPanel(panel)
 	}
-	guard := attachKBRevealGuard(panel, m)
+	guard := attachKBRevealGuard(panel, o.rootPanel, m)
 	rows := func() {
 		o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
 		if root {
