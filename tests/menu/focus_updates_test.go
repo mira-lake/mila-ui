@@ -239,6 +239,18 @@ func TestActionMenuHomeClearsHeader(t *testing.T) {
 	if !h.Focused("First") || first.Y < header.Y+header.H {
 		t.Fatalf("first action %v hidden by header %v", first, header)
 	}
+	panel := menuAccess(t, h.Tester, ui.RoleMenu, "Actions").Bounds
+	y := panel.Y + panel.H - 20
+	h.Scroll(ui.Point{X: panel.X + 2, Y: y}, 0, 400)
+	h.Frame()
+	if h.MustFind("First").Y >= first.Y {
+		t.Fatal("left edge did not scroll down")
+	}
+	h.Scroll(ui.Point{X: panel.X + panel.W - 2, Y: y}, 0, -400)
+	h.Frame()
+	if h.MustFind("First").Y != first.Y {
+		t.Fatal("right edge did not scroll back")
+	}
 }
 
 func TestMenuHomeClearsHeader(t *testing.T) {

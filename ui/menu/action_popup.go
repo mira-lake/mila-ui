@@ -182,11 +182,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, parent *kbRevea
 		h := menucore.ActionMenuMaxHeight(sz.Height, p.maxHeight)
 		clampedW, minW, maxH := menucore.ClampPopupBounds(sz.Width, sz.Height, w, h)
 		pad := s.Padding(6)
-		if root && (p.title() != "" || p.detail() != "") {
-			pad = s.Padding(0, 6, 6, 6)
-		}
 		overflow := s.Scroll
 		if root {
+			pad = menuPanelPadding(p.title() != "" || p.detail() != "")
 			overflow = s.Clip
 		}
 		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(overflow), s.MaxHeight(maxH)}
@@ -215,7 +213,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, parent *kbRevea
 	if root {
 		o.anchor.escape.Panel(panel)
 		bindPropLabel(panel, p.label)
-		menuHeader(tokens, p.title, p.detail, p.headerIcon)
+		ui.Column().Style(s.Padding(0, 6), s.NoShrink(true)).Children(func() {
+			menuHeader(tokens, p.title, p.detail, p.headerIcon)
+		})
 	}
 	holdHub := &menuHoldPanelHub{}
 	panel.OnKey(func(ev ui.KeyEvent) bool { return holdHub.onKey(ev) })
@@ -236,8 +236,8 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, parent *kbRevea
 		}
 	}
 	if root {
-		// Keep the fixed header outside the viewport used for native focus reveal.
-		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(rows)
+		// Keep the scrollbar aligned with the inset rows.
+		menuRowsViewport().ScrollbarInsets(s.Pad(0, 6)).Children(rows)
 	} else {
 		rows()
 	}

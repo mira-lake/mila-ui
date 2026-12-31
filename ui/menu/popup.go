@@ -273,6 +273,19 @@ func (f *initialMenuFocus) take() {
 	}
 }
 
+// The fixed header and scroll viewport each inset their contents so
+// wheel events reach the rows all the way to either edge of the panel.
+func menuPanelPadding(hasHeader bool) s.Attr {
+	if hasHeader {
+		return s.Padding(0, 0, 6, 0)
+	}
+	return s.Padding(6, 0)
+}
+
+func menuRowsViewport() ui.Element {
+	return ui.ScrollView().Style(s.Width(s.Fill), s.Padding(0, 6), s.MinHeight(0), s.Shrink(1))
+}
+
 func buildPopupInternal(
 	c *ui.Context,
 	m *ui.MenuParts,
@@ -450,13 +463,9 @@ func buildPopupInternal(
 				clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, width, maxH)
 				defMinW, defMaxW := menucore.StylePanelWidthLimits(sz.Width)
 
-				pad := s.Padding(6, 0)
-				if cl.hasHeader {
-					pad = s.Padding(0, 0, 6, 0)
-				}
 				attrs := []s.Attr{
 					tok.FloatingStyle(),
-					pad,
+					menuPanelPadding(cl.hasHeader),
 					s.Overflow(s.Clip),
 					s.MaxHeight(maxHClamped),
 				}
@@ -625,7 +634,7 @@ func buildPopupInternal(
 					return snapshot
 				})
 
-				ui.ScrollView().Style(s.Width(s.Fill), s.Padding(0, 6), s.MinHeight(0), s.Shrink(1)).Children(func() {
+				menuRowsViewport().Children(func() {
 					ui.Show(func() bool { return level.Get().noMatches }, func() {
 						ui.Text(func() string {
 							return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuNoMatches", nil)
@@ -792,13 +801,9 @@ func buildPopupInternal(
 											metrics.Get()
 											w := panelWidth
 											clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, w, reqH)
-											pad := s.Padding(6, 0)
-											if sp != "" {
-												pad = s.Padding(0, 0, 6, 0)
-											}
 											attrs := []s.Attr{
 												tok.FloatingStyle(),
-												pad,
+												menuPanelPadding(sp != ""),
 												s.Overflow(s.Clip),
 												s.MaxHeight(maxHClamped),
 											}
