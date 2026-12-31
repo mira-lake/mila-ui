@@ -848,3 +848,30 @@ func TestSwitchReleaseAfterIgnoreInput(t *testing.T) {
 		})
 	}
 }
+
+func TestSwitchTrackAfterReenable(t *testing.T) {
+	on := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Wrap")}).Disabled(disabled)
+		})
+	}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
+	r := switchAccess(t, h, "Wrap").Bounds
+	tok := h.Tokens().Peek()
+	for _, wantOn := range []bool{true, false} {
+		disabled.Set(true)
+		h.SettleFrames(2)
+		disabled.Set(false)
+		h.SettleFrames(2)
+		h.MustClickRole(ui.RoleSwitch, "Wrap")
+		h.SettleMotion(0)
+		x, want := r.X+r.W-8, tok.Surface.Inset
+		if wantOn {
+			x, want = r.X+8, tok.Selection.ControlFill
+		}
+		if got := h.Image().RGBAAt(int(x), int(r.Y+r.H/2)); got != switchPixel(want) {
+			t.Fatalf("on=%t after re-enable: track = %v, want %v", on.Peek(), got, want)
+		}
+	}
+}

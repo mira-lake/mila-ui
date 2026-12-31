@@ -101,8 +101,9 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 	// remounts the track and restarts its animations.
 	ui.DynamicOn(core.widthMemo.Get, func(width float32) {
 		var (
-			paintState choiceface.SwitchPaintState
-			isRTL      bool
+			paintState                       choiceface.SwitchPaintState
+			isRTL                            bool
+			trackCorrection, thumbCorrection ui.Element
 		)
 		track := choiceface.SwitchTrack(core.el, choiceface.SwitchTrackOptions{
 			Width:              width,
@@ -131,7 +132,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			TrackContent: func(ink ui.Reader[s.Color]) {
 				// Apply first-frame theme or disabled track correction before
 				// track decorations paint so text and icons stay visible.
-				ui.Box().
+				trackCorrection = ui.Box().
 					Style(s.Position(s.Absolute), s.Insets(0)).
 					PassThrough(true).
 					IgnoreInput(true).
@@ -192,7 +193,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			ThumbContent: func(ink ui.Reader[s.Color]) {
 				// Apply first-frame theme or disabled thumb correction beneath
 				// thumb icons and busy indicators.
-				ui.Box().
+				thumbCorrection = ui.Box().
 					Style(s.Position(s.Absolute), s.Insets(0)).
 					PassThrough(true).
 					IgnoreInput(true).
@@ -239,6 +240,15 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			},
 		})
 		*core.trackEl = track
+
+		// Discard cached first-frame corrections once the reactive palette
+		// catches up. The animated faces repaint independently underneath.
+		paintutil.RepaintOn(func() any {
+			return struct {
+				disabled bool
+				stamp    uint64
+			}{trackDisabled.Get(), paintutil.TokenStamp(core.tokens.Get())}
+		}, trackCorrection, thumbCorrection)
 
 		c := ui.Current()
 		isRTL = mount.PeekDirection(c, track) == ui.RightToLeft
