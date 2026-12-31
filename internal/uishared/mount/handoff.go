@@ -1,6 +1,15 @@
 package mount
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+)
+
+// FocusAnchor keeps a position for Tab after a control disappears without
+// giving the surrounding container its own ring, pointer target or Tab stop.
+func FocusAnchor(slot ui.Element) ui.Element {
+	return slot.TabStop(false).FocusRing(false).HitTest(paintutil.NoHit)
+}
 
 // HandoffOnRemoval returns focus only when the source owned it at removal.
 // Bind the destination in its own scope and Watch each disappearing control

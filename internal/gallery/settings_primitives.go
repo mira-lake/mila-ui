@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -289,7 +290,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 
 		ui.DynamicOn(surface, func(surf settings.SectionSurface) {
 			var header ui.Element
-			header = settings.PageHeader(settings.PageHeaderOptions{
+			header = mount.FocusAnchor(settings.PageHeader(settings.PageHeaderOptions{
 				Title:       browserLabel("settingsDemoPageTitle"),
 				Context:     browserLabel("settingsDemoPageContext"),
 				Description: browserLabel("settingsDemoPageDesc"),
@@ -310,7 +311,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						d.resetAdvanced()
 					})
 				},
-			}).TabStop(false).Key("page-head")
+			})).Key("page-head")
 
 			// Section 1: Standard Row + Segmented Row + StackedRow slider.
 			settings.Section(settings.SectionOptions{

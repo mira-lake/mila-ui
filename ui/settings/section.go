@@ -191,7 +191,7 @@ func renderSectionHeader(
 									if hasReset {
 										ui.Show(showReset, func() {
 											btn := renderSectionReset(cWeak, tokens, o)
-											(&mount.HandoffOnRemoval{Target: resetFocusTarget(header), PreventScroll: true}).Watch(btn)
+											(&mount.HandoffOnRemoval{Target: mount.FocusAnchor(header), PreventScroll: true}).Watch(btn)
 										})
 									}
 								})

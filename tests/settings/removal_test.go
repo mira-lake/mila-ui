@@ -1,6 +1,7 @@
 package settings_test
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -150,7 +151,7 @@ func TestResetRespectsDeferredFocus(t *testing.T) {
 func TestTabAfterResetStaysInSection(t *testing.T) {
 	for _, target := range []string{"Restore", "Save · Reset"} {
 		t.Run(target, func(t *testing.T) {
-			modified := ui.NewSignal(true)
+			modified := ui.NewSignal(false)
 			reset := func() { modified.Set(false) }
 			h := testkit.New(t, func() {
 				ui.Button("Before")
@@ -163,9 +164,16 @@ func TestTabAfterResetStaysInSection(t *testing.T) {
 					sc.Row(settings.RowOptions{Title: prop.Str("Save"), Modified: modified.Get, ResetLabel: prop.Str("Reset"), OnReset: reset}, func() { ui.Button("Control") })
 				})
 			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+			clean := bytes.Clone(h.Image().Pix)
+			modified.Set(true)
+			h.SettleFrames(3)
 			h.MustFocus(target)
 			h.Key(0, ui.KeyEnter)
 			h.SettleFrames(3)
+			if !bytes.Equal(clean, h.Image().Pix) {
+				t.Error("reset left a visible focus ring on its container")
+			}
 			h.Key(0, ui.KeyTab)
 			if !h.Focused("Control") {
 				t.Fatal("Tab left the section after reset")

@@ -343,7 +343,7 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 		if control != nil {
 			controls := ui.Row()
 			if handoff != nil {
-				handoff.Target = resetFocusTarget(controls)
+				handoff.Target = mount.FocusAnchor(controls)
 			}
 			controls.Style(
 				s.NoShrink(true),
@@ -355,12 +355,6 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 			).Children(control)
 		}
 	})
-}
-
-// Use the control slot as the Tab origin after reset. Making the entire
-// row focusable would turn its label into a separate press target.
-func resetFocusTarget(slot ui.Element) ui.Element {
-	return slot.TabStop(false).HitTest(paintutil.NoHit)
 }
 
 func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, desc prop.Text, nested bool) {
@@ -507,7 +501,7 @@ func renderStackedRowWithControl(
 		if control != nil {
 			controls := ui.Column()
 			if handoff == &fallback {
-				fallback.Target = resetFocusTarget(controls)
+				fallback.Target = mount.FocusAnchor(controls)
 			}
 			controls.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
 				Children(func() {
