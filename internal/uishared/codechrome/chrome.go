@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -298,12 +297,6 @@ func OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float
 
 // OverlayFindBar renders the anchored find panel with document-bound actions.
 func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
-	p.EditorFindBar(bar, f, hostWidth, nil)
-}
-
-// EditorFindBar also notifies the editor of explicit match navigation,
-// including a step back to the only match.
-func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32], step func()) (*ui.TextInputElement, ui.Element) {
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
@@ -353,26 +346,20 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 			bar.Style(s.Top(a.top), s.InsetEnd(a.end), s.Width(a.width), s.MaxWidth(a.width))
 		}, func(a, b anchor) bool { return a == b })
 	}
-	return p.buildFindBar(panel, f, findLayout{}, step, func(b ui.Element, run func()) { p.action(b, run) }), panel
+	p.buildFindBar(panel, f, findLayout{}, p.action)
 }
 
-// DockedFindBar renders the shared find controls as a full-width strip docked
-// above a read-only code viewport, wrapping between one and two rows via flex
-// layout without remounting the query field.
-func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) ui.Element {
-	if f == nil {
-		return ui.Element{}
-	}
+// DockedFindBar mounts the native find controls above a code viewport.
+func (p PanelRenderer) DockedFindBar(f *editor.FindBar, topBorder bool) *ui.TextInputElement {
 	panel := findStrip(topBorder, nil).Role(ui.RoleGroup).Label(i18n.Live(ui.Current(), "codeBlockFind"))
-	p.buildFindBar(panel, f, findLayout{reader: true}, nil, nil)
-	return panel
+	return p.buildFindBar(panel, f, findLayout{strip: true}, p.action)
 }
 
 // DiffFindBar keeps the native bar's keyboard and replacement bindings
 // in a strip spanning both sides of a comparison.
 func DiffFindBar(f *editor.FindBar, split bool, docked func() bool, refocus bool, bindReplace func(ui.Element, func()), replaceAll, closeFind, relayout func()) ui.Element {
 	panel := findStrip(false, docked)
-	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{split: split, docked: docked, relayout: relayout, replaceAll: replaceAll, closeFind: closeFind}, nil, bindReplace)
+	field := PanelRenderer{}.buildFindBar(panel, f, findLayout{split: split, docked: docked, relayout: relayout, replaceAll: replaceAll, closeFind: closeFind}, bindReplace)
 	if refocus {
 		field.AutoFocus(ui.FocusOptions{PreventScroll: true})
 	}
@@ -447,7 +434,7 @@ type findLayout struct {
 	split      bool
 	closeFind  func()
 	replaceAll func()
-	reader     bool
+	strip      bool
 	docked     func() bool
 	relayout   func()
 }
@@ -464,7 +451,7 @@ func (l findLayout) rowStyle(floating, docked s.Attr) s.Attr {
 	})
 }
 
-func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, step func(), bindReplace func(ui.Element, func())) *ui.TextInputElement {
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout findLayout, bindReplace func(ui.Element, func())) *ui.TextInputElement {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -483,33 +470,26 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	var retireMark bool
 	var queryKeys *overlay.PreeditTracker
 
-	previous, next := f.Previous, f.Next
-	if step != nil {
-		previous = func() { f.Previous(); step() }
-		next = func() { f.Next(); step() }
-		// Leave dispatch to the native fields and bar. Buttons report only
-		// accepted activations, regardless of pointer or keyboard input.
-		mount.ObserveInput(panel, func(ev ui.InputEvent) {
-			if ev.Kind != ui.InputKeyDown || winHidden.Peek() {
-				return
-			}
-			if findStepKey(ev.Key, ev.Mods) || ev.Key == ui.KeyEnter && queryEl.Element.Focused() && !queryKeys.Marked() {
-				step()
-			}
-		})
-	}
-
-	if layout.reader {
+	if layout.strip {
 		panel.OnKey(func(k ui.KeyEvent) bool {
 			if winHidden.Peek() {
 				return true
 			}
-			if queryKeys != nil && queryKeys.Marked() && queryEl != nil && queryEl.Valid() && ui.Untrack(queryEl.Element.Focused) {
-				if k.Key == ui.KeyTab || k.Key == ui.KeyEnter || k.Key == ui.KeyEscape ||
+			replace := k.Key == ui.KeyH && k.Mods == ui.Ctrl
+			if ui.Cmd == ui.Super {
+				replace = k.Key == ui.KeyF && k.Mods == ui.Cmd|ui.Alt || k.Key == ui.KeyH && k.Mods == ui.Cmd|ui.Shift
+			}
+			if queryKeys != nil && queryKeys.Marked() && queryEl.Valid() && ui.Untrack(queryEl.Element.Focused) ||
+				replaceEl != nil && ui.Untrack(replaceEl.Composing) {
+				if replace || findStepKey(k.Key, k.Mods) || k.Key == ui.KeyTab || k.Key == ui.KeyEnter || k.Key == ui.KeyEscape ||
 					(k.Key == ui.KeyF && k.Mods == ui.Cmd) ||
 					(k.Key == ui.KeyG && k.Mods == ui.Ctrl) {
 					return true
 				}
+			}
+			if replace && f.CanReplace() {
+				f.Replacing().Set(true)
+				return true
 			}
 			if k.Key == ui.KeyF && k.Mods == ui.Cmd {
 				if queryEl != nil && queryEl.Valid() {
@@ -540,7 +520,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			s.FontFeatures("tnum"),
 			panelCaption(tokens),
 		}
-		if layout.reader || layout.docked != nil {
+		if layout.strip || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
 		// Native status strings use the locale at editor mount. Keep the
@@ -568,43 +548,45 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			return i18n.TextFor(locale, key, map[string]any{"current": current + 1, "total": n})
 		}).Get
 		ui.Text(status).Role(ui.RoleStatus).Tooltip(status).Style(statusStyle...)
-		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
-		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
-		if layout.reader {
+		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), f.Previous)
+		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), f.Next)
+		if layout.strip || layout.docked != nil {
 			closeBtn()
 		}
 	}
 
 	panel.Children(func() {
-		if layout.reader {
-			hub.Wrap(func() {
-				queryEl = panelField(f.Query(), "codeBlockQuery")
-				queryEl.Element.Style(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
-				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
-				ui.Row().Style(
-					s.Basis(294), s.Grow(1), s.Shrink(1), s.MinWidth(0),
-					s.Wrap(true), s.GapY(4), s.GapX(4), s.Align(s.Center),
-				).Children(func() {
-					ui.Row().Style(s.Gap(2), s.Shrink(0), s.Align(s.Center)).Children(renderToggles)
-					ui.Row().Style(s.Basis(80), s.Grow(1), s.Shrink(1), s.MinWidth(76), s.Gap(2), s.Align(s.Center), s.Justify(s.End)).Children(renderStatusAndNav)
-				})
-			}).Style(s.Direction(s.Horizontal), s.Wrap(true), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.GapY(4), s.GapX(6))
-			return
-		}
 		row := s.Of(s.Width(s.Fill), s.MinWidth(0))
-		group := s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+		navRow := row
+		group := s.Of(s.Direction(s.Vertical), row, s.Gap(4))
 		if layout.docked != nil {
-			row = layout.rowStyle(row, s.Of(s.Basis(200), s.Grow(1), s.MinWidth(0)))
+			// Keep the wrap threshold while giving the localized count room before the query grows.
+			navRow = layout.rowStyle(row, s.Of(s.Basis(280), s.Grow(1), s.MinWidth(0)))
+			row = layout.rowStyle(row, s.Of(s.Basis(120), s.Grow(1), s.MinWidth(0)))
 			group = layout.rowStyle(group, s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)))
 		}
 		hub.Wrap(func() {
-			ui.Row().Style(row, s.Gap(4), s.Align(s.Center)).Children(func() {
-				queryEl = panelField(f.Query(), "codeBlockQuery")
+			field := s.Of(s.Basis(96), s.Grow(100), s.Shrink(1), s.MinWidth(0))
+			// State.Refresh can change permissions without publishing text,
+			// selection or replacement mode.
+			canReplace := ui.NewSignal(f.CanReplace())
+			tools := s.Of(s.Dynamic(func() s.Attr {
+				// Leave room for the extra toggle and the localized match count.
+				if canReplace.Get() {
+					return s.Basis(348)
+				}
+				return s.Basis(294)
+			}), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center))
+			stripRow := s.Of(row, s.Align(s.Center), s.Wrap(true), s.GapY(4), s.GapX(6))
+			query := func() {
+				queryEl = panelField(f.Query(), "codeBlockQuery").Placeholder(i18n.Live(c, "codeFindPlaceholder"))
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
-				// State.Refresh can change permissions without publishing text,
-				// selection or replacement mode.
-				canReplace := ui.NewSignal(f.CanReplace())
+				if layout.strip {
+					queryEl.Element.Style(field)
+				}
+			}
+			toggle := func() {
 				var replaceMode ui.Element
 				ui.AfterFrame(func() {
 					allowed := f.CanReplace()
@@ -628,23 +610,40 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 						rep.Set(!rep.Peek())
 					})
 				})
-				closeBtn()
-			})
-
-			ui.Row().Style(row, s.Gap(2), s.Align(s.Center)).Children(func() {
-				renderToggles()
-				renderStatusAndNav()
-			})
+			}
+			options := func() {
+				ui.Row().Style(s.Gap(2), s.Shrink(0), s.Align(s.Center)).Children(renderToggles)
+				ui.Row().Style(s.Basis(80), s.Grow(1), s.Shrink(1), s.MinWidth(76), s.Gap(2), s.Align(s.Center), s.Justify(s.End)).Children(renderStatusAndNav)
+			}
+			if layout.strip {
+				ui.Row().Style(stripRow).Children(func() {
+					query()
+					ui.Row().Style(tools, s.Gap(4)).Children(func() { toggle(); options() })
+				})
+			} else {
+				ui.Row().Style(row, s.Gap(4), s.Align(s.Center)).Children(func() {
+					query()
+					toggle()
+					if layout.docked == nil {
+						closeBtn()
+					}
+				})
+				ui.Row().Style(navRow, s.Gap(2), s.Align(s.Center), s.Wrap(true)).Children(options)
+			}
 
 			replacement := func() {
-				el := panelField(f.Replacement(), "codeEditorReplacement")
+				el := panelField(f.Replacement(), "codeEditorReplacement").Placeholder(i18n.Live(c, "codeReplacePlaceholder"))
 				replaceEl = el
 				ui.OnCleanup(func() {
 					if replaceEl == el {
 						replaceEl = nil
 					}
 				})
-				el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
+				if layout.strip {
+					el.Element.Style(field)
+				} else {
+					el.Element.Style(layout.rowStyle(s.Width(s.Fill), s.Of(s.Basis(96), s.Grow(1), s.Shrink(1))))
+				}
 				replaceKeys := p.bindPanelInput(el, hub, f.ReplacementInput, closeFind)
 				replaceAll := f.ReplaceAll
 				if layout.replaceAll != nil {
@@ -665,7 +664,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 					})
 				}
 
-				ui.Row().Style(s.Gap(6)).Children(func() {
+				buttons := ui.Row().Style(s.Gap(6), s.Wrap(true), s.MinWidth(0))
+				if layout.strip {
+					buttons.Style(tools)
+				}
+				buttons.Children(func() {
 					replaceButton := func(key string, action func()) {
 						bindReplace(buttonpkg.Button(i18n.Live(c, key), buttonpkg.Options{
 							Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
@@ -681,7 +684,9 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				retireMark = !open && replaceEl != nil && ui.Untrack(replaceEl.Composing)
 				return open
 			}, func() {
-				if layout.docked != nil {
+				if layout.strip {
+					ui.Row().Style(stripRow).Children(replacement)
+				} else if layout.docked != nil {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4),
 						layout.rowStyle(s.Direction(s.Vertical), s.Of(s.Wrap(true), s.Align(s.Center)))).Children(replacement)
 				} else {

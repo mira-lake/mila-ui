@@ -703,13 +703,13 @@ func mountBlockViewport(vd blockViewportDeps) (ui.Element, ui.Element, *codechro
 				if f == nil {
 					return
 				}
-				bar := codechrome.PanelRenderer{Generation: func() uint64 {
+				codechrome.PanelRenderer{Generation: func() uint64 {
 					if !*vd.alive || vd.collapsedMemo.Peek() || vd.isDisabledNow() {
 						return 0
 					}
 					return 1
 				}}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
-				barSize := bar.Size()
+				barSize := findSlot.Size()
 				ui.Watch(func() float32 { return barSize.Get().Height }, func(h, _ float32) {
 					if *vd.alive && math.Abs(float64(h-barHeightSig.Peek())) > 0.5 {
 						barHeightSig.Set(h)

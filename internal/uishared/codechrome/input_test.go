@@ -192,6 +192,26 @@ func TestReaderLinePanelLayout(t *testing.T) {
 	}
 }
 
+func TestFindFieldPlaceholders(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer(""), RenderFindBar: renderTestFindBar}
+	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
+		editor.View(&st).Style(s.Size(s.Fill))
+	})
+	st.Run(editor.FindReplace)
+	for _, tc := range []struct{ locale, query, replacement, find, replace string }{
+		{"en", "Find text", "Replacement text", "Find", "Replace with"},
+		{"zh-Hans", "查找内容", "替换内容", "查找", "替换为"},
+	} {
+		tt.SetLocale(tc.locale)
+		tt.Frame()
+		q := mustAccessByRole(t, tt, ui.RoleTextField, tc.query)
+		r := mustAccessByRole(t, tt, ui.RoleTextField, tc.replacement)
+		if q.Placeholder != tc.find || r.Placeholder != tc.replace || q.Value != "" || r.Value != "" {
+			t.Errorf("%s: find and replace hints %q, %q with values %q, %q", tc.locale, q.Placeholder, r.Placeholder, q.Value, r.Value)
+		}
+	}
+}
+
 func TestReplacementFieldFillsPanel(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("sample"), RenderFindBar: renderTestFindBar}
 	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {

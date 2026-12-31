@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func checkFindStrip(t *testing.T, tt *ui.Tester, viewport ui.Rect) ui.Rect {
@@ -237,19 +238,49 @@ func TestDiffViewerFindBarAboveNoteDivider(t *testing.T) {
 	tt.SetLocale("en")
 	focusNativeCode(t, tt, "New text")
 	tt.Key(ui.Cmd, ui.KeyF)
+	toggle, _ := tt.AccessNamed("Match case")
+	at := toggle.Bounds.Center()
 	close := buttonCenter(t, tt, "Close find")
+	if next := buttonCenter(t, tt, "Next match"); next.X >= close.X || next.Y != close.Y {
+		t.Fatalf("Close %v must follow Next %v", close, next)
+	}
 	left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
 	right, _ := tt.AccessByRole(ui.RoleTextField, "New text")
-	d.SplitPercent = (close.X - left.Bounds.X - .5) * 100 / (left.Bounds.W + right.Bounds.W)
+	d.SplitPercent = (at.X - left.Bounds.X - .5) * 100 / (left.Bounds.W + right.Bounds.W)
 	rev.Set(1)
 	tt.Frame()
 	left, _ = tt.AccessByRole(ui.RoleTextField, "Old text")
-	if edge := left.Bounds.X + left.Bounds.W; close.X < edge-2 || close.X > edge+2 {
-		t.Fatalf("divider %v not behind close button %v, left %v, right %v, new close %v", edge, close, left.Bounds, right.Bounds, buttonCenter(t, tt, "Close find"))
+	if edge := left.Bounds.X + left.Bounds.W; at.X < edge-2 || at.X > edge+2 {
+		t.Fatalf("divider %v not behind toggle %v", edge, at)
+	}
+	tt.ClickAt(at)
+	if after, _ := tt.AccessNamed("Match case"); after.Checked == toggle.Checked {
+		t.Fatal("divider took press on toggle")
 	}
 	tt.ClickAt(close)
 	if d.BarOpen() {
-		t.Fatal("divider took press on close")
+		t.Fatal("close did not dismiss Find")
+	}
+}
+
+func TestDiffViewerFindCountFits(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("needle needle"), Editable: true, NoCaretFind: true}
+	const count = "第 2 项，共 2 项"
+	var width float32
+	tt := tester(t, func() {
+		typ := theme.TokensOf().Peek().Typography
+		width = ui.Current().ShapeText(count, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Caption), s.FontFeatures("tnum")), 0).Width
+		diffviewer.DiffViewer(&d, diffviewer.Options{})
+	}, 472, 420)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("needle")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, count)
+	if !ok || status.Bounds.W-8 < width {
+		t.Fatalf("count %q has %g available, needs %g: %v", count, status.Bounds.W-8, width, tt.Texts())
 	}
 }
 

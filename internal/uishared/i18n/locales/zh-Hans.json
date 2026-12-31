@@ -643,6 +643,8 @@
   "codeEditorGoToLine": "跳转到行",
   "codeEditorLineCount": "共 {count} 行",
   "codeEditorModified": "已修改",
+  "codeFindPlaceholder": "查找",
+  "codeReplacePlaceholder": "替换为",
   "codeFindInvalid": "无效",
   "codeFindNone": "没有结果",
   "codeFindCount": "第 {current} 项，共 {total} 项",
