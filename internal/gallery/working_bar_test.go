@@ -591,7 +591,7 @@ func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
 				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
 					renderWorkingRoundMetrics(d, false)
 				})
-			}, 820, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, 1024, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()
 
@@ -600,7 +600,11 @@ func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing fork button %q", forkLabel)
 			}
-			collapsedW := btn.Bounds.W
+			for _, text := range []string{workCopy(locale, "Completed"), "Sol", "high", "1m 24s", "24.8k", "≈ 42", "85.7"} {
+				if !tt.HasText(text) {
+					t.Fatalf("missing inline reading %q: %v", text, tt.Texts())
+				}
+			}
 			tt.MoveTo(btn.Bounds.Center())
 			tt.Advance(700 * time.Millisecond)
 			tt.Frame()
@@ -609,15 +613,15 @@ func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
 			if !ok {
 				t.Fatalf("fork button disappeared on hover")
 			}
-			if expanded.Bounds.W <= collapsedW+24 {
-				t.Fatalf("%s fork button did not expand on hover: collapsed=%.1f expanded=%.1f", locale, collapsedW, expanded.Bounds.W)
+			if expanded.Bounds != btn.Bounds {
+				t.Fatalf("%s fork target moved on hover: %v -> %v", locale, btn.Bounds, expanded.Bounds)
 			}
 			labelRect, ok := tt.Find(forkLabel)
 			if !ok {
 				t.Fatalf("%s expanded fork caption %q not rendered", locale, forkLabel)
 			}
-			if labelRect.W <= 0 || labelRect.W >= 200 {
-				t.Fatalf("%s fork caption %q text width %.1f hit 200 DIP truncation cap", locale, forkLabel, labelRect.W)
+			if labelRect.X < btn.Bounds.X+btn.Bounds.W || labelRect.W <= 0 || labelRect.W >= 200 {
+				t.Fatalf("%s fork caption %q did not fit beside %v: %v", locale, forkLabel, btn.Bounds, labelRect)
 			}
 			if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok && !tip.Offscreen {
 				t.Fatalf("%s fork hover showed duplicate tooltip %q alongside expanded caption", locale, tip.Name)

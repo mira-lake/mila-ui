@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 	"github.com/mira-lake/mila-ui/x/working"
@@ -522,7 +523,7 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 	}
 }
 
-func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.T) {
+func TestRoundMetricsSelectableActionPushesReadingsDownWithoutOverlap(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "hover-push"}
 	snap := working.MetricsSnapshot{
 		Ref:      ref,
@@ -548,7 +549,7 @@ func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.
 						working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
 							Actions: func() {
 								ui.Row().Style(st.Gap(4)).Children(func() {
-									style := button.Style{Size: button.Small, Variant: button.Quiet}
+									style := button.Style{Size: button.Small, Variant: button.Quiet, Selected: prop.False}
 									button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
 									button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
 								})
@@ -623,7 +624,7 @@ func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.
 	}
 }
 
-func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *testing.T) {
+func TestRoundMetricsActionTransitions(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "mid-frame"}
 	snap := working.MetricsSnapshot{
 		Ref:      ref,
@@ -643,7 +644,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 				working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
 					Actions: func() {
 						ui.Row().Style(st.Gap(4)).Children(func() {
-							style := button.Style{Size: button.Small, Variant: button.Quiet}
+							style := button.Style{Size: button.Small, Variant: button.Quiet, Selected: prop.False}
 							button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
 							button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
 						})
@@ -734,7 +735,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
-	t.Run("CopyButton receipt stays pushed after pointer exit", func(t *testing.T) {
+	t.Run("CopyButton receipt floats after pointer exit", func(t *testing.T) {
 		extra := ui.NewSignal(false)
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
@@ -785,11 +786,8 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		if !ok {
 			t.Fatal("missing hit reading during Copy receipt")
 		}
-		if copyNow.Bounds.W <= copyBtn.Bounds.W+1 {
-			t.Fatalf("expected CopyButton receipt to remain widened after pointer exit: rest=%v now=%v", copyBtn.Bounds, copyNow.Bounds)
-		}
-		if hitDuringReceipt.Bounds.Y < copyNow.Bounds.Y+copyNow.Bounds.H {
-			t.Fatalf("readings rose back onto widened CopyButton receipt: copy=%v hit=%v (rest=%v)", copyNow.Bounds, hitDuringReceipt.Bounds, hitRest.Bounds)
+		if copyNow.Bounds != copyBtn.Bounds || hitDuringReceipt.Bounds != hitRest.Bounds || !tt.HasExactText("Copied") {
+			t.Fatalf("receipt after exit: copy %v -> %v, reading %v -> %v, text %v", copyBtn.Bounds, copyNow.Bounds, hitRest.Bounds, hitDuringReceipt.Bounds, tt.Texts())
 		}
 
 		// A new static action changes the resting width during the receipt.
@@ -960,7 +958,7 @@ func TestRoundMetricsActionWidthFallback(t *testing.T) {
 	}
 }
 
-func TestRoundMetricsRefitsWhileActionHasFocus(t *testing.T) {
+func TestRoundMetricsRefitsWhileSelectableActionHasFocus(t *testing.T) {
 	snap := working.MetricsSnapshot{
 		Terminal: true, Outcome: "Completed",
 		Metrics: []working.Metric{
@@ -970,7 +968,7 @@ func TestRoundMetricsRefitsWhileActionHasFocus(t *testing.T) {
 	}
 	tt := newWindow(t, func() {
 		working.RoundMetrics(snapOf(snap), nil, working.MetricsOptions{Actions: func() {
-			button.ExpandingIconButton("Inspect response", icons.GitFork(), button.Style{Size: button.Small})
+			button.ExpandingIconButton("Inspect response", icons.GitFork(), button.Style{Size: button.Small, Selected: prop.False})
 		}})
 	}, 720, 160)
 	tt.SetLocale("en")
@@ -1020,12 +1018,12 @@ func TestRoundMetricsEmptyReadingsDoNotMove(t *testing.T) {
 	}
 }
 
-func TestRoundMetricsReservesFixedNeighbors(t *testing.T) {
+func TestRoundMetricsSelectableActionReservesFixedNeighbors(t *testing.T) {
 	var action, other ui.Element
 	tt := newWindow(t, func() {
 		working.RoundMetrics(snapOf(working.MetricsSnapshot{Terminal: true}), nil, working.MetricsOptions{Actions: func() {
 			ui.Row().Style(st.Gap(12)).Children(func() {
-				action = button.ExpandingIconButton("Inspect", icons.GitFork(), button.Style{Size: button.Small})
+				action = button.ExpandingIconButton("Inspect", icons.GitFork(), button.Style{Size: button.Small, Selected: prop.False})
 				other = button.Button("More", button.Options{}).Style(st.Width(88), st.NoShrink(true))
 			})
 		}})
@@ -1056,14 +1054,15 @@ func TestRoundMetricsUnavailableHoverDoesNotLatch(t *testing.T) {
 	base := first.Bounds()
 	tt.MoveTo(base.Center())
 	tt.Advance(time.Second)
-	if first.Bounds() != base {
-		t.Fatal("narrow row unexpectedly fits first label")
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, "Inspect response"); !ok || tip.Offscreen || first.Bounds() != base {
+		t.Fatal("narrow row did not fall back to a tooltip")
 	}
-	tt.MoveTo(second.Bounds().Center())
+	next := second.Bounds()
+	tt.MoveTo(next.Center())
 	tt.Advance(time.Second)
 	tt.Resize(500, 160)
 	tt.Advance(time.Second)
-	if first.Bounds() != base || second.Bounds().W <= base.W {
+	if first.Bounds() != base || second.Bounds() != next || tt.MustFind("Go").X < next.X+next.W || tt.MustFind("Inspect response") != base {
 		t.Fatalf("unrevealed label stole the pointer after resize: first %v, second %v", first.Bounds(), second.Bounds())
 	}
 }

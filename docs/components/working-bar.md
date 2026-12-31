@@ -279,9 +279,11 @@ See [Status Indicator](status-indicator.md), [Activity Indicator](particle-orb.m
 
 ## Round metrics footer (`RoundMetrics`)
 
-`RoundMetrics` (`Working-11`) renders a 36-DIP footer at rest after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). A 1-DIP hairline separates it from the round. The details button stays in place. Leading actions expand toward the readings. If the visible readings still fit, they stay on the same line. Otherwise they move together to a second line and return when there is room.
+`RoundMetrics` (`Working-11`) renders a 36-DIP footer at rest after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). A 1-DIP hairline separates it from the round. On narrow rows, the footer prioritizes flagged readings and keeps the complete snapshot available in Details.
 
-Build expanding controls synchronously in `MetricsOptions.Actions`. The footer tracks `button.ExpandingIconButton` and `button.CopyButton` with `ExpandLabel` through the last closing animation, including copy feedback. Adding a standard `speechbubble.TranslationToggle` to the row makes these labels and copy receipts extend toward the logical end of the row, above the readings without moving them. When the full label cannot fit before the details control, a tooltip shows it. Buttons with `Style.Selected` still reserve space for their labels. Controls mounted later by a conditional branch miss registration. Only rows with no registered controls infer expansion from width changes on hover or focus, so a delayed control in a fixed-width slot can overlap readings.
+Build `button.ExpandingIconButton` and `button.CopyButton` with `ExpandLabel` synchronously in `MetricsOptions.Actions`. Hover and keyboard focus reveal labels over the readings. Copy feedback uses the same surface. The readings, footer height, and click targets stay fixed, with or without a translation toggle. If a full label cannot fit before Details, a tooltip shows it.
+
+Buttons with `Style.Selected` reserve layout space for their labels. These buttons and custom actions that grow in width can still move readings to a second line. Controls mounted later by a conditional branch miss registration. The footer infers expansion from width changes on hover or focus only when no registered buttons remain. A delayed control in a fixed-width slot can overlap readings.
 
 Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
 

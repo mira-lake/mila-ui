@@ -98,7 +98,7 @@ func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) 
 	tok := theme.TokensOf()
 	wrap := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl))
 	if !compactPreview {
-		wrap.Style(style.MaxWidth(780))
+		wrap.Style(style.MaxWidth(theme.ReadingWidthWide))
 	}
 	wrap.Children(func() {
 		lead, body := liveText(roundMetricsCopy, "ReplyLead"), liveText(roundMetricsCopy, "ReplyBody")
@@ -191,7 +191,7 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 		Category:         "Mila 专用组合",
 		Topic:            "working-bar", Guide: "working",
 		sourceFile:  "working_round_metrics.go",
-		Measure:     MeasureReading,
+		Measure:     MeasureWide,
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.workingRoundMetricsSections() },

@@ -508,9 +508,9 @@ collapses it unless `Style.Selected` keeps it open.
 The glyph stays in its fixed size-dependent slot. Text expands inside a
 clipping region, capped at 200 DIPs with ellipsis. By default the glyph
 anchors at the logical start. An end-aligned message footer anchors it at
-the logical end. In message actions and round footers with a translation
-toggle, transient labels extend inward over neighboring content and leave
-the icons in place. Only the original icon receives clicks. When the full
+the logical end. In message actions and round footers, transient labels
+extend inward over neighboring content and leave the icons in place.
+Only the original icon receives clicks. When the full
 label cannot fit before the opposite edge of the visible row, the tooltip
 supplies it. A partially clipped icon stays collapsed. Buttons with
 `Style.Selected` continue to reserve space for their labels. Reduced motion

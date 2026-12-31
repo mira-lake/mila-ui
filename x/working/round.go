@@ -207,7 +207,7 @@ func roundActions(actions func(), expanded *ui.Signal[bool], room func() float32
 		row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set)
 		size := row.Size()
 		scope := buttonface.WithExpansionScope(buttonface.ExpansionRow{
-			Container: clip, Width: room, Gap: theme.SpaceHairline, Hovered: over.Get,
+			Container: clip, Floating: true, Width: room, Gap: theme.SpaceHairline, Hovered: over.Get,
 			ContentWidth: func() float32 { return size.Get().Width },
 		}, func() { row.Children(actions) })
 		var settle time.Time
@@ -292,10 +292,10 @@ func roundDisplacement(measured ui.Reader[*roundMeasurements], room func() float
 
 // RoundMetrics renders only a caller-confirmed ending in the matching original
 // slot. Readings stay on one line at rest, with flagged readings prioritized
-// when space is limited. They move together to a second line only if an
-// expanding action would displace a visible reading. An observation for another
-// round dismisses open details. Nil snapshot or slot functions default to
-// their zero values.
+// when space is limited. Transient action labels and copy receipts float over
+// the readings. Only actions that grow in layout, such as selected buttons,
+// can push readings to a second line. An observation for another round
+// dismisses open details. Nil snapshot or slot functions default to zero values.
 func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o MetricsOptions) ui.Element {
 	o.IDs = slices.Clone(o.IDs)
 	o.DetailIDs = slices.Clone(o.DetailIDs)
