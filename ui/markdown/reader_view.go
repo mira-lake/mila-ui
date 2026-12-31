@@ -256,6 +256,9 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 			}
 		}
 		if local && st.viewSignal().Peek() != nil {
+			if st.Native.AnchorBlock == nil && m.followHeading(dest) {
+				return true
+			}
 			st.ScrollToAnchor(dest)
 			return true
 		}
@@ -374,7 +377,8 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	readFocusRail := m.readFocusRail
 
 	canTrackRail := m.d.retained || o.FocusRail
-	needBlock := canTrackRail || o.TrackHeadings || o.Find
+	trackTargets := !m.d.inline && m.d.boundedH > 0
+	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets
 	if !needBlock {
 		return
 	}
@@ -406,7 +410,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 				}
 			})
 		}
-		if !handled && o.TrackHeadings {
+		if !handled && (o.TrackHeadings || trackTargets && doc.Block(i).Parent == 0) {
 			tracker.registerHeading(doc, i)
 		}
 		if !handled && o.Find {

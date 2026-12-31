@@ -104,8 +104,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 			return true
 		}
 		if strings.HasPrefix(dest, "#") {
-			d.Reader.ScrollToAnchor(dest)
-			return true
+			return false
 		}
 		d.Feedback.Set(dest)
 		return true
