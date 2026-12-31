@@ -370,3 +370,35 @@ func TestCapacityCategoryEditKeepsBudgetRowsMounted(t *testing.T) {
 		t.Fatalf("one category rename created %d elements", made)
 	}
 }
+
+func TestCapacityDetailsFocusRingFitsScrollClip(t *testing.T) {
+	h := newCapacityReadHost(t, true).view
+	for range len(h.AccessAll()) {
+		if h.Focused(readTools) {
+			break
+		}
+		h.Key(0, ui.KeyTab)
+	}
+	row, ok := h.AccessByRole(ui.RoleButton, readTools)
+	if !ok || !row.Focused {
+		t.Fatal("missing keyboard focus on first category")
+	}
+	h.Advance(time.Second)
+	img := h.Image()
+	// Compare the strongest blue focus pixels on each side of the light row.
+	edge := func(x, y, dx, dy int) int {
+		peak := 0
+		for i := -4; i <= 4; i++ {
+			c := img.RGBAAt(x+i*dx, y+i*dy)
+			peak = max(peak, int(c.B)-int(c.R))
+		}
+		return peak
+	}
+	r := row.Bounds
+	left := edge(int(r.X), int(r.Center().Y), 1, 0)
+	right := edge(int(r.X+r.W), int(r.Center().Y), 1, 0)
+	top := edge(int(r.Center().X), int(r.Y), 0, 1)
+	if right < 50 || left < right/2 || top < right/2 {
+		t.Fatalf("focus ring contrast left=%d top=%d right=%d", left, top, right)
+	}
+}

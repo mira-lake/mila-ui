@@ -63,7 +63,7 @@ func mountContextCategoryReadButton(
 		s.Padding(0),
 		s.Cursor(s.CursorPointer),
 		paintutil.ControlRadius(tokens),
-	).Label(labelFn)
+	).Label(labelFn).FocusRingOffset(-theme.BorderWidthStrong)
 	btn.OnFocus(func(in bool) {
 		btnFocused = in
 		if onReadFocus != nil {
