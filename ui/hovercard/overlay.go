@@ -124,9 +124,6 @@ func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 		if owner == nil || k.Mods != 0 {
 			return false
 		}
-		if owner.openedByFocus && owner.openSig.Peek() && !owner.opts.Interactive && anchor.Focused() && !c.FocusTakesText() && overlay.ScrollBodyKey(k, owner.mountedPanel, owner.scroll) {
-			return true
-		}
 		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
 			owner.dismiss(true)
 		}
@@ -452,6 +449,18 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 			panel.Role(ui.RoleDialog)
 		} else {
 			panel.Role(ui.RoleTooltip).KeepFocus()
+			// Overlay shortcuts run after the anchor, its ancestors and focus
+			// groups, but before the page's default scroll handling.
+			c := ui.Current()
+			ui.Show(func() bool {
+				return st.openSig.Get() && st.openedByFocus && anchor.Focused() && !c.FocusTakesText() && st.scroll.MaxY() > 0
+			}, func() {
+				for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd} {
+					panel.OverlayShortcut(0, key, func() {
+						overlay.ScrollBodyKey(ui.KeyEvent{Key: key}, panel, st.scroll)
+					})
+				}
+			})
 		}
 		mount.BindLabel(panel, st.opts.Label)
 
