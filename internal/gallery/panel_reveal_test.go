@@ -242,3 +242,63 @@ func TestMotionPanelFilterKeepsFocusAndDraft(t *testing.T) {
 		t.Fatal("reopening reset the draft")
 	}
 }
+
+func TestPanelInspectorCloseReturnsFocus(t *testing.T) {
+	d := newPanelRevealDemo(3)
+	tt := newGalleryTester(t, func() { renderPanelReveal(&d) }, 900, 650)
+	if err := tt.Focus(panelRevealCopy("zh-Hans", "ClosePanel")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if d.Open.Peek() || !tt.Focused(panelRevealCopy("zh-Hans", "TogglePanel")) {
+		t.Fatal("closing inspector lost keyboard position")
+	}
+}
+
+func TestPanelOverlayCoveredActionSkipsKeyboardActivation(t *testing.T) {
+	d := newPanelRevealDemo(3)
+	d.Mode.Set("overlay")
+	d.Edge.Set("left")
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() { renderPanelReveal(&d) }, 1100, 650)
+	tt.SetLocale("en")
+	action := panelRevealCopy("en", "CheckpointAction")
+	check := func(covered bool) {
+		t.Helper()
+		tt.Advance(time.Second)
+		toggle := panelRevealCopy("en", "TogglePanel")
+		if !tt.Focused(toggle) {
+			if err := tt.Focus(toggle); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := d.Checkpoints.Peek()
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused(action) == covered {
+			t.Errorf("unexpected checkpoint focus while covered=%v", covered)
+		}
+		tt.Key(0, ui.KeyEnter)
+		if covered {
+			if d.Checkpoints.Peek() != before {
+				t.Error("Enter triggered the covered checkpoint")
+			}
+		} else {
+			mustClick(t, tt, action)
+			if d.Checkpoints.Peek() != before+2 {
+				t.Error("visible checkpoint lost keyboard or pointer input")
+			}
+		}
+	}
+	check(true)
+	d.Open.Set(false)
+	check(false)
+	d.Edge.Set("right")
+	d.Open.Set(true)
+	check(false)
+	tt.Resize(300, 650)
+	check(true)
+	tt.Resize(740, 650)
+	d.Open.Set(true)
+	check(false)
+}

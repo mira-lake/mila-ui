@@ -222,6 +222,12 @@ func buildSteps(env *stepperEnv, mode stepperLayoutMode) {
 		group = ui.Row().Style(
 			s.Align(s.Start),
 			s.Width(func() s.Length { return s.Px(widthMemo.Get()) }),
+			s.PaddingBottom(func() float32 {
+				if host := env.hostWidth.Get(); host > 0 && widthMemo.Get() > host {
+					return (ui.ScrollbarStyle{}).Resolve(env.tokens.Get().Native).TrackWidth
+				}
+				return 0
+			}),
 		)
 	}
 
@@ -290,6 +296,28 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 			}),
 		)
 
+	if mode != layoutVertical && env.currentID != nil {
+		// Read-only strips follow progress. Selectable strips preserve the
+		// viewing position during advancement. Both reveal a new failure.
+		const (
+			inactive = iota
+			current
+			failed
+		)
+		readers.WatchInt(func() int {
+			if !isCurrentMemo.Get() {
+				return inactive
+			}
+			if entryMemo.get().item.State == status.Failed {
+				return failed
+			}
+			return current
+		}, func(next, prev int) {
+			if next > prev && (env.onSelect == nil || next == failed) {
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+			}
+		})
+	}
 	if env.onSelect == nil {
 		bindCurrent(row, isCurrentMemo.Get)
 	}

@@ -278,7 +278,14 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 				mount.KeyedInt(readKind, func(kind int) {
 					switch itemKind(kind) {
 					case itemKindCurrent:
-						breadcrumbText(readEntry, true, tokens)
+						page := breadcrumbText(readEntry, true, tokens)
+						// Anchor traversal on the named page, never its separator.
+						if link.Valid() && ui.Untrack(link.Focused) && !isRootDisabledSync() && !winHidden.Peek() {
+							page.TabStop(false).KeepFocus().FocusRing(false).Focus(ui.FocusOptions{
+								PreventScroll: true, FocusVisible: ui.Untrack(link.FocusVisible),
+							})
+						}
+						link = page
 					case itemKindMenu:
 						breadcrumbMenuSlot(
 							c,
@@ -639,7 +646,7 @@ func breadcrumbNativeLink(
 	})
 }
 
-func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.Reader[*theme.Tokens]) {
+func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.Reader[*theme.Tokens]) ui.Element {
 	readItemLabel := func() string { return readEntry.Get().item.Label }
 
 	row := ui.Row().Style(
@@ -670,6 +677,7 @@ func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.R
 			)
 		}
 	})
+	return row
 }
 
 func breadcrumbSeparator(sep string, tokens ui.Reader[*theme.Tokens], dirReader ui.Reader[ui.Direction]) {

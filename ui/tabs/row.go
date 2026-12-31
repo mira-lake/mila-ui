@@ -680,7 +680,12 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 				}),
 			)
 			st.bindButtonClick(closeBtn, func() bool {
-				return ui.Untrack(closeDisFn)
+				// A clipped tab can leave just the edge of its close target
+				// under the pointer, with no indication of what would close.
+				layout := row.layout.Peek()
+				width := closeBtn.LayoutBounds().W
+				return ui.Untrack(closeDisFn) || closeBtn.Shown().W+0.5 < width ||
+					row.tab.Shown().W <= width+layout.ClosePad+layout.Gap+0.5
 			}, func() {
 				st.closeByID(row.id)
 			})

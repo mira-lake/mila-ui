@@ -422,12 +422,18 @@ func (s *State) stepperSections(index int) documentDetail {
 			return 900
 		}
 	}
+	// Anchor the dots at their usual inset so the scrollbar grows below
+	// them instead of recentering the entire example.
+	dots := index == 6 && !s.Browser.ModuleStageOnly
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: stepCopy(s.locale, "Usage"),
+			ID:       "usage",
+			Title:    stepCopy(s.locale, "Usage"),
+			AlignTop: dots,
 			Preview: func(_ float32) {
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxWidth), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxWidth), style.MinWidth(0), style.Gap(theme.SpaceControl),
+					style.When(dots, style.PaddingTop(theme.SpaceGroup)),
+				).Children(func() {
 					renderStepper(index, d)
 					if index == 4 || index == 5 {
 						renderStepperStatusRow(index, d)

@@ -289,6 +289,17 @@ func (s *State) resizableSections(index int) documentDetail {
 				if index == 3 {
 					stage.Style(style.Overflow(style.ScrollX))
 				}
+				// Module pages inset each example independently. The preview
+				// receives the inner width until the stage reports its own size.
+				if module {
+					size := stage.Size()
+					content = func() float32 {
+						if w := size.Get().Width; w > 0 {
+							return w
+						}
+						return width
+					}
+				}
 				stage.Children(func() {
 					renderResizable(index, d, func() float32 {
 						return max(0, content()-2*(inset+margin+1))

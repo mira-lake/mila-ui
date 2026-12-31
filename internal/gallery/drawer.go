@@ -74,6 +74,11 @@ func drawerSceneStrings(index int, locale string) (title, description, saveLabel
 func renderDrawerDraftField(d *drawerDemo, label func() string) {
 	input.SettingRow(input.FieldOptions{Label: label, Stacked: true}, func() ui.Element {
 		field := input.Input(d.Draft, input.Options{Label: label})
+		field.OnFocus(func(focused bool) {
+			if focused && field.FocusVisible() {
+				d.Scroll.ScrollTo(0, 0)
+			}
+		})
 		if ui.Untrack(d.Scroll.Y) == 0 {
 			field.AutoFocus()
 		}
@@ -303,7 +308,10 @@ func renderDrawer(index int, d *drawerDemo) {
 	saveLabel := func() string { _, _, save, _ := drawerSceneStrings(index, c.Locale()); return save }
 	savedReceipt := func() string { _, _, _, saved := drawerSceneStrings(index, c.Locale()); return saved }
 	launcher := func() {
-		button.StyleButton(ui.Button(liveGallery("drawerOpen")), button.Style{}).OnClick(setFlag(d.Open, true))
+		button.StyleButton(ui.Button(liveGallery("drawerOpen")), button.Style{}).OnClick(func() {
+			d.Saved.Set(false)
+			d.Open.Set(true)
+		})
 		ui.Show(d.Saved, func() {
 			ui.Text(savedReceipt).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
 		})

@@ -900,3 +900,19 @@ func TestSidebarTreeGuidesDrawMiddleElbowWhenLastChildPositionedAboveViewport(t 
 		t.Fatalf("expected middle child c6 elbow to paint when last child is above viewport (c6=%+v)", c6.Bounds)
 	}
 }
+
+func TestSidebarRevealsFocusedDisclosure(t *testing.T) {
+	nodes := []sidebar.SidebarNode{{ID: "start", Label: "Start"}}
+	for i := range 7 {
+		nodes = append(nodes, sidebar.SidebarNode{ID: fmt.Sprint(i), Label: fmt.Sprintf("Group %d", i), Children: []sidebar.SidebarNode{{ID: fmt.Sprintf("leaf%d", i), Label: "Child"}}})
+	}
+	h := testkit.New(t, func() {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return nodes }, sidebar.Options{}).Style(s.Size(240, 140))
+	}, testkit.WithSize(240, 300))
+	h.MustFocus("Start")
+	h.Key(0, ui.KeyEnd)
+	h.SettleFrames(3)
+	if r := h.MustAccessByRole(ui.RoleTreeItem, "Group 6"); !r.Focused || r.Offscreen || r.Bounds.H < r.UnclippedBounds.H {
+		t.Fatalf("last disclosure not in view with focus: %v", r)
+	}
+}

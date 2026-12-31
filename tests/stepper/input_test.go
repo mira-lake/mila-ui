@@ -337,3 +337,80 @@ func TestNumberedMarkerFits(t *testing.T) {
 		}
 	}
 }
+
+func stepperFailureHarness(t *testing.T, onSelect func(string)) (*testkit.Harness, *ui.Signal[string], *ui.Signal[status.State]) {
+	t.Helper()
+	current := ui.NewSignal("a")
+	state := ui.NewSignal(status.Pending)
+	h := testkit.New(t, func() {
+		stepper.Stepper(func() []stepper.StepItem {
+			return []stepper.StepItem{
+				{ID: "a", Title: "Start"}, {ID: "b", Title: "Process"},
+				{ID: "c", Title: "Finish", State: state.Get(), Detail: "Check delivery"},
+			}
+		}, stepper.Options{Current: current.Get, Style: stepper.Dots, OnSelect: onSelect})
+	}, testkit.WithSize(260, 220), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	return h, current, state
+}
+
+func TestStepperRevealsCurrentFailureWithoutFocus(t *testing.T) {
+	h, current, state := stepperFailureHarness(t, nil)
+	current.Set("c")
+	h.SettleFrames(3)
+	check := func() {
+		t.Helper()
+		if r := h.MustFind("Check delivery"); r.X < 0 || r.X+r.W > 260 {
+			t.Errorf("current step detail outside viewport: %v", r)
+		}
+	}
+	check()
+	h.SendScroll(ui.Point{X: 100, Y: 20}, ui.ScrollEvent{DX: -500})
+	h.SettleFrames(3)
+	state.Set(status.Failed)
+	h.SettleFrames(3)
+	check()
+}
+
+func TestSelectableStepperPreservesViewUntilFailure(t *testing.T) {
+	h, current, state := stepperFailureHarness(t, func(string) {})
+	start := h.MustFind("Start")
+	current.Set("c")
+	h.SettleFrames(3)
+	if h.MustFind("Start").X != start.X {
+		t.Fatal("advancing interrupted the viewed step")
+	}
+	state.Set(status.Failed)
+	h.SettleFrames(3)
+	if r := h.MustFind("Check delivery"); r.X < 0 || r.X+r.W > 260 {
+		t.Fatalf("failure detail outside viewport: %v", r)
+	}
+}
+
+func TestStepperStatusClearsHorizontalScrollbar(t *testing.T) {
+	var root ui.Element
+	var track float32
+	h := testkit.New(t, func() {
+		track = (ui.ScrollbarStyle{}).Resolve(ui.Untrack(ui.Current().Theme)).TrackWidth
+		root = stepper.Stepper([]stepper.StepItem{
+			{ID: "a", Title: "First", Detail: "Check status"}, {ID: "b", Title: "Last"},
+		}, stepper.Options{Style: stepper.Dots})
+	}, testkit.WithSize(480, 200), testkit.WithAlwaysShowScrollbars())
+	h.SettleFrames(3)
+	wide := root.Bounds()
+	top := h.MustFind("First").Y
+	h.Resize(260, 200)
+	h.SettleFrames(3)
+	r := h.MustFind("Check status")
+	if bottom := root.Bounds().Y + root.Bounds().H; r.Y+r.H > bottom-track+.5 {
+		t.Errorf("status bottom %v overlaps track starting at %v", r.Y+r.H, bottom-track)
+	}
+	if root.Bounds().H <= wide.H || h.MustFind("First").Y != top {
+		t.Error("extra space must appear below the steps only on overflow")
+	}
+	h.Resize(480, 200)
+	h.SettleFrames(3)
+	if root.Bounds().H != wide.H {
+		t.Fatal("scrollbar gutter remained after widening")
+	}
+}

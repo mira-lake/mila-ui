@@ -1218,3 +1218,25 @@ func TestPanelSnapObserverUnmountsPanel(t *testing.T) {
 	}
 	testkit.Settle(t, h, 90)
 }
+
+func TestPanelOverlayBlankAreaBlocksCoveredAction(t *testing.T) {
+	var panel ui.Element
+	open := ui.NewSignal(true)
+	clicks := 0
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+			ui.Button("Behind").Style(s.Size(s.Fill, s.Fill)).OnClick(func() { clicks++ })
+			motion.PanelReveal(open, motion.PanelRevealOptions{Mode: motion.PanelRevealOverlay, Edge: motion.PanelEdgeLeft, Size: 160}, func() {
+				panel = ui.Column().Style(s.Size(s.Fill, s.Fill))
+			})
+		})
+	}, testkit.WithSize(400, 200), testkit.WithReduceMotion(true))
+	h.ClickAt(panel.Bounds().Center())
+	if clicks != 0 {
+		t.Fatal("click inside blank panel reached the covered action")
+	}
+	h.MustClick("Behind")
+	if clicks != 1 {
+		t.Fatal("uncovered action was blocked")
+	}
+}

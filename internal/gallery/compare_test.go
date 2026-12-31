@@ -188,3 +188,57 @@ func TestMotionCompareBindings(t *testing.T) {
 		}
 	})
 }
+
+func TestCompareClippedActionsSkipKeyboardActivation(t *testing.T) {
+	d := compareLiveDemo{}
+	tt := newGalleryTester(t, func() { renderCompareLiveDemo(&d, false) }, 900, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	focusNext := func() {
+		t.Helper()
+		if err := tt.Focus(compareCopy("en", "LiveAria")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+	}
+	initial := d.Runs.Peek()
+	d.Position.Set(.5)
+	tt.Advance(time.Second)
+	focusNext()
+	if d.Runs.Peek() != initial {
+		t.Fatal("keyboard ran the covered check")
+	}
+	d.Position.Set(1)
+	tt.Advance(time.Second)
+	focusNext()
+	if d.Runs.Peek() != initial+1 {
+		t.Fatal("visible check was not reachable")
+	}
+}
+
+func TestCompareVisibleCheckboxWithClippedLabel(t *testing.T) {
+	d := compareLiveDemo{}
+	tt := newGalleryTester(t, func() { renderCompareLiveDemo(&d, false) }, 520, 650)
+	tt.SetLocale("en")
+	d.Position.Set(.5)
+	tt.Advance(time.Second)
+	item, ok := tt.AccessByRole(ui.RoleCheckBox, compareCopy("en", "Task1"))
+	if !ok {
+		t.Fatal("missing first checkbox")
+	}
+	before := d.Tasks[0].Peek()
+	tt.ClickAt(ui.Point{X: item.Bounds.X + 10, Y: item.Bounds.Center().Y})
+	if d.Tasks[0].Peek() == before {
+		t.Fatal("visible box with a clipped label did not toggle")
+	}
+	d.Position.Set(.02)
+	tt.Advance(time.Second)
+	if err := tt.Focus(compareCopy("en", "LiveAria")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused(item.Name) {
+		t.Fatal("Tab reached the completely hidden checkbox")
+	}
+}
