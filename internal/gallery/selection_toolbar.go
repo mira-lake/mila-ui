@@ -324,11 +324,13 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 					{ID: "owner", Title: selectionToolbarCopy(locale, "Owner"), Width: 140, MinWidth: 110},
 					{ID: "status", Title: selectionToolbarCopy(locale, "Status"), Width: 110, MinWidth: 90},
 				}
+				focus := ui.NewSignal("")
 				var tbl *ui.TableElement[string, string]
 				tbl = table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
 					row := snap.Peek().byID[id]
 					if col == 0 {
 						check := d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
+						bindRowCheck(check, id, focus, func() []string { return snap.Peek().ids }, func(i int) { tbl.Rows.ScrollTo(i, 0) })
 						check.OnClick(func() {
 							d.Selected.Toggle(id)
 							if floating {

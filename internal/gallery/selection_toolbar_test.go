@@ -550,3 +550,22 @@ func TestFloatingActionsStayOutsideRowTargets(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestSelectionCheckboxArrowAndSpaceShareTarget(t *testing.T) {
+	d := newSelectionToolbarDemo(0)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() { renderSelectionToolbar(d, false) })
+	}, 800, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	mustClick(t, tt, "Aurora redesign")
+	mustClick(t, tt, "Select Mobile onboarding")
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Select Cinder analytics") || d.Selected.PeekLen() != 2 {
+		t.Errorf("Down from third checkbox: selection %v, fourth focused %v", d.Selected.PeekKeys(), tt.Focused("Select Cinder analytics"))
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Selected.PeekLen() != 3 || !d.Selected.PeekHas("aurora") || !d.Selected.PeekHas("mobile") || !d.Selected.PeekHas("cinder") {
+		t.Fatalf("Space changed the wrong selection: %v", d.Selected.PeekKeys())
+	}
+}
