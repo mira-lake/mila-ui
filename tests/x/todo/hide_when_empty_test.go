@@ -20,32 +20,39 @@ func TestPopoverHideWhenEmpty(t *testing.T) {
 	st.SetOpen(true)
 	items := ui.NewSignalFunc([]todo.Item(nil), nil)
 	loading := ui.NewSignal(false)
+	hidden, disabled := ui.NewSignal(false), ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button("Before")
-			todo.Popover(st, items, todo.Options{HideWhenEmpty: true, Loading: loading.Get})
+			todo.Popover(st, items, todo.Options{HideWhenEmpty: true, Loading: loading.Get}).
+				Style(s.Margin(3)).Hidden(hidden).Disabled(disabled)
 			ui.Button("After")
 		})
 	}, testkit.WithSize(560, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
-	checkEmpty := func() {
+	checkHidden := func() {
 		t.Helper()
 		h.Frame()
 		if _, ok := h.AccessByRole(ui.RoleButton, "Todos"); ok || st.IsOpen() {
-			t.Fatal("empty plan retained its trigger or popup")
+			t.Fatal("hidden plan retained its trigger or popup")
 		}
 		before := h.MustAccessByRole(ui.RoleButton, "Before").Bounds
 		after := h.MustAccessByRole(ui.RoleButton, "After").Bounds
 		if gap := after.X - before.X - before.W; gap != 8 {
-			t.Fatalf("empty plan left a gap of %v, want 8", gap)
+			t.Fatalf("hidden plan left a gap of %v, want 8", gap)
 		}
 	}
-	checkEmpty()
+	checkHidden()
+	st.SetOpen(true)
+	checkHidden()
 	loading.Set(true)
-	checkEmpty()
+	checkHidden()
 	plan := []todo.Item{{ID: "step", Title: "Check layout", Status: todo.InProgress}}
 	items.Set(plan)
 	h.Frame()
+	if st.IsOpen() {
+		t.Fatal("opening an empty plan queued a popup for the next update")
+	}
 	h.MustClickRole(ui.RoleButton, "Todos")
 	h.MustAccessByRole(ui.RolePopup, "Todos")
 	if !h.HasText("Updating plan…") {
@@ -58,7 +65,7 @@ func TestPopoverHideWhenEmpty(t *testing.T) {
 	h.MustAccessByRole(ui.RolePopup, "All done")
 	h.MustFocus("Close todos")
 	items.Set(nil)
-	checkEmpty()
+	checkHidden()
 	if _, ok := h.AccessByRole(ui.RolePopup, "All done"); ok {
 		t.Fatal("clearing a completed plan left its panel visible")
 	}
@@ -73,10 +80,22 @@ func TestPopoverHideWhenEmpty(t *testing.T) {
 		t.Fatal("restoring items reopened the popup")
 	}
 	items.Set(nil)
-	checkEmpty()
+	checkHidden()
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Before") && !h.Focused("After") {
 		t.Fatal("focus stayed on the hidden trigger")
+	}
+
+	disabled.Set(true)
+	hidden.Set(true)
+	items.Set(plan)
+	checkHidden()
+	hidden.Set(false)
+	h.Frame()
+	trigger := h.MustAccessByRole(ui.RoleButton, "Todos")
+	h.ClickAt(trigger.Bounds.Center())
+	if !trigger.Disabled || st.IsOpen() {
+		t.Fatal("a plan that appeared while disabled allowed interaction")
 	}
 }
 

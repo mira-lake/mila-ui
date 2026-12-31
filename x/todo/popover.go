@@ -51,13 +51,10 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 			st.Dismiss()
 		}
 	})
-	// Unmount the trigger and its overlays before hiding the root so the
-	// parent layout also drops the gap between siblings.
-	root := ui.Box().Style(s.NoShrink(true))
-	root.Children(func() {
+	// Collapse the empty slot and its gap without overriding the host's Hidden binding.
+	return ui.Box().Style(s.NoShrink(true), s.Collapse(func() bool { return !hasItems.Get() })).Children(func() {
 		ui.Show(hasItems, func() { mountTrigger(st, snapMemo, hasItems, o) })
 	})
-	return root.Hidden(func() bool { return !hasItems.Get() })
 }
 
 func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo[bool], o Options) ui.Element {
