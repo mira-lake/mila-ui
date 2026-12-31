@@ -139,6 +139,10 @@ func clipAxis(start, end, low, high float32, enter, leave *float32) bool {
 // Travel is the remaining displacement along the clipped segment. When
 // the line misses, only the active badge uses the fallback rectangle.
 func axisLabel(p Projection, area Rect, at Vec, size Size, day bool, gap float32) (box Rect, travel Point, visible bool) {
+	// Put hours on the near edge even when looking from behind.
+	if !day && p.CosY < 0 {
+		at.Z = -at.Z
+	}
 	a := p.Point(at)
 	box = Rect{X: a.X - size.W/2, Y: a.Y, W: size.W, H: size.H}
 	if day {
@@ -155,7 +159,7 @@ func axisLabel(p Projection, area Rect, at Vec, size Size, day bool, gap float32
 	if day {
 		to.X = 12
 	} else {
-		to.Z = -3.5
+		to.Z = math.Copysign(3.5, -at.Z)
 	}
 	b := p.Point(to)
 	enter, leave := float32(0), float32(1)

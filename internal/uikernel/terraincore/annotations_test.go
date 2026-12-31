@@ -535,3 +535,15 @@ func TestTerrainInsetTicksPreservePillClearanceOnObliqueFocus(t *testing.T) {
 		t.Errorf("inset pill clearance layout allocated %g times per frame", n)
 	}
 }
+
+func TestHourTicksStayOutsideReversedTerrain(t *testing.T) {
+	p := NewProjection(Camera{Yaw: math.Pi, Pitch: .78, Zoom: 1}, 814, 420)
+	var heights [168]float32
+	p.FitHeights(&heights)
+	layout := LayoutAnnotations(p, &heights, terrainCaptionMetrics(32, 130), -1)
+	tick := layout.Hours[5]
+	front := p.Point(Vec{X: 3.5, Z: -3.5})
+	if tick.W == 0 || tick.Y < front.Y {
+		t.Fatalf("15:00 at %+v overlaps the grid ending at %+v", tick, front)
+	}
+}
