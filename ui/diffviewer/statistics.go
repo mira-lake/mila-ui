@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -391,9 +392,10 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 			}
 			return i18n.TextFor(r.locale, "inlineStatsCopy", nil)
 		}
-		copyBtn := button.Button(copyLabel, button.Options{Icon: icons.Copy, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(blocked.Get).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
-		tokens := theme.TokensOf()
-		ui.Effect(func() { copyBtn.FocusRingOffset(-tokens.Get().Focus.Width) })
+		copyBtn := buttonface.LiveButton(copyLabel, buttonface.ContentOptions{
+			Icon:  icons.Copy,
+			Style: buttonface.Style{Variant: buttonface.Neutral, Size: buttonface.Small},
+		}, buttonface.StyleOpts{InsetFocusRing: true}).Disabled(blocked.Get).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 		allow := allowAction(copyBtn, dis, func() any { return source.Peek() })
 		status := clipboard.Bind(copyBtn, func() string { return source.Peek().counts }, clipboard.Options[*receipt]{
 			Source: source, Duration: 2 * time.Second, Disabled: blocked,
