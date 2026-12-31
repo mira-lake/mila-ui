@@ -21,20 +21,21 @@ func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, 
 		_, ok := entry.savedNotes[k]
 		return ok && entry.source == source && state.diffEntries[entry.key] == entry && fileMatchesIdentity(derefChangesData(panelchrome.PeekPtr(state.source)), source)
 	}
-	edit := func() {
+	var clicks mount.RowClicks[ui.Element]
+	edit := func() bool {
 		if !current() {
-			return
+			return false
 		}
 		state.finishEdit(o)
 		if !current() || state.staleEdit != "" {
-			return
+			return false
 		}
 		data := derefChangesData(panelchrome.PeekPtr(state.source))
 		data.Scope = changesActiveScope(data)
 		key := noteIdentity(source.RootPath, note)
 		target, ok := findSavedNote(state.applyNoteEdits(data), key)
 		if !ok {
-			return
+			return false
 		}
 		state.edit = &noteEdit{
 			source:      source,
@@ -46,11 +47,14 @@ func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, 
 			fullContext: state.ShowFullFile[note.Path],
 		}
 		state.Refresh()
+		return true
 	}
-	remove := func() {
-		if current() {
-			o.OnDeleteNote(note.ID)
+	remove := func() bool {
+		if !current() {
+			return false
 		}
+		o.OnDeleteNote(note.ID)
+		return true
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -71,11 +75,13 @@ func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, 
 			render := func(e *noteEdit) {
 				focus := restoreFocus
 				restoreFocus = false
-				finish := func() {
+				finish := func() bool {
 					if e != nil && state.edit == e {
 						state.finishEdit(o)
 						restoreFocus = ui.Untrack(card.FocusWithin)
+						return true
 					}
+					return false
 				}
 				ui.Row().Key("note-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 					ui.Text(label).Key("note-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
@@ -86,23 +92,24 @@ func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, 
 						if o.OnDeleteNote != nil && note.ID != "" {
 							done.Style(s.MarginEnd(button.Mini.Height() + theme.SpaceMicro))
 						}
-						panelchrome.BindClick(done.OnKey(mount.RepeatActivation), finish)
+						panelchrome.BindClick(done.OnKey(mount.RepeatActivation), clicks.Guard(done, done, finish))
 						return
 					}
 					style := button.Style{Variant: button.Quiet, Size: button.Mini}
 					if saved.view != nil {
 						pencil := button.IconButton(i18n.Live(c, "threadPanelChangesEditNote"), icons.Pencil(), style).Key("note-edit").Disabled(func() bool { return saved.view.Get().blocked })
-						saved.bindAction(pencil, edit)
+						saved.bindAction(pencil, clicks.Guard(pencil, pencil, edit))
 						if focus {
 							panelchrome.FocusWhenMounted(pencil)
 						}
 					}
 					if o.OnDeleteNote != nil && note.ID != "" {
-						saved.bindAction(button.IconButton(i18n.Live(c, "threadPanelChangesDeleteNote"), icons.Trash2(), style).Key("note-delete"), remove)
+						del := button.IconButton(i18n.Live(c, "threadPanelChangesDeleteNote"), icons.Trash2(), style).Key("note-delete")
+						saved.bindAction(del, clicks.Guard(del, del, remove))
 					}
 				})
 				if e != nil {
-					renderNoteEditor(e, finish)
+					renderNoteEditor(e, func() { finish() })
 					return
 				}
 				body := prop.Str(note.Body)

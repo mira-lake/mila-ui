@@ -109,6 +109,10 @@ type reviewMount struct {
 	messageSig      *ui.Signal[string]
 	validMemo       *ui.Memo[bool]
 	notReadOnlyMemo *ui.Memo[bool]
+
+	// Distinguish Done from the actions revealed beneath it, while allowing
+	// repeated removal of successive notes.
+	doneClicks mount.RowClicks[bool]
 }
 
 func (rv *reviewMount) disabledNow() bool {
@@ -338,6 +342,13 @@ func (rv *reviewMount) mount() {
 	})
 }
 
+func (rv *reviewMount) bindCardAction(btn ui.Element, available func() bool, action func()) {
+	attachGuardedClick(btn, available, rv.doneClicks.Guard(btn, false, func() bool {
+		action()
+		return true
+	}))
+}
+
 func (rv *reviewMount) mountCard(noteID uint64) {
 	c := rv.c
 	st := rv.st
@@ -553,7 +564,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						s.Justify(s.Start),
 						s.Align(s.Start),
 					)
-				attachGuardedClick(quoteBtn, func() bool {
+				rv.bindCardAction(quoteBtn, func() bool {
 					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && st.core.SameDocument(rv.docMemo.Peek().coreDoc())
 				}, func() {
 					if _, exists := st.core.NoteByID(noteID); !exists {
@@ -608,7 +619,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						return icons.ChevronDown()
 					},
 				}).Key("expand")
-				attachGuardedClick(expandBtn, func() bool {
+				rv.bindCardAction(expandBtn, func() bool {
 					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow()
 				}, func() {
 					st.toggleExpanded(noteID)
@@ -621,7 +632,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 					Variant: button.Quiet,
 				}).Key("remove")
 				repeat := rv.guardRemove(removeBtn)
-				attachGuardedClick(removeBtn, func() bool {
+				rv.bindCardAction(removeBtn, func() bool {
 					return !repeat() && alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 				}, func() {
 					st.Remove(noteID)
@@ -672,13 +683,15 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 		editAvailable := func() bool {
 			return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly) && st.isEditingFor(noteID, rv.mountID)
 		}
-		done := func() {
+		done := rv.doneClicks.Guard(doneBtn, true, func() bool {
 			if st.isEditingFor(noteID, rv.mountID) {
 				st.finishEditingFor(rv.mountID)
 				ui.Flush()
 				readingSlot.Focus()
+				return true
 			}
-		}
+			return false
+		})
 		attachCommentActions(ta, hub, doneBtn, done, done, editAvailable, nil)
 
 		// Reading view shown when not editing this note.
@@ -740,7 +753,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 					s.Align(s.Start),
 				)
 			readingSlot.Bind(reading)
-			attachGuardedClick(reading, func() bool {
+			rv.bindCardAction(reading, func() bool {
 				return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 			}, func() {
 				if st.beginEditingFor(noteID, rv.mountID) {

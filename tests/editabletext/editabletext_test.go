@@ -552,3 +552,19 @@ func TestEditableTextNativeUndoSyncsDraftAndClearsError(t *testing.T) {
 		t.Fatalf("native undo did not sync draft or clear error: draft=%q err=%q", f.state[0].Draft(), f.state[0].Error())
 	}
 }
+
+func TestCancelClickDoesNotReopen(t *testing.T) {
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("Draft")
+	p := h.MustFind("Cancel editing: First").Center()
+	h.ClickAt(p)
+	h.ClickCount(p, 2)
+	if f.state[0].Editing() || len(f.changes) != 0 {
+		t.Fatal("second click reopened the canceled draft")
+	}
+	h.ClickAt(p)
+	if !f.state[0].Editing() {
+		t.Fatal("fresh click did not start a new edit")
+	}
+}

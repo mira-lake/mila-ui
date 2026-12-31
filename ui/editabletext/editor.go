@@ -330,6 +330,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 
 		// Keep the primary press with its original field or action, including
 		// the confirmation button that retains the editor's focus.
+		var actionClicks mount.RowClicks[ui.Element]
 		var secondaryPress bool
 		mount.ObserveInput(groupRow, func(ev ui.InputEvent) {
 			switch ev.Kind {
@@ -650,9 +651,9 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								icons.X(),
 								style,
 							).Disabled(!writable).Style(s.Width(28), s.Height(28))
-							cancelBtn.OnClick(func() {
-								cancel(epoch, ui.Untrack(cancelBtn.FocusVisible))
-							}).OnShortcut(0, ui.KeyEscape, cancelEdit)
+							cancelBtn.OnClick(actionClicks.Guard(cancelBtn, cancelBtn, func() bool {
+								return cancel(epoch, ui.Untrack(cancelBtn.FocusVisible))
+							})).OnShortcut(0, ui.KeyEscape, cancelEdit)
 							guardActionRepeat(cancelBtn)
 							var applyBtn ui.Element
 							in := activeInput
@@ -679,7 +680,11 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								func() string { return actionLabel("editableTextEdit") },
 								icons.Pencil(),
 								style,
-							).Style(s.Width(28), s.Height(28)).OnClick(begin)
+							).Style(s.Width(28), s.Height(28))
+							editBtn.OnClick(actionClicks.Guard(editBtn, editBtn, func() bool {
+								begin()
+								return st.editing
+							}))
 							guardActionRepeat(editBtn)
 						}
 					})

@@ -318,3 +318,38 @@ func TestReviewEditShowsDoneBelowExpandedQuote(t *testing.T) {
 		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
 	}
 }
+
+func TestReviewDoneClickSeries(t *testing.T) {
+	for _, body := range []string{"short", strings.Repeat("comment ", 50)} {
+		d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: "sample"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var st annotation.State
+		st.Reset(d)
+		for i := range 2 {
+			if _, err := st.Add(selected("p", i, i+1), body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := testkit.New(t, func() {
+			ui.ScrollView().Style(s.Size(420, 550)).Children(func() {
+				annotation.Review(&st, d, annotation.ReviewOptions{
+					OnLocate: func(annotation.Note) { t.Error("repeat located the next note") },
+				})
+			})
+		}, testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+		h.MustClick("Annotation 1")
+		h.SettleFrames(3)
+		done := h.MustFind("Done")
+		p := done.Center()
+		p.X -= done.W / 4
+		h.ClickAt(p)
+		h.ClickCount(p, 2)
+		if h.HasText("Done") || len(st.Notes()) != 2 {
+			t.Fatal("second click changed the review after Done")
+		}
+	}
+}

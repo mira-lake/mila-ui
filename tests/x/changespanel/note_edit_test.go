@@ -401,3 +401,58 @@ func TestDoneDoesNotExposeDelete(t *testing.T) {
 		t.Fatalf("Done %v became Delete %v", done.Bounds, del.Bounds)
 	}
 }
+
+func TestNoteDoneClickSeries(t *testing.T) {
+	for _, next := range []string{"repeat", "delete", "fresh", "keyboard"} {
+		t.Run(next, func(t *testing.T) {
+			d := editData()
+			var state changespanel.State
+			state.ExpandAll(d.Files)
+			var edits []string
+			tt, _ := reviewPanel(t, &state, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{
+				OnEditNote:   func(_ string, body string) { edits = append(edits, body) },
+				OnDeleteNote: func(string) { t.Error("repeat deleted the note") },
+			})
+			pencil, ok := tt.AccessByRole(ui.RoleButton, "Edit note")
+			if !ok {
+				t.Fatal("missing pencil")
+			}
+			tt.ClickAt(pencil.Bounds.Center())
+			settleNote(tt)
+			tt.Type("!")
+			done, ok := tt.AccessByRole(ui.RoleButton, "Done")
+			if !ok {
+				t.Fatal("missing Done")
+			}
+			p := done.Bounds.Intersect(pencil.Bounds).Center()
+			tt.ClickAt(p)
+			pencil, ok = tt.AccessByRole(ui.RoleButton, "Edit note")
+			if !ok || !pencil.Bounds.Contains(p) {
+				t.Fatalf("pencil did not replace Done at %v: %v", p, pencil.Bounds)
+			}
+			switch next {
+			case "repeat":
+				tt.ClickCount(p, 2)
+			case "delete":
+				del, ok := tt.AccessByRole(ui.RoleButton, "Delete note")
+				if !ok {
+					t.Fatal("missing Delete note")
+				}
+				tt.ClickCount(del.Bounds.Center(), 2)
+			case "fresh":
+				tt.ClickAt(p)
+			case "keyboard":
+				tt.Key(0, ui.KeyEnter)
+			}
+			settleNote(tt)
+			want := d.Notes[0].Body + "!"
+			field, editing := tt.AccessByRole(ui.RoleTextField, "Edit note")
+			if !slices.Equal(edits, []string{want}) || editing != (next == "fresh" || next == "keyboard") {
+				t.Fatalf("edits=%v editing=%t", edits, editing)
+			}
+			if editing && (!field.Focused || field.Value != want) {
+				t.Fatalf("reopened editor focused=%t value=%q", field.Focused, field.Value)
+			}
+		})
+	}
+}
