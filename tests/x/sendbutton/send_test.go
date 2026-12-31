@@ -107,6 +107,26 @@ func TestSendButtonStatesCallbacksAndAccessibility(t *testing.T) {
 	}
 }
 
+func TestSendTooltipFollowsOnlyIdle(t *testing.T) {
+	status := ui.NewSignal(sendbutton.Idle)
+	tip := ui.NewSignal("Send message (Enter)")
+	labels := sendLabels()
+	labels.SendTooltip = tip.Get
+	h := testkit.New(t, func() {
+		sendbutton.Button(sendbutton.Options{Status: status.Get, Labels: labels, OnSend: func() {}, OnStop: func() {}})
+	})
+	h.MoveTo(h.MustFind("Send message").Center())
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, tip.Peek())
+	status.Set(sendbutton.Streaming)
+	h.Frame()
+	h.MustAccessByRole(ui.RoleTooltip, "Stop generating")
+	tip.Set("")
+	status.Set(sendbutton.Idle)
+	h.Frame()
+	h.MustAccessByRole(ui.RoleTooltip, "Send message")
+}
+
 func TestSendButtonNilCallbacksStayInert(t *testing.T) {
 	status := ui.NewSignal(sendbutton.Idle)
 	tt := testkit.New(t, func() {

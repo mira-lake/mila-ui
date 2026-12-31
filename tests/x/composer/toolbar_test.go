@@ -926,3 +926,90 @@ func TestSendHintWithoutQueue(t *testing.T) {
 		t.Fatalf("oversized hint %v moved or obscured the send button at %v", box, button)
 	}
 }
+
+func TestCustomSendBadgeAndShortcut(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	status := ui.NewSignal(composer.StatusStreaming)
+	custom := ui.NewSignal(true)
+	const action = "拒绝并发送"
+	h := testkit.NewDeferred(t, func() {
+		composer.Composer(st, composer.Options{
+			Status: status.Get,
+			SendLabel: func() string {
+				if custom.Get() && st.Text != "" {
+					return action
+				}
+				return ""
+			},
+			SubmitShortcut:     composer.SubmitEnter,
+			SendModeVisibility: composer.SendModeHidden,
+			Orchestration:      composer.OrchestrationOptions{Enabled: true},
+			OnSubmit:           func(composer.SubmitEvent) {},
+			OnStop:             func() {},
+		})
+	}, 760, 400, testkit.WithReduceMotion(true))
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	box := h.MustFind("停止")
+	h.MustClick("消息输入框")
+	h.Type("change")
+	// Allow the Stop glyph to finish fading before comparing the corner.
+	h.Advance(300 * time.Millisecond)
+	check := func(label string) []byte {
+		t.Helper()
+		b := h.MustAccessByRole(ui.RoleButton, label)
+		if b.Bounds != box {
+			t.Fatalf("button moved from %v to %v", box, b.Bounds)
+		}
+		// Compare the lower-right corner with the same button outside streaming.
+		return testkit.CropRGBA(h.Image(), ui.Rect{X: box.X + box.W/2, Y: box.Y + box.H/2, W: box.W / 2, H: box.H / 2}).Pix
+	}
+	first := check(action)
+	h.MoveTo(box.Center())
+	h.Advance(time.Second)
+	if tip := h.MustAccessByRole(ui.RoleTooltip, ""); tip.Name != action+" (Enter)" {
+		t.Errorf("tooltip after first input = %q", tip.Name)
+	}
+	h.MoveTo(ui.Point{X: 1, Y: 1})
+	status.Set(composer.StatusIdle)
+	h.Frame()
+	plain := check(action)
+	if !slices.Equal(first, plain) {
+		t.Error("custom send name retained a delivery badge")
+	}
+	status.Set(composer.StatusStreaming)
+	custom.Set(false)
+	h.Frame()
+	if slices.Equal(check("排队发送"), plain) {
+		t.Error("default send name lost the queue badge")
+	}
+	custom.Set(true)
+	h.Frame()
+	if !slices.Equal(check(action), plain) {
+		t.Error("restoring custom name did not remove the queue badge")
+	}
+}
+
+func TestImmediateDeliveryMenu(t *testing.T) {
+	f, h := setup(t, 680, 480, func(f *fixture) {
+		f.status = composer.StatusStreaming
+		f.sendModeVisibility = composer.SendModeWhenStreaming
+	})
+	t.Cleanup(f.state.Close)
+	h.SetLocale("zh-Hans")
+	f.state.ReplaceDraft("draft")
+	h.Frame()
+	h.MustClick("排队")
+	for _, mode := range []string{"排队", "立即发送", "打断并发送"} {
+		if !h.HasExactText(mode) {
+			t.Errorf("missing delivery mode %q", mode)
+		}
+	}
+	h.MustClick("立即发送")
+	h.Frame()
+	if f.state.SendMode != composer.SendModeSteer {
+		t.Fatalf("immediate delivery selected %v", f.state.SendMode)
+	}
+	h.MustAccessByRole(ui.RoleButton, "立即发送")
+}

@@ -514,10 +514,10 @@ func checkoutCommitLabel(shortcut SubmitShortcut, short bool) string {
 }
 
 type sendFace struct {
-	status                  sendbutton.Status
-	empty, disabled, queued bool
-	mode                    SendMode
-	sendLabel, sendHint     string
+	status                         sendbutton.Status
+	empty, disabled, showModeBadge bool
+	mode                           SendMode
+	sendLabel, sendHint            string
 }
 
 func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
@@ -607,10 +607,10 @@ func (b *composerBinding) sendFace(queueCaption bool) ui.Reader[*sendFace] {
 				break
 			}
 			canSend := !out.disabled && o.OnSubmit != nil
-			out.queued = canSend && o.status == StatusStreaming
+			out.showModeBadge = canSend && o.status == StatusStreaming && out.sendLabel == ""
 			if canSend && !f.narrow {
 				out.sendHint = prop.ReadText(o.SendHint)
-				if out.sendHint == "" && out.sendLabel == "" && queueCaption && out.queued && mode == SendModeQueue {
+				if out.sendHint == "" && queueCaption && out.showModeBadge && mode == SendModeQueue {
 					out.sendHint = sendModeLabelFor(i18n.ResolveLocaleIn(c), mode)
 				}
 			}
@@ -647,7 +647,7 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 			Overlap:    badge.Circular,
 			NoCutout:   true,
 			Decorative: true,
-			Invisible:  func() bool { return !face.Get().queued },
+			Invisible:  func() bool { return !face.Get().showModeBadge },
 		}, func() {
 			var pointerRelease bool
 			var recheck func() bool
@@ -666,8 +666,24 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 				},
 				SendRevision: b.sendRevision.Get,
 				Status:       func() sendbutton.Status { return face.Get().status }, Empty: func() bool { return face.Get().empty },
-				Labels: sendbutton.Labels{Send: func() string { return face.Get().sendLabel }},
-				Size:   button.Small, Shape: sendbutton.Round,
+				Labels: sendbutton.Labels{
+					Send: func() string { return face.Get().sendLabel },
+					SendTooltip: func() string {
+						f := b.frame.Get()
+						if f.preparing {
+							return ""
+						}
+						loc := i18n.ResolveLocaleIn(c)
+						label := face.Get().sendLabel
+						if label == "" {
+							label = i18n.TextFor(loc, "sendButtonSend", nil)
+						}
+						return i18n.TextFor(loc, "composerSendTooltipShortcut", map[string]any{
+							"label": label, "shortcut": submitShortcutHint(f.o.SubmitShortcut),
+						})
+					},
+				},
+				Size: button.Small, Shape: sendbutton.Round,
 				OnSend: func() {
 					pointer, valid := pointerRelease, recheck
 					pointerRelease, recheck = false, nil
@@ -703,41 +719,6 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 					c.Post(func() { pointerRelease, recheck = false, nil })
 				}
 			})
-			type sendTipSnap struct {
-				tip       string
-				locale    string
-				status    sendbutton.Status
-				sendLabel string
-			}
-			tipMemo := readers.MemoFunc(func() sendTipSnap {
-				v := face.Get()
-				frame := b.frame.Get()
-				loc := i18n.ResolveLocaleIn(c)
-				snap := sendTipSnap{locale: loc, status: v.status, sendLabel: v.sendLabel}
-				if frame.preparing {
-					return snap
-				}
-				switch v.status {
-				case sendbutton.Streaming:
-					snap.tip = i18n.TextFor(loc, "sendButtonStop", nil)
-					return snap
-				case sendbutton.Submitting:
-					snap.tip = i18n.TextFor(loc, "sendButtonSubmitting", nil)
-					return snap
-				}
-				label := v.sendLabel
-				if label == "" {
-					label = i18n.TextFor(loc, "sendButtonSend", nil)
-				}
-				snap.tip = i18n.TextFor(loc, "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(frame.o.SubmitShortcut)})
-				return snap
-			}, func(a, b sendTipSnap) bool { return a == b })
-			btn.Tooltip(tipMemo.Peek().tip)
-			readers.WatchFunc(tipMemo.Get, func(snap, _ sendTipSnap) {
-				if btn.Valid() {
-					btn.Tooltip(snap.tip)
-				}
-			}, func(a, b sendTipSnap) bool { return a == b })
 		})
 	}).Style(s.NoShrink(true))
 }

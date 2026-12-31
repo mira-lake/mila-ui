@@ -804,7 +804,8 @@ type Options struct {
 	SubmitShortcut SubmitShortcut
 	// SendLabel overrides the send button name and tooltip, including when
 	// the draft is empty or sending is disabled. Nil or empty uses the
-	// localized action name. Stop, progress, preparation and Save are unchanged.
+	// localized action name. A custom name hides the delivery mode badge.
+	// Stop, progress, preparation and Save are unchanged.
 	SendLabel prop.Text
 	// SendHint shows a short visual caption beside Send for a nonempty,
 	// submittable draft on wider layouts. Nil or empty keeps the default

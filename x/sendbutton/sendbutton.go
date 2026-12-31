@@ -40,7 +40,7 @@ const (
 )
 
 // Labels overrides the localized accessible names and empty hint.
-// Nil or empty values use the library catalog. Send, Stop and Submitting name
+// Nil or empty names use the library catalog. Send, Stop and Submitting name
 // each state; Empty explains an idle button whose draft has no content.
 type Labels struct {
 	// Send overrides the accessible name and tooltip while Idle.
@@ -51,6 +51,9 @@ type Labels struct {
 	Submitting prop.Text
 	// Empty overrides the accessible description for an idle button whose draft is empty.
 	Empty prop.Text
+	// SendTooltip replaces the Idle tooltip without changing the button name.
+	// Nil or empty uses the Send label.
+	SendTooltip prop.Text
 }
 
 // Options configures the fixed-footprint send and stop control.
@@ -203,7 +206,14 @@ func Button(o Options) ui.Element {
 	})
 
 	b.Label(labelMemo.Get).
-		Tooltip(labelMemo.Get).
+		Tooltip(func() string {
+			if o.Labels.SendTooltip != nil && readStatus() == Idle {
+				if tip := o.Labels.SendTooltip(); tip != "" {
+					return tip
+				}
+			}
+			return labelMemo.Get()
+		}).
 		Description(descMemo.Get).
 		AccessDisabled(func() bool { return !readActive() }).
 		Busy(func() bool { return readStatus() == Submitting })
