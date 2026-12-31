@@ -206,8 +206,9 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 		})).TrackScroll(scroll)
 	}
 	// ClipInset limits pointer hits but does not remove clipped controls
-	// from Tab order. Only expose an action once its label is readable.
-	bindAction := func(action ui.Element) {
+	// from Tab order. A checkbox starts with its mark, so a clipped
+	// label must not disable the visible control.
+	bindAction := func(action ui.Element, checkbox bool) {
 		if position == nil {
 			return
 		}
@@ -218,6 +219,9 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 			offset := action.LayoutBounds().X - container.LayoutBounds().X
 			if c.Direction() == ui.RightToLeft {
 				offset = width - offset - w
+			}
+			if checkbox {
+				return w <= 0 || offset >= shown
 			}
 			return w <= 0 || offset+w > shown
 		})
@@ -237,7 +241,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				run := button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(c.Locale(), "RunCheck"), runs.Get()) }, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() { runs.Set(runs.Peek() + 1) })
-				bindAction(run)
+				bindAction(run, false)
 			}
 		})
 		doneCount := ui.NewMemo(func() int {
@@ -274,7 +278,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				check := checkbox.Checkbox(tasks[i], checkbox.Options{
 					Label: liveText(compareCopy, itemKeys[i]),
 				})
-				bindAction(check)
+				bindAction(check, true)
 				ui.Box().Style(s.Grow(1))
 				tone := func(tok *theme.Tokens) theme.Tone {
 					if tasks[i].Get() {
