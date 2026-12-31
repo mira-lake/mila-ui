@@ -681,42 +681,55 @@ func TestTableFixedNaNWidthBecomesResizable(t *testing.T) {
 	}
 }
 
-func TestEscapeCancelsColumnGestures(t *testing.T) {
-	for _, gesture := range []string{"resize", "move"} {
-		t.Run(gesture, func(t *testing.T) {
-			cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
-			layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
-			changes := 0
-			h := testkit.New(t, func() {
-				table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{Layout: layout}).
-					Style(s.Size(s.Fill)).OnChange(func() { changes++ })
-			}, testkit.WithSize(380, 160))
-			header := func() ui.Rect { return h.MustAccessByRole(ui.RoleColumnHeader, "A").Bounds }
-			before := header()
-			start := before.Center()
-			if gesture == "resize" {
-				start.X = before.X + before.W - 2
-			}
-			h.Press(start, 0)
-			at := ui.Point{X: start.X + 80, Y: start.Y}
-			h.MoveTo(at)
-			if header() == before {
-				t.Fatal("gesture did not start")
-			}
-			h.Key(0, ui.KeyEscape)
-			at.X += 45
-			h.MoveTo(at)
-			if got := header(); got != before {
-				t.Errorf("after Escape and move: header %v, want %v", got, before)
-			}
-			h.Release(at)
-			if header() != before || changes != 0 || !layout.Peek().Equal(ui.TableLayout{}) {
-				t.Fatalf("canceled gesture committed %v, changes %d", layout.Peek(), changes)
-			}
-			h.Drag(start, at)
-			if header() == before || changes != 1 {
-				t.Fatalf("next drag failed: header %v, changes %d", header(), changes)
-			}
-		})
-	}
+func TestColumnEscapeIsolation(t *testing.T) {
+	t.Run("button", func(t *testing.T) {
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		cols := []ui.TableColumn{{Title: "A", Width: 200}, {Title: "B", Width: 100}}
+		clicks := 0
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, nil, table.Options{
+				Layout: layout,
+				HeaderCell: func(el ui.Element, col int) {
+					if col == 0 {
+						ui.Button("Filter").KeepFocus().OnClick(func() { clicks++ })
+					}
+				},
+			}).Style(s.Size(s.Fill))
+		}, testkit.WithSize(380, 160))
+		at := h.MustAccessByRole(ui.RoleButton, "Filter").Bounds.Center()
+		h.Press(at, 0)
+		h.Key(0, ui.KeyEscape)
+		h.Release(at)
+		if clicks != 1 {
+			t.Fatalf("header action fired %d times", clicks)
+		}
+	})
+	t.Run("released-outside", func(t *testing.T) {
+		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+		cols := []ui.TableColumn{{Title: "A", Width: 100, Sortable: true}, {Title: "B", Width: 100}}
+		blurs := 0
+		h := testkit.New(t, func() {
+			table.Table([]int{0}, strconv.Itoa, cols, nil, table.Options{
+				Layout: layout, Sort: ui.NewSignal(ui.SortOrder{}),
+				HeaderCell: func(el ui.Element, col int) {
+					if col == 0 {
+						el.OnFocus(func(on bool) {
+							if !on {
+								blurs++
+							}
+						})
+					}
+				},
+			}).Style(s.Width(s.Fill), s.Height(100))
+		}, testkit.WithSize(380, 240))
+		at := h.MustAccessByRole(ui.RoleColumnHeader, "A").Bounds.Center()
+		h.Press(at, 0)
+		at.Y = 180
+		h.MoveTo(at)
+		h.Release(at)
+		h.Key(0, ui.KeyEscape)
+		if blurs != 0 {
+			t.Fatalf("idle header lost focus %d times", blurs)
+		}
+	})
 }

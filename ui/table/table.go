@@ -43,8 +43,8 @@ type Options struct {
 	// saved widths are sanitized without mutating the caller's original map.
 	// When non-nil, Table binds the sanitized layout to tbl.Columns, resolves
 	// header drops from the final pointer position, and protects canceled
-	// header drags. Escape cancels a move or resize. External edits to Layout
-	// during resize may be overwritten on release. With nil Layout, Table leaves
+	// header drags; replacing Layout while a column resize drag is in progress
+	// may be overwritten when that drag finishes. With nil Layout, Table leaves
 	// tbl.Columns unbound so native resizing, single-step reordering, and any
 	// caller-chained Columns binding run directly; hosts that need header drag
 	// cancellation protection should pass Layout.
@@ -208,7 +208,6 @@ type tablePresentation struct {
 	disProbe       ui.Element
 	orderVersion   uint64
 	dropHeader     func(version uint64, order []string)
-	cancelHeader   ui.Element
 	tint           func(string) bool
 	tokens         ui.Reader[*theme.Tokens]
 }
@@ -322,17 +321,6 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 		_ = p.layout.Get()
 		return false
 	}, func() {
-		if p.cancelHeader.Valid() {
-			// Columns must restore the saved layout before the native grip
-			// receives PointerCancel, which would otherwise commit its preview.
-			h := p.cancelHeader
-			p.cancelHeader = ui.Element{}
-			focused := h.Focused()
-			table.Disabled(true).Disabled(false)
-			if focused {
-				h.Focus(ui.FocusOptions{PreventScroll: true})
-			}
-		}
 		if pending {
 			finish()
 			if changed {
@@ -388,7 +376,6 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 	if len(p.columns) > 0 {
 		headers = make([]ui.Element, len(p.columns))
 		if p.layout != nil {
-			p.bindColumnEscape(table, headers)
 			firstByID := make(map[string]int, len(p.columns))
 			for i := range p.columns {
 				id := tableColumnID(&p.columns[i])

@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -158,44 +157,4 @@ func (s *ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn,
 		}
 	}
 	return visible
-}
-
-// The native grip is a child of the header and captures the pointer itself.
-// Neither the grip nor an unsortable header has to hold keyboard focus.
-func (p *tablePresentation) bindColumnEscape(table ui.Element, headers []ui.Element) {
-	pressed := ui.NewSignal(-1)
-	end := func() { pressed.Set(-1) }
-	table.OnPressOutside(end).OnChange(end)
-	mount.ObserveInput(table, func(ev ui.InputEvent) {
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			end()
-			x, y := table.LocalToWindow(ev.X, ev.Y)
-			for i, h := range headers {
-				if !p.columns[i].Fixed && h.Bounds().Contains(ui.Point{X: x, Y: y}) {
-					pressed.Set(i)
-					return
-				}
-			}
-		case ui.InputPointerUp:
-			end()
-		}
-	})
-	ui.Watch(func() bool {
-		return pressed.Get() >= 0 && p.context.KeyDown(ui.KeyEscape)
-	}, func(down, _ bool) {
-		if !down {
-			return
-		}
-		header := headers[pressed.Peek()]
-		end()
-		if p.isDisabledNow() || table.FocusWithin() && !header.Focused() {
-			return
-		}
-		p.cancelHeader = header
-		p.layout.Notify()
-	})
 }
