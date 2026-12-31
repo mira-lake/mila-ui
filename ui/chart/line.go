@@ -243,11 +243,17 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 				}
+				readoutIndex := func(d *model) int {
+					if d.status != "" || d.footer == "lineAllHidden" {
+						return -1
+					}
+					return s.core.SelectedIndex()
+				}
 				reading := func() string {
 					s.updates.cursor.Get()
 					d := data.Get()
-					i := s.core.SelectedIndex()
-					if d.status != "" || i < 0 {
+					i := readoutIndex(d)
+					if i < 0 {
 						return ""
 					}
 					loc := trendLocale(c)
@@ -345,7 +351,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					base := tokens.Peek()
 					t := paintutil.PainterTokens(p.Theme(), base)
-					selected := s.core.SelectedIndex()
+					selected := readoutIndex(d)
 					highlighted := ui.Untrack(highlight)
 					q := float32(1)
 					// Once a paused data transition has settled, let this paint
@@ -433,8 +439,8 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					s.updates.cursor.Get()
 					d := data.Get()
 					readoutCache.sync(s.core.TextStructRev())
-					selected := s.core.SelectedIndex()
-					if selected < 0 || d.status != "" {
+					selected := readoutIndex(d)
+					if selected < 0 {
 						return nil
 					}
 					areaGeometry := d.geometry
@@ -469,16 +475,26 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						paint.readout = lineReadoutMotion{}
 						return lineReadoutBox{}
 					}
-					panelW := min(rm.readout.preferredWidth, avail.W)
-					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					now := c.Now()
 					q := effectiveProgress(now)
 					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
+					anchorX := anchorFrac * plotBounds.W
+					panelW := min(rm.readout.preferredWidth, avail.W)
+					panelH := rm.readout.heightForWidth(panelW, t.Typography)
+					// Give the marker its full clearance without wrapping labels
+					// unless the card would otherwise cross the marker.
+					room := max(anchorX-avail.X, avail.X+avail.W-anchorX)
+					if side := room - 10; side < panelW && rm.readout.fitsRows(side, t.Typography) {
+						sideH := rm.readout.heightForWidth(side, t.Typography)
+						if sideH <= avail.H && (room < panelW || sideH == panelH) {
+							panelW, panelH = side, sideH
+						}
+					}
 					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
 					// Without marks a data replacement snaps to its new layout.
 					// A shifted index may still refer to the same inspected point.
 					reindexed := !d.marks && paint.layout != s.layoutRevision()
-					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorFrac*plotBounds.W, paint.sampledAnchors, reindexed || q < 1 || guard.paused || guard.still())
+					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorX, paint.sampledAnchors, reindexed || q < 1 || guard.paused || guard.still())
 					animatingReadout = !paint.readout.started.IsZero() || q < 1 && paint.core.AnimatesSelected(rm.selected)
 					return lineReadoutBox{visible: true, pos: pos, maxHeight: avail.H}
 				})

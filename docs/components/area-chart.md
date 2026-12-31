@@ -111,7 +111,7 @@ includes the full readings and, in stacked modes, the total.
   remaining components may then form a complete stack.
 - When the normalized total is positive, both signs of zero read as a `0.0%` share.
 - A complete all-zero column totals zero. Its shares are undefined and read `—`.
-- With every series hidden, the total reads as missing.
+- Hiding every series hides the readout, including the total.
 - Normalized mode requires nonnegative visible values. At each complete point,
   the original total must fit within MaxFloat64/8. Invalid composition shows
   a local message while retaining legend controls, so the user can hide an

@@ -186,10 +186,11 @@ func trimTokenDecimal(s string) string {
 }
 
 type barSegmentedRow struct {
-	id, label string
-	active    *ui.Signal[bool]
-	subtotal  *ui.Memo[float64]
-	toggle    ui.Element
+	id       string
+	label    func() string
+	active   *ui.Signal[bool]
+	subtotal *ui.Memo[float64]
+	toggle   ui.Element
 }
 
 func barSegmentedPlotHeight(rng barSegmentedRange, horizontal bool) float32 {
@@ -237,7 +238,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	rows := make([]barSegmentedRow, len(peekData().Series))
 	for i, series := range peekData().Series {
 		rows[i] = barSegmentedRow{
-			id: series.ID, label: series.Label, active: ui.NewSignal(d.Chart.SeriesVisible(series.ID)),
+			id: series.ID, label: func() string { return getData().Series[i].Label }, active: ui.NewSignal(d.Chart.SeriesVisible(series.ID)),
 			subtotal: ui.NewMemo(func() float64 {
 				var sum float64
 				for _, v := range getData().Series[i].Values {

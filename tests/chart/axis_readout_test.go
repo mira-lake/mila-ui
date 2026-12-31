@@ -384,3 +384,33 @@ func TestTrendLongLastLabel(t *testing.T) {
 		t.Errorf("last axis label %v, found %t", r, ok)
 	}
 }
+
+func TestNarrowTrendCardClearsCenterMarker(t *testing.T) {
+	data := lineData()
+	data.Points[2].X = 10
+	data.Series[0].Values = []float64{1, 2, 1}
+	var s chart.AreaChartState
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: prop.Str("Load"), HideLegend: true}})
+	}, 320, 340)
+	s.Inspect("b")
+	for _, width := range []float32{320, 420} {
+		tt.Resize(width, 340)
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Load")
+		if !ok {
+			t.Fatal("missing plot")
+		}
+		title, ok := tt.Find(data.Points[1].Label)
+		if !ok || !tt.HasText("Output") {
+			t.Fatal(tt.Texts())
+		}
+		const titleInset = 1 + 12 // border and horizontal padding
+		if gap := title.X - titleInset - plot.Bounds.Center().X; gap < 9.5 {
+			t.Errorf("width %g: card clears marker by %g, want 10", width, gap)
+		}
+	}
+}

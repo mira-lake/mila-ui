@@ -229,6 +229,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 			}
 			help := func() string { return i18n.TextFor(c.Locale(), helpKey, nil) }
 
+			// When help is omitted, an extra footer would move controls below
+			// the plot. Use the empty plot unless it still has target marks.
+			emptyPlot := ui.NewMemo(func() bool {
+				return o.HideHelp && data.Get().status == "" && len(state.core.Targets) == 0 && s.VisibleCount() == 0
+			})
 			var reading *ui.Memo[*barReading]
 			// Plot coordinates are physical. Only the readout content follows the host.
 			dir := mount.WatchDirection(c, root)
@@ -436,6 +441,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						box.Style(style.Dynamic(func() style.Attr { return slot.geomSig.Get().placement() }))
 					})
 				})
+				ui.Show(emptyPlot.Get, func() {
+					ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
+						ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens))
+					})
+				})
 				reading = state.bindBarReadout(area, dir, model, data, hitSeries, o, format)
 				state.bindBarInput(area, effDisabled, o, &positions, &pointer, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
@@ -453,7 +463,10 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					horizontal, hideValueAxis := o.Horizontal, o.HideValueAxis
 					ticks, value := d.ticks, d.value
 					baselineColor, gridColor, hoverColor := t.Chart.Baseline, t.Chart.Grid, t.Surface.Hover
-					selected, numPoints := s.SelectedIndex(), len(s.Points())
+					selected := s.SelectedIndex()
+					if selected >= 0 && reading.Peek() == nil {
+						selected = -1
+					}
 					p.Clip(r, 0, func() {
 						if !hideValueAxis {
 							if horizontal {
@@ -478,7 +491,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 							q = m.progress(p.Now())
 						}
 						positions.sample(m, q, state.layoutRevision(), r)
-						if selected >= 0 && selected < numPoints {
+						if selected >= 0 {
 							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
 							if m.byCat[selected] != 0 {
@@ -517,6 +530,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					known = d.geometry.HasComplete()
 				}
 				if !visible {
+					if emptyPlot.Get() {
+						return
+					}
 					ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 				} else if !known {
 					ui.Text(i18n.Live(c, "lineAllMissing")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))

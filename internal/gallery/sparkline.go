@@ -231,7 +231,7 @@ func sparklineMetricFixtures(rangeIdx, step, dataState int, missing bool) (prima
 		}
 		latVals[i] = lv
 		cacheVals[i] = cv
-		latLabels[i] = fmt.Sprintf("14:%02d", (seq*5)%60)
+		latLabels[i] = fmt.Sprintf("%02d:%02d", (14+seq*5/60)%24, (seq*5)%60)
 	}
 	secondary = sparklineSeriesPoints(latVals, "lat", step, latLabels)
 	tertiary = sparklineSeriesPoints(cacheVals, "cache", step, latLabels)

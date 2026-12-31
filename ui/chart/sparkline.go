@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
@@ -462,6 +464,11 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 		s.updates.data.Get()
 		s.updates.cursor.Get()
 		a, b, n, m, i := chartcore.SparklineReadoutStrings(&s.core, cfg(), format)
+		// The timestamp and inspected value describe one sample. Reset
+		// the rolling baseline while inspecting, including on exit.
+		if i {
+			n = math.NaN()
+		}
 		return &reading{a, b, n, m, i}
 	}, func(a, b *reading) bool {
 		return a.primary == b.primary && a.secondary == b.secondary && a.missing == b.missing && a.inspecting == b.inspecting && chartcore.SameValue(a.number, b.number)

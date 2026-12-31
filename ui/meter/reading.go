@@ -360,7 +360,12 @@ func mountCapacityBar(
 			if !readState().known {
 				return s.Transparent
 			}
-			return metertrack.EmptyColor(*tokens.Get(), false)
+			tok := tokens.Get()
+			rail := metertrack.EmptyColor(*tok, false)
+			if extHighlight != nil && extHighlight.Get() {
+				return theme.ContrastInk(tok.Surface.Hover, rail, tok.Border.Subtle)
+			}
+			return rail
 		}).Style(
 			s.Position(s.Absolute),
 			s.Left(0),

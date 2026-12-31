@@ -334,3 +334,54 @@ func TestUsageMeterTrackAnimationRefreshZeroAllocs(t *testing.T) {
 		t.Fatalf("UsageMeter track animation refresh allocated %.1f times per frame, want 0", allocs)
 	}
 }
+
+func TestUsageHeadlineRollsOnDataUpdates(t *testing.T) {
+	used := ui.NewSignal(12.4)
+	h := testkit.New(t, func() { meterui.UsageMeter(used, 20.0, meterui.UsageMeterOptions{Label: prop.Str("Storage")}) }, testkit.WithSize(460, 220))
+	h.Advance(time.Second)
+	used.Set(22.6)
+	h.Frame()
+	r, ok := h.Find("22.6")
+	if !ok {
+		t.Fatal(h.Texts())
+	}
+	digits := func() []byte { return testkit.CropRGBA(h.Image(), r).Pix }
+	first := digits()
+	h.Advance(60 * time.Millisecond)
+	middle := digits()
+	h.Advance(time.Second)
+	if bytes.Equal(first, middle) || bytes.Equal(middle, digits()) {
+		t.Fatal("updated total did not roll through an intermediate frame")
+	}
+}
+
+func TestUsageHeadlineSwitchesImmediatelyDuringInspection(t *testing.T) {
+	h := testkit.New(t, func() { meterui.UsageMeter(6.0, 10.0, usageMotionOptions()) }, testkit.WithSize(460, 220))
+	h.Advance(time.Second)
+	check := func(text string) {
+		t.Helper()
+		r, ok := h.Find(text)
+		if !ok {
+			t.Fatal(h.Texts())
+		}
+		first := testkit.CropRGBA(h.Image(), r)
+		h.Advance(time.Second)
+		if !testkit.ImagesEqual(first, testkit.CropRGBA(h.Image(), r)) {
+			t.Errorf("headline still rolling after switching to %s", text)
+		}
+	}
+	legend, ok := h.Find("Documents, 4.0 GB")
+	if !ok {
+		t.Fatal(h.Texts())
+	}
+	h.MoveTo(legend.Center())
+	check("4.0")
+	h.MoveTo(ui.Point{X: 459, Y: 219})
+	check("6.0")
+	h.Key(0, ui.KeyTab)
+	check("4.0")
+	h.Key(0, ui.KeyRight)
+	check("2.0")
+	h.Key(0, ui.KeyEscape)
+	check("6.0")
+}

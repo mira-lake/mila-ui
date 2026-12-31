@@ -151,7 +151,11 @@ type BarFloatingPlacement struct {
 	TwoColumns     bool
 }
 
-const horizontalReadoutMargin = float32(.04)
+// Reserve up to four DIPs on each side of a tight horizontal card.
+// Larger plots need no extra clearance to keep the active bar visible.
+func horizontalReadoutMargin(height float32) float32 {
+	return min(.04, 8/height)
+}
 
 // PlaceBarReadoutGrid tries two equal columns when a single column would
 // displace content below a horizontal chart near the middle of the plot.
@@ -162,7 +166,7 @@ func PlaceBarReadoutGrid(plot Rect, band Span, preferredWidth, titleHeight, colu
 		return BarFloatingPlacement{}
 	}
 	// Use a centered band so moving to an outer row keeps the same layout.
-	room := ((1-(band.Hi-band.Lo))/2 - horizontalReadoutMargin) * plot.H
+	room := ((1-(band.Hi-band.Lo))/2 - horizontalReadoutMargin(plot.H)) * plot.H
 	singleHeight, widest := readoutSize(titleHeight, rows, preferredWidth, st, hasEmphasis)
 	// The title spans the panel. Each cell needs only the widest row
 	// and the same rounding allowance as a single-column readout.
@@ -223,11 +227,12 @@ func PlaceBarFloatingReadout(
 		}
 		if plotH > 0 {
 			space := max(band.Lo, 1-band.Hi)
-			if (space-horizontalReadoutMargin)*plotH < panelH {
+			margin := horizontalReadoutMargin(plotH)
+			if (space-margin)*plotH < panelH {
 				return BarFloatingPlacement{}
 			}
 			// Share the remaining space so a tight fit still clears the bar.
-			margin := min(horizontalReadoutMargin, (space-panelH/plotH)/2)
+			margin = min(.04, (space-panelH/plotH)/2)
 			y = 1 - margin
 		}
 		if band.Mid() < 0.5 {

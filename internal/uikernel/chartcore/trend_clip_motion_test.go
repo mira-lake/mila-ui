@@ -790,3 +790,35 @@ func BenchmarkClipAreaWideOutlier4096(b *testing.B) {
 		})
 	}
 }
+
+func TestRestoredAreaLayerSharesBothMovingEdges(t *testing.T) {
+	for _, mode := range []AreaMode{AreaStacked, AreaNormalized} {
+		var st TrendState
+		if _, err := st.Replace(TrendSnapshot{
+			Points: []TrendPoint{{ID: "a"}},
+			Series: []TrendSeries{
+				{ID: "base", Values: []float64{40}},
+				{ID: "mid", Values: []float64{40}},
+				{ID: "top", Values: []float64{40}},
+			},
+		}, false); err != nil {
+			t.Fatal(err)
+		}
+		var m TrendMotionState
+		xs, _ := st.XPositions()
+		for i, visible := range []bool{false, true} {
+			st.SetSeriesVisible("mid", visible)
+			g := st.AreaGeometry(mode)
+			y, _ := g.Scale(mode, Range{}, false, nil, nil)
+			m.Prepare(time.Unix(int64(i), 0), 280*time.Millisecond, &st, &st, xs, y, false, g)
+			m.Series[1].Hidden = !visible
+		}
+		at := func(k int) TrendPaintPoint {
+			v := m.Series[k]
+			return MixTrendPoint(v.From[0], v.To[0], .5)
+		}
+		if lower, mid, upper := at(0), at(1), at(2); lower.Y != mid.Base || mid.Y != upper.Base {
+			t.Errorf("mode %d: restored band [%g, %g] should join neighbors at %g and %g", mode, mid.Base, mid.Y, lower.Y, upper.Base)
+		}
+	}
+}

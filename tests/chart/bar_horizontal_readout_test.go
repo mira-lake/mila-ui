@@ -167,3 +167,33 @@ func TestBarChartHorizontalReadoutSharesSpaceAcrossCategories(t *testing.T) {
 		t.Fatalf("incomplete docked target: label %v, value %v, below %v", goal, value, below)
 	}
 }
+
+func TestHiddenBarNoticeStaysClearOfPointerGuides(t *testing.T) {
+	var state chart.BarChartState
+	data := barData()
+	data.Targets = nil
+	if err := state.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	state.SetSeriesVisible("s", false)
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Usage"), Horizontal: true, HideHelp: true, HideLabel: true, HideLegend: true, HideValueAxis: true})
+	}, 600, 360)
+	notice, ok := tt.Find("所有序列已隐藏，可点图例恢复。")
+	if !ok {
+		t.Fatal(tt.Texts())
+	}
+	before := tt.Image()
+	tt.MoveTo(notice.Center())
+	if state.InspectedID() != "b" {
+		t.Fatalf("expected middle category, got %q", state.InspectedID())
+	}
+	after := tt.Image()
+	for y := int(notice.Y); y < int(notice.Y+notice.H); y++ {
+		for x := int(notice.X); x < int(notice.X+notice.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				t.Fatal("guide crosses the hidden-series notice")
+			}
+		}
+	}
+}

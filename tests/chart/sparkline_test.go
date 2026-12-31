@@ -1049,3 +1049,32 @@ func TestSparklineTouchHostTakeover(t *testing.T) {
 		}
 	}
 }
+
+func TestSparklineInspectedValuePaintsWithTime(t *testing.T) {
+	var state chart.SparklineState
+	if err := state.Replace(sparklineSample()); err != nil {
+		t.Fatal(err)
+	}
+	tt := newPlotTester(t, func() { chart.Sparkline(&state, chart.SparklineOptions{Label: prop.Str("Speed"), ShowValue: true}) }, 360, 200)
+	tt.Advance(time.Second)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Speed")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + 1, Y: plot.Bounds.Center().Y})
+	tt.Advance(time.Second)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W - 1, Y: plot.Bounds.Center().Y})
+	if !tt.HasText("10:15") {
+		t.Fatal(tt.Texts())
+	}
+	first := tt.Image()
+	tt.Advance(time.Second)
+	last := tt.Image()
+	for y := 0; y < int(plot.Bounds.Y); y++ {
+		for x := 0; x < first.Bounds().Dx(); x++ {
+			if first.RGBAAt(x, y) != last.RGBAAt(x, y) {
+				t.Fatal("value still changing after the timestamp switched")
+			}
+		}
+	}
+}

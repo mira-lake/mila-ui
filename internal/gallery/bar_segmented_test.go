@@ -332,3 +332,60 @@ func TestBarSegmentedFilteredScopeSummary(t *testing.T) {
 		})
 	}
 }
+
+func TestSegmentedLastLegendStaysInPlace(t *testing.T) {
+	var d barSegmentedDemo
+	tt := newGalleryTester(t, func() { renderBarSegmented(1, &d, false) }, 760, 880, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, series := range barSegmentedFixture(barSegmentedRange7D, false, false, "zh-Hans").Series[1:] {
+		label := series.Label
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	label := barSegmentedSeeds[0].label
+	before, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+	if !ok {
+		t.Fatal(tt.Texts())
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	after, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+	if !ok || before.Bounds.Y != after.Bounds.Y {
+		t.Fatalf("last legend shifted from %v to %v", before, after)
+	}
+}
+
+func TestSegmentedMiddleReadingKeepsLegendStill(t *testing.T) {
+	var d barSegmentedDemo
+	tt := newGalleryTester(t, func() { renderBarSegmented(1, &d, false) }, 760, 880, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	before, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedSeeds[1].label)
+	if !ok {
+		t.Fatal(tt.Texts())
+	}
+	mark, ok := tt.AccessNamed("周四, " + barSegmentedSeeds[1].label + ": 118K")
+	if !ok {
+		t.Fatal("missing middle bar")
+	}
+	tt.MoveTo(mark.Bounds.Center())
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedSeeds[1].label)
+	if !ok || before.Bounds.Y != after.Bounds.Y {
+		t.Fatalf("inspecting middle category moved legend from %v to %v", before, after)
+	}
+}
+
+func TestSegmentedLegendFollowsLanguage(t *testing.T) {
+	var d barSegmentedDemo
+	tt := newGalleryTester(t, func() { renderBarSegmented(1, &d, false) }, 760, 880, ui.TesterOptions{ReduceMotion: true})
+	tt.Frame()
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedCopy("en", "Other")); !ok {
+		t.Fatal(tt.Texts())
+	}
+}

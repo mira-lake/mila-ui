@@ -99,6 +99,7 @@ Escape clears the pin and focus preview without moving native focus. Values
 are never edited by inspection; the meter's accessible total stays authoritative.
 
 The headline rolls changed digits and updates the caption with the reading.
+Entering, switching, or leaving category inspection updates the number and caption immediately.
 Springs animate the position and width of each span. Hover fades and numeric
 transitions settle without rebuilding the view. Reduced
 motion combines `theme.WithReducedMotion` / `motion.Adopt` with the native system preference. Pin/focus presentation is local to the

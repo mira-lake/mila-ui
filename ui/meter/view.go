@@ -2,6 +2,7 @@ package meter
 
 import (
 	"fmt"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -60,7 +61,14 @@ func mountUsageInspectionHeadline(
 	).Children(func() {
 		metertrack.MetricText(
 			func() string { return readHeadline().numText },
-			func() float64 { return readHeadline().val },
+			func() float64 {
+				// Clear the rolling baseline across changes of category and
+				// the return to the total. Only total updates should roll.
+				if activeIdx.Get() >= 0 {
+					return math.NaN()
+				}
+				return readHeadline().val
+			},
 		).Style(
 			s.FontWeight(s.Semibold),
 			s.MinWidth(0),
