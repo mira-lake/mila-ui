@@ -36,14 +36,14 @@ func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt, e
 					a = q.historicalAnswer(p)
 				}
 				group := ui.Column().Key(p.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8))
-				if r.phase == questionSkipped {
-					entry.Bind(group.TabStop(false).Label(p.text))
-				}
 				if i > 0 {
 					group.Style(s.Padding(10, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border.Alpha(.44)))
 				}
 				group.Children(func() {
-					renderQuestionPrompt(p)
+					prompt := renderQuestionPrompt(p)
+					if r.phase == questionSkipped && i == 0 {
+						bindQuestionEntry(entry, prompt.PassThrough(true))
+					}
 					renderQuestionChoices(p, nil, a, nil)
 				})
 			}
@@ -51,8 +51,18 @@ func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt, e
 	})
 }
 
-func renderQuestionPrompt(p questionPrompt) {
-	ui.Text(p.text).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
+func bindQuestionEntry(entry *mount.HandoffOnRemoval, target ui.Element) {
+	entry.Bind(target)
+	// TabStop also enables pointer focus, so wait until the handoff.
+	target.OnFocus(func(on bool) {
+		if on {
+			target.TabStop(false).FocusRing(false)
+		}
+	})
+}
+
+func renderQuestionPrompt(p questionPrompt) ui.Element {
+	return ui.Text(p.text).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
 }
 
 func (r *questionReplay) hasHint(q *recordedQuestion, now time.Time) bool {
@@ -250,13 +260,7 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 			group = radiocard.RadioCards(binding, options, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
 		}
 		if entry != nil {
-			entry.Bind(group)
-			// TabStop also enables pointer focus, so wait until the handoff.
-			group.OnFocus(func(on bool) {
-				if on {
-					group.TabStop(false).FocusRing(false)
-				}
-			})
+			bindQuestionEntry(entry, group)
 		}
 	} else if len(options) > 0 {
 		if p.allowWriteIn {

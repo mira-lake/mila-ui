@@ -298,3 +298,30 @@ func TestToolCallQuestionDoubleClick(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallQuestionSkipSeriesFocus(t *testing.T) {
+	m := questionStorySkipMaterial("en")
+	first := m.question.steps()[0]
+	second := first
+	second.id, second.text = "second", "Second prompt?"
+	m.question.prompts = []questionPrompt{first, second}
+	r := questionReplay{phase: questionPending, step: 1, open: ui.NewSignal(true)}
+	tt := newGalleryTester(t, func() {
+		r.render(80, &m, nil, new(toolReplayClock).toolFrame(true))
+	}, 780, 600)
+	tt.SetLocale("en")
+	if err := tt.Focus(galleryText("en", "callAskSkip")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(first.text) {
+		t.Error("skip did not return to the first prompt")
+	}
+	tt.Key(0, ui.KeyTab)
+	for _, prompt := range []string{first.text, second.text} {
+		tt.ClickAt(questionStoryBounds(t, tt, prompt).Center())
+		if tt.Focused(prompt) {
+			t.Errorf("click focused read-only prompt %q", prompt)
+		}
+	}
+}
