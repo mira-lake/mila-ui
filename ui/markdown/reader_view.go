@@ -389,8 +389,8 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 
 	canTrackRail := m.d.retained || o.FocusRail
 	trackTargets := !m.d.inline && m.d.boundedH > 0
-	trackTables := !m.d.inline && !st.Native.ShareSelection
-	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || trackTables && len(st.tableFit.cols) > 0
+	m.mountedTables = m.trackTables()
+	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || m.mountedTables
 	if !needBlock {
 		return
 	}
@@ -425,7 +425,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		if !handled && (o.TrackHeadings || trackTargets && doc.Block(i).Parent == 0) {
 			tracker.registerHeading(doc, i)
 		}
-		if !handled && trackTables && doc.Block(i).Kind == parser.Table {
+		if !handled && m.mountedTables && doc.Block(i).Kind == parser.Table {
 			if m.view.tables == nil {
 				m.view.tables = make(map[ui.Element]struct{})
 			}

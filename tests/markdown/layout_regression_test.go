@@ -366,3 +366,32 @@ func BenchmarkStreamingReaderTable(b *testing.B) {
 		}
 	}
 }
+
+func TestTableSelectionWithCustomColumnWidth(t *testing.T) {
+	const table = "| First column | WWWWWW | Third column | Last column |\n|---|---|---|---|\n| a | b | c | d |"
+	for _, initial := range []string{table, "Paragraph"} {
+		src := ui.NewSignal(initial)
+		h := testkit.New(t, func() {
+			markdownui.Reader(nil, src.Get, markdownui.ReaderOptions{HideHeader: true, Theme: &nativemd.Theme{TableMaxColumn: 20}})
+		}, testkit.WithSize(220, 260), testkit.WithReduceMotion(true))
+		h.SettleFrames(4)
+		src.Set(table)
+		h.SettleFrames(4)
+		from, to := h.MustFind("First column"), h.MustFind("WWWWWW")
+		h.Press(ui.Point{X: from.X + 2, Y: from.Center().Y}, 0)
+		end := ui.Point{X: to.X + to.W - 2, Y: to.Center().Y}
+		h.MoveTo(end)
+		h.Release(end)
+		h.SettleFrames(3)
+		if r := h.MustFind("WWWWWW"); r.X+r.W > 220 {
+			t.Errorf("initial %q: drag left cell outside %v", initial, r)
+		}
+		for range len(" Third column Last") {
+			h.Key(ui.Shift, ui.KeyRight)
+		}
+		h.SettleFrames(3)
+		if r := h.MustFind("Last column"); r.X+r.W > 220 {
+			t.Errorf("initial %q: keyboard left cell outside %v", initial, r)
+		}
+	}
+}

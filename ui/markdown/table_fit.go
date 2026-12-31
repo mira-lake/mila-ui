@@ -38,14 +38,14 @@ func (st *State) fitTables(p *resolvedReaderPresentation, source string, v table
 	if v.hostWidth > 0 {
 		fit.committedW = v.hostWidth
 	}
-	if st.streamingActive || p.customMax {
+	if st.streamingActive {
 		fit.source = ""
 		fit.cols = fit.cols[:0]
 		return
 	}
 
 	st.syncTableColumns(source)
-	if len(fit.cols) == 0 {
+	if p.customMax || len(fit.cols) == 0 {
 		return
 	}
 	width := fit.committedW
@@ -67,9 +67,6 @@ func (st *State) fitTables(p *resolvedReaderPresentation, source string, v table
 // The native view copies its theme on mount. Compare with that copy even
 // when the source used to contain no tables or the stream just ended.
 func (st *State) needsTableLayout(mounted float32, custom bool) bool {
-	if st.streamingActive {
-		return false
-	}
 	if mounted <= 0 {
 		mounted = defaultTableColumn
 	}
