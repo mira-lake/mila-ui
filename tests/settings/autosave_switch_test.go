@@ -790,3 +790,87 @@ func TestAutoSaveCheckBaseline(t *testing.T) {
 		t.Fatalf("checks=%d state=%v version=%d detail=%q retry=%t", checks, f.State, f.Version, f.Detail, retry)
 	}
 }
+
+func TestAutoSaveSwitchReceiptFocus(t *testing.T) {
+	for _, tc := range []struct {
+		state status.SaveState
+		next  string
+	}{
+		{status.Confirmed, "After"},
+		{status.SaveFailed, "Retry save"},
+		{status.SaveUnknown, "Check save result"},
+	} {
+		t.Run(tc.next, func(t *testing.T) {
+			checks := 0
+			field := settings.PreferenceField[bool]{Known: true, ID: "notify"}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					ui.Button("Before")
+					settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
+						Title:   prop.Str("Notify"),
+						OnSave:  func(settings.PreferenceChange) {},
+						OnCheck: func(settings.PreferenceRequest) { checks++ },
+					})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(360, 300))
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeySpace)
+			if !field.Receive(field.PendingRequest(), tc.state, "", "") {
+				t.Fatalf("receipt rejected, state %v", field.State)
+			}
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused(tc.next) {
+				t.Fatalf("Tab after receipt missed %q", tc.next)
+			}
+			switch tc.state {
+			case status.Confirmed:
+				h.Key(ui.Shift, ui.KeyTab)
+				h.Key(0, ui.KeySpace)
+				h.Key(0, ui.KeyTab)
+				if !field.Receive(field.PendingRequest(), status.Confirmed, "Receipt", "") {
+					t.Fatal("second receipt rejected")
+				}
+				h.Frame()
+				if !h.Focused("After") {
+					t.Fatal("receipt moved focus back after Tab left the switch")
+				}
+				h.ClickAt(h.MustFind("Receipt").Center())
+				if h.MustAccessByRole(ui.RoleGroup, "Notify").Focused || h.Focused("After") {
+					t.Fatal("static feedback retained keyboard focus")
+				}
+				field.Detail = "Updated"
+				field.Refresh()
+				h.Frame()
+				if autoSaveSwitchAccess(t, h, "Notify").Focused {
+					t.Fatal("refresh after clicking feedback took switch focus")
+				}
+				return
+			case status.SaveUnknown:
+				h.Key(0, ui.KeySpace)
+				if !h.Focused(tc.next) || checks != 1 {
+					t.Fatal("starting an asynchronous check moved focus")
+				}
+				if !field.Receive(field.PendingRequest(), status.Confirmed, "", "") {
+					t.Fatal("check result rejected")
+				}
+			case status.SaveFailed:
+				field.Detail = "Offline"
+				field.Refresh()
+				h.Frame()
+				if !h.Focused(tc.next) {
+					t.Fatal("refresh moved focus off a visible retry button")
+				}
+				field.State = status.Confirmed
+				field.Refresh()
+			}
+			h.Frame()
+			if !autoSaveSwitchAccess(t, h, "Notify").Focused {
+				t.Fatalf("removing %q lost switch focus", tc.next)
+			}
+		})
+	}
+}

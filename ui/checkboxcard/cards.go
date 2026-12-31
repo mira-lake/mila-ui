@@ -179,7 +179,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 			}).Style(s.MarginTop(2), s.AlignSelf(s.Start))
 		})
 	})
-	paintutil.HoverLayer(card, -1, hovered.Set, nil)
+	paintutil.HoverLayer(card, -1, hovered.Set, nil).Style(s.Disabled(s.Invisible(true)))
 }
 
 func selectionProgress(card ui.Element, readChecked func() bool, disabled, reduced ui.Reader[bool]) *ui.Animated {

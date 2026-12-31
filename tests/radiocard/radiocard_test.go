@@ -45,6 +45,7 @@ func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 	if !h.Focused("Second") {
 		t.Fatal("Tab did not enter selected item")
 	}
+	h.MustClick("Blocked")
 	h.Key(0, ui.KeyRight)
 	if selected.Peek() != "d" || !h.Focused("Last") {
 		t.Fatalf("arrow did not skip disabled: %s", selected.Peek())

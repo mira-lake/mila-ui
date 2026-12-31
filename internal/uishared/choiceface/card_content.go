@@ -153,11 +153,15 @@ func (c *Card) title(progress func() float32) {
 			attrs = append(attrs, s.Basis(theme.IconDefault), s.Grow(1))
 		}
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center), s.Wrap(g.List)).Children(func() {
-			ui.Icon(icon).Style(s.Size(theme.IconDefault), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			glyph := ui.Icon(icon).Style(s.Size(theme.IconDefault), s.NoShrink(true), s.Dynamic(func() s.Attr {
 				tok := g.Tokens.Get()
 				ink := tok.Text.Muted.Mix(tok.Selection.Mark, progress())
 				return s.Of(s.TextColor(ink), s.Disabled(s.TextColor(tok.Disabled.Icon)))
 			}))
+			if !g.Compact {
+				// Keep the icon beside the first line when the title wraps.
+				glyph.Style(s.AlignSelf(s.Start), s.MarginTop(2))
+			}
 			labelEl()
 		})
 	}
