@@ -816,8 +816,19 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				// Reverse the row in layout so the focused button stays mounted.
 				strip.Children(func() {
 					renderCancel()
-					renderSignal()
-					renderTime()
+					ui.Show(func() bool {
+						layout, _, _ := readLayout()
+						return layout.ShowSignal || layout.ShowTime
+					}, func() {
+						ui.Row().KeepFocus().Style(
+							s.Grow(1), s.MinWidth(0), s.Height(s.Fill),
+							s.Align(s.Center), s.Gap(metrics.StripGap),
+							s.Reverse(func() bool { return getPlace().right }),
+						).Children(func() {
+							renderSignal()
+							renderTime()
+						})
+					})
 				})
 			})
 

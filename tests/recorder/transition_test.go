@@ -290,23 +290,31 @@ func TestRecorderRetryAfterDragOut(t *testing.T) {
 }
 
 func TestRecorderWaveformPreservesEscape(t *testing.T) {
-	phase := ui.NewSignal(recorder.Idle)
-	h := testkit.New(t, func() {
-		recorder.Recorder(recorder.Options{
-			Phase:     phase.Get,
-			OnStart:   func() { phase.Set(recorder.Recording) },
-			OnCancel:  func() { phase.Set(recorder.Idle) },
-			OnConfirm: func() {},
+	for _, target := range []string{"waveform", "margin", "elapsed", "processing"} {
+		t.Run(target, func(t *testing.T) {
+			h, phase, start := recorderClickTarget(t, recorder.Centered)
+			h.ClickAt(start)
+			if phase.Peek() != recorder.Recording {
+				t.Fatal("recording did not start")
+			}
+			h.Advance(time.Second)
+			r := h.MustAccessByRole(ui.RoleGroup, "Voice recorder").Bounds
+			p := r.Center()
+			switch target {
+			case "margin":
+				p.Y = r.Y + 3
+			case "elapsed":
+				p = h.MustFind("0:00").Center()
+			case "processing":
+				if err := h.Click("Finish recording"); err != nil || phase.Peek() != recorder.Processing {
+					t.Fatalf("could not enter processing: %v", err)
+				}
+			}
+			h.ClickAt(p)
+			h.Key(0, ui.KeyEscape)
+			if phase.Peek() != recorder.Idle {
+				t.Fatal("clicking the recording strip disabled Escape")
+			}
 		})
-	}, testkit.WithSize(480, 120))
-	h.SetLocale("en")
-	if err := h.Click("Start recording"); err != nil {
-		t.Fatal(err)
-	}
-	h.Advance(time.Second)
-	h.ClickAt(h.MustAccessByRole(ui.RoleGroup, "Voice recorder").Bounds.Center())
-	h.Key(0, ui.KeyEscape)
-	if phase.Peek() != recorder.Idle {
-		t.Fatal("clicking the waveform disabled Escape")
 	}
 }
