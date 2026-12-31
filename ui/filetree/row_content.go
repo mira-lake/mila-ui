@@ -54,7 +54,15 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			rt.rejectNextTreeChange = false
+			// Collapsing near the end can move a different row under
+			// the second press of the same double click.
+			rt.rejectNextTreeChange = rt.toggledRow != "" && rt.toggledRow != key
+			rt.toggledRow = ""
+			if rt.rejectNextTreeChange {
+				rowPrimaryPressed = false
+				m.dirPress = nil
+				return
+			}
 			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
 			if !fromInner && ev.Mods == 0 && rt.canActFor(st, m) {
 				rowPrimaryPressed = true
@@ -155,6 +163,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			if !rt.canActFor(st, m) || rt.o.FolderClick == FileTreeFolderClickSelectOnly || !inBounds {
 				return
 			}
+			rt.toggledRow = key
 			rt.toggleDirectory(st, m, key)
 		}
 	})

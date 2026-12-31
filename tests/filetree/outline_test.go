@@ -439,3 +439,26 @@ func TestRenameClearsAdjacentPathHint(t *testing.T) {
 		t.Fatal("path hint obscures rename")
 	}
 }
+
+func TestCollapseDoubleClickKeepsTarget(t *testing.T) {
+	st := outlineTestTree()
+	st.Nodes = st.Nodes[:1]
+	for i := range 20 {
+		name := fmt.Sprintf("file-%d", i)
+		st.Nodes = append([]*filetree.FileNode{{ID: name, Name: name, Path: "/" + name}}, st.Nodes...)
+	}
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Height: 240, Multiple: true}) }, testkit.WithSize(500, 320))
+	h.Scroll(h.MustFind("file-19").Center(), 0, 1200)
+	h.Frame()
+	p := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds.Center()
+	h.ClickCount(p, 1)
+	h.Frame()
+	if st.Nodes[20].Expanded || st.Selected != "src" {
+		t.Fatalf("collapse selected %q", st.Selected)
+	}
+	h.ClickCount(p, 2)
+	h.Frame()
+	if st.Selected != "src" {
+		t.Fatalf("second click selected %q", st.Selected)
+	}
+}

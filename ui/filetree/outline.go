@@ -33,6 +33,11 @@ func (rt *treeRuntime) mountOutlineHost() {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			rt.pointerDownSeq++
+			// InputEvent retains the platform click count. Row pointer
+			// events restart at one when layout changes the hit target.
+			if ev.Clicks <= 1 || ev.Button != 0 {
+				rt.toggledRow = ""
+			}
 			rt.lastDownButton = ev.Button
 			if ev.Button == 0 {
 				rt.stolenArrowUp = false

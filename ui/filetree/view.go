@@ -201,6 +201,7 @@ type treeRuntime struct {
 	hoverOverlays         map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
+	toggledRow           string
 	lastDownButton       int
 	stolenArrowUp        bool
 	stolenArrowGen       uint64
