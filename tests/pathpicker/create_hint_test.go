@@ -346,3 +346,24 @@ func TestLongFolderAction(t *testing.T) {
 		t.Fatalf("create action %v outside card %v", btn.Bounds, card.Bounds)
 	}
 }
+
+func TestLongFolderBreadcrumb(t *testing.T) {
+	name := strings.Repeat("long-folder-name-", 5) + "002"
+	path := "~/workspaces/" + name
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	fs := newFakeFS()
+	fs.dirs[path] = nil
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{Width: 720, OnLoadDirectory: fs.load(st)}})
+	}, testkit.WithSize(840, 620))
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type(path + "/")
+	h.SettleFrames(3)
+	crumb, ok := h.Find(name)
+	count, found := h.Find("0")
+	if !ok || !found || crumb.X+crumb.W > count.X {
+		t.Fatalf("current folder %v runs into count %v", crumb, count)
+	}
+}

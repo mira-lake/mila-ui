@@ -241,6 +241,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 						btn.Style(s.Padding(0, 6), paintutil.LabelSize(tokens), paintutil.MutedText(tokens))
 					}
 					if isLast {
+						btn.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End, NearestContainer: true})
 						btn.Current(ui.CurrentPage).Style(
 							paintutil.PrimaryText(tokens),
 							s.FontWeight(600),
