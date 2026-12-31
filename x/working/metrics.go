@@ -341,7 +341,7 @@ type MetricsOptions struct {
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
 	// Actions builds optional host controls inside RoundMetrics. Mount expanding
-	// buttons synchronously here to track their labels through collapse. Buttons
+	// buttons synchronously here for floating labels and copy receipts. Buttons
 	// mounted later (for example by a deferred ui.Show) cannot register. The
 	// row infers expansion from width only when no registered buttons remain.
 	Actions func()
