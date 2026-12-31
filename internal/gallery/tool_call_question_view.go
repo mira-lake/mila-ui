@@ -237,6 +237,7 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 		if editor != nil {
 			end := utf8.RuneCountInString(draft.text.Peek())
 			editor.SetTextSelection(end, end).Focus()
+			editor.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 	}
 	label := liveGallery("callAskChoices")
@@ -391,7 +392,8 @@ func renderQuestionWriteIn(draft *questionDraft, answer string) *ui.TextAreaElem
 	editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: prop.Flag(locked)})
 	if !locked {
 		editor.OnFocus(func(on bool) {
-			if on {
+			// A direct press still needs the original layout to place the caret.
+			if on && editor.FocusVisible() {
 				editor.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 		})

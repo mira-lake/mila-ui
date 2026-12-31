@@ -364,8 +364,10 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 func TestToolCallQuestionWriteInVisibleOnFocus(t *testing.T) {
 	m := questionStoryInTurnMaterial("en")
 	r := questionReplay{phase: questionPending, open: ui.NewSignal(true)}
+	var scroll ui.Element
 	tt := newGalleryTester(t, func() {
-		ui.ScrollView().Style(style.Size(style.Fill)).Children(func() {
+		scroll = ui.ScrollView().Style(style.Size(style.Fill))
+		scroll.Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(160, 0, 0, 0)).Children(func() {
 				r.render(80, &m, nil, new(toolReplayClock).toolFrame(true))
 			})
@@ -377,5 +379,21 @@ func TestToolCallQuestionWriteInVisibleOnFocus(t *testing.T) {
 	field, ok := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAskDraft"))
 	if !ok || !field.Focused || field.UnclippedBounds.Y+field.UnclippedBounds.H > 300 {
 		t.Fatalf("focused editor not fully visible: %v", field.UnclippedBounds)
+	}
+
+	tt.Type("one\ntwo\nthree\nfour")
+	tt.Key(0, ui.KeyTab)
+	scroll.ScrollTo(0, 14)
+	tt.Frame()
+	field, _ = tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAskDraft"))
+	b := field.UnclippedBounds
+	if field.Focused || b.Y+24 > 300 || b.Y+b.H <= 300 {
+		t.Fatalf("expected partially visible unfocused field, got %v", b)
+	}
+	tt.ClickAt(ui.Point{X: b.X + 14, Y: b.Y + 16})
+	tt.Type("X")
+	field, _ = tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAskDraft"))
+	if !strings.HasSuffix(field.Value, "\ntwo\nthree\nfour") || !strings.Contains(field.Value, "X") {
+		t.Fatalf("click missed the first line: %q", field.Value)
 	}
 }
