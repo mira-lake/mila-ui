@@ -352,10 +352,10 @@ type capacityPlanSnap struct {
 }
 
 type heroInsp struct {
-	show      bool
-	isReserve bool
-	color     s.Color
-	caption   string
+	show          bool
+	isReserve     bool
+	color         s.Color
+	label, values string
 }
 
 type capacityDetailRow struct {
@@ -525,19 +525,20 @@ func (pv *capacityPopoverView) mountHeroHeader(planMemo ui.Reader[*capacityPlanS
 			}
 			item := ps.plan.Items[act]
 			col := ps.colors[act]
-			caption := item.Label + " · " + item.AmountLabel
+			values := item.AmountLabel
 			reading := metercore.Amount{Known: true, Amount: item.Value}
 			if item.Key.Kind == metercore.ItemUsed {
 				reading = ps.snap.Used
 			}
 			if share := metercore.FormatContextPercent(reading, ps.snap.Window); share != "—" {
-				caption += " · " + share
+				values += " · " + share
 			}
 			hi := heroInsp{
 				show:      true,
 				isReserve: item.Key.Kind == metercore.ItemReserve,
 				color:     col,
-				caption:   caption,
+				label:     item.Label,
+				values:    values,
 			}
 			return &hi
 		}, func(a, b *heroInsp) bool { return *a == *b })
@@ -568,12 +569,16 @@ func (pv *capacityPopoverView) mountHeroHeader(planMemo ui.Reader[*capacityPlanS
 				}
 			}, dot)
 
-			ui.Text(func() string { return heroInspMemo.Get().caption }).Style(
-				s.MinWidth(0),
-				s.SingleLine(true),
-				s.FontFeatures("tnum"),
-				paintutil.MicroCaption(pv.tokens),
-			).Hidden(func() bool { return !heroInspMemo.Get().show })
+			// Keep the values intact even when the category name needs to elide.
+			ui.Text(func() string { return heroInspMemo.Get().label }).Style(
+				s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MicroCaption(pv.tokens),
+			).Label(func() string {
+				hi := heroInspMemo.Get()
+				return hi.label + " · " + hi.values
+			}).Hidden(func() bool { return !heroInspMemo.Get().show })
+			ui.Text(func() string { return "· " + heroInspMemo.Get().values }).Style(
+				s.NoShrink(true), s.SingleLine(true), s.FontFeatures("tnum"), paintutil.MicroCaption(pv.tokens),
+			).Hidden(func() bool { return !heroInspMemo.Get().show }).AccessHidden(true)
 		})
 
 		ui.Text(func() string { return planMemo.Get().ratioText }).Style(
@@ -582,7 +587,7 @@ func (pv *capacityPopoverView) mountHeroHeader(planMemo ui.Reader[*capacityPlanS
 			s.TextAlign(s.End),
 			s.SingleLine(true),
 			paintutil.Caption(pv.tokens),
-		).Tooltip(func() string { return planMemo.Get().ratioText }).Selectable()
+		).Hidden(func() bool { return heroInspMemo.Get().show }).Tooltip(func() string { return planMemo.Get().ratioText }).Selectable()
 	})
 }
 
