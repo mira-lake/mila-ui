@@ -81,6 +81,14 @@ func (v *viewer) keepEditLine(compensate bool) {
 	// The last hidden row shares it only with the preceding row.
 	if h <= 0 || viewH < h || d.LineTop(editor.DiffNew, line+1) <= lineTop ||
 		(line > 0 && d.LineTop(editor.DiffNew, line-1) >= lineTop) {
+		// A partial edit may temporarily equal the original line. Keep
+		// the active insertion point visible as its hunk disappears.
+		if a.valid && a.new == d.New && a.old == d.Old && a.newVer != newVer && a.oldVer == oldVer && a.line == line {
+			if compensate {
+				return
+			}
+			v.revealLine(d.CursorPos())
+		}
 		*a = editAnchor{}
 		return
 	}

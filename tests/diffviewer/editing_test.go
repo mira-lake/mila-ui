@@ -251,3 +251,21 @@ func TestCopyNewIcon(t *testing.T) {
 		t.Error("copy icon did not reset")
 	}
 }
+
+func TestEditingKeepsCaretVisibleWhenHunkDisappears(t *testing.T) {
+	tt, d := editingView(t)
+	pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+	const line = 10
+	tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, line)) + 8})
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(ui.Shift, ui.KeyLeft)
+	tt.Key(ui.Shift, ui.KeyLeft)
+	tt.Type("1")
+	tt.Type("0")
+	tt.Frame()
+	top := d.LineTop(editor.DiffNew, line)
+	if d.New.Line(line) != d.Old.Line(line) || top == d.LineTop(editor.DiffNew, line+1) || top < d.ScrollY() || top >= d.ScrollY()+d.ViewportHeight() {
+		t.Fatalf("editing %q at y=%v, scroll=%v", d.New.Line(line), top, d.ScrollY())
+	}
+}
