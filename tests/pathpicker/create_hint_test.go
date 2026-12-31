@@ -1,6 +1,7 @@
 package pathpicker_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -324,5 +325,24 @@ func TestAutoPrefilledDraftSelection(t *testing.T) {
 	h.Type("new")
 	if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "new" {
 		t.Fatalf("name=%q", ed.Value)
+	}
+}
+
+func TestLongFolderAction(t *testing.T) {
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	open := ui.NewSignal(true)
+	h := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{
+			OnLoadDirectory: newFakeFS().load(st), OnCreateDirectory: func(pathpicker.CreateRequest) {},
+		}})
+	}, 840, 620)
+	focusOmnibar(t, h)
+	name := strings.Repeat("long-folder-name-", 10) + "002"
+	h.Type(name)
+	card, _ := h.AccessByRole(ui.RoleStatus, "")
+	btn, ok := h.AccessByRole(ui.RoleButton, `Create folder "`+name+`"`)
+	if !ok || btn.Bounds.X+btn.Bounds.W > card.Bounds.X+card.Bounds.W {
+		t.Fatalf("create action %v outside card %v", btn.Bounds, card.Bounds)
 	}
 }
