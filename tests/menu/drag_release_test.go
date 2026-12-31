@@ -267,3 +267,58 @@ func TestMenuDragRetarget(t *testing.T) {
 		})
 	}
 }
+
+func TestMenuBarNestedDragRelease(t *testing.T) {
+	for _, release := range []string{"leaf", "outside", "opener", "padding"} {
+		t.Run(release, func(t *testing.T) {
+			var calls []string
+			groups := []menu.MenuGroup{{Items: []menu.Entry{{
+				ID: "find", Label: "Find", SearchPlaceholder: "Search",
+				Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "next", Label: "Find next"}}}},
+			}}}}
+			if release == "leaf" {
+				groups[0].Items[0].SearchPlaceholder = ""
+			}
+			h := testkit.New(t, func() {
+				menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{
+					{ID: "file", Label: "File", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}},
+					{ID: "edit", Label: "Edit", Groups: groups},
+				}, menubar.Options{OnAction: func(id string) { calls = append(calls, id) }})
+			}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+			h.Press(h.MustFind("File").Center(), 0)
+			h.MoveTo(h.MustFind("Edit").Center())
+			h.Advance(time.Second)
+			opener := h.MustFind("Find").Center()
+			if release != "leaf" {
+				pt := opener
+				switch release {
+				case "outside":
+					pt = ui.Point{X: 800, Y: 400}
+				case "padding":
+					b := menuAccess(t, h.Tester, ui.RoleMenu, "Edit").Bounds
+					pt = ui.Point{X: b.X + 3, Y: b.Center().Y}
+				}
+				h.MoveTo(pt)
+				h.Release(pt)
+			}
+			h.MoveTo(opener)
+			h.Advance(time.Second)
+			if release != "leaf" {
+				h.Press(h.MustFind("Search").Center(), 0)
+			}
+			leaf := h.MustFind("Find next").Center()
+			h.MoveTo(leaf)
+			h.Release(leaf)
+			h.SettleFrames(3)
+			if release != "leaf" {
+				if len(calls) != 0 {
+					t.Fatalf("search drag chose %v", calls)
+				}
+				return
+			}
+			if len(calls) != 1 || calls[0] != "next" || !h.Focused("Edit") {
+				t.Fatalf("calls=%v, focus returned=%t", calls, h.Focused("Edit"))
+			}
+		})
+	}
+}

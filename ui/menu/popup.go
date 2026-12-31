@@ -579,7 +579,7 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, nav.drag, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
 							for _, group := range level.Peek().groups.order {
 								if focus := groupFocus[group]; focus != nil && focus() {
 									return
@@ -840,12 +840,15 @@ func buildPopupInternal(
 									env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 								}
 							}
-							if subParts == nil && captured.Drag != nil {
-								mount.ObserveInput(item, func(ev ui.InputEvent) {
-									if !nav.drag.TakePeerRelease(ev) || isDisabled.Peek() {
+							if subParts == nil {
+								nav.drag.OnPeerRelease(item, func() {
+									if isDisabled.Peek() {
 										return
 									}
 									if !sl.keepOpen {
+										if !root {
+											panel.Focus(ui.FocusOptions{PreventScroll: true})
+										}
 										m.Close()
 									}
 									click()

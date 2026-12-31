@@ -198,6 +198,7 @@ func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	b.slots.closeExcept(targetKey)
 	entry.focusAndReveal()
 	if !ui.Untrack(entry.parts.Trigger.Focused) {
+		entry.drag.Cancel()
 		b.retireOpen()
 		return
 	}
