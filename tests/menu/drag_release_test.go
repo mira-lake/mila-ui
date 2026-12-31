@@ -269,7 +269,7 @@ func TestMenuDragRetarget(t *testing.T) {
 }
 
 func TestMenuBarNestedDragRelease(t *testing.T) {
-	for _, release := range []string{"leaf", "outside", "opener", "padding"} {
+	for _, release := range []string{"leaf", "outside", "opener", "padding", "search"} {
 		t.Run(release, func(t *testing.T) {
 			var calls []string
 			groups := []menu.MenuGroup{{Items: []menu.Entry{{
@@ -289,7 +289,7 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			h.MoveTo(h.MustFind("Edit").Center())
 			h.Advance(time.Second)
 			opener := h.MustFind("Find").Center()
-			if release != "leaf" {
+			if release != "leaf" && release != "search" {
 				pt := opener
 				switch release {
 				case "outside":
@@ -303,7 +303,7 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			}
 			h.MoveTo(opener)
 			h.Advance(time.Second)
-			if release != "leaf" {
+			if release == "search" {
 				h.Press(h.MustFind("Search").Center(), 0)
 			}
 			leaf := h.MustFind("Find next").Center()
@@ -312,7 +312,7 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			h.SettleFrames(3)
 			if release != "leaf" {
 				if len(calls) != 0 {
-					t.Fatalf("search drag chose %v", calls)
+					t.Fatalf("canceled drag chose %v", calls)
 				}
 				return
 			}
