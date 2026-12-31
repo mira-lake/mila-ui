@@ -328,3 +328,18 @@ func checkTranslationReadingsAfterBlur(t *testing.T, tt *ui.Tester) {
 		t.Fatalf("readings did not return to the action row: %v, %v", result.Bounds, copyAt)
 	}
 }
+
+func TestTranslationReplyCopyTabOrder(t *testing.T) {
+	var d speechBubbleTranslationDemo
+	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{})
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	copyBox := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy"))
+	tt.ClickAt(copyBox.Center())
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if !tt.Focused(roundMetricsCopy("en", "ActionFork")) {
+		t.Fatal("Tab after copying the reply skipped the adjacent fork button")
+	}
+}
