@@ -54,12 +54,13 @@ shortcuts on either side. Enter activates the focused toolbar button inside
 native lists. Escape from a focused field or button in a default tool panel
 closes that panel and returns focus to its editor side.
 Find counts omit folded lines until Replace All expands the context and replaces matches in the new text within the search scope.
+The close button follows the previous and next match buttons.
 An open find bar follows changes to New's editing permission and closes the
 replacement row on return to read-only mode. Only a growing find strip can
 adjust scrolling to keep a previously visible match in view. Empty comparisons
 leave room for find and go-to-line controls, using the configured viewport
 height as a minimum when both buffers are empty and `FitContent` is enabled.
-Hidden owners keep native find state without displaying a floating panel.
+Hidden owners keep native find state without displaying the controls.
 Configure custom native part renderers on the state before mounting. The
 viewer tracks panel visibility and delegates rendering to supplied callbacks.
 The comparison titles form a single caption; they do not pretend the draggable

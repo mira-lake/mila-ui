@@ -29,7 +29,7 @@ type Options struct {
 	Title prop.Text
 	// Label sets the accessible name for the editor input.
 	Label prop.Text
-	// Height sets the input viewport height in DIPs when positive (320 by default).
+	// Height sizes the code viewport including the default find strip (320 DIPs by default).
 	Height float32
 
 	// Style selects the syntax color scheme for the editor surface.
@@ -84,8 +84,6 @@ type view struct {
 	owner           owner
 	generation      uint64
 	find            *editor.FindBar
-	findRequested   bool
-	findScroll      float64
 	resetScope      bool
 	line            *editor.GoToLineBar
 	numbers         editor.LineNumbers
@@ -196,9 +194,10 @@ func (v *view) save() {
 // Focus, Ref, Disabled, and command routing. Keep one non-nil State per mounted
 // view. Different states can share a Buffer. Use ui.DynamicOn for a change of
 // State. A nil Buffer is initialized once. The editor never writes a file or
-// marks it saved. Height sizes only the input. Host renderers take precedence
-// over the default find and line panels. Set renderers before mounting. The
-// panel bindings and default font family live until unmount. Explicit host
+// marks it saved. The default find strip leaves at least one row of code visible.
+// Host renderers take precedence over the default find and line panels.
+// Set renderers before mounting.
+// The panel bindings and default font family live until unmount. Explicit host
 // changes survive cleanup. Call State.Refresh after programmatic caret moves.
 func CodeEditor(st *editor.State, o Options) ui.Element {
 	if st == nil {
@@ -261,8 +260,6 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 
 func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	st := v.st
-	dock := ui.NewSignal(findDock{}).OwnedWrite()
-	v.installRenderers(frame, dock)
 	a := app.Peek()
 	st.Theme = a.syntax
 	st.ReadOnly = ui.Untrack(func() bool { return v.readOnly() })
@@ -275,20 +272,16 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 320
 	}
-	readers.Untrack(func() {
-		v.input = editor.View(st)
+	body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+	body.Children(func() {
+		slot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0)).Disabled(v.inputDisabled.Get)
+		v.installRenderers(slot)
+		readers.Untrack(func() { v.input = editor.View(st) })
+		v.input.Direction(ui.LeftToRight).Label(func() string { return v.label() }).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
+		layout := &codeViewport{view: v, slot: slot, height: height}
+		body.Placer(layout)
+		ui.AfterFrame(func() { layout.scroll = st.ScrollY() })
 	})
-	v.input.
-		Direction(ui.LeftToRight).
-		Label(func() string { return v.label() }).
-		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.Dynamic(func() s.Attr {
-			if space := dock.Get(); space.inset > 0 {
-				// Keep at least one row during a resize, before the panel
-				// can return to the top and release the entire inset.
-				return s.Of(s.PaddingBottom(space.inset), s.MinHeight(space.inset+space.row))
-			}
-			return s.Of()
-		}))
 	v.bindAvailability(frame)
 
 	lastBuffer := st.Buffer

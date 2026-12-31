@@ -63,6 +63,13 @@ as its predecessor. Ordinary typing needs no extra notification. Call
 `State.Refresh()` after moving the caret programmatically with `Select` or
 `GoTo` so the status line follows the new location.
 
+The default find strip spans the editor above the code, directly below the
+header if present. The replacement field aligns with the query on a second
+row. Controls wrap as space narrows. The strip shares the body height with
+the code and leaves at least one code row visible. At the start of the file
+it moves the first line down. Farther down, scrolling compensates for the
+strip height where possible. Find again selects the current query.
+
 The toolbar's find, replace and go-to-line buttons close their panel on a second
 click. Switching tools closes the previous panel. Escape and panel close buttons
 remain native. Button emphasis follows the actual native panel, including panels

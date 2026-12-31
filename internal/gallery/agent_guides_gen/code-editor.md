@@ -38,7 +38,7 @@ Editable source with native find and replace, navigation, multiple carets, foldi
 
 ## Layout & Sizing
 
-- The editor fills its parent width. `codeeditor.Options.Height` defaults to 320 DIP for the body (chain native `Element.Style` with a reactive height attribute when resizing dynamically). Use `HideHeader`, `HideStatus` and `Frameless` inside existing chrome.
+- The editor fills its parent width. `codeeditor.Options.Height` defaults to 320 DIP for the body (chain native `Element.Style` with a reactive height attribute when resizing dynamically). The default find strip and optional replacement row share this height with the code, leaving at least one code row visible. Use `HideHeader`, `HideStatus` and `Frameless` inside existing chrome.
 
 ## Related & Next Hop
 

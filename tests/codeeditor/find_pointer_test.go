@@ -45,41 +45,33 @@ func TestReplaceCurrentKeepsPointerTarget(t *testing.T) {
 	}
 }
 
-func TestFindRevealsMatchAfterTab(t *testing.T) {
-	h, _ := findPointerEditor(t, hitPair)
-	p := toolPoint(t, h, "Next match")
-	h.ClickAt(p)
-	h.Key(0, ui.KeyTab)
-	h.MoveTo(ui.Point{X: 100, Y: 240})
-	h.Frame()
-	if h.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Contains(p) {
-		t.Fatal("Tab stranded the match behind Find")
-	}
-}
-
-func TestFindRevealsMatchOutsideEditor(t *testing.T) {
-	for _, x := range []float32{800, 1010} {
-		h, _ := findPointerEditor(t, hitPair)
-		p := toolPoint(t, h, "Next match")
-		h.ClickAt(p)
-		h.MoveTo(ui.Point{X: x, Y: p.Y})
-		h.Frame()
-		if h.MustAccessByRole(ui.RoleGroup, "Find").Bounds.Contains(p) {
-			t.Fatalf("leaving at x=%g stranded the match behind Find", x)
-		}
-	}
-}
-
 func TestFindPointerSequence(t *testing.T) {
 	rng := rand.New(rand.NewPCG(47, 92))
 	h, st := findPointerEditor(t, strings.Repeat(hitPair+"\n"+strings.Repeat(" ", 50)+"tag\nfirst HIT\n", 14))
-	panel := func() ui.Rect { return h.MustAccessByRole(ui.RoleGroup, "Find").Bounds }
-	code := h.MustAccessByRole(ui.RoleTextField, "Source").Bounds
-	body := ui.Point{X: code.X + 92, Y: code.Y + 8}
-	outside := ui.Point{X: 810, Y: body.Y}
-	at := body
+	panel := func() ui.Rect { return h.MustAccessByRole(ui.RoleGroup, "Find in code").Bounds }
+	code := func() ui.Rect { return h.MustAccessByRole(ui.RoleTextField, "Source").Bounds }
 	for i := range 2100 {
-		action := rng.IntN(17)
+		action := rng.IntN(14)
+		body := ui.Point{X: code().X + 92, Y: code().Y + 8}
+		offset := st.ScrollY()
+		top := code().Y
+		row, _ := st.Rect(st.Selection().Start())
+		checkScroll := func() {
+			t.Helper()
+			c := code()
+			want := max(0, offset+float64(c.Y-top))
+			if offset == 0 {
+				want = 0
+			}
+			// Keep a visible selection in view if the new strip takes its row.
+			if !st.Selection().Empty() && row.Y >= 0 && row.Y+top < c.Y {
+				want = min(want, offset+float64(row.Y))
+			}
+			if got := st.ScrollY(); got != want {
+				t.Fatalf("step %d action %d: top %g -> %g, row %v, scroll %g -> %g, want %g", i, action, top, c.Y, row, offset, got, want)
+			}
+		}
+		var at ui.Point
 		click := func(label string, touch bool) {
 			t.Helper()
 			button, ok := h.AccessNamed(label)
@@ -129,50 +121,46 @@ func TestFindPointerSequence(t *testing.T) {
 			h.Key(ui.Cmd, ui.KeyA)
 			h.Type([]string{"hit", "tag", "HIT", "first"}[rng.IntN(4)])
 		case 10:
-			at = panel().Center()
-			h.MoveTo(at)
-		case 11:
-			at = body
-			h.MoveTo(at)
-		case 12:
-			at = outside
-			h.MoveTo(at)
-		case 13:
-			before := panel()
-			at = ui.Point{X: 180, Y: 12}
-			h.Press(at, 0)
-			h.MoveTo(outside)
+			// Reopen with an empty query, so only the strip can move the page.
+			h.MustFocus("Find text")
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Key(0, ui.KeyBackspace)
+			h.Key(0, ui.KeyEscape)
 			h.Frame()
-			if panel() != before {
-				t.Fatalf("step %d moved during press", i)
-			}
-			h.Release(outside)
-			at = outside
-		case 14:
+			checkScroll()
+			offset, top = st.ScrollY(), code().Y
+			row, _ = st.Rect(st.Selection().Start())
+			h.Key(ui.Cmd, ui.KeyF)
+		case 11:
 			line := int(st.ScrollY()/st.LineTop(1)) + 1 + rng.IntN(5)
 			line = min(line, st.Buffer.LineCount()-2)
-			at = ui.Point{X: body.X, Y: code.Y + float32(st.LineTop(line)-st.ScrollY()) + 8}
+			at = ui.Point{X: body.X, Y: code().Y + float32(st.LineTop(line)-st.ScrollY()) + 8}
 			h.ClickAt(at)
 			if got := st.CursorPos().Line; got != line {
 				t.Fatalf("step %d clicked %d, caret %d", i, line, got)
 			}
-		case 15:
+		case 12:
 			click("Next match", true)
-		case 16:
+		case 13:
 			at = body
 			h.Scroll(at, 0, float32(rng.IntN(9)-4)*20)
 		}
 		h.Frame()
 		h.Frame()
-		b := panel()
-		if count, _ := st.FindMatches(); b.Contains(at) || count == 0 || st.Selection().Empty() {
-			continue
+		c, b := code(), panel()
+		if b.Y+b.H != c.Y || c.H < float32(st.ViewportHeight()) {
+			t.Fatalf("step %d action %d: strip %v, code %v", i, action, b, c)
 		}
-		a, _ := st.Rect(st.Selection().Start())
-		z, _ := st.Rect(st.Selection().End())
-		hit := ui.Rect{X: code.X + a.X, Y: code.Y + a.Y, W: z.X - a.X, H: a.H}
-		if !hit.Intersect(b).Empty() {
-			t.Fatalf("step %d action %d pointer %v match %v at %v behind %v", i, action, at, st.Selection(), hit, b)
+		if action == 3 || action == 10 {
+			checkScroll()
+		}
+		if action == 0 || action == 1 || action == 5 || action == 6 || action == 12 {
+			if count, _ := st.FindMatches(); count > 0 && !st.Selection().Empty() {
+				r, _ := st.Rect(st.Selection().Start())
+				if r.Y < 0 || r.Y+r.H > c.H {
+					t.Fatalf("step %d action %d: match %v outside %v", i, action, r, c)
+				}
+			}
 		}
 	}
 }

@@ -198,7 +198,7 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 	tt.SetClipboard("untouched")
 	pt := toolPoint(t, tt, label)
 	tt.Press(pt, 0)
-	if input.FocusWithin() != focus {
+	if (input.FocusWithin() || tt.Focused("Replacement text")) != focus {
 		t.Fatal("unexpected press focus")
 	}
 	hidden.Set(true)
@@ -208,7 +208,7 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 	tt.Release(pt)
 	hidden.Set(false)
 	tt.Frame()
-	if input.FocusWithin() || !focus && !outside.Focused() {
+	if input.FocusWithin() || tt.Focused("Replacement text") || !focus && !outside.Focused() {
 		t.Fatal("showing the editor moved focus")
 	}
 	_, open := tt.AccessByRole(ui.RoleDialog, "Go to line")

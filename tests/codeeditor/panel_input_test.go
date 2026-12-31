@@ -29,23 +29,19 @@ func TestFindPanelWhitespace(t *testing.T) {
 		}
 		return a.Bounds
 	}
-	panel := bounds(ui.RoleGroup, "Find")
+	panel := bounds(ui.RoleGroup, "Find in code")
 	query := bounds(ui.RoleTextField, "Find text")
-	replace := bounds(ui.RoleTextField, "Replacement text")
 	action := bounds(ui.RoleButton, "Replace all")
-	outsideX := panel.X - 20
-	if outsideX < 10 {
-		outsideX = panel.X + panel.W + 20
-	}
+	outside := bounds(ui.RoleTextField, "Source").Center()
 	for _, point := range []struct {
 		name string
 		x, y float32
 	}{
 		{"padding", panel.X + 3, query.Y + query.H/2},
 		{"row gap", query.X + query.W/2, query.Y + query.H + 2},
-		{"action row", replace.X + replace.W - 8, action.Y + action.H/2},
+		{"action row", panel.X + panel.W - 4, action.Y + action.H/2},
 	} {
-		tt.ClickAt(ui.Point{X: outsideX, Y: point.y})
+		tt.ClickAt(outside)
 		tt.Key(0, ui.KeyHome)
 		before := state.Selection()
 		tt.ClickAt(ui.Point{X: point.x, Y: point.y})
@@ -64,10 +60,10 @@ func TestFindPanelWhitespace(t *testing.T) {
 	if n, _ := state.FindMatches(); n != 16 {
 		t.Fatalf("query after Tab found %d matches", n)
 	}
-	tt.ClickAt(ui.Point{X: outsideX, Y: replace.Y + replace.H/2})
+	tt.ClickAt(outside)
 	tt.Type("outside")
 	if !strings.Contains(state.Buffer.String(), "outside") {
-		t.Fatal("click beside the open panel did not allow editing")
+		t.Fatal("click below the open panel did not allow editing")
 	}
 }
 
@@ -121,7 +117,7 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	tt.Type("alpha")
 	clickInlineReplaceToggle := func() {
 		t.Helper()
-		panel, ok := tt.AccessByRole(ui.RoleGroup, "Find")
+		panel, ok := tt.AccessByRole(ui.RoleGroup, "Find in code")
 		if !ok {
 			t.Fatal("missing Find panel")
 		}

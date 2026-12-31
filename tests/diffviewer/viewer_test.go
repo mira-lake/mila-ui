@@ -354,7 +354,12 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 			if !ok || !a.Focused {
 				t.Fatalf("tool did not focus input: %+v", a)
 			}
-			tt.Key(0, ui.KeyTab)
+			for range 8 {
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused(tool.close) {
+					break
+				}
+			}
 			closeButton, ok := tt.AccessByRole(ui.RoleButton, tool.close)
 			if !ok || !closeButton.Focused {
 				t.Fatal("did not tab to close button")

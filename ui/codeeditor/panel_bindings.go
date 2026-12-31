@@ -1,14 +1,12 @@
 package codeeditor
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // A dynamic mount can take over a State before the old mount cleans up.
@@ -33,11 +31,7 @@ func (v *view) resetFindScope() {
 	}
 }
 
-type findDock struct {
-	inset, row float32
-}
-
-func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
+func (v *view) installRenderers(slot ui.Element) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
@@ -47,8 +41,6 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 		codechrome.ReleaseDetachedMark(st)
 	}
 	mounted[st] = v
-	size := frame.Size()
-	width := ui.NewMemo(func() float32 { return size.Get().Width })
 	// A late IME commit follows focus on some platforms. Do not transfer
 	// a composing panel field to an input in another document.
 	track := func(field *ui.TextInputElement) {
@@ -90,34 +82,34 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 			find(bar, f)
 			return
 		}
-		// Permission changes leave the query and its edit history intact.
-		var (
-			lastBuf    *editor.Buffer
-			keyGen     uint64
-			query      *ui.TextInputElement
-			restore    bool
-			start, end int
-		)
-		ui.OnCleanup(func() { lastBuf = nil })
-		mount.KeyedUint64(func() uint64 {
-			buf := v.source().buffer
-			if buf != lastBuf {
-				restore = v.panelMark == nil && query != nil && query.Valid() && ui.Untrack(bar.FocusWithin)
-				if restore {
-					start, end = query.TextSelection()
+		bar.Hidden(true).AccessHidden(true).IgnoreInput(true).PassThrough(true)
+	}
+	if find == nil {
+		slot.Children(func() {
+			mount.Keyed(func() *editor.FindBar { v.changed.Get(); return v.find }, func(f *editor.FindBar) {
+				if f == nil {
+					return
 				}
-				lastBuf = buf
-				keyGen++
-			}
-			return keyGen
-		}, func(uint64) {
-			var panel ui.Element
-			query, panel = panels.EditorFindBar(bar, f, width, func() { v.findRequested = true })
-			if restore {
-				query.SetTextSelection(start, end)
-				v.restoreLostFocus(query.Element)
-			}
-			v.revealFindMatch(bar, panel, f, dock)
+				// Permission changes leave the query and its edit history intact.
+				var (
+					query      *ui.TextInputElement
+					restore    bool
+					start, end int
+				)
+				mount.Keyed(func() *editor.Buffer {
+					restore = v.panelMark == nil && query != nil && query.Valid() && ui.Untrack(slot.FocusWithin)
+					if restore {
+						start, end = query.TextSelection()
+					}
+					return v.source().buffer
+				}, func(*editor.Buffer) {
+					query = panels.DockedFindBar(f, v.o.Controls || !v.o.HideHeader)
+					if restore {
+						query.SetTextSelection(start, end)
+						v.restoreLostFocus(query.Element)
+					}
+				})
+			})
 		})
 	}
 	st.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
@@ -199,150 +191,45 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 	ui.OnCleanup(v.release)
 }
 
-// Check the selection after native reveal and layout. Manual scrolling and
-// pointer activity in a field must not bring a previous match back into view.
-func (v *view) revealFindMatch(bar, surface ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
-	reset := func() {
-		if dock.Peek().inset > 0 {
-			dock.Set(findDock{})
-			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd))
-		}
-	}
-	ui.OnCleanup(func() {
-		v.findRequested = false
-		reset()
-	})
-	type placement struct {
-		panel         ui.Rect
-		height        float32
-		query, status string
-	}
-	var last placement
-	// A release outside the editor still ends a press. Touch clears hover
-	// on release, so keep the cause of this frame separate from hover.
-	var pressed, pointer, inside bool
-	hover := func(in bool) {
-		inside = in
-		if !in {
-			v.findScroll = -1
-			v.input.Relayout()
-		}
-	}
-	surface.OnHover(hover)
-	window := v.c.Root()
-	mount.ObserveInput(window, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			pressed = true
-		case ui.InputPointerUp:
-			pressed = false
-			x, y := window.LocalToWindow(ev.X, ev.Y)
-			pointer = surface.Bounds().Contains(ui.Point{X: x, Y: y})
-			hover(pointer)
-		}
-	})
-	ui.AfterFrame(func() {
-		if mounted[v.st] != v || !bar.Valid() || !v.input.Valid() {
-			return
-		}
-		requested, clicked := v.findRequested, pointer
-		v.findRequested, pointer = false, false
-		if v.st.FitContent {
-			reset()
-			last = placement{}
-			return
-		}
-		view, panel := v.input.LayoutBounds(), bar.LayoutBounds()
-		panel.X -= view.X
-		panel.Y -= view.Y
-		space := dock.Peek()
-		docked := space.inset > 0
-		if docked {
-			panel.Y -= float32(v.st.ViewportHeight())
-		}
-		next := placement{panel, view.H, f.Query().Peek(), f.Status().Peek()}
-		resized := panel != last.panel || view.H != last.height
-		// Keyboard navigation can try the top again. A pointer action
-		// must keep the entire row under the pointer.
-		if docked && !clicked && (next.query != last.query && !requested || requested && !resized) {
-			reset()
-			docked = false
-			space = findDock{}
-		}
-		manual := !requested && next == last
-		if manual && (pressed || inside || v.findScroll == v.st.ScrollY()) || docked && !resized {
-			return
-		}
-		if !docked && !requested && !manual && !bar.FocusWithin() && !clicked {
-			return
-		}
-		last, v.findScroll = next, v.st.ScrollY()
-		sel := v.st.Selection()
-		start, ok := v.st.Rect(sel.Start())
-		reserve := panel.H + 2*panel.Y
-		if !ok || reserve+start.H >= view.H {
-			reset()
-			return
-		}
-		if !docked {
-			if n, _ := f.Matches(); n == 0 || !matchUnderPanel(v.st, sel, start, panel) {
-				return
-			}
-			// Never undo a user's scroll to reveal a stationary match.
-			if y := v.findScroll - float64(reserve-start.Y); y >= 0 && !manual {
-				v.st.SetScrollY(y)
-				return
-			}
-			if clicked {
-				return
-			}
-			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
-		}
-		// A docked panel expands downward. Keep its controls at the same
-		// height when the replacement row opens or closes.
-		full := reserve + theme.ControlHeightSmall + theme.ControlHeightCompact + 2*theme.SpaceMicro
-		if f.CanReplace() && !f.Replacing().Peek() && full+start.H < view.H {
-			reserve = full
-		}
-		changed := space.inset != reserve
-		space.inset, space.row = reserve, start.H
-		dock.Set(space)
-		if delta := start.Y + start.H - (view.H - reserve); delta > 0 && (requested || bar.FocusWithin()) {
-			if changed {
-				// The shorter viewport has new scroll limits after layout.
-				last = placement{}
-				v.findRequested = true
-			} else {
-				v.st.SetScrollY(v.st.ScrollY() + float64(delta))
-			}
-		}
-	})
+// codeViewport shares the height requested on the native input between
+// two siblings. The editor still receives pointer positions from its own origin.
+type codeViewport struct {
+	*view
+	slot          ui.Element
+	height, inset float32
+	scroll        float64
 }
 
-// Use only the first selected row. A wrapped row may stop well short of
-// the panel, so ask the editor for a text position inside their overlap.
-func matchUnderPanel(st *editor.State, sel editor.Selection, start, panel ui.Rect) bool {
-	if sel.Empty() || start.Y >= panel.Y+panel.H || start.Y+start.H <= panel.Y {
-		return false
+// ContentSize reports the combined height of the strip and the code.
+func (p *codeViewport) ContentSize() (float32, float32) { return 0, p.height }
+
+// Place keeps visible lines anchored as the strip opens, wraps or closes.
+func (p *codeViewport) Place(w, _ float32) {
+	_, strip := p.slot.MeasureWithin(w, 1e30)
+	_, total := p.input.MeasureWithin(w, 1e30)
+	p.slot.Place(0, 0, w, strip)
+	row, _ := p.st.Rect(p.st.Selection().Start())
+	body := max(total-strip, row.H)
+	p.input.Place(0, strip, w, body)
+	p.height = body + strip
+	if strip == p.inset || p.st.FitContent {
+		return
 	}
-	text := st.Buffer.Snapshot()
-	stop := min(sel.End(), text.LineEnd(text.LineOf(sel.Start())))
-	if stop <= sel.Start() {
-		return false
+	delta := float64(strip - p.inset)
+	p.inset = strip
+	// At the start of the document the first line follows the strip.
+	target := p.scroll
+	if target > 0 {
+		target = max(0, target+delta)
 	}
-	end, ok := st.Rect(stop)
-	if ok && end.Y != start.Y {
-		if !start.Intersect(panel).Empty() {
-			return true
+	if delta > 0 && !p.st.Selection().Empty() {
+		r, ok := p.st.Rect(p.st.Selection().Start())
+		y := p.st.ScrollY() + float64(r.Y)
+		if ok && y >= p.scroll && y < p.scroll+float64(body)+delta {
+			target = min(target, y)
 		}
-		off, over := st.OffsetAt(ui.Point{X: panel.X + panel.W/2, Y: start.Y + start.H/2})
-		if !over || off <= sel.Start() || off > stop {
-			return false
-		}
-		end, ok = st.Rect(off)
 	}
-	left, right := min(start.X, end.X), max(start.X, end.X)
-	return ok && start.Y == end.Y && right > left && right > panel.X && left < panel.X+panel.W
+	p.st.SetScrollY(target)
 }
 
 // Buttons check the generation at press and release. A host revision
@@ -384,13 +271,6 @@ func (v *view) bindInput(root ui.Element) {
 				v.endComposition(false)
 			}
 			v.clearMarkSnapshot()
-		}
-	})
-	// The first mouse move after a tap enters the editor without a panel leave.
-	root.OnHover(func(in bool) {
-		if in && v.find != nil {
-			v.findScroll = -1
-			v.input.Relayout()
 		}
 	})
 	var pending bool
@@ -469,25 +349,6 @@ func (v *view) restorePanelKeys() {
 	}
 }
 
-var defaultBindings = editor.DefaultBindings()
-
-// From the document, a single key can reselect the same match without a
-// status change. Observe the host's bindings before the platform defaults.
-func findKey(bindings []editor.Binding, k ui.KeyEvent) bool {
-	for _, list := range [][]editor.Binding{bindings, defaultBindings} {
-		for _, b := range list {
-			if b.Mods == k.Mods && b.Key == k.Key {
-				switch b.Command {
-				case editor.Find, editor.FindReplace, editor.FindNext, editor.FindPrevious:
-					return b.ThenKey == 0
-				}
-				return false
-			}
-		}
-	}
-	return false
-}
-
 // Unclaimed panel keys bubble through the native input. Its handler reads
 // Bindings after OnKey, so mask just the incoming key, including any chord
 // prefix. The window can still route shortcuts, move focus and activate
@@ -499,9 +360,6 @@ func (v *view) bindPanelKeys() {
 	v.input.OnKey(func(k ui.KeyEvent) bool {
 		if v.input.Focused() {
 			v.restorePanelKeys()
-			if v.find != nil && findKey(st.Bindings, k) {
-				v.findRequested = true
-			}
 			return false
 		}
 		if !masked() {

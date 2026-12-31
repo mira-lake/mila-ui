@@ -237,19 +237,28 @@ func TestDiffViewerFindBarAboveNoteDivider(t *testing.T) {
 	tt.SetLocale("en")
 	focusNativeCode(t, tt, "New text")
 	tt.Key(ui.Cmd, ui.KeyF)
+	toggle, _ := tt.AccessNamed("Match case")
+	at := toggle.Bounds.Center()
 	close := buttonCenter(t, tt, "Close find")
+	if next := buttonCenter(t, tt, "Next match"); next.X >= close.X || next.Y != close.Y {
+		t.Fatalf("Close %v must follow Next %v", close, next)
+	}
 	left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
 	right, _ := tt.AccessByRole(ui.RoleTextField, "New text")
-	d.SplitPercent = (close.X - left.Bounds.X - .5) * 100 / (left.Bounds.W + right.Bounds.W)
+	d.SplitPercent = (at.X - left.Bounds.X - .5) * 100 / (left.Bounds.W + right.Bounds.W)
 	rev.Set(1)
 	tt.Frame()
 	left, _ = tt.AccessByRole(ui.RoleTextField, "Old text")
-	if edge := left.Bounds.X + left.Bounds.W; close.X < edge-2 || close.X > edge+2 {
-		t.Fatalf("divider %v not behind close button %v, left %v, right %v, new close %v", edge, close, left.Bounds, right.Bounds, buttonCenter(t, tt, "Close find"))
+	if edge := left.Bounds.X + left.Bounds.W; at.X < edge-2 || at.X > edge+2 {
+		t.Fatalf("divider %v not behind toggle %v", edge, at)
+	}
+	tt.ClickAt(at)
+	if after, _ := tt.AccessNamed("Match case"); after.Checked == toggle.Checked {
+		t.Fatal("divider took press on toggle")
 	}
 	tt.ClickAt(close)
 	if d.BarOpen() {
-		t.Fatal("divider took press on close")
+		t.Fatal("close did not dismiss Find")
 	}
 }
 
