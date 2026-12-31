@@ -36,6 +36,9 @@ func (r *questionReplay) detail(q *recordedQuestion, prompts []questionPrompt, e
 					a = q.historicalAnswer(p)
 				}
 				group := ui.Column().Key(p.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8))
+				if r.phase == questionSkipped {
+					entry.Bind(group.TabStop(false).Label(p.text))
+				}
 				if i > 0 {
 					group.Style(s.Padding(10, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border.Alpha(.44)))
 				}

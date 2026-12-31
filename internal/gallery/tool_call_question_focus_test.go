@@ -247,6 +247,26 @@ func TestToolCallQuestionExternalFocus(t *testing.T) {
 	check()
 }
 
+func TestToolCallQuestionSkipKeepsFocus(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	var d toolCallQuestionStoryDemo
+	tt := interactiveQuestions(t, &d)
+	mustClick(t, tt, questionLabel("callQuestionStorySkipOpt1"))
+	for range 3 {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(questionLabel("callAskSkip")) {
+		t.Fatal("missing skip button focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
+	if d.qParkSkip.phase != questionSkipped || !questionHeader(t, tt, "callQuestionStoryQueueTopic").Focused {
+		t.Fatal("Tab after skipping did not reach the next question")
+	}
+}
+
 func TestToolCallQuestionDoubleClick(t *testing.T) {
 	if !withGalleryTypeface(t) {
 		return
