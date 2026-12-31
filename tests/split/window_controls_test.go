@@ -402,3 +402,29 @@ func TestWindowControlsCloseUnmountsOnce(t *testing.T) {
 		t.Fatalf("after Close: visible=%t calls=%d timers=%d animating=%t frame=%t", ok, calls, h.Timers(), h.Animating(), h.FrameRequested())
 	}
 }
+
+func TestWindowControlsFocusFitsClippedTitleBar(t *testing.T) {
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
+			split.WindowControls(split.WindowControlsOptions{
+				OnMinimize: func() {}, OnToggleMaximize: func() {}, OnClose: func() {},
+			})
+		})
+	}, testkit.WithSize(260, 80), testkit.WithMode(theme.AppearanceLight))
+	for _, name := range []string{"最小化", "最大化", "关闭"} {
+		r := h.MustAccessByRole(ui.RoleButton, name).Bounds
+		h.MustFocus(name)
+		img := h.Image()
+		x, y := int(r.Center().X), int(r.Center().Y)
+		var edges [4]bool
+		for i := range 4 {
+			for j, pt := range [][2]int{{x, int(r.Y) + i}, {x, int(r.Y+r.H) - 1 - i}, {int(r.X) + i, y}, {int(r.X+r.W) - 1 - i, y}} {
+				p := img.RGBAAt(pt[0], pt[1])
+				edges[j] = edges[j] || int(p.B)-int(p.R) > 30
+			}
+		}
+		if edges != [4]bool{true, true, true, true} || h.MustAccessByRole(ui.RoleButton, name).Bounds != r {
+			t.Errorf("%s focus ring inside %v: top/bottom/left/right %v", name, r, edges)
+		}
+	}
+}

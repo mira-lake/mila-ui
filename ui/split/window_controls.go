@@ -153,7 +153,11 @@ func renderWindowCaptionButton(
 		btn.Disabled(disabledProp)
 	}
 
-	paintutil.BindFocusRing(btn, tokens, nil)
+	// The caption fills the clipped title bar up to the window edge.
+	ui.Effect(func() {
+		tok := tokens.Get()
+		tok.ConfigureFocusRing(btn, false).FocusRingOffset(-tok.Focus.Width)
+	})
 
 	if onClick != nil {
 		bindCaptionInput(c, btn, hidePress, disabledProp, onClick)
