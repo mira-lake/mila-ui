@@ -38,14 +38,14 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 		if pending || !v.live() || !d.Editable || !f.CanReplace() {
 			return
 		}
-		// Expanding a gap changes the set of matches. Never turn a failed
-		// search into a write by exposing text that the user hasn't seen.
-		if !v.newMatch(f, false) {
-			return
-		}
 		last := d.New.LineCount() - 1
 		if v.shownEnd(editor.DiffNew, 0, last, d.LineTop(editor.DiffNew, 0)) == last {
 			f.ReplaceAll()
+			return
+		}
+		// Expanding a gap changes the set of matches. Never turn a failed
+		// search into a write by exposing text that the user hasn't seen.
+		if !v.newMatch(f, false) {
 			return
 		}
 		pending = true

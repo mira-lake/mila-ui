@@ -56,7 +56,7 @@ func (pane *findPane) collect(v *viewer, side editor.DiffSide, buf *editor.Buffe
 // rank on the old side, which has no such restriction.
 func (v *viewer) newMatch(f *editor.FindBar, currentOnly bool) bool {
 	n, rank := f.Matches()
-	if rank < 0 || rank >= n || f.Invalid().Peek() {
+	if rank < 0 || rank >= n || f.Err() != nil {
 		return false
 	}
 	if !currentOnly {
