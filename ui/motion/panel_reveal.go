@@ -98,7 +98,9 @@ func buildOverlayPanelReveal(
 		layerAttrs := []s.Attr{s.Position(s.Absolute), s.MinWidth(0), s.MinHeight(0)}
 		layerAttrs = appendOverlayAnchorAttrs(layerAttrs, edge, o.Size)
 
-		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
+		// Claim blank space on the sliding layer only. The surrounding host
+		// stays transparent to input outside the panel.
+		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get).OnPointer(func(ui.PointerEvent) {})
 
 		ctrl.ApplyOverlayPose(layer)
 		ctrl.bindPanelLayer(layer)
