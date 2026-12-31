@@ -10392,6 +10392,7 @@ pkg x/todo
     field Title prop.Text
     field Loading prop.Bool
     field HideCount bool
+    field HideWhenEmpty bool
   type State struct
     field Open *ui.Signal[bool]
     method (*State) Dismiss()
