@@ -177,7 +177,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 			}
 		})
 		m.popupHeader(st, trigger, headerDesc, available)
-		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(true, available) })
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(panel, true, available) })
 		m.footer(true, available)
 	}, place)
 	return trigger

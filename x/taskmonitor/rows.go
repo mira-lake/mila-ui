@@ -72,6 +72,43 @@ type taskClick struct {
 	task   taskFingerprint
 }
 
+type taskClicks struct {
+	mount.RowClicks[taskClick]
+	holdOrder *ui.Signal[bool]
+	stopped   *ui.Signal[*taskActionTarget]
+	button    ui.Rect
+}
+
+func (g *taskClicks) watch(list, owner ui.Element, scroll *ui.ScrollState) {
+	g.holdOrder = ui.NewSignal(false)
+	g.stopped = ui.NewSignal[*taskActionTarget](nil)
+	release := func() {
+		g.holdOrder.Set(false)
+		g.stopped.Set(nil)
+	}
+	list.OnHover(func(in bool) {
+		if !in {
+			release()
+		}
+	})
+	ui.Watch(scroll.Y, func(_, _ float32) { release() })
+	mount.ObserveInput(owner, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown {
+			release()
+		}
+	})
+	// Hosts may remove a stopped task altogether. Keep replacement actions
+	// concealed until the pointer leaves the old button, even with slight jitter.
+	list.OnPointerMove(func(x, y float32) {
+		if g.stopped.Peek() != nil {
+			x, y = list.LocalToWindow(x, y)
+			if !g.button.Contains(ui.Point{X: x, Y: y}) {
+				g.stopped.Set(nil)
+			}
+		}
+	})
+}
+
 type rowData struct {
 	task   Task
 	target taskActionTarget
@@ -83,6 +120,7 @@ func (k taskRowKey) String() string {
 }
 
 type taskList struct {
+	held  bool
 	order []string
 	byKey map[string]int
 	rows  []*rowData
@@ -90,8 +128,10 @@ type taskList struct {
 
 // update keeps immutable row snapshots in host order. A host can publish
 // the same backing slice after an edit, so never compare against that slice.
-func (l *taskList) update(tasks []Task) bool {
-	if len(tasks) == len(l.rows) {
+func (l *taskList) update(tasks []Task, hold bool) bool {
+	restore := l.held && !hold
+	l.held = hold
+	if !restore && len(tasks) == len(l.rows) {
 		changed := false
 		for i, t := range tasks {
 			old := l.rows[i]
@@ -112,6 +152,7 @@ func (l *taskList) update(tasks []Task) bool {
 }
 
 func (l *taskList) rebuild(tasks []Task) {
+	previous, known := l.order, l.byKey
 	l.order = make([]string, 0, len(tasks))
 	l.byKey = make(map[string]int, len(tasks))
 	l.rows = make([]*rowData, len(tasks))
@@ -121,17 +162,46 @@ func (l *taskList) rebuild(tasks []Task) {
 		l.byKey[id] = i
 		l.rows[i] = &rowData{tasks[i], target}
 	})
+	if l.held {
+		// Preserve only the positions of surviving rows. New tasks still
+		// appear in priority order after them, with all task facts live.
+		order := make([]string, 0, len(tasks))
+		for _, k := range previous {
+			if _, ok := l.byKey[k]; ok {
+				order = append(order, k)
+			}
+		}
+		for _, k := range l.order {
+			if _, ok := known[k]; !ok {
+				order = append(order, k)
+			}
+		}
+		l.order = order
+	}
 }
 
-func (m *monitor) list(pop bool, available func() bool) {
+func (m *monitor) list(owner ui.Element, pop bool, available func() bool) {
 	list := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.NoShrink(true)).Role(ui.RoleList).Label(m.title.Get)
 	if pop {
 		list.Style(s.Padding(6, 8, 8, 8))
+	} else {
+		// The scrollbar hit area extends beyond its painted thumb.
+		list.Style(s.Dynamic(func() s.Attr {
+			if m.state.panelScroll.MaxY() > 0 {
+				return s.PaddingEnd(theme.SpaceTight)
+			}
+			return s.Attr{}
+		}))
 	}
 	list.Children(func() {
 		var data taskList
-		var clicks mount.RowClicks[taskClick]
-		version := readers.VersionMemo(func() bool { return data.update(m.tasks()) })
+		var clicks taskClicks
+		scroll := m.state.panelScroll
+		if pop {
+			scroll = m.state.scroll
+		}
+		clicks.watch(list, owner, scroll)
+		version := readers.VersionMemo(func() bool { return data.update(m.tasks(), clicks.holdOrder.Get()) })
 		order := readers.MemoFunc(func() []string { version.Get(); return data.order }, slices.Equal[[]string])
 		ui.Show(func() bool { return len(order.Get()) == 0 }, func() {
 			ui.Text(func() string { return m.emptyLabel() }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
@@ -149,7 +219,7 @@ func (m *monitor) list(pop bool, available func() bool) {
 	})
 }
 
-func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool, clicks *mount.RowClicks[taskClick]) {
+func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool, clicks *taskClicks) {
 	task := func() Task { return data.Get().task }
 	label := func() string {
 		t := task()
@@ -164,15 +234,22 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 		}
 		return s.Of(s.Radius(t.Radius.Control), s.Background(bg), s.Hover(s.Background(t.Surface.Hover)), s.Disabled(s.Background(s.Transparent)))
 	}))
-	hover := ui.NewSignal(false).OwnedWrite()
-	row.OnHover(hover.Set)
+	over := ui.NewSignal(false).OwnedWrite()
+	row.OnHover(over.Set)
+	hover := ui.NewMemo(func() bool {
+		if !over.Get() {
+			return false
+		}
+		stopped := clicks.stopped.Get()
+		return stopped == nil || *stopped == data.Get().target
+	})
 	row.Children(func() {
 		mount.KeyedInt(func() int { return int(task().Status) }, func(raw int) {
 			m.mark(TaskStatus(raw))
 			if !pop && TaskStatus(raw) == TaskFailed {
 				// Count only failures the panel actually shows. The watch owns
 				// its contribution until the row scrolls out or changes state.
-				visible := row.InView(ui.InViewOptions{Amount: .5})
+				visible := row.InView(ui.InViewOptions{Amount: .75})
 				ui.Watch(visible.Get, func(shown, _ bool) {
 					if shown {
 						n := m.visibleFailures
@@ -244,7 +321,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 	})
 }
 
-func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, clicks *mount.RowClicks[taskClick]) {
+func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, clicks *taskClicks) {
 	const fadeW = rowActionFade
 	rtl := rightToLeft(row)
 	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -270,7 +347,12 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(rowActionSize))
 				m.trackActionFocus(buttons[:], i, b, available)
+				// Scrolling with the keyboard can leave focus on a clipped button.
+				visible := b.InView(ui.InViewOptions{Amount: .5})
 				invoke := func() bool {
+					if !visible.Peek() {
+						return false
+					}
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if !ok {
 						return false
@@ -278,6 +360,11 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 					fn := a.callback(current, m.Options)
 					if fn == nil {
 						return false
+					}
+					if a == stopTask && !b.FocusVisible() {
+						clicks.button = b.Bounds()
+						clicks.stopped.Set(&target)
+						clicks.holdOrder.Set(true)
 					}
 					fn(current.ID)
 					return true
@@ -363,8 +450,12 @@ func (m *monitor) footer(pop bool, available func() bool) {
 	if m.OnClearFinished == nil {
 		return
 	}
+	// Keep the cleared footer in this popup so a bottom-anchored list
+	// cannot put the last row's Stop button under the pointer.
+	cleared := ui.NewSignal(false).OwnedWrite()
 	ui.Show(func() bool {
-		return m.counts.Get().finished > 0
+		n := m.counts.Get()
+		return n.finished > 0 || cleared.Get() && (n.running > 0 || !m.ProcessMode && n.waiting > 0)
 	}, func() {
 		footer := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
 		if pop {
@@ -374,12 +465,19 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		}
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
-			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
-			m.trackActionFocus(nil, 0, b, available)
-			m.click(b, available, func() {
-				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
-					m.OnClearFinished()
-				}
+			// Retire the focused action when only its disabled placeholder remains.
+			mount.KeyedBool(func() bool { return m.counts.Get().finished == 0 }, func(disabled bool) {
+				b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+				b.Disabled(disabled)
+				m.trackActionFocus(nil, 0, b, available)
+				m.click(b, available, func() {
+					if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
+						if pop {
+							cleared.Set(!b.FocusVisible())
+						}
+						m.OnClearFinished()
+					}
+				})
 			})
 		})
 	})

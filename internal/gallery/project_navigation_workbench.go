@@ -57,7 +57,10 @@ func (d *navWorkbenchDemo) peekSimulationActive() bool {
 
 func (d *navWorkbenchDemo) worktreesHidden() bool { d.Filter.Track(); return !d.Prefs.ShowWorktrees() }
 func (d *navWorkbenchDemo) runtimeHidden() bool   { d.Filter.Track(); return !d.Prefs.ShowRuntimeTag() }
-func (d *navWorkbenchDemo) hoverDisabled() bool   { d.Filter.Track(); return !d.Prefs.HoverEnabled() }
+func (d *navWorkbenchDemo) hoverDisabled() bool {
+	d.Filter.Track()
+	return !d.Prefs.HoverEnabled()
+}
 
 func (d *navWorkbenchDemo) watchArchives() {
 	ui.Watch(func() bool {

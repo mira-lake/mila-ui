@@ -8,6 +8,17 @@ import (
 
 const clipTolerance = 0.5
 
+func navigatesRows(k ui.KeyEvent) bool {
+	if k.Mods != 0 {
+		return false
+	}
+	switch k.Key {
+	case ui.KeyHome, ui.KeyEnd, ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
+		return true
+	}
+	return false
+}
+
 type outerViewport struct {
 	scrolled    bool
 	first, last int

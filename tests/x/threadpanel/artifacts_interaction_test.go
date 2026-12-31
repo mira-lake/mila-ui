@@ -633,3 +633,66 @@ func TestArtifactsPanelNoMatchCopyDistinctFromEmpty(t *testing.T) {
 		t.Fatalf("zh-Hans empty dataset missing 暂无产物: texts=%v", ett.Texts())
 	}
 }
+
+func TestArtifactsWideEnterFollowsArrowSelection(t *testing.T) {
+	data := sampleArtifactsData()
+	state := &threadpanel.ArtifactsState{}
+	opts := threadpanel.ArtifactsOptions{Width: 760}
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+	row, ok := tt.AccessByRole(ui.RoleListItem, "Verification report")
+	if !ok {
+		t.Fatal("missing artifact row")
+	}
+	// Click the title near the leading icon, not the blank part of the row.
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 44, Y: row.Bounds.Center().Y})
+	tt.Frame()
+	if state.SelectedID != "doc-1" {
+		t.Fatalf("title selected %q", state.SelectedID)
+	}
+	tt.Key(0, ui.KeyDown)
+	next := state.SelectedID
+	if next == "" || next == "doc-1" {
+		t.Fatalf("Down selected %q", next)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.SelectedID != next {
+		t.Fatalf("Enter changed selection from %q to %q", next, state.SelectedID)
+	}
+}
+
+func TestNarrowTitleNavigationOpensSelectedDetail(t *testing.T) {
+	check := func(t *testing.T, tt *ui.Tester, title string, selected, detail func() bool) {
+		t.Helper()
+		for range len(tt.AccessAll()) {
+			tt.Key(0, ui.KeyTab)
+			if b, ok := tt.AccessByRole(ui.RoleButton, title); ok && b.Focused {
+				break
+			}
+		}
+		if b, ok := tt.AccessByRole(ui.RoleButton, title); !ok || !b.Focused {
+			t.Fatalf("Tab did not focus %q", title)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !selected() || detail() {
+			t.Fatal("Down did not select the second row in the list")
+		}
+		tt.Key(0, ui.KeyEnter)
+		if !detail() || !selected() {
+			t.Fatal("Enter did not open the second row")
+		}
+	}
+	t.Run("artifacts", func(t *testing.T) {
+		state := &threadpanel.ArtifactsState{SelectedID: "doc-1"}
+		data := sampleArtifactsData()
+		tt := newArtifactsTester(t, state, &data, &threadpanel.ArtifactsOptions{Width: 360}, theme.AppearanceDark, 360, 680, "en")
+		check(t, tt, "Verification report", func() bool { return state.SelectedID == "data-1" }, func() bool { return state.DetailOpen })
+	})
+	t.Run("commits", func(t *testing.T) {
+		data := sampleGitData()
+		state := &threadpanel.GitState{SelectedSHA: data.Commits[0].SHA}
+		tt := newGitPanelTester(t, theme.AppearanceDark, "en", 360, 680, func() {
+			threadpanel.GitPanel(state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 360})
+		})
+		check(t, tt, data.Commits[0].Subject, func() bool { return state.SelectedSHA == data.Commits[1].SHA }, func() bool { return state.DetailOpen })
+	})
+}

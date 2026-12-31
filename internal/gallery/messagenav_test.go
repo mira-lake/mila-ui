@@ -359,3 +359,19 @@ func TestMessageNavStageHintsFollowLocale(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageNavChapterFollowsLocaleReflow(t *testing.T) {
+	d := &messageNavDemo{}
+	tt := newGalleryTester(t, func() { d.render(420, 1) }, 420, 800)
+	tt.SetLocale("en")
+	if err := tt.Click(galleryText("en", "messageNavChapter3")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	before := d.scroll.Y()
+	tt.SetLocale("zh-Hans")
+	tt.Advance(time.Second)
+	if d.active.Peek() != "chapter-3" || d.scroll.Y() == before {
+		t.Fatalf("after reflow active=%q offset=%g (was %g)", d.active.Peek(), d.scroll.Y(), before)
+	}
+}

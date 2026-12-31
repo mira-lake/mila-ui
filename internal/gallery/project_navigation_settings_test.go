@@ -937,3 +937,19 @@ func TestProjectNavigationSettingsThemesReducedMotionAndNoLeaks(t *testing.T) {
 		t.Fatalf("unmounted WorkspaceTree-02 left timers (%d) or requested idle frames (%v)", tt.Timers(), tt.FrameRequested())
 	}
 }
+
+func TestWorkspaceViewMenuLeavesHoverPreferencesEnabled(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/WorkspaceTree-02")
+	tt := newGalleryTester(t, s.View, 1280, 2200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "View and filter")
+	if !s.NavSettings.Form.Filter.ViewMenuOpen {
+		t.Fatal("preview view menu did not open")
+	}
+	if warm, ok := tt.AccessByRole(ui.RoleRadioGroup, navHoverCopy("en", "WarmLabel")); !ok || warm.Disabled {
+		t.Fatalf("hover delay controls missing or disabled with view menu open: %v", warm)
+	}
+}

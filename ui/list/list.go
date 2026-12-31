@@ -338,6 +338,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		}
 	})
 
+	var activeNative *ui.ListElement[string, string]
 	ui.Watch(selSig.Get, func(next, _ string) {
 		if !selWatchMounted {
 			selWatchMounted = true
@@ -347,6 +348,11 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 			return
 		}
 		if next != "" && o.OnSelect != nil && canActivate() {
+			// Type-ahead yields to window shortcuts. Follow only a native
+			// selection change, before the host can direct focus elsewhere.
+			if activeNative != nil && ui.Untrack(activeNative.Element.FocusWithin) && !ui.Untrack(activeNative.Element.Focused) {
+				activeNative.Element.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 			o.OnSelect(next)
 		}
 		hostSel := ui.Untrack(readSelectedID)
@@ -356,7 +362,6 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		}
 	})
 
-	var activeNative *ui.ListElement[string, string]
 	var nativeInView ui.Reader[bool]
 	var nativeSize ui.Reader[ui.Size]
 	shared := &rowSharedEnv{
@@ -366,6 +371,14 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		rtl:        mount.WatchRTL(c, root),
 		slotRev:    itemsRevSig.Get,
 		store:      store,
+		titleKey: func(k ui.KeyEvent) bool {
+			// Give navigation back to the list before the key bubbles to it.
+			// Its selection then owns Enter, even when the old title scrolls away.
+			if navigatesRows(k) && o.OnSelect != nil && canActivate() && activeNative != nil {
+				activeNative.Element.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			return false
+		},
 	}
 
 	canExpandFn := func() bool {
@@ -571,12 +584,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				// The native list only knows its mounted IDs. Resolve keyboard
 				// intent against the full sequence and follow an accepted selection.
 				native.Element.OnKey(func(k ui.KeyEvent) bool {
-					if !outer.scrolled || k.Mods != 0 || store.count == 0 {
-						return false
-					}
-					switch k.Key {
-					case ui.KeyHome, ui.KeyEnd, ui.KeyUp, ui.KeyDown, ui.KeyPageUp, ui.KeyPageDown:
-					default:
+					if !outer.scrolled || store.count == 0 || !navigatesRows(k) {
 						return false
 					}
 					// A child has already had its turn. Stop bubbled navigation

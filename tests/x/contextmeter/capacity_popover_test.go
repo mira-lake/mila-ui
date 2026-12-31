@@ -830,3 +830,29 @@ func TestCapacityFooterFromFirstFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestFoldedCapacityInspectionLeavesRoomForValues(t *testing.T) {
+	v := contextTestSnapshot()
+	v.Categories[0].Name = "Conversation history"
+	v.Categories = append(v.Categories, contextmeter.ContextCategory{
+		ID: "messages", Name: "Messages", Value: contextmeter.ContextAmount{Known: true, Amount: 364},
+	})
+	st := contextmeter.NewContextCapacityState(v)
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		contextmeter.ContextCapacity(st, contextmeter.ContextCapacityOptions{})
+	}, testkit.WithSize(512, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick(readTrigger)
+	track := h.MustAccessByRole(ui.RoleMeter, "").Bounds
+	h.MoveTo(ui.Point{X: track.X + 3, Y: track.Center().Y})
+	h.Advance(time.Second)
+	const text = "· ≈100 · 10.0%"
+	r, ok := h.Find(text)
+	tok := theme.ResolveOptions(theme.AppearanceOptions{}, false)
+	want := c.ShapeText(text, s.Of(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum")), 0).Width
+	if !ok || r.W+1 < want || r.X+r.W > track.X+track.W+1 {
+		t.Fatalf("inspection width %g, need %g for %q, texts=%v", r.W, want, text, h.Texts())
+	}
+}

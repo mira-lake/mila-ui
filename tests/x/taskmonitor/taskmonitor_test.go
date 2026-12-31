@@ -1298,3 +1298,22 @@ func TestPopoverCompactAboveRecomputesOnTriggerMove(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelKeepsFailureAlertUntilReadable(t *testing.T) {
+	var state taskmonitor.State
+	var tasks []taskmonitor.Task
+	for _, id := range []string{"A", "B", "C", "D", "E", "F"} {
+		tasks = append(tasks, taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning})
+	}
+	tasks = append(tasks, taskmonitor.Task{ID: "G", Title: "G", Status: taskmonitor.TaskFailed})
+	h := testkit.New(t, func() {
+		taskmonitor.Panel(&state, tasks, taskmonitor.Options{Title: prop.Str("Jobs"), CompactMaxHeight: 220})
+	}, testkit.WithSize(320, 580), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
+	header := h.MustAccessByRole(ui.RoleDisclosure, "Jobs")
+	if header.Description != "6 running · 7 total · 1 failed" {
+		t.Fatalf("partially clipped failure missing from %q", header.Description)
+	}
+}

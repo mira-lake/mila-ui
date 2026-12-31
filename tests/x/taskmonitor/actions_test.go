@@ -477,6 +477,13 @@ func TestStopDoesNotFollowNextTask(t *testing.T) {
 	tt.MoveTo(p)
 	tt.ClickAt(p)
 	tt.Advance(50 * time.Millisecond)
+	if next, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Lint"); !ok || next.Bounds.Contains(p) {
+		t.Fatal("the next stop moved under the stationary pointer")
+	}
+	// Leaving releases the order. A native repeat must still be guarded.
+	tt.MoveTo(ui.Point{})
+	tt.Frame()
+	tt.MoveTo(p)
 	if next, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Lint"); !ok || next.Bounds.Center() != p {
 		t.Fatalf("second target did not move under pointer: %v, %v", p, next.Bounds)
 	}
@@ -580,5 +587,190 @@ func TestTaskActionAfterPostedChange(t *testing.T) {
 				t.Fatalf("calls=%v", calls)
 			}
 		})
+	}
+}
+
+func TestStopReplacementRequiresPointerMovement(t *testing.T) {
+	h := taskActionHost{rawTasks: []taskmonitor.Task{
+		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true},
+	}}
+	var calls []string
+	h.OnStop = func(id string) {
+		calls = append(calls, id)
+		h.tasks.Set(h.rawTasks[1:])
+	}
+	tt := h.mount(t, taskSurfaces[0])
+	b, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Build")
+	if !ok {
+		t.Fatal("missing stop")
+	}
+	p := b.Bounds.Center()
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	tt.Advance(time.Second)
+	tt.ClickAt(p)
+	if !slices.Equal(calls, []string{"a"}) {
+		t.Fatalf("stopped %v", calls)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	if !slices.Equal(calls, []string{"a", "b"}) {
+		t.Fatalf("fresh click stopped %v", calls)
+	}
+}
+
+func TestPopoverClearKeepsFooter(t *testing.T) {
+	h := taskActionHost{rawTasks: []taskmonitor.Task{
+		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskCompleted},
+	}}
+	h.OnStop = func(string) {}
+	h.OnClearFinished = func() { h.tasks.Set(h.rawTasks[:1]) }
+	tt := h.mount(t, taskSurfaces[1])
+	if err := tt.Click("Clear finished"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Clear finished"); !ok || !b.Disabled {
+		t.Fatal("clear must leave its footer disabled until the popup closes")
+	}
+	if !tt.Focused("Close background tasks") {
+		t.Error("clear lost focus inside the popup")
+	}
+	// The scroll area can also take a Tab stop.
+	for range 2 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Stop task: Build") {
+			break
+		}
+		if tt.Focused("Jobs") {
+			t.Fatal("Tab escaped the popup")
+		}
+	}
+	if !tt.Focused("Stop task: Build") {
+		t.Error("Tab did not reach the remaining task")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if h.state.Open() || !tt.Focused("Jobs") {
+		t.Error("Escape did not return to the trigger")
+	}
+}
+
+func TestPopoverKeyboardCannotStopScrolledOutTask(t *testing.T) {
+	h := taskActionHost{}
+	for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+		h.rawTasks = append(h.rawTasks, taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning, CanStop: true})
+	}
+	var calls []string
+	h.OnStop = func(id string) { calls = append(calls, id) }
+	tt := h.mount(t, taskSurfaces[1])
+	if err := tt.Focus("Stop task: A"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyEnter)
+	if len(calls) != 0 {
+		t.Fatalf("stopped %v after scrolling", calls)
+	}
+}
+
+func TestStopButtonEdgeClearsPanelScrollbar(t *testing.T) {
+	h := taskActionHost{}
+	for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+		h.rawTasks = append(h.rawTasks, taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning, CanStop: true})
+	}
+	var stopped string
+	h.OnStop = func(id string) { stopped = id }
+	tt := h.mount(t, taskSurfaces[0])
+	b, ok := tt.AccessByRole(ui.RoleButton, "Stop task: B")
+	if !ok {
+		t.Fatal("missing second stop")
+	}
+	p := ui.Point{X: b.Bounds.X + b.Bounds.W - 1, Y: b.Bounds.Center().Y}
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	if stopped != "B" {
+		t.Fatalf("button edge stopped %q", stopped)
+	}
+}
+
+func TestStopKeepsRowsUnderPointer(t *testing.T) {
+	for _, other := range []taskmonitor.Task{
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskFailed, CanDismiss: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskUnknown, CanOpen: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true},
+	} {
+		h := taskActionHost{rawTasks: []taskmonitor.Task{
+			{ID: "a", Title: "Build", CanStop: true},
+			other,
+		}}
+		var calls []string
+		h.recordActions(&calls)
+		h.OnStop = func(id string) {
+			calls = append(calls, id)
+			h.rawTasks[0].Status = taskmonitor.TaskCanceled
+			h.tasks.Set(h.rawTasks)
+		}
+		tt := h.mount(t, taskSurfaces[0])
+		b, _ := tt.AccessByRole(ui.RoleButton, "Stop task: Build")
+		p := b.Bounds.Center()
+		tt.MoveTo(p)
+		tt.ClickAt(p)
+		tt.Advance(time.Second)
+		p.X++
+		tt.MoveTo(p)
+		tt.ClickAt(p)
+		if !slices.Equal(calls, []string{"a"}) {
+			t.Errorf("replacement status %v: calls=%v", other.Status, calls)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Build"); ok {
+			t.Fatal("stop still available after cancellation")
+		}
+		h.tasks.Set(append([]taskmonitor.Task{{ID: "c", Title: "New"}}, h.rawTasks...))
+		tt.Frame()
+		build, _ := tt.Find("Build")
+		lint, _ := tt.Find("Lint")
+		added, ok := tt.Find("New")
+		if !ok || !(build.Y < lint.Y && lint.Y < added.Y) {
+			t.Errorf("expected existing order then new task, got %v %v %v", build, lint, added)
+		}
+		tt.MoveTo(ui.Point{})
+		tt.Frame()
+		build, _ = tt.Find("Build")
+		added, _ = tt.Find("New")
+		if added.Y >= build.Y {
+			t.Fatal("leaving list did not restore priority order")
+		}
+	}
+}
+
+func TestStopAfterWheelUsesVisibleTask(t *testing.T) {
+	h := taskActionHost{}
+	for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+		h.rawTasks = append(h.rawTasks, taskmonitor.Task{ID: id, Title: id, CanStop: true})
+	}
+	var calls []string
+	h.OnStop = func(id string) {
+		calls = append(calls, id)
+		h.rawTasks[0].Status = taskmonitor.TaskCanceled
+		h.tasks.Set(h.rawTasks)
+	}
+	tt := h.mount(t, taskSurfaces[0])
+	b, _ := tt.AccessByRole(ui.RoleButton, "Stop task: A")
+	p := b.Bounds.Center()
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	tt.Advance(time.Second)
+	tt.Scroll(p, 0, 102)
+	tt.Advance(time.Second)
+	if e, ok := tt.AccessByRole(ui.RoleButton, "Stop task: E"); !ok || !e.Bounds.Contains(p) {
+		t.Fatalf("expected E under %v after scrolling, got %v", p, e.Bounds)
+	}
+	tt.ClickAt(p)
+	if !slices.Equal(calls, []string{"A", "E"}) {
+		t.Fatalf("stopped %v", calls)
 	}
 }

@@ -99,6 +99,7 @@ type rowSharedEnv struct {
 	rtl        ui.Reader[bool]
 	slotRev    func() uint64
 	store      *listStore
+	titleKey   func(ui.KeyEvent) bool
 }
 
 // Row builds a 28-DIP information row. The title has priority over auxiliary
@@ -676,6 +677,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					return !hostDisNow() && !readers.UntrackValue(readItem).Disabled
 				}
 				mount.BindFocusedClick(name, allowActivate, o.OnActivate)
+				if shared != nil {
+					name.OnKey(shared.titleKey)
+				}
 				name.OnShortcut(0, ui.KeyEnter, func() {
 					if allowActivate() {
 						o.OnActivate()
