@@ -201,3 +201,38 @@ func TestRecorderCancelStaysAvailableDuringProcessing(t *testing.T) {
 		t.Fatalf("continuous Cancel action invoked %d times", calls)
 	}
 }
+
+func TestRecorderDoubleClickDoesNotFinishRecording(t *testing.T) {
+	for _, mode := range []recorder.Expansion{recorder.Centered, recorder.SlideLeft, recorder.InPlace} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			phase := ui.NewSignal(recorder.Idle)
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(480), s.Justify(s.Center)).Children(func() {
+					recorder.Recorder(recorder.Options{
+						Phase: phase.Get, Expansion: mode,
+						OnStart:   func() { phase.Set(recorder.Recording) },
+						OnConfirm: func() { phase.Set(recorder.Processing) },
+						OnCancel:  func() { phase.Set(recorder.Idle) },
+					})
+				})
+			}, testkit.WithSize(480, 120))
+			h.SetLocale("en")
+			p := h.MustAccessByRole(ui.RoleButton, "Start recording").Bounds.Center()
+			h.ClickAt(p)
+			if mode == recorder.Centered {
+				// Even a separate click must not finish while the microphone
+				// is still displayed at the start of the expansion.
+				h.ClickAt(p)
+			} else {
+				h.ClickCount(p, 2)
+			}
+			if phase.Peek() != recorder.Recording {
+				t.Fatalf("double click left recording in phase %v", phase.Peek())
+			}
+			h.Advance(time.Second)
+			if err := h.Click("Finish recording"); err != nil || phase.Peek() != recorder.Processing {
+				t.Fatalf("fresh click failed: phase=%v err=%v", phase.Peek(), err)
+			}
+		})
+	}
+}

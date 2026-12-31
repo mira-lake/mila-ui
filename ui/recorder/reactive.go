@@ -114,7 +114,16 @@ func bindRecorderPress(
 			actionGen++
 		}
 	})
+	// The microphone can change into a different button between clicks.
+	// Observe the native count before it restarts on the new element.
+	var repeat bool
+	mount.ObserveInput(btn, func(ev ui.InputEvent) {
+		repeat = ev.Kind == ui.InputPointerDown && ev.Clicks > 1
+	})
 	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		if repeat {
+			return readers.False
+		}
 		armed := peekAction()
 		gen := actionGen
 		return func() bool {
