@@ -163,7 +163,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 					}
 					if v.sess.offerCreate && state.create.Open && !compact {
 						// Only the path changes this card while the draft owns creation.
-						return dirStatusKey{createOpen: true, fullTarget: v.sess.parts.FullTarget}
+						return dirStatusKey{createOpen: true, fullTarget: v.sess.target.Path}
 					}
 					return dirStatusKey{
 						status:        state.dir.Status,
@@ -236,6 +236,7 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 		if !compact {
 			if state.create.Open {
 				spec.detail = nil
+				spec.pathPreview = sess.target.Path
 				return spec
 			}
 			spec.detail = i18n.Live(c, "pathPickerReviewNameHint")

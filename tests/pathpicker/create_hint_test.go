@@ -97,6 +97,9 @@ func TestExplicitCreateFromPath(t *testing.T) {
 			}
 			checkStatus()
 			h.Type("edited")
+			if status, ok := h.AccessByRole(ui.RoleStatus, ""); !ok || status.Name != "You can create this folder "+tc.path[:len(tc.path)-len("demo-a")]+"edited" || !h.HasText(`Select "edited"`) {
+				t.Errorf("stale creation preview %q: %v", status.Name, h.Texts())
+			}
 			h.Key(0, ui.KeyEscape)
 			if !h.HasText("Press Enter to review") || !h.HasText(`Create folder "demo-a"`) || !h.HasText("Clear filter") || h.HasText("Rejected") {
 				t.Fatalf("unexpected status after cancel: %v", h.Texts())
