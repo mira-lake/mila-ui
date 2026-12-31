@@ -859,3 +859,39 @@ func TestCenterGroupHeaderAndRowKeysDoNotCollide(t *testing.T) {
 		t.Fatalf("actions = %v, want [a group:a]", activated)
 	}
 }
+
+func TestEmptyInboxReplacesRemovedRowsWithoutOverprint(t *testing.T) {
+	state := notificationcenter.NewState()
+	items := unreadSnapshot(9)
+	for i := range items {
+		items[i].Read = true
+		items[i].Group = "Today"
+		items[i].Preview = "The latest changes are ready to review."
+	}
+	if err := state.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	state.SetOpen(true)
+	tt := tester(t, func() { notificationcenter.Center(state, notificationcenter.Options{}) }, 640, 720)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	if err := state.SetItems(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	label, ok := tt.Find("No notifications")
+	if !ok {
+		t.Fatal("missing empty state")
+	}
+	first := tt.Image()
+	tt.Advance(time.Second)
+	settled := tt.Image()
+	for y := int(label.Y)-50; y < int(label.Y+label.H); y++ {
+		for x := int(label.Center().X) - 145; x < int(label.Center().X)+145; x++ {
+			if first.RGBAAt(x, y) != settled.RGBAAt(x, y) {
+				t.Fatalf("old row painted over empty label at %d,%d", x, y)
+			}
+		}
+	}
+}

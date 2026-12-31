@@ -2,7 +2,6 @@ package notificationcenter
 
 import (
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -57,7 +56,7 @@ type rowView struct {
 	item                   *ui.Memo[*Item]
 }
 
-var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
+var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: -1}
 
 func (v *inbox) renderRow(r *rowState, enter bool) {
 	var last *Item
@@ -99,9 +98,9 @@ func (v *inbox) renderRow(r *rowState, enter bool) {
 				return ui.Animate(nil)
 			}
 			if !enter {
-				return s.Of(ui.Animate(rowTransition), s.Exit(s.Opacity(0)))
+				return ui.Animate(rowTransition)
 			}
-			return s.Of(ui.Animate(rowTransition), s.Enter(s.Y(4), s.Opacity(0)), s.Exit(s.Opacity(0)))
+			return s.Of(ui.Animate(rowTransition), s.Enter(s.Y(4), s.Opacity(0)))
 		}))
 	available := func() bool {
 		_, ok := v.state.visible(r)
