@@ -382,8 +382,19 @@ func tableCatalogEntry() CatalogEntry {
 // its separate range cursor while Space still activates the old checkbox.
 func bindRowCheck(check ui.Element, id string, focus *ui.Signal[string], ids func() []string, reveal func(int)) {
 	check.FocusBind(focus, id).OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods != 0 || k.Key != ui.KeyUp && k.Key != ui.KeyDown {
+		if k.Mods&^ui.Shift != 0 {
 			return false
+		}
+		switch k.Key {
+		case ui.KeyUp, ui.KeyDown:
+			if k.Mods == ui.Shift {
+				return true
+			}
+		case ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
+			return true
+		default:
+			// The list also selects rows by typing a label prefix.
+			return k.Key >= ui.KeyA && k.Key <= ui.KeyZ || k.Key >= ui.Key0 && k.Key <= ui.Key9
 		}
 		rows := ids()
 		i := slices.Index(rows, id)
@@ -396,6 +407,8 @@ func bindRowCheck(check ui.Element, id string, focus *ui.Signal[string], ids fun
 			i++
 		}
 		if i >= 0 && i < len(rows) {
+			// FocusBind carries the current focus visibility to the next row.
+			check.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 			reveal(i)
 			focus.Set(rows[i])
 		}

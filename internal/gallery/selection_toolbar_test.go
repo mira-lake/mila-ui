@@ -569,3 +569,62 @@ func TestSelectionCheckboxArrowAndSpaceShareTarget(t *testing.T) {
 		t.Fatalf("Space changed the wrong selection: %v", d.Selected.PeekKeys())
 	}
 }
+
+func TestRowCheckArrowShowsKeyboardFocusAfterClick(t *testing.T) {
+	d := newSelectionToolbarDemo(0)
+	ids := []string{"aurora", "mobile"}
+	var target ui.Element
+	tt := newGalleryTester(t, func() {
+		focus := ui.NewSignal("")
+		ui.Column().Children(func() {
+			for _, id := range ids {
+				target = d.rowCheck(id, id, false)
+				bindRowCheck(target, id, focus, func() []string { return ids }, func(int) {})
+			}
+		})
+	}, 300, 200)
+	mustClick(t, tt, "aurora")
+	tt.Key(0, ui.KeyDown)
+	if !ui.Untrack(target.FocusVisible) {
+		t.Fatal("Down did not show keyboard focus on the next checkbox")
+	}
+}
+
+func TestRowCheckPreservesSelectionDuringListNavigation(t *testing.T) {
+	embedded := newSelectionToolbarDemo(0)
+	sortable := newTableDemo()
+	managed := (&tableFamily{}).columnsDemo(false, false)
+	for _, page := range []struct {
+		name     string
+		selected *ui.Set[string]
+		render   func()
+	}{
+		{"embedded", embedded.Selected, func() { renderSelectionToolbar(embedded, false) }},
+		{"sortable", sortable.Selected, func() { renderTable(sortable, false) }},
+		{"managed", managed.Selected, func() { renderTable(managed, false) }},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			selected := page.selected
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Children(page.render)
+			}, 940, 550)
+			tt.SetLocale("en")
+			tt.Frame()
+			mustClick(t, tt, "Aurora redesign")
+			mustClick(t, tt, "Select Mobile onboarding")
+			for _, k := range []ui.KeyEvent{
+				{Key: ui.KeyHome}, {Key: ui.KeyEnd}, {Key: ui.KeyPageUp}, {Key: ui.KeyPageDown},
+				{Key: ui.KeyDown, Mods: ui.Shift}, {Key: ui.KeyD},
+			} {
+				tt.Key(k.Mods, k.Key)
+				if !tt.Focused("Select Mobile onboarding") || selected.PeekLen() != 2 || !selected.PeekHas("aurora") || !selected.PeekHas("mobile") {
+					t.Fatalf("after %v: focus or selection changed: %v", k, selected.PeekKeys())
+				}
+			}
+			tt.Key(0, ui.KeySpace)
+			if selected.PeekLen() != 1 || !selected.PeekHas("aurora") {
+				t.Fatalf("Space toggled the wrong row: %v", selected.PeekKeys())
+			}
+		})
+	}
+}
