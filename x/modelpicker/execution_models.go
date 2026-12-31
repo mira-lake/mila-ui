@@ -103,6 +103,8 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		selectModel(id)
 	}
 	buttons := map[string]ui.Element{}
+	keyboard := ui.NewSignal(false).OwnedWrite()
+	rail.OnPointerMove(func(_, _ float32) { keyboard.Set(false) })
 	var highlight *ui.Signal[string]
 	var focusStarID string
 	step := func(delta int) {
@@ -117,6 +119,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.lastQuery = state.Query
 		}
 		if id, ok := stepExecutionRow(rows, models, state.highlightID, delta); ok {
+			keyboard.Set(true)
 			state.highlightID = id
 			highlight.Set(id)
 			if btn := buttons[id]; btn.Valid() {
@@ -198,7 +201,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			}
 			return ""
 		})
-		renderExecutionModelList(eb, panel, scroll, highlight, candidate.Get, v, catalog, rows, modelEnabled, selectModel, narrow, buttons, &focusStarID)
+		renderExecutionModelList(eb, panel, scroll, highlight, candidate.Get, keyboard.Get, v, catalog, rows, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
 }
 
@@ -356,6 +359,7 @@ func renderExecutionModelList(
 	scroll *ui.ScrollState,
 	highlight *ui.Signal[string],
 	candidate func() string,
+	keyboard func() bool,
 	v *modelList,
 	catalog *executionCatalog,
 	rows executionRows,
@@ -550,15 +554,22 @@ func renderExecutionModelList(
 							grow = 0
 						}
 						ui.Row().Style(style.Grow(grow), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
-							name := ui.Text(model.Label).
-								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
-								AccessHidden(true)
-							cut := name.Truncated()
-							name.Tooltip(func() string {
-								if !cut.Get() {
-									return ""
+							// Retire the hovered anchor on keyboard navigation. Clearing
+							// the text alone leaves an empty tooltip over the candidate.
+							ui.DynamicOn(func() bool { return hot.Get() && keyboard() }, func(suppress bool) {
+								name := ui.Text(model.Label).
+									Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
+									AccessHidden(true)
+								if suppress {
+									return
 								}
-								return modelNameHint(model, providers)
+								cut := name.Truncated()
+								name.Tooltip(func() string {
+									if !cut.Get() {
+										return ""
+									}
+									return modelNameHint(model, providers)
+								})
 							})
 							if showFavDot {
 								ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)

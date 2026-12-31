@@ -1281,6 +1281,26 @@ func TestClippedModelHintIdentifiesProvider(t *testing.T) {
 	check("AA")
 }
 
+func TestModelKeyboardStepClearsStationaryNameTip(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	const long = "Third model with a name too long for the column"
+	models := []modelpicker.Model{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: long}}
+	h := testkit.NewToolbar(t, 700, 520, true, func() {
+		modelpicker.Panel(&state, modelpicker.Options{Models: testkit.Fixed(models), ModelID: prop.Str("a")}, 520)
+	})
+	h.MustClick("Search models…")
+	row := h.MustAccessByRole(ui.RoleListItem, long).Bounds
+	h.MoveTo(ui.Point{X: row.X + 24, Y: row.Center().Y})
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "")
+	h.Key(0, ui.KeyDown)
+	h.Advance(time.Second)
+	if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatalf("stationary tooltip still covers keyboard results: %v", tip.Bounds)
+	}
+}
+
 func TestModelCandidateClearsWhenFocusLeaves(t *testing.T) {
 	var state modelpicker.State
 	t.Cleanup(state.Dismiss)
