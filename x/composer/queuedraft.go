@@ -239,9 +239,15 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
 	files, checkout := s.draftFiles(), s.orch.orchestration.Checkout
 	epoch := s.tray.draftBox.editorEpoch
+	// The first checkout stashes pending anchors with the main draft.
+	// Saving or switching a queued message needs its references in the snapshot.
+	pending := s.attachmentsPreparing
+	if stash {
+		pending = s.pendingFiles
+	}
 	// Removing an anchor can start file preparation or switch the active message.
-	if files.Closed() || !s.syncActionDraft(s.Text, files) || files != s.draftFiles() || files.Closed() ||
-		s.pendingFiles(files) || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
+	if files.Closed() || pending(files) || !s.syncActionDraft(s.Text, files) || files != s.draftFiles() || files.Closed() ||
+		pending(files) || checkout != s.orch.orchestration.Checkout || epoch != s.tray.draftBox.editorEpoch {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
 	var fileStash draftFileStash

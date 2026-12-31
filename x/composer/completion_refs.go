@@ -185,6 +185,10 @@ func atomicRefDeleteTarget(text string, refs []composercore.TrackedRef, key ui.K
 		if r.RuneEnd <= r.RuneStart {
 			continue
 		}
+		// Editing a backing attachment's label would detach the file or snippet.
+		if r.Trigger == composercore.TriggerAttachment && r.RuneStart < caret && caret < r.RuneEnd {
+			return i
+		}
 		switch key {
 		case ui.KeyBackspace:
 			if caret == r.RuneEnd {

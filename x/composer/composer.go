@@ -78,7 +78,7 @@ func handleTextKey(
 			return true
 		}
 		if o.status == StatusStreaming && !o.disabled && !o.stopDisabled && o.OnStop != nil &&
-			o.EscapeStop != EscapeStopOff && !state.attachmentsPreparing(o, files) &&
+			o.EscapeStop != EscapeStopOff && !state.attachmentsPreparing(files) &&
 			state.draftEmpty(liveCanonicalKeyText(k, state), o.hasAttachments, files) {
 			if repeated {
 				return true
@@ -145,7 +145,8 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, files *dropzone.
 	state := b.state
 	checkout := state.HasActiveCheckout()
 	blocked := func(o resolvedOptions) bool {
-		return o.disabled || o.readOnly || !checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil || state.attachmentsPreparing(o, files))
+		return o.disabled || o.readOnly || state.attachmentsPreparing(files) ||
+			!checkout && (o.submitDisabled || o.status == StatusSubmitting || o.OnSubmit == nil)
 	}
 	if blocked(o) {
 		return false

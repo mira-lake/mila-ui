@@ -87,7 +87,9 @@ editor exposes only the current message's text, references, files and pasted
 snippets. Moving between messages keeps edits local until Save. Esc discards
 all edits to this turn. Saving a cleared message removes it from the turn.
 Switching to a different turn saves nonempty edits and keeps the original
-of each cleared message.
+of each cleared message. While a file is being prepared or its inline anchor
+is awaiting insertion, Save and navigation to another message or turn are
+unavailable. Retry once preparation and insertion finish.
 
 `State.NextDispatchableBlock` and `State.PopNextBlock` return a merged turn
 with its messages in order. `State.SplitBlock` makes each saved message a
@@ -440,9 +442,12 @@ func (m *Model) View() {
   metadata in a non-interactive tooltip without interrupting typing. Pressing
   `Backspace` at a token's end (or right after its single trailing space) or
   `Delete` at its start first highlights the full token (and matching dock chip
-  when visible); a second press removes the whole token and adjacent space
-  cleanly, while `Escape` cancels the selection. Moving the caret inside a token
-  still allows direct editing and drops stale metadata automatically.
+  when visible). A second press removes the token and any redundant space.
+  `Escape` cancels the selection. Inside an attachment anchor, pressing
+  `Backspace` or `Delete` without modifiers follows the same two steps and
+  removes the linked file or snippet with the token.
+  Inside a completion reference, these keys edit individual characters and
+  the composer drops stale metadata.
 - **Bottom toolbar dock and inline collapse**: Configure `Options.Dock`
   (`DockOptions`) to control the compact bottom-toolbar dock. By default
   (`ShowReferences: nil` / `prop.False`), image, file, collapsed long-paste, and lightweight
@@ -575,8 +580,8 @@ func (m *Model) Close() {
 - **Whole-card drag-and-drop without layout shift**: Dragging files over the
   composer renders an elevated inset veil directly over the card without
   changing editor height. Folder drops and `dropzone.Options` validation
-  refusals surface in a quiet, dismissible inline notice. Submission is gated
-  while dropped or pasted attachments are still preparing in the background.
+  refusals surface in a quiet, dismissible inline notice. Send stays unavailable
+  until preparation finishes and any pending inline anchors appear in the draft.
 - **Text-safe clipboard paste**: `Ctrl+V` / `Cmd+V` attaches clipboard file
   lists and pure image screenshots while deferring mixed image+text copies and
   ordinary plain-text copies to native editor paste. Reading a nonempty file

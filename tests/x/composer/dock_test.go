@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"fmt"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -317,6 +318,69 @@ func TestDockUploadProgressDuringPress(t *testing.T) {
 			f.Frame()
 			if action == "Remove" && files.HasItem(attempts[0].ItemID()) || action == "Retry" && len(attempts) != 3 {
 				t.Fatalf("click lost: %v", files.Summaries())
+			}
+		})
+	}
+}
+
+func TestDockImagePage(t *testing.T) {
+	for _, n := range []int{4, 5} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			f, h := setupAttachments(t, 310, 460, nil)
+			png := makeTestPNG(t, 8, 8, color.RGBA{R: 180, A: 255})
+			for i := 1; i <= n; i++ {
+				f.files.AddPNGBytes(fmt.Sprintf("%d.png", i), png)
+			}
+			h.SettleFrames(4)
+			first, _ := h.Find("Remove 1.png")
+			second, _ := h.Find("Remove 2.png")
+			cue := fmt.Sprintf("Show %d more attachments", n-2)
+			checkPage := func(left, right int) {
+				t.Helper()
+				body, ok := h.AccessByRole(ui.RoleButton, fmt.Sprintf("Inspect image %d.png", left))
+				remove, found := h.AccessByRole(ui.RoleButton, fmt.Sprintf("Remove %d.png", right))
+				if !ok || !found || body.Offscreen || remove.Bounds.W != second.W {
+					t.Fatalf("images %d and %d not fully visible: body=%v remove=%v; controls=%v", left, right, body.Bounds, remove.Bounds, h.Texts())
+				}
+			}
+			checkPage(1, 2)
+			click(t, h, cue)
+			checkPage(3, 4)
+			if n == 5 {
+				click(t, h, cue)
+				checkPage(4, 5)
+			}
+			click(t, h, cue)
+			if back, _ := h.Find("Remove 1.png"); back != first {
+				t.Fatalf("did not return to first page: %v vs %v", back, first)
+			}
+		})
+	}
+}
+
+func TestDockFilePages(t *testing.T) {
+	for name, dir := range map[string]ui.Direction{"LTR": ui.LeftToRight, "RTL": ui.RightToLeft} {
+		t.Run(name, func(t *testing.T) {
+			f, h := setupAttachments(t, 350, 460, nil)
+			h.SetDirection(dir)
+			var names []string
+			for i := range 4 {
+				file := fmt.Sprintf("long-attachment-%d-report.json", i)
+				names = append(names, file)
+				f.files.AddCandidates([]dropzone.Candidate{{Name: file, Size: 1024}})
+			}
+			h.SettleFrames(4)
+			first := h.MustFind("Remove " + names[0])
+			for i, file := range names {
+				label := h.MustAccessByRole(ui.RoleText, file)
+				remove := h.MustAccessByRole(ui.RoleButton, "Remove "+file)
+				if label.Bounds.W != label.UnclippedBounds.W || remove.Bounds.W != remove.UnclippedBounds.W || label.Offscreen || remove.Offscreen {
+					t.Fatalf("page %d clipped %s: label=%v/%v remove=%v/%v", i, file, label.Bounds, label.UnclippedBounds, remove.Bounds, remove.UnclippedBounds)
+				}
+				click(t, h, "Show 2 more attachments")
+			}
+			if got := h.MustFind("Remove " + names[0]); got != first {
+				t.Fatalf("extra stop after final file: %v vs %v", got, first)
 			}
 		})
 	}

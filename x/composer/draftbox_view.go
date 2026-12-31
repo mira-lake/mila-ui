@@ -66,6 +66,7 @@ func renderDraftSlotIndicator(
 	tok theme.Tokens,
 	palette composerPalette,
 	expandRevealed *ui.Signal[bool],
+	scrollInset ui.Reader[float32],
 	reduced bool,
 ) {
 	if !draftSlotIndicatorVisible(state, o) {
@@ -98,7 +99,7 @@ func renderDraftSlotIndicator(
 			offset.Set(v)
 		}
 	})
-	ind.Style(s.InsetEnd(offset.Get))
+	ind.Style(s.InsetEnd(func() float32 { return scrollInset.Get() + offset.Get() }))
 	ind.Children(func() {
 		if slots <= maxDraftBoxBarSlots {
 			filledNeutral := tok.Text.Secondary

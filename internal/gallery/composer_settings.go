@@ -145,7 +145,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 		stage := ui.Column().Key("live-composer-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(stageMaxWidth), style.Gap(10))
 		d.tray.bindTurnClock(stage)
 		stage.Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MaxWidth(theme.ReadingWidthRegular), style.AlignSelf(style.Center), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				liveStageTitle := liveText(composerSettingsCopy, "LiveStageTitle")
 				ui.Text(liveStageTitle).
 					Style(composerCaptionSize(), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))

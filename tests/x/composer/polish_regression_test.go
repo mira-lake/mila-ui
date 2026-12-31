@@ -313,6 +313,18 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		if firstChipAfter.X >= firstChipBefore.X {
 			t.Fatalf("clicking +N overflow cue did not advance dock scroll: before=%+v after=%+v", firstChipBefore, firstChipAfter)
 		}
+		// The second image must appear in full before advancing to the file.
+		body := tt.MustAccessByRole(ui.RoleButton, "Inspect image shot-beta.png")
+		remove := tt.MustAccessByRole(ui.RoleButton, "Remove shot-beta.png")
+		if body.Bounds.W != body.UnclippedBounds.W || remove.Bounds.W != remove.UnclippedBounds.W {
+			t.Fatalf("second image clipped after paging: %v %v", body.Bounds, remove.Bounds)
+		}
+		if page, ok := findOverflowCue(); !ok || page.Name != "Show 2 more attachments" {
+			t.Fatalf("expected two hidden centers on the second page: %+v", page)
+		}
+		// A partial manual scroll brings the last center into view.
+		tt.Scroll(remove.Bounds.Center(), 56, 0)
+		tt.Frame()
 		afterCue, ok := findOverflowCue()
 		if !ok || afterCue.Name != "Show 1 more attachments" || !tt.HasText("+1") {
 			t.Fatalf("expected exact '+1' ('Show 1 more attachments') cue after scrolling to trailing chips, got ok=%v name=%q texts=%q", ok, afterCue.Name, tt.Texts())

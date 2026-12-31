@@ -170,6 +170,7 @@ type composerBinding struct {
 	nativeText    string
 	syncSelection func()
 	hovered       *ui.Signal[bool]
+	scrollInset   *ui.Signal[float32]
 	sendRevision  *ui.Signal[uint64]
 	stopGuard     pointerStopGuard
 	holdAnchors   bool
@@ -321,6 +322,7 @@ func Composer(state *State, o Options) ui.Element {
 			current:      func() bool { return alive && !st.closed && st.changes == changes },
 			frame:        ui.NewSignal[*composerFrame](nil),
 			hovered:      ui.NewSignal(false).OwnedWrite(),
+			scrollInset:  ui.NewSignal(float32(0)).OwnedWrite(),
 			sendRevision: ui.NewSignal(uint64(0)),
 		}
 
@@ -415,8 +417,9 @@ func (b *composerBinding) observe() {
 		c.Locale()
 		return &composerFrame{
 			state: st, o: o, armed: -1, armedSpan: -1,
-			paused: b.gate.Paused != nil && b.gate.Paused.Get(),
-			files:  files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
+			clearance: b.scrollInset.Get(),
+			paused:    b.gate.Paused != nil && b.gate.Paused.Get(),
+			files:     files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
 			reduced: o.reduced,
 		}
@@ -522,7 +525,7 @@ func (b *composerBinding) publishFrame(f *composerFrame) {
 	st.ed.keyTextPending = false
 	f.o.submitDisabled = o.submitDisabled || st.hasHiddenFileAnchor(o.attEnabled)
 	f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
-	f.preparing = st.attachmentsPreparing(o, f.files)
+	f.preparing = st.attachmentsPreparing(f.files)
 	if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {
 		st.tray.lastEscapeStopAt = time.Time{}
 	}
@@ -660,7 +663,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			narrow:     f.narrow,
 			disabled:   f.o.disabled,
 			readOnly:   f.o.readOnly,
-			preparing:  st.attachmentsPreparing(f.o, st.orch.activeFiles),
+			preparing:  f.preparing,
 			shortcut:   f.o.SubmitShortcut,
 			tokStamp:   visualTokenStamp(f.tok),
 		}
@@ -790,7 +793,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 					return
 				}
 				f := b.frame.Peek()
-				renderCheckoutBanner(f.state, f.o, *f.tok, f.narrow, b.gate.Dir)
+				renderCheckoutBanner(f, b.gate.Dir)
 			})
 			if o.Header != nil {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(o.Header)

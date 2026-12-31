@@ -171,6 +171,20 @@ func (s *State) pendingFiles(files *dropzone.State) bool {
 	return files != nil && dropzonecore.DraftPending(files, s.att.draftDone)
 }
 
+// File delivery can finish one update before its inline reference is placed.
+func (s *State) attachmentsPreparing(files *dropzone.State) bool {
+	// A hidden attachment source only remains part of an active checkout.
+	if files == nil && !s.HasActiveCheckout() {
+		return false
+	}
+	if s.pendingFiles(files) {
+		return true
+	}
+	o := s.mountedOptions
+	return len(s.att.pendingTextAnchors) != 0 && (o == nil ||
+		readers.PeekBool(o.Attachments.Enabled) && readers.PeekBool(o.Attachments.InlineAnchors))
+}
+
 func (s *State) bindPreparation(files *dropzone.State, rules *dropzone.Rules) {
 	// Text replacement retires preparation without transferring selected files.
 	owner := weak.Make(s)

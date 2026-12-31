@@ -603,10 +603,6 @@ func (s *State) TogglePinAction(id string) bool {
 	return true
 }
 
-func (s *State) attachmentsPreparing(o resolvedOptions, files *dropzone.State) bool {
-	return o.attEnabled && s.pendingFiles(files)
-}
-
 // PastedSnippets returns a copy of the active collapsed long-paste cards
 // currently attached to the draft.
 func (s *State) PastedSnippets() []PastedSnippet {
