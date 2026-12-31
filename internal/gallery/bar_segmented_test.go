@@ -378,3 +378,14 @@ func TestSegmentedMiddleReadingKeepsLegendStill(t *testing.T) {
 		t.Fatalf("inspecting middle category moved legend from %v to %v", before, after)
 	}
 }
+
+func TestSegmentedLegendFollowsLanguage(t *testing.T) {
+	var d barSegmentedDemo
+	tt := newGalleryTester(t, func() { renderBarSegmented(1, &d, false) }, 760, 880, ui.TesterOptions{ReduceMotion: true})
+	tt.Frame()
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedCopy("en", "Other")); !ok {
+		t.Fatal(tt.Texts())
+	}
+}
