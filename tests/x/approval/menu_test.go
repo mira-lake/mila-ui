@@ -2,8 +2,12 @@ package approval_test
 
 import (
 	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/x/approval"
@@ -251,30 +255,160 @@ func TestActionMenuShortcuts(t *testing.T) {
 	}
 }
 
-func TestActionMenuClickAcrossKeyRelease(t *testing.T) {
-	for name, key := range map[string]ui.Key{"open": ui.KeyDown, "letter": ui.KeyA} {
-		t.Run(name, func(t *testing.T) {
-			var hits int
-			h := startApprovalKeyboard(t, func() {
-				approval.Card(new(approval.State), approval.Options{
-					Name:    prop.Str("Review"),
-					Actions: []approval.Action{menuAction(func() { hits++ })},
-				})
+func TestActionMenuGestures(t *testing.T) {
+	for _, layout := range []string{"plain", "scroll"} {
+		for _, gesture := range []string{
+			"click", "tap", "hold", "keyboard", "hold-down", "hold-letter", "repeat-letter", "reopen",
+			"drag", "release-right-first", "release-left-first", "unsafe", "swipe",
+		} {
+			t.Run(layout+"/"+gesture, func(t *testing.T) {
+				testMenuGesture(t, layout == "scroll", gesture)
 			})
-			if key == ui.KeyDown {
-				h.MustFocus(rejectMenu)
-			} else {
-				h.MustClick(rejectMenu)
-			}
-			h.KeyPress(0, key)
-			p := h.MustFind("Stop").Center()
-			h.Press(p, 0)
-			h.KeyRelease(0, key)
-			h.Release(p)
-			if hits != 1 || h.HasText("Stop") {
-				t.Fatalf("decisions=%d menu open=%v", hits, h.HasText("Stop"))
-			}
+		}
+	}
+}
+
+func testMenuGesture(t *testing.T, scroll bool, gesture string) {
+	var st approval.State
+	st.SetOpen(true)
+	var hits int
+	var c *ui.Context
+	sv := ui.NewScrollState()
+	card := func() {
+		act := menuAction(func() { hits++ })
+		act.Menu = append(act.Menu, approval.MenuItem{Label: "Later", OnClick: func() { t.Error("unexpected alternative") }})
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Review"), Questions: []approval.Question{{Header: "Notes"}},
+			OnConfirmKey: func(ev ui.KeyEvent) bool { return ev.Mods == ui.Ctrl },
+			Actions:      []approval.Action{act},
 		})
+	}
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		if !scroll {
+			card()
+			return
+		}
+		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(sv).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				card()
+				ui.Box().Style(s.Height(800))
+			})
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	if scroll && sv.MaxY() == 0 {
+		t.Fatal("expected a scrollable page")
+	}
+	arrow := h.MustFind(rejectMenu).Center()
+	tap := func(p ui.Point) {
+		h.FingerDown(p)
+		if gesture == "hold" {
+			h.Advance(150 * time.Millisecond)
+		}
+		h.FingerUp(p)
+	}
+	switch gesture {
+	case "tap", "hold":
+		tap(arrow)
+	case "keyboard":
+		h.MustFocus(rejectMenu)
+		h.Key(0, ui.KeyDown)
+	case "hold-down":
+		h.MustFocus(rejectMenu)
+		h.KeyPress(0, ui.KeyDown)
+	case "hold-letter", "repeat-letter":
+		h.ClickAt(arrow)
+		h.KeyPress(0, ui.KeyA)
+	case "reopen":
+		h.ClickAt(arrow)
+		c.Post(func() {
+			if h.HasText("Stop") {
+				t.Error("second click did not close menu")
+			}
+			h.Key(0, ui.KeyDown)
+		})
+		h.ClickCount(arrow, 2)
+	case "drag", "release-right-first", "release-left-first":
+		if gesture != "drag" {
+			h.PressButton(arrow, 1, 1)
+		}
+		h.Press(arrow, 0)
+		p := h.MustFind("Stop").Center()
+		h.MoveTo(p)
+		if gesture == "release-right-first" {
+			h.ReleaseButton(p, 1)
+		}
+		h.Release(p)
+		if gesture == "release-left-first" {
+			h.ReleaseButton(p, 1)
+		}
+	case "swipe":
+		h.FingerDown(arrow)
+		p := arrow
+		p.Y -= 50
+		h.FingerMove(p)
+		p.Y -= 30
+		h.FingerMove(p)
+		h.Advance(200 * time.Millisecond)
+		h.FingerUp(p)
+		if hits != 0 || scroll && sv.Y() == 0 {
+			t.Fatalf("swipe: decisions=%d scroll=%v", hits, sv.Y())
+		}
+		if h.HasText("Stop") {
+			h.Key(0, ui.KeyEscape)
+		}
+		sv.ScrollTo(0, 0)
+		h.Frame()
+		h.MustClick(rejectMenu)
+	default:
+		h.ClickAt(arrow)
+	}
+	if hits != 0 || !h.HasText("Stop") {
+		t.Fatalf("before selection: decisions=%d menu open=%v", hits, h.HasText("Stop"))
+	}
+	p := h.MustFind("Stop").Center()
+	switch gesture {
+	case "tap", "hold":
+		tap(p)
+	case "keyboard":
+		h.Key(ui.Ctrl, ui.KeyEnter)
+	case "hold-down", "hold-letter":
+		key := ui.KeyDown
+		if gesture == "hold-letter" {
+			key = ui.KeyA
+		}
+		h.Press(p, 0)
+		h.KeyRelease(0, key)
+		h.Release(p)
+	case "repeat-letter":
+		h.Press(p, 0)
+		h.KeyRepeat(0, ui.KeyA)
+		h.Release(p)
+		h.KeyRelease(0, ui.KeyA)
+	case "unsafe":
+		h.RightClickAt(p)
+		h.ClickCount(p, 2)
+		h.Drag(p, h.MustFind("Later").Center())
+		h.FingerDown(p)
+		h.FingerCancel()
+		h.SetWindowActive(false)
+		h.ClickAt(p)
+		h.SetWindowActive(true)
+		h.Press(p, 0)
+		h.SetWindowActive(false)
+		h.SetWindowActive(true)
+		h.Release(p)
+		if hits != 0 || !h.HasText("Stop") {
+			t.Fatal("unexpected decision or dismissal")
+		}
+		h.ClickAt(p)
+	default:
+		h.ClickAt(p)
+	}
+	if hits != 1 || h.HasText("Stop") {
+		t.Fatalf("after selection: decisions=%d menu open=%v", hits, h.HasText("Stop"))
 	}
 }
 
@@ -328,10 +462,10 @@ func TestActionMenuTriggerGuards(t *testing.T) {
 	h.MustClick("Notes")
 	h.Compose("ni", 2)
 	h.MustClick(rejectMenu)
-	if h.HasText("Stop") {
-		t.Error("composition opened menu")
-		h.keys(ui.KeyEscape)
+	if !h.HasText("Stop") {
+		t.Fatal("composition prevented opening the menu")
 	}
+	h.keys(ui.KeyEscape)
 	h.MustFocus(rejectMenu)
 	h.repeat(0, ui.KeyDown)
 	if h.HasText("Stop") {

@@ -129,33 +129,16 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 	var escape mount.EscapePress
 	escape.Bind(parts.Trigger)
 	mount.IgnoreInheritedRepeat(parts.Trigger)
-	// Only an observed primary press may open the menu by pointer.
-	// Focus may already have moved and cleared the editor's preedit.
-	c := ui.Current()
-	var blockedPress bool
-	parts.Trigger.OnPress(func(down bool) {
-		if down {
-			blockedPress = !g.ime.pressing
-		} else if blockedPress {
-			// Keep the veto through a touch release but not a later activation.
-			c.Post(func() { blockedPress = false })
-		}
-	})
 	parts.Trigger.OnKey(func(ev ui.KeyEvent) bool {
 		switch ev.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyEnter, ui.KeySpace:
-			return ev.Mods == 0 && (ev.Repeat || !g.enabled(true))
+			return ev.Mods == 0 && ev.Repeat
 		case ui.KeyEscape:
 			return ev.Mods == 0 && g.expanded()
 		}
 		return false
 	})
 	parts.Popup(func(panel ui.Element) {
-		if blockedPress || !g.enabled(false) {
-			blockedPress = false
-			parts.Close()
-			return
-		}
 		*active = panel
 		ui.OnCleanup(func() { *active = ui.Element{} })
 		escape.Panel(panel)
@@ -183,30 +166,28 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 }
 
 func (g decisionGuard) menuBinder(parts *ui.MenuParts, panel ui.Element) func(ui.Element, func()) {
-	// Only a primary press on the arrow starts a drag. The native menu
-	// cancels it on a new press and can otherwise choose on the first
-	// release, even when another button goes up first.
+	// A release over an item can choose it even when the press started
+	// on the arrow. Direct activation has no pointer release to reject.
 	c := ui.Current()
-	drag := g.ime.pressing
+	var reject bool
+	ui.OnCleanup(func() { g.ime.menuPressed = false })
 	mount.ObserveInput(panel, func(ev ui.InputEvent) {
-		g.ime.observe(ev)
-		if ev.Kind == ui.InputPointerDown {
-			drag = false
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			g.ime.observe(ev)
+			g.ime.menuPressed = g.ime.primary
+			reject = false
+		case ui.InputPointerUp:
+			reject = !g.ime.menuPressed || ev.Button != 0 || ev.Canceled
+			g.ime.observe(ev)
+			if reject {
+				c.Post(func() { reject = false })
+			}
 		}
 	})
 	return func(row ui.Element, run func()) {
-		var drop bool
-		mount.ObserveInput(row, func(ev ui.InputEvent) {
-			drop = drag && ev.Kind == ui.InputPointerUp && !ev.Canceled
-			if drop {
-				drag = false
-				// A disabled target may never receive the native click.
-				c.Post(func() { drop = false })
-			}
-		})
 		g.bind(row, nil, func() {
-			if drop {
-				drop = false
+			if reject || g.ime.blocked(true) {
 				return
 			}
 			parts.Close()

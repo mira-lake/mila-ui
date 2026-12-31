@@ -22,15 +22,6 @@ func TestApprovalNearTouchDuringComposition(t *testing.T) {
 			Actions:   []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
 		})
 	}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true))
-	// A touch must start inside the card or menu panel. A touch snapped
-	// from outside is indistinguishable from a press behind an overlay.
-	outside := h.MustAccessByRole(ui.RoleButton, "Approve").Bounds.Center()
-	outside.Y = card.Bounds().Y + card.Bounds().H + 2
-	h.FingerDown(outside)
-	h.FingerUp(outside)
-	if hits != 0 {
-		t.Fatal("touch outside card approved")
-	}
 	h.MustClick("Reason")
 	h.Compose("ni", 2)
 	r := h.MustAccessByRole(ui.RoleButton, "Approve").Bounds
@@ -45,6 +36,15 @@ func TestApprovalNearTouchDuringComposition(t *testing.T) {
 	h.FingerUp(p)
 	if hits != 1 {
 		t.Fatalf("same touch after composition: decisions=%d", hits)
+	}
+	// A touch must start inside the card or menu panel. A touch snapped
+	// from outside is indistinguishable from a press behind an overlay.
+	outside := h.MustAccessByRole(ui.RoleButton, "Approve").Bounds.Center()
+	outside.Y = card.Bounds().Y + card.Bounds().H + 2
+	h.FingerDown(outside)
+	h.FingerUp(outside)
+	if hits != 1 {
+		t.Fatal("touch outside card approved")
 	}
 }
 
@@ -70,10 +70,11 @@ func TestApprovalUnderSiblingOverlay(t *testing.T) {
 	h.MustClick("Reason")
 	pass.Set(false)
 	h.Frame()
-	h.MustClick(rejectMenu)
-	if h.HasText("Stop") {
-		t.Fatal("press through overlay opened the decision menu")
-	}
+	h.Press(h.MustFind(rejectMenu).Center(), 0)
+	stop := h.MustFind("Stop").Center()
+	h.MoveTo(stop)
+	h.Release(stop)
+	h.Key(0, ui.KeyEscape)
 	p := h.MustFind("Approve").Center()
 	h.Press(h.MustFind("Reject").Center(), 0)
 	h.MoveTo(p)

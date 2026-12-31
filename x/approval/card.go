@@ -19,10 +19,11 @@ import (
 )
 
 type imeTracker struct {
-	owner    *ui.TextAreaElement
-	pressing bool
-	primary  bool
-	blocked  func(keyboard bool) bool
+	owner       *ui.TextAreaElement
+	pressing    bool
+	primary     bool
+	menuPressed bool
+	blocked     func(keyboard bool) bool
 }
 
 // Card renders an outlined desktop approval or question card built on
@@ -78,7 +79,7 @@ func Card(state *State, options Options) ui.Element {
 		return a.Hidden || a.Inactive || a.Disabled
 	}, func(inactive, _ bool) {
 		if inactive {
-			ime.pressing, ime.primary = false, false
+			ime.pressing, ime.primary, ime.menuPressed = false, false, false
 		}
 	})
 
@@ -198,7 +199,7 @@ func (ime *imeTracker) observe(ev ui.InputEvent) {
 	case ui.InputKeyDown:
 		ime.pressing, ime.primary = false, false
 	case ui.InputPointerUp:
-		ime.pressing = false
+		ime.pressing, ime.menuPressed = false, false
 		if ev.Canceled {
 			ime.primary = false
 		}
