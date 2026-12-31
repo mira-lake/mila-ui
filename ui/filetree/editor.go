@@ -46,8 +46,7 @@ func (rt *treeRuntime) bindTextEdits(input *ui.TextInputElement, value *ui.Signa
 // The caption takes space from the outline. Reveal the focused rename
 // after layout, before clipping can disable its input.
 func (rt *treeRuntime) revealRenameOnStatus(text, _ string) {
-	ed := rt.activeEditorInput
-	if text == "" || ed == nil || !ed.Valid() || !ed.Focused() || rt.boundModel.editAction != FileTreeRename {
+	if text == "" || !rt.editorFocusWithin.Peek() || rt.boundModel.editAction != FileTreeRename {
 		return
 	}
 	if row := rt.mountedRows[rt.boundModel.editKey()]; row != nil {

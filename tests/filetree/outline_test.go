@@ -396,6 +396,11 @@ func TestOperationsUseReplacementBeforeRender(t *testing.T) {
 }
 
 func TestRenameAtBottom(t *testing.T) {
+	t.Run("input", func(t *testing.T) { renameAtBottom(t, false) })
+	t.Run("confirm", func(t *testing.T) { renameAtBottom(t, true) })
+}
+
+func renameAtBottom(t *testing.T, confirm bool) {
 	st := filetree.State{Ref: fileTestRef()}
 	for i := range 30 {
 		name := fmt.Sprintf("file-%d", i)
@@ -403,20 +408,29 @@ func TestRenameAtBottom(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{Height: 416, Multiple: true, Search: true, OnAction: func(filetree.FileTreeActionRequest) { t.Fatal("invalid rename") }})
+		ui.Button("Other")
 	}, testkit.WithSize(240, 480))
 	clickControl(t, h, "file-13")
 	h.Key(0, ui.KeyF2)
 	h.Frame()
 	h.Type("bad/name")
+	if confirm {
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+	}
 	h.Key(0, ui.KeyEnter)
 	h.SettleFrames(3)
 	ed, ok := h.AccessByRole(ui.RoleTextField, "名称")
 	issue := h.MustFind("名称不能为空，且不能包含路径分隔符。")
-	if !ok || !ed.Focused || ed.Value != "bad/name" || ed.Bounds.Y+ed.Bounds.H > issue.Y {
-		t.Errorf("rename lost after validation: focused=%t text=%q", ed.Focused, ed.Value)
+	focused := ed.Focused
+	if confirm {
+		focused = h.MustAccessByRole(ui.RoleButton, "确认").Focused
+	}
+	if !ok || ed.Disabled || !focused || ed.Value != "bad/name" || ed.Bounds.Y+ed.Bounds.H > issue.Y {
+		t.Errorf("rename lost after validation: focused=%t text=%q", focused, ed.Value)
 	}
 	h.Key(0, ui.KeyEscape)
-	if !h.HasText("file-13") {
+	if _, open := h.AccessByRole(ui.RoleTextField, "名称"); open || !h.HasText("file-13") {
 		t.Error("Escape did not restore the original row")
 	}
 }
