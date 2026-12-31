@@ -613,7 +613,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			tt.Frame()
 
 			for _, key := range []string{"TryOnRadiusLabel", "TryOnMaterialLabel", "TryOnTintLabel", "TryOnLayoutLabel"} {
-				assertRecessedTrack(t, tt, foundationCopy(lang, key))
+				assertRecessedTrack(t, tt, foundationCopy(lang, key), theme.AppearanceDark)
 			}
 
 			// All 4 Light presets, 4 Dark presets, and Pure Black (OLED) must render side by side.

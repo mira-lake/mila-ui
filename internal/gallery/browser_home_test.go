@@ -5,11 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func assertRecessedTrack(t *testing.T, tt *ui.Tester, label string) {
+func assertRecessedTrack(t *testing.T, tt *ui.Tester, label string, mode theme.AppearanceMode) {
 	t.Helper()
 	// The comparison card also contains a clipped copy of the same group.
 	for _, group := range tt.AccessAll() {
@@ -19,8 +20,11 @@ func assertRecessedTrack(t *testing.T, tt *ui.Tester, label string) {
 		r := group.Bounds
 		img := tt.Image()
 		x, y := int(r.Center().X), int(r.Y)
-		if track, host := img.RGBAAt(x, y+2), img.RGBAAt(x, y-2); track.R >= host.R {
-			t.Errorf("%q track %v should be darker than card %v at %v", label, track, host, r)
+		track, host := img.RGBAAt(x, y+2), img.RGBAAt(x, y-2)
+		wash, _, _, _, _ := theme.Resolve(mode, false).SegmentedRecess()
+		want := theme.Composite(wash, style.RGB(host.R, host.G, host.B))
+		if track.R != want.R || track.G != want.G || track.B != want.B {
+			t.Errorf("%q track %v, want recessed %v over card %v at %v", label, track, want, host, r)
 		}
 		return
 	}
@@ -87,7 +91,7 @@ func TestBrowserHomeOverviewComparisonAndNavigation(t *testing.T) {
 		y := int(slider.Bounds.Y + slider.Bounds.H/2)
 		return img.RGBAAt(int(slider.Bounds.X+32), y).R, img.RGBAAt(int(slider.Bounds.X+slider.Bounds.W-32), y).R
 	}
-	assertRecessedTrack(t, tt, galleryText("zh-Hans", "homeRange"))
+	assertRecessedTrack(t, tt, galleryText("zh-Hans", "homeRange"), theme.AppearanceLight)
 	lightR, darkR := sample()
 	if lightR <= darkR || darkR == 0 {
 		t.Fatalf("light/dark comparison pixels unexpected: light=%v dark=%v", lightR, darkR)
@@ -95,6 +99,7 @@ func TestBrowserHomeOverviewComparisonAndNavigation(t *testing.T) {
 	assertButtonStageIdle(t, tt, time.Second)
 	mustClick(t, tt, galleryText("zh-Hans", "homePairBlack"))
 	tt.Advance(2 * time.Second)
+	assertRecessedTrack(t, tt, galleryText("zh-Hans", "homeRange"), theme.AppearanceDark)
 	leftR, rightR := sample()
 	if leftR != darkR || rightR != 0 {
 		t.Fatalf("dark/OLED comparison pixels = (%v, %v), want (%v, 0)", leftR, rightR, darkR)
