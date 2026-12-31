@@ -82,6 +82,10 @@ func renderSavedCard(state *State, o Options, entry *changeDiffEntry, k string, 
 					ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 					if e != nil {
 						done := button.Button(i18n.Live(c, "threadPanelChangesDone"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Primary}}).Key("note-done")
+						// Keep the delete slot empty until the editor closes.
+						if o.OnDeleteNote != nil && note.ID != "" {
+							done.Style(s.MarginEnd(button.Mini.Height() + theme.SpaceMicro))
+						}
 						panelchrome.BindClick(done.OnKey(mount.RepeatActivation), finish)
 						return
 					}
