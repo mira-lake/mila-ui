@@ -834,6 +834,7 @@ func TestTabDuringLookupCannotActivateClear(t *testing.T) {
 				if !sent {
 					sent = true
 					h.Key(0, ui.KeyTab)
+					h.Key(0, ui.KeyEnter)
 				}
 				return &shortcut.Conflict{ID: "sidebar", Label: "Sidebar"}
 			},
