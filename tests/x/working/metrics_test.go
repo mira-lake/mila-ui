@@ -697,7 +697,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
-	t.Run("translation label fits beside displaced readings", func(t *testing.T) {
+	t.Run("translation label floats without moving readings", func(t *testing.T) {
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
@@ -713,11 +713,19 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		if !ok {
 			t.Fatal("missing translation toggle")
 		}
+		before, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok {
+			t.Fatal("missing cache reading")
+		}
 		tt.MoveTo(toggle.Bounds.Center())
-		tt.Advance(500 * time.Millisecond)
+		tt.Advance(time.Second)
+		tip, shown := tt.AccessByRole(ui.RoleTooltip, "Read original")
+		if !shown || tip.Offscreen {
+			t.Fatal("missing translation label")
+		}
 		hit, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
-		if !ok || hit.Bounds.Y < toggle.Bounds.Y+toggle.Bounds.H {
-			t.Fatalf("translation label did not push readings down: toggle=%v reading=%v", toggle.Bounds, hit.Bounds)
+		if !ok || hit.Bounds != before.Bounds {
+			t.Fatalf("translation label moved the reading: %v -> %v", before.Bounds, hit.Bounds)
 		}
 	})
 
