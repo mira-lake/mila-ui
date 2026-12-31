@@ -214,3 +214,29 @@ func TestMenuSubmenuDisableRespectsExternalFocus(t *testing.T) {
 		t.Fatal("closing submenu stole focus")
 	}
 }
+
+func TestActionMenuHomeClearsHeader(t *testing.T) {
+	h := testkit.New(t, func() {
+		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"), Title: prop.Str("Project"), Detail: prop.Str("Description"), MaxHeight: 180,
+			Actions: func() []menu.ActionItem {
+				var items []menu.ActionItem
+				for _, name := range []string{"First", "Second", "Third", "Fourth", "Fifth", "Last"} {
+					items = append(items, menu.ActionItem{ID: name, Label: name, OnInvoke: func(string) {}})
+				}
+				return items
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	menuClick(t, h.Tester, "Actions")
+	h.Key(0, ui.KeyEnd)
+	if last, ok := h.AccessNamed("Last"); !ok || last.Offscreen || !last.Focused {
+		t.Fatal("End did not show the last action")
+	}
+	h.Key(0, ui.KeyHome)
+	h.SettleFrames(2)
+	header, first := h.MustFind("Description"), h.MustFind("First")
+	if !h.Focused("First") || first.Y < header.Y+header.H {
+		t.Fatalf("first action %v hidden by header %v", first, header)
+	}
+}

@@ -185,7 +185,11 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		if root && (p.title() != "" || p.detail() != "") {
 			pad = s.Padding(0, 6, 6, 6)
 		}
-		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(s.Scroll), s.MaxHeight(maxH)}
+		overflow := s.Scroll
+		if root {
+			overflow = s.Clip
+		}
+		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(overflow), s.MaxHeight(maxH)}
 		if clampedW > 0 {
 			attrs = append(attrs, s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
 		}
@@ -225,9 +229,17 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		o.press.drag.ChildPanel(panel)
 	}
 	guard := attachKBRevealGuard(panel, m)
-	o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
+	rows := func() {
+		o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
+		if root {
+			o.footer(m, guard, tokens, layout)
+		}
+	}
 	if root {
-		o.footer(m, guard, tokens, layout)
+		// Keep the fixed header outside the viewport used for native focus reveal.
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(rows)
+	} else {
+		rows()
 	}
 }
 
