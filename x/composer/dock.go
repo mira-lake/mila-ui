@@ -190,7 +190,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 				return hidden
 			}, func(hidden int) {
 				if hidden >= 0 {
-					renderDockOverflowCue(state, o, dir, *tokens.Peek(), scroll, hidden)
+					renderDockOverflowCue(state, o, dir, *tokens.Peek(), scroll, chips, hidden)
 				}
 			})
 		}
@@ -285,7 +285,7 @@ func renderDockCollapseToggle(
 	return btn
 }
 
-func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, hidden int) {
+func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, chips []ui.Element, hidden int) {
 	tip := composerText("composerDockScrollMore", nil)
 	if hidden > 0 {
 		tip = composerText("composerDockOverflow", map[string]any{"count": hidden})
@@ -315,15 +315,30 @@ func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Dir
 	mount.BindGuardedClick(btn, func() bool {
 		return state.canInteract != nil && state.canInteract()
 	}, func() {
-		if state.tray.dockScroll.MaxX() <= 0 {
+		pos := state.tray.dockScroll
+		if pos.MaxX() <= 0 {
 			return
 		}
-		step := max(float32(80), scroll.LayoutBounds().W*0.75)
-		if state.tray.dockScroll.X() >= state.tray.dockScroll.MaxX()-4 {
-			state.tray.dockScroll.ScrollTo(0, 0)
-		} else {
-			state.tray.dockScroll.ScrollTo(min(state.tray.dockScroll.MaxX(), state.tray.dockScroll.X()+step), 0)
+		if pos.X() >= pos.MaxX()-4 {
+			pos.ScrollTo(0, 0)
+			return
 		}
+		// Keep some overlap for wide chips, but advance to the next
+		// chip boundary when a page of complete chips fits.
+		view := scroll.Bounds()
+		step := view.W * 0.75
+		for _, chip := range chips {
+			r := chip.Bounds()
+			start := r.X - view.X
+			if dir.Peek() == ui.RightToLeft {
+				start = view.X + view.W - r.X - r.W
+			}
+			if start+r.W > view.W {
+				step = max(step, min(start, view.W))
+				break
+			}
+		}
+		pos.ScrollTo(pos.X()+step, 0)
 	})
 }
 
