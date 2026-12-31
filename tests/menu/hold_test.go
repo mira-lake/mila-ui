@@ -903,6 +903,60 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 	}
 }
 
+func TestActionMenuKeyboardHoldCommandContrastAndEscape(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeySpace, ui.KeyEnter} {
+		var state menu.ActionMenuState
+		h := testkit.New(t, func() {
+			menu.ActionMenu(&state, menu.ActionMenuOptions{
+				ObjectID: prop.Str("session"), TriggerLabel: prop.Str("Actions"),
+				Actions: func() []menu.ActionItem {
+					return []menu.ActionItem{{
+						ID: "archive", Label: "Archive", Command: "/archive", Highlight: &menu.MenuHighlight{},
+						HoldDuration: time.Second, OnInvoke: func(string) { t.Fatal("canceled hold fired") },
+					}}
+				},
+			}, ui.Element{})
+		}, testkit.WithSize(400, 200), testkit.WithMode(theme.AppearanceDark))
+		open := func() {
+			h.MustClick("Actions")
+			h.Key(0, ui.KeyEnd)
+			h.Advance(time.Second)
+		}
+		open()
+		prefix := h.MustFind("/archive")
+		row := menuAccess(t, h.Tester, ui.RoleMenuItem, "Archive").Bounds
+		fillX, fillY := int(prefix.Center().X), int(row.Y+4)
+		idle := h.Image().RGBAAt(fillX, fillY)
+		before := h.CountColorIn(prefix, h.Tokens().Peek().Text.Muted, 2)
+		h.KeyPress(0, key)
+		h.Advance(750 * time.Millisecond)
+		img := h.Image()
+		bg := img.RGBAAt(fillX, fillY)
+		if bg == idle {
+			t.Fatalf("key %v: hold did not reach the prefix", key)
+		}
+		var best float64
+		for y := int(prefix.Y); y < int(prefix.Y+prefix.H); y++ {
+			for x := int(prefix.X); x < int(prefix.X+prefix.W); x++ {
+				px := img.RGBAAt(x, y)
+				best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), s.RGB(bg.R, bg.G, bg.B)))
+			}
+		}
+		if best < theme.ContrastNormalText {
+			t.Errorf("key %v: prefix contrast on held fill = %.2f", key, best)
+		}
+		h.Key(0, ui.KeyEscape)
+		h.Advance(time.Second)
+		h.KeyRelease(0, key)
+		if !state.IsOpen() {
+			open()
+		}
+		if got := h.CountColorIn(h.MustFind("/archive"), h.Tokens().Peek().Text.Muted, 2); before == 0 || got != before {
+			t.Errorf("key %v: prefix did not reset after Escape, muted pixels %d to %d", key, before, got)
+		}
+	}
+}
+
 func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 	for _, mode := range []string{"release", "leave", "escape", "tab", "up", "disabled", "close", "switch-object", "window-hidden", "key-blur", "pointer-cancel"} {
 		t.Run(mode, func(t *testing.T) {

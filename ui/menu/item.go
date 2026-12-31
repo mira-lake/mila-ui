@@ -261,10 +261,13 @@ func menuEntryContent(
 							s.TextColor(func() s.Color {
 								ink := secondaryColor()
 								e := snap.Get().entry
-								if held == nil || e.Danger || e.Highlight != nil || held.readStart().IsZero() {
+								if held == nil || e.Danger || held.readStart().IsZero() {
 									return ink
 								}
 								tok := tokens.Get()
+								if hl := e.Highlight; hl != nil && (resolveColor(tok, hl.Background).A > 0 || resolveColor(tok, hl.Text).A > 0) {
+									return ink
+								}
 								down := readers.Flag(pressed)
 								wash := themerecipe.MenuHold(tok, holdPalette(tok), menucore.HoldColorSpec{Pressed: down})
 								return themerecipe.MenuHoldPrefix(tok, ink, fromRGBA8(wash.Fill), down)
