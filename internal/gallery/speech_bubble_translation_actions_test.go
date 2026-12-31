@@ -343,3 +343,29 @@ func TestTranslationReplyCopyTabOrder(t *testing.T) {
 		t.Fatal("Tab after copying the reply skipped the adjacent fork button")
 	}
 }
+
+func TestTranslationLiteralFocusOutline(t *testing.T) {
+	var d speechBubbleTranslationDemo
+	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{})
+	tt.SetLocale("zh-Hans")
+	tt.Advance(time.Second)
+	label := galleryText("zh-Hans", "translationDemoLiteral")
+	r := translationActionBounds(t, tt, ui.RoleButton, label)
+	if err := tt.Focus(galleryText("zh-Hans", "bubbleCopy")); err != nil {
+		t.Fatal(err)
+	}
+	before := tt.Image()
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.Focused(label) {
+		t.Fatal("literal did not receive keyboard focus")
+	}
+	after := tt.Image()
+	x := int(r.Center().X)
+	for y := int(r.Y+r.H) + 2; y < int(r.Y+r.H)+6; y++ {
+		if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+			return
+		}
+	}
+	t.Fatalf("focus outline missing below literal at %v", r)
+}
