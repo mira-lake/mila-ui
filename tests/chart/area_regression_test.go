@@ -624,3 +624,33 @@ func TestAreaChartSettlesInsideExplicitRange(t *testing.T) {
 		t.Fatal("settled stack differs from the current snapshot after off-scale values")
 	}
 }
+
+func TestHiddenSeriesLeaveNoClippedShapeOnRestore(t *testing.T) {
+	var s chart.AreaChartState
+	data := lineData()
+	data.Series[0].Values = []float64{12, 45, 18}
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: prop.Str("Load"), HideLegend: true}})
+	}, 560, 340)
+	tt.Advance(time.Second)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Load")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	r := plot.Bounds
+	probe := func() [3]byte {
+		pixel := tt.Image().RGBAAt(int(r.X+r.W*.1), int(r.Y+r.H*.25))
+		return [3]byte{pixel.R, pixel.G, pixel.B}
+	}
+	want := probe()
+	s.SetSeriesVisible("s", false)
+	tt.Frame()
+	s.SetSeriesVisible("s", true)
+	tt.Frame()
+	if got := probe(); got != want {
+		t.Fatalf("restoring the series filled the space above its curve: %v, want %v", got, want)
+	}
+}

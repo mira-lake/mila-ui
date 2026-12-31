@@ -354,7 +354,8 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 		var previous []TrendPaintPoint
 		if v == nil {
 			v = &TrendMotionSeries{ID: series.ID}
-		} else if !reduced {
+		} else if !reduced && !v.Hidden {
+			// Hidden values were projected against a domain that excluded them.
 			m.previous = ResizeSlice(m.previous, len(v.To))
 			previous = m.previous
 			for i := range v.To {
