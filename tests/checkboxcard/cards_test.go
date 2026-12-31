@@ -1021,3 +1021,22 @@ func TestCardSuppressedRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestDisabledCardsKeepTabPosition(t *testing.T) {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Before")
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "mail", Label: "Mail", Checked: ui.NewSignal(false)},
+			}, checkboxcard.Options{Label: prop.Str("Channels")}).Disabled(true)
+			ui.Button("Settings")
+			ui.Button("After")
+		})
+	}, testkit.WithSize(360, 280))
+	h.MustFocus("Settings")
+	click(t, h, "Mail")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("clicking a disabled card broke Tab traversal")
+	}
+}

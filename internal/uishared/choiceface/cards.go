@@ -412,6 +412,13 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 	attrs = append(attrs, s.Dynamic(func() s.Attr { return g.cardStyle(g.Tokens.Get(), progress()) }))
 	el.DimDisabled(false).Style(attrs...)
 
+	// A disabled input has no press target, which would clear keyboard focus.
+	// Keep the current Tab position only while this card is unavailable.
+	el.Children(func() {
+		ui.Box().Style(paintutil.OverlayStyle, s.Invisible(true), s.Disabled(s.Invisible(false))).
+			AccessHidden(true).KeepFocus()
+	})
+
 	ctx := ui.Current()
 	ui.Effect(func() {
 		tok := g.Tokens.Get()
