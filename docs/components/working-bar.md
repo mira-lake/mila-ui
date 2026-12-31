@@ -30,7 +30,10 @@ metric options sit in the collapsed Data settings below the primary controls.
 
 Set `Docked` to seat a 32-DIP bar flush above a composer. The optional
 `Trailing` slot renders host controls at the end of the same bar, including
-when there are no round metrics. Wrap owner-bound controls inside `Trailing`
+when there are no round metrics. Keep collapsible controls mounted. As the
+last control closes, the separator and spacing shrink with it. A zero-width
+slot leaves the same room as omitting `Trailing`.
+Wrap owner-bound controls inside `Trailing`
 with `ui.DynamicOn` when switching to a different owner. Set `Minimal: true` for a frameless 28-DIP
 single-line CLI-style status strip (no background surface, border, metrics,
 Details button, or Trailing controls) that still reserves one row above the

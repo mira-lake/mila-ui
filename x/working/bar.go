@@ -230,13 +230,22 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 	default:
 		pad = s.Padding(1, 10)
 	}
-	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), pad)
-	trailingWidth := ui.NewSignal(float32(0))
+	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), pad)
 	size := root.Size()
-	room := barRoom(size, o, trailingWidth)
+	var clock workingBarClock
+	var face workingFaceTransition
+	reduced := bindPaint(root, func() { _ = state.Get() }, func() { face.ready = false; clock.moving = false },
+		func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
+			return face.paint(p, r, tok, state.Peek(), o.Docked, o.Minimal, allowed)
+		})
+	var tail *barTrailing
+	if !o.Minimal && o.Trailing != nil {
+		tail = newBarTrailing(size, reduced)
+	}
+	room := barRoom(size, o, tail)
 	// Drop decoration before fixed controls crowd out the status.
 	tight := ui.NewMemo(func() bool {
-		if o.Minimal || o.Trailing == nil || size.Get().Width <= 0 {
+		if tail == nil || tail.width.Get() == 0 || size.Get().Width <= 0 {
 			return false
 		}
 		available := room.Get()
@@ -245,39 +254,78 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 		}
 		return available < 48
 	})
-	root.Style(s.Dynamic(func() s.Attr {
-		if tight.Get() {
-			return s.Of(s.Gap(3), s.PaddingX(4))
-		}
-		return s.Attr{}
-	}))
-	var clock workingBarClock
-	var face workingFaceTransition
-	bindPaint(root, func() { _ = state.Get() }, func() { face.ready = false; clock.moving = false },
-		func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
-			return face.paint(p, r, tok, state.Peek(), o.Docked, o.Minimal, allowed)
-		})
+	root.Style(s.When(tight, s.PaddingX(4)))
 	tokens := paintutil.ObserveTheme(root)
 	root.Children(func() {
 		if !o.HideActivity {
 			activity(o.Activity, func() { _ = state.Get() }, func() activitySample {
 				b := state.Peek()
 				return activitySample{active: b.active, phase: b.phase, thinking: b.thinking}
-			}, &face, &clock).Hidden(tight)
+			}, &face, &clock).Style(s.MarginEnd(7)).Hidden(tight)
 		}
 		preferred := workingStatusText(root, state, &clock, tokens)
 		ui.Show(func() bool { return state.Get().hasMetrics }, func() {
-			renderBarMetrics(obs, o, state, preferred, room, tokens)
+			renderBarMetrics(obs, o, state, preferred, room, tokens).Style(s.MarginStart(7), s.When(tight, s.MarginStart(3)))
 		})
-		if !o.Minimal && o.Trailing != nil {
-			ui.Show(func() bool { return state.Get().hasMetrics }, func() {
-				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true}).Hidden(tight)
-			}, func() { ui.Spacer().Style(s.MinWidth(4)).Hidden(tight) })
-			row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(o.Trailing)
-			size := row.Size()
-			ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) { trailingWidth.Set(w) })
+		if tail != nil {
+			tail.render(state, tight, o.Trailing)
 		}
 	})
+}
+
+// Measure only the host controls. Publishing their natural width during layout
+// keeps the separator in the same frame, even when motion is disabled.
+type barTrailing struct {
+	row   ui.Element
+	width *ui.Signal[float32]
+	scale ui.Reader[float32]
+}
+
+func newBarTrailing(size ui.Reader[ui.Size], reduced ui.Reader[bool]) *barTrailing {
+	tail := &barTrailing{width: ui.NewSignal(float32(0))}
+	tail.scale = ui.NewMemo(func() float32 {
+		w := tail.width.Get()
+		if w == 0 {
+			return 0
+		}
+		// Follow a compact trigger through its last 24 DIP of travel.
+		// A narrower control at rest still gets the full separator.
+		if w >= 24 || size.Get().Width == 0 || reduced.Get() || tail.row.Size().Get().Width == w {
+			return 1
+		}
+		return w / 24
+	})
+	return tail
+}
+
+func (tail *barTrailing) render(state ui.Reader[*barState], tight *ui.Memo[bool], build func()) {
+	ui.Show(func() bool { return state.Get().hasMetrics }, func() {
+		divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true}).
+			Style(s.Dynamic(func() s.Attr {
+				k := tail.scale.Get()
+				return s.Of(s.Width(k), s.MarginX(7*k), s.Opacity(k))
+			})).Hidden(tight)
+	}, func() {
+		ui.Spacer().Style(s.Dynamic(func() s.Attr {
+			k := tail.scale.Get()
+			return s.Of(s.Grow(k), s.MarginX(7*k), s.MinWidth(4*k))
+		})).Hidden(tight)
+	})
+	ui.Box().Style(s.NoShrink(true), s.Width(tail.width), s.When(tight, s.MarginStart(3))).Placer(tail).Children(func() {
+		tail.row = ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(build)
+	})
+}
+
+// ContentSize measures the row independently of the room left by the readings.
+func (tail *barTrailing) ContentSize() (float32, float32) {
+	return tail.row.MeasureWithin(1e30, 1e30)
+}
+
+// Place updates the reserved width even when only a child changed size.
+func (tail *barTrailing) Place(w, h float32) {
+	natural, _ := tail.ContentSize()
+	tail.width.Set(natural)
+	tail.row.Place(0, 0, w, h)
 }
 
 type barFit struct {
@@ -285,7 +333,7 @@ type barFit struct {
 	detailWidth, budget float32
 }
 
-func barRoom(size ui.Reader[ui.Size], o BarOptions, trailingWidth ui.Reader[float32]) ui.Reader[float32] {
+func barRoom(size ui.Reader[ui.Size], o BarOptions, tail *barTrailing) ui.Reader[float32] {
 	return ui.NewMemo(func() float32 {
 		// Compression depends only on fixed slots, so wording changes
 		// cannot move the Details button.
@@ -296,14 +344,14 @@ func barRoom(size ui.Reader[ui.Size], o BarOptions, trailingWidth ui.Reader[floa
 		if !o.HideActivity {
 			room -= 35
 		}
-		if o.Trailing != nil {
-			room -= trailingWidth.Get() + 15
+		if tail != nil {
+			room -= tail.width.Get() + 15*tail.scale.Get()
 		}
 		return room
 	})
 }
 
-func renderBarMetrics(obs *ui.Memo[*BarData], o BarOptions, state *ui.Memo[*barState], preferred, available ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) {
+func renderBarMetrics(obs *ui.Memo[*BarData], o BarOptions, state *ui.Memo[*barState], preferred, available ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) ui.Element {
 	c := ui.Current()
 	src := metricsSource{
 		snapshot:     func() MetricsSnapshot { return obs.Get().Snapshot },
@@ -325,7 +373,7 @@ func renderBarMetrics(obs *ui.Memo[*BarData], o BarOptions, state *ui.Memo[*barS
 		}
 		return &barFit{detailWidth: w, budget: room - w - preferred.Get() - metricsReadingGap}
 	}, func(a, b *barFit) bool { return *a == *b })
-	theme.WithTokens(tokens, func() {
+	return theme.WithTokens(tokens, func() {
 		renderWorkingReadings(src, state, fit)
 		b := metricsDetailButton(open, label, fit)
 		metricDetails(b, open, src, "working")

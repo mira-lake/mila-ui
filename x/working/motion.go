@@ -46,7 +46,8 @@ func glowRate(active bool, glow float32) paintRate {
 
 // bindPaint owns one cancellable deadline per drawing. A clipped drawing may
 // vanish without another Draw, so visibility and teardown also cancel it.
-func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, bool) paintRate) {
+// The layout can share the same reduced-motion preference.
+func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, bool) paintRate) ui.Reader[bool] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()
@@ -157,6 +158,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		}
 		pacer.Request(p, pace)
 	})
+	return reduced
 }
 
 // workingBarClock coordinates the single shared phase used by the default

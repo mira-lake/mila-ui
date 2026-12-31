@@ -102,3 +102,70 @@ func TestWorkingBarInitialSpacing(t *testing.T) {
 		t.Errorf("trailing positions = %v", positions)
 	}
 }
+
+func TestWorkingBarEmptyTrailing(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		width float32
+		opts  working.BarOptions
+	}{
+		{"wide", 480, working.BarOptions{}},
+		{"compact", 120, working.BarOptions{}},
+		{"docked", 480, working.BarOptions{Docked: true, ShoulderInset: true}},
+		{"minimal", 480, working.BarOptions{Minimal: true}},
+		{"status", 480, working.BarOptions{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := working.BarData{Visible: true, Status: "Ready"}
+			if tc.name != "status" {
+				data.Snapshot.Metrics = []working.Metric{{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "12s", Known: true}}
+			}
+			show := ui.NewSignal(false)
+			makeBar := func(o working.BarOptions) *testkit.Harness {
+				return testkit.New(t, func() { working.Bar(barData(data), o) },
+					testkit.WithSize(tc.width, 60), testkit.WithReduceMotion(true))
+			}
+			plain := makeBar(tc.opts)
+			o := tc.opts
+			o.Trailing = func() {
+				ui.Show(show, func() { ui.ButtonBase().Style(s.Size(16, 16)).Label("Pin") })
+			}
+			h := makeBar(o)
+			compare := func(stage string) {
+				t.Helper()
+				if h.MustAccessByRole(ui.RoleStatus, "Ready").Bounds != plain.MustAccessByRole(ui.RoleStatus, "Ready").Bounds ||
+					!bytes.Equal(h.Image().Pix, plain.Image().Pix) {
+					t.Fatalf("%s: empty controls changed the bar", stage)
+				}
+			}
+			compare("first frame")
+			plain.SetLocale("en")
+			h.SetLocale("en")
+			plain.SettleFrames(3)
+			h.SettleFrames(3)
+			compare("settled")
+			show.Set(true)
+			h.Frame()
+			if o.Minimal {
+				compare("minimal")
+				return
+			}
+			pin := h.MustFind("Pin")
+			if tc.name == "wide" || tc.name == "docked" {
+				if d := h.MustAccessByRole(ui.RoleButton, "Details").Bounds; pin.X-d.X-d.W != 15 {
+					t.Fatalf("expected the full separator before %v, got Details at %v", pin, d)
+				}
+			}
+			withPin := h.Image().Pix
+			h.SettleFrames(3)
+			if !bytes.Equal(withPin, h.Image().Pix) {
+				t.Fatal("controls shifted after appearing with reduced motion")
+			}
+			show.Set(false)
+			h.Frame()
+			compare("removed")
+			h.SettleFrames(3)
+			h.AssertIdle()
+		})
+	}
+}

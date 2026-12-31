@@ -182,6 +182,11 @@ func TestEntryPresence(t *testing.T) {
 }
 
 func TestEntryBarReflow(t *testing.T) {
+	t.Run("fixed action", func(t *testing.T) { checkEntryBarReflow(t, true) })
+	t.Run("entries only", func(t *testing.T) { checkEntryBarReflow(t, false) })
+}
+
+func checkEntryBarReflow(t *testing.T, fixedAction bool) {
 	e := entries{mask: ui.NewSignal(0)}
 	h := testkit.New(t, func() {
 		working.Bar(func() working.BarData {
@@ -193,12 +198,19 @@ func TestEntryBarReflow(t *testing.T) {
 			for i := range entryNames {
 				e.mount(i)
 			}
-			button.IconButton("Stop", icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet})
+			if fixedAction {
+				button.IconButton("Stop", icons.Square(), button.Style{Size: button.Compact, Variant: button.Quiet})
+			}
 		}})
 	}, testkit.WithSize(720, 200))
 	h.SetLocale("en")
 	h.SettleFrames(6)
-	stop := h.MustFind("Stop")
+	stop := ui.Rect{X: 720}
+	if fixedAction {
+		stop = h.MustFind("Stop")
+	} else if r := h.MustFind("Details"); r.X+r.W != 710 {
+		t.Fatalf("empty bar left space after Details: %v", r)
+	}
 	base := h.MustFind("24.8k").X
 	elapsed := h.MustFind("12s").X
 	rng := rand.New(rand.NewPCG(91, 72))
@@ -233,10 +245,13 @@ func TestEntryBarReflow(t *testing.T) {
 			e.mask.Set(mask)
 		}
 		prev := h.MustFind("24.8k").X
+		prevEdge := e.slots[index].LayoutBounds().X
 		for frame := range 18 {
 			h.Frame()
-			if r := h.MustFind("Stop"); r.X < stop.X-.001 || r.X > stop.X+.001 || r.Y != stop.Y || r.W != stop.W || r.H != stop.H {
-				t.Fatalf("mask %d frame %d stop moved %v -> %v", mask, frame, stop, r)
+			if fixedAction {
+				if r := h.MustFind("Stop"); r.X < stop.X-.001 || r.X > stop.X+.001 || r.Y != stop.Y || r.W != stop.W || r.H != stop.H {
+					t.Fatalf("mask %d frame %d stop moved %v -> %v", mask, frame, stop, r)
+				}
 			}
 			x := h.MustFind("24.8k").X
 			if delta := h.MustFind("12s").X - elapsed - (x - base); delta < -.001 || delta > .001 {
@@ -246,10 +261,18 @@ func TestEntryBarReflow(t *testing.T) {
 			if mask&bit != 0 {
 				dx = -dx
 			}
-			if change && dx > .001 || dx < -.001 || dx > (e.slots[index].Bounds().W+4)/2 {
+			travel := e.slots[index].Bounds().W + 4
+			if !fixedAction && mask&^bit == 0 {
+				travel += 15
+			}
+			if change && dx > .001 || dx < -.001 || dx > travel/2 {
 				t.Fatalf("mask %d frame %d readout jumped %v -> %v", mask, frame, prev, x)
 			}
-			prev = x
+			edge := e.slots[index].LayoutBounds().X
+			if edge == prevEdge && dx > .001 {
+				t.Fatalf("mask %d frame %d readings moved after the entry stopped", mask, frame)
+			}
+			prev, prevEdge = x, edge
 			if !bytes.Equal(before, pixels()) {
 				t.Fatalf("mask %d frame %d changed fixed controls", mask, frame)
 			}
@@ -271,6 +294,9 @@ func TestEntryBarReflow(t *testing.T) {
 		// The baseline includes the stop button's 4 DIP gap, even with
 		// all entries collapsed. The first slot has no preceding gap.
 		want := base
+		if !fixedAction && mask != 0 {
+			want -= 15 // Divider and its two gaps.
+		}
 		for i, name := range entryNames {
 			if mask&(1<<i) != 0 {
 				want -= h.MustFind(name).W
@@ -283,6 +309,7 @@ func TestEntryBarReflow(t *testing.T) {
 			t.Fatalf("mask %d extra gap, x=%v base=%v", mask, x, base)
 		}
 	}
+	h.AssertIdle()
 }
 
 func TestEntryExitContent(t *testing.T) {
