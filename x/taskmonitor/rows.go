@@ -431,16 +431,19 @@ func (m *monitor) footer(pop bool, available func() bool) {
 		}
 		footer.Children(func() {
 			ui.Box().Style(s.Grow(1))
-			b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
-			b.Disabled(func() bool { return m.counts.Get().finished == 0 })
-			m.trackActionFocus(nil, 0, b, available)
-			m.click(b, available, func() {
-				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
-					if pop {
-						cleared.Set(!b.FocusVisible())
+			// Retire the focused action when only its disabled placeholder remains.
+			mount.KeyedBool(func() bool { return m.counts.Get().finished == 0 }, func(disabled bool) {
+				b := button.Button(func() string { return m.clearFinishedLabel() }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+				b.Disabled(disabled)
+				m.trackActionFocus(nil, 0, b, available)
+				m.click(b, available, func() {
+					if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
+						if pop {
+							cleared.Set(!b.FocusVisible())
+						}
+						m.OnClearFinished()
 					}
-					m.OnClearFinished()
-				}
+				})
 			})
 		})
 	})

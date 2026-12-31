@@ -619,6 +619,7 @@ func TestPopoverClearKeepsFooter(t *testing.T) {
 		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
 		{ID: "b", Title: "Lint", Status: taskmonitor.TaskCompleted},
 	}}
+	h.OnStop = func(string) {}
 	h.OnClearFinished = func() { h.tasks.Set(h.rawTasks[:1]) }
 	tt := h.mount(t, taskSurfaces[1])
 	if err := tt.Click("Clear finished"); err != nil {
@@ -627,6 +628,26 @@ func TestPopoverClearKeepsFooter(t *testing.T) {
 	tt.Advance(time.Second)
 	if b, ok := tt.AccessByRole(ui.RoleButton, "Clear finished"); !ok || !b.Disabled {
 		t.Fatal("clear must leave its footer disabled until the popup closes")
+	}
+	if !tt.Focused("Close background tasks") {
+		t.Error("clear lost focus inside the popup")
+	}
+	// The scroll area can also take a Tab stop.
+	for range 2 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Stop task: Build") {
+			break
+		}
+		if tt.Focused("Jobs") {
+			t.Fatal("Tab escaped the popup")
+		}
+	}
+	if !tt.Focused("Stop task: Build") {
+		t.Error("Tab did not reach the remaining task")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if h.state.Open() || !tt.Focused("Jobs") {
+		t.Error("Escape did not return to the trigger")
 	}
 }
 
