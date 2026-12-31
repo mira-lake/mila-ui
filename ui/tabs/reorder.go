@@ -461,7 +461,10 @@ func (d *tabDragHost) onEscape(st *tabsState) bool {
 	if !d.core.IsLifted() {
 		return false
 	}
+	id := d.core.PressID()
 	d.cancelDrag(st, true, false)
+	st.stripState.MarkRevealForID(id, true)
+	st.runRevealOnly()
 	return true
 }
 

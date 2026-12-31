@@ -797,3 +797,23 @@ func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 		})
 	}
 }
+
+func TestTabsEscapeRevealsDraggedSelectionAfterAutoScroll(t *testing.T) {
+	items := make([]tabs.Item, 10)
+	for i := range items {
+		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
+	}
+	h := testkit.New(t, func() {
+		tabs.Tabs(ui.NewSignal("0"), items, tabs.Options{Variant: tabs.Deck, OnReorder: func(string, int) { t.Fatal("cancelled reorder") }})
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
+	x, y, _ := tabCenter(t, h, items[0].Label)
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(313, y))
+	h.Advance(700 * time.Millisecond)
+	h.Key(0, ui.KeyEscape)
+	h.Release(pt(313, y))
+	h.Advance(time.Second)
+	if r := h.MustFind(items[0].Label); r.X < 0 || r.X+r.W > 320 {
+		t.Fatalf("selected tab outside viewport after cancel: %v", r)
+	}
+}
