@@ -4,6 +4,8 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
 
 ## 1. Choosing Input & Choice Controls
 
+In a decision row, including icon buttons and destructive actions, place Confirm or Continue at the trailing edge (far right in left-to-right layouts), Cancel, Reject or Keep before it, and the most consequential refusal (such as “Reject and Stop”) at the leading edge. Match Tab order to the visual order. For destructive or consequential choices, focus the safe option by default. Otherwise keep the component’s usual initial focus. When a control ends the action it started, keep it in place.
+
 - **Buttons (`ui/button`, `ui/holdbutton`, `ui/slideconfirm`, `ui/undobutton`, `ui/pixelbutton`)**: `button.Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Mini`, `Compact`, `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `holdbutton.Button` (`ui/holdbutton`, 600 ms deliberate press), `slideconfirm.Confirm` (`ui/slideconfirm`, `SlideConfirm-01`, horizontal slide-to-confirm), `undobutton.Button` (`ui/undobutton`, reversible wait window), and `pixelbutton.Button` (`ui/pixelbutton`). For chat submit/stop triggers, use experimental `sendbutton.Button` (`x/sendbutton`, `SendButton-01`).
 - **Text & structured fields**:
   - `input.Input` / `floatinput.Input` (`floatinput.Notch` default 36 DIP, `floatinput.Inside` 52 DIP) / `numberinput.AutoValue` / `input.PasswordInput` / `input.ActionInput` / `numberinput.DecimalInput` / `numberinput.NumberInput` / `codeinput.Input` / `input.Group` (`Input-01`..`09`, `FloatInput-01`, `CodeInput-01`, `NumberInput-01`..`02`).

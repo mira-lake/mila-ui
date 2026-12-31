@@ -60,3 +60,15 @@ func Fixed[T any](v T) func() T { return func() T { return v } }
 func WithReducedMotion(build func()) ui.Element {
 	return theme.WithReducedMotion(ui.NewSignal(true), build)
 }
+
+// AssertButtonOrder checks two button bounds in reading order on one row.
+func AssertButtonOrder(t testing.TB, dir ui.Direction, first, second ui.Rect) {
+	t.Helper()
+	left, right := first, second
+	if dir == ui.RightToLeft {
+		left, right = second, first
+	}
+	if left.Empty() || right.Empty() || left.Center().Y != right.Center().Y || left.X+left.W > right.X {
+		t.Fatalf("expected non-overlapping buttons on one row in direction %v: %v then %v", dir, first, second)
+	}
+}

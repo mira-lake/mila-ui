@@ -794,7 +794,7 @@ func TestReviewStaleDraftKeepsNewSelection(t *testing.T) {
 		t.Fatal("lost new selection")
 	}
 
-	clickCenter(t, tt, ui.RoleButton, "Cancel")
+	clickCenter(t, tt, ui.RoleButton, "Close")
 	tt.Frame()
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "Add note"); !ok || btn.Disabled {
 		t.Fatal("selection did not become commentable after discarding the stale draft")

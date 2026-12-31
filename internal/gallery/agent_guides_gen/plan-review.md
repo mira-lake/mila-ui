@@ -26,4 +26,4 @@ Supply a nonempty ID and Version. Publish a fresh pointer for each phase. Each p
 - Use `State.Restore` to replace a ready review from a matching decision. It validates block edits and range shape, preserves rendered quotes and recomputes Markdown from edits. Ambiguous quotes can remain unhighlighted.
 - Keep each version in its own state so history stays readable.
 - Preserve quoted feedback when SourceChanged is true. Its original offsets may be stale.
-- Escape dismisses the selection menu first, then saves a draft and returns focus to its block. With neither open, Escape requests panel closure. Cancel discards the draft.
+- During input method composition, Escape leaves the draft intact. Otherwise, Escape dismisses the selection menu first. While editing a block or comment in the panel, Escape and Cancel discard the draft and return focus to its block. To save it, choose Done or press Ctrl+Enter or Command+Enter. With no menu or draft open, a fresh Escape requests panel closure.

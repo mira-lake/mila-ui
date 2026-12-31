@@ -171,6 +171,7 @@ func (r *review) detail(p *Plan, l language, o CardOptions) {
 	}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
 	if open != nil {
 		el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.AlignSelf(s.Start), s.PaddingStart(0))
+		el.OnKey(mount.RepeatEscape) // Closing the panel returns focus here.
 		r.openButton = el
 		ui.OnCleanup(func() {
 			if r.openButton == el {

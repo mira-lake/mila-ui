@@ -610,8 +610,8 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 						}
 					})
 				}
-				action(spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
 				action(spec.secondLabel, button.Quiet, false, spec.secondDisabled, spec.secondAction)
+				action(spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
 			})
 		}
 	})

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
 
@@ -200,6 +201,13 @@ func TestEscapeFromCreateButton(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Type("docs")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Cancel") {
+		t.Fatal("expected Cancel before Create")
+	}
+	cancel, _ := h.AccessByRole(ui.RoleButton, "Cancel")
+	create, _ := h.AccessByRole(ui.RoleButton, "Create")
+	testkit.AssertButtonOrder(t, ui.LeftToRight, cancel.Bounds, create.Bounds)
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Create") {
 		t.Fatal("expected focus on Create")

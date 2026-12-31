@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
 
@@ -281,6 +282,9 @@ func TestMissingDirectoryCreationUpdatesOwner(t *testing.T) {
 			}, 780, 540)
 			st.OpenDialog()
 			tt.Frame()
+			back, _ := tt.AccessByRole(ui.RoleButton, "Go to parent")
+			create, _ := tt.AccessByRole(ui.RoleButton, `Create folder "archive"`)
+			testkit.AssertButtonOrder(t, ui.LeftToRight, back.Bounds, create.Bounds)
 			if source == "parent" {
 				if err := tt.Click("Go to parent"); err != nil {
 					t.Fatal(err)

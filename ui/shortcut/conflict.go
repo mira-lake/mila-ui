@@ -808,6 +808,21 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			actions := ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceMicro))
 			var keepBtn ui.Element
 			actions.Children(func() {
+				keepBtn = button.Button(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutKeepCurrent", nil)
+				}, button.Options{
+					Style: button.Style{
+						Variant: button.Quiet,
+						Size:    button.Small,
+					},
+				}).Key("cancel-conflict")
+				keepBlocked := bindActionGuard(keepBtn, env.isDisabledNow, env.identityKey)
+				keepBtn.OnClick(func() {
+					if !keepBlocked() && canActFor(gen) {
+						state.finishPrompt(c)
+					}
+				})
+
 				useBtn := button.Button(func() string {
 					key := "shortcutUseAnyway"
 					if policy := shortcutcore.PanelFor(state); policy.Enabled {
@@ -832,21 +847,6 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 							focused := mount.FocusedEnabled(useBtn, nil)
 							return (!hadFocus || focused) && canActFor(gen)
 						})
-					}
-				})
-
-				keepBtn = button.Button(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutKeepCurrent", nil)
-				}, button.Options{
-					Style: button.Style{
-						Variant: button.Quiet,
-						Size:    button.Small,
-					},
-				}).Key("cancel-conflict")
-				keepBlocked := bindActionGuard(keepBtn, env.isDisabledNow, env.identityKey)
-				keepBtn.OnClick(func() {
-					if !keepBlocked() && canActFor(gen) {
-						state.finishPrompt(c)
 					}
 				})
 			})

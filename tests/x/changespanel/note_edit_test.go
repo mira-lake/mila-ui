@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/x/changespanel"
 )
 
@@ -195,6 +196,11 @@ func TestNoteEditInvalidation(t *testing.T) {
 				}
 				src.Set(&next)
 				settleNote(tt)
+				tt.Resize(360, 600)
+				settleNote(tt)
+				dismiss, _ := tt.AccessByRole(ui.RoleButton, "Close")
+				copyBtn, _ := tt.AccessByRole(ui.RoleButton, "Copy")
+				testkit.AssertButtonOrder(t, ui.LeftToRight, dismiss.Bounds, copyBtn.Bounds)
 				clickCenter(t, tt, ui.RoleButton, "Copy")
 				if tt.Clipboard() != "Review 这行!" || len(calls) > 0 {
 					t.Fatalf("copy %q calls %v", tt.Clipboard(), calls)

@@ -233,6 +233,11 @@ func (s *State) bind(p *Plan) *review {
 		}
 		s.current = r
 	}
+	if p.Phase != Ready && r.active.Peek() != nil {
+		// The old editor belongs to the outgoing view. Retire its signal
+		// without notifying that view while building the read-only one.
+		r.active = ui.NewSignal[*draft](nil)
+	}
 	return r
 }
 

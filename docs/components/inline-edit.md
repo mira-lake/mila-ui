@@ -148,8 +148,9 @@ text intact and releases the current interaction.
 
 The floating bar handles Escape one step at a time: a running request stops;
 otherwise the interaction closes. Clicking outside discards and cancels current
-work. Enter activates the focused action, initially Accept for a changed result
-when acceptance is available and focus follows the request. Ctrl/Super+Enter
+work. Enter activates the focused action. When focus follows the request,
+a deletion proposal initially focuses Discard. Other changed results focus
+Accept when available. Ctrl/Super+Enter
 accepts a completed proposal during review, including after a failed retry.
 Returning to instruction editing retains the proposal but requires another
 review before acceptance. The control consumes the shortcut while editing

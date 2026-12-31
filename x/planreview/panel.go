@@ -36,8 +36,9 @@ func panelHintStyle() s.Attr {
 }
 
 // Panel displays a scrollable plan. Tab to a block and press Enter to edit
-// or Ctrl+K to comment on it. Escape saves an active draft and returns to
-// the block. A second Escape closes the panel. A nil State panics.
+// or Ctrl+K to comment on it. Ctrl+Enter or Command+Enter saves
+// the draft. Escape discards it and returns focus to the block. A second
+// Escape closes the panel. A nil State panics.
 func Panel(st *State, o PanelOptions) ui.Element {
 	if st == nil {
 		panic("planreview: nil state")
@@ -55,7 +56,7 @@ func Panel(st *State, o PanelOptions) ui.Element {
 	closePanel := func() {
 		if o.OnClose != nil {
 			r := st.current
-			if r != nil && !r.complete() {
+			if p := o.Plan(); p != nil && p.Phase == Ready && r != nil && !r.complete() {
 				return
 			}
 			o.OnClose()
@@ -65,16 +66,11 @@ func Panel(st *State, o PanelOptions) ui.Element {
 		}
 	}
 	root.OnKey(func(k ui.KeyEvent) bool {
+		if mount.RepeatEscape(k) || k.Repeat && saveShortcut(k) {
+			return true
+		}
 		if k.Key != ui.KeyEscape || k.Mods != 0 {
 			return false
-		}
-		if r := st.current; r != nil {
-			if d := r.active.Peek(); d != nil {
-				if r.complete() {
-					overlay.AfterLayout(c, func() { focus(d.block.reader) })
-				}
-				return true
-			}
 		}
 		if o.OnClose == nil {
 			return false
@@ -108,7 +104,7 @@ func Panel(st *State, o PanelOptions) ui.Element {
 							return
 						}
 						for _, b := range r.blocks {
-							r.renderBlock(c, p, b, o, l)
+							r.renderBlock(c, root, p, b, o, l)
 						}
 					})
 				})
@@ -121,19 +117,11 @@ func Panel(st *State, o PanelOptions) ui.Element {
 	return root
 }
 
-func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l language) {
+func (r *review) renderBlock(c *ui.Context, panel ui.Element, p *Plan, b *block, o PanelOptions, l language) {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Key(fmt.Sprintf("plan-block-%d", b.start))
 	canEdit := func() bool { return p.Phase == Ready && p.ID != "" && p.Version != "" && o.Plan() == p && root.Valid() }
 	expanded := ui.NewSignal(false)
 	comparing := func() bool { return expanded.Get() && b.text.Get() != b.original }
-	finish := func() {
-		r.active.Set(nil)
-		overlay.AfterLayout(c, func() {
-			if root.Valid() {
-				focus(b.reader)
-			}
-		})
-	}
 	root.Children(func() {
 		editing := func() *draft {
 			if p.Phase == Ready {
@@ -161,7 +149,7 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 					})
 					r.highlights(reader, b)
 					if p.Phase == Ready {
-						r.bindSelection(c, b, reader, l, canEdit)
+						r.bindSelection(c, panel, b, reader, l, canEdit)
 					}
 				})
 				ui.Show(comparing, func() {
@@ -179,7 +167,7 @@ func (r *review) renderBlock(c *ui.Context, p *Plan, b *block, o PanelOptions, l
 		r.detachedNotes(b, l)
 		ui.DynamicOn(editing, func(d *draft) {
 			if d != nil {
-				r.editor(c, p, o, d, l, finish)
+				r.editor(c, panel, d, l, canEdit)
 			}
 		})
 		ui.Show(func() bool { return editing() == nil && b.text.Get() != b.original }, func() {
@@ -230,7 +218,7 @@ func readingOptions(onLink func(string)) *md.Options {
 	return &opt
 }
 
-func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l language, canEdit func() bool) {
+func (r *review) bindSelection(c *ui.Context, panel ui.Element, b *block, reader ui.Element, l language, canEdit func() bool) {
 	open := ui.NewSignal(false)
 	var n *note
 	start := func(sel *note) {
@@ -245,11 +233,6 @@ func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l lan
 		r.active.Set(&draft{block: b, selection: sel, text: ui.NewSignal(text), invalid: ui.NewSignal(false)})
 	}
 	reader.Focusable().OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && open.Peek() {
-			open.Set(false)
-			reader.Focus()
-			return true
-		}
 		if !canEdit() {
 			return false
 		}
@@ -342,6 +325,15 @@ func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l lan
 		}
 	})
 	ui.Show(open, func() {
+		// The menu stays open when Tab moves focus elsewhere in the panel.
+		overlay.RegisterKey(c, panel, func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEscape || k.Mods != 0 || k.Repeat || !open.Peek() {
+				return false
+			}
+			open.Set(false)
+			reader.Focus()
+			return true
+		})
 		surface.PopoverWith(anchor, open, surface.PopoverOptions{Padding: theme.SpaceMicro, AutoWidth: true, NoScroll: true, OnDismiss: func() {
 			if reader.Valid() {
 				reader.Focus()
@@ -355,7 +347,11 @@ func (r *review) bindSelection(c *ui.Context, b *block, reader ui.Element, l lan
 	})
 }
 
-func (r *review) editor(c *ui.Context, p *Plan, o PanelOptions, d *draft, l language, finish func()) {
+func saveShortcut(k ui.KeyEvent) bool {
+	return k.Key == ui.KeyEnter && (k.Mods == ui.Ctrl || k.Mods == ui.Super)
+}
+
+func (r *review) editor(c *ui.Context, panel ui.Element, d *draft, l language, canEdit func() bool) {
 	label := l.t("Edit block", "改这段")
 	if d.selection != nil {
 		label = l.t("Comment", "写意见")
@@ -373,16 +369,47 @@ func (r *review) editor(c *ui.Context, p *Plan, o PanelOptions, d *draft, l lang
 	ui.Show(failed, func() {
 		ui.Text(l.t("Close the unfinished block before saving.", "请先补全未闭合的内容。")).Role(ui.RoleAlert).Style(muted())
 	})
-	button.ActionGroup().Children(func() {
-		action(l.t("Cancel", "取消"), button.Quiet, finish)
-		action(l.t("Done", "完成"), button.Primary, func() {
-			if o.Plan() != p || r.active.Peek() != d {
+	finish := func(save bool) {
+		if !canEdit() || r.active.Peek() != d {
+			return
+		}
+		if save {
+			if !r.complete() {
 				return
 			}
-			if r.complete() {
-				finish()
+		} else {
+			r.active.Set(nil)
+		}
+		overlay.AfterLayout(c, func() {
+			if canEdit() && r.active.Peek() == nil {
+				focus(d.block.reader)
 			}
-		}).Key("plan-done")
+		})
+	}
+	cancel := func() { finish(false) }
+	save := func() { finish(true) }
+	preedit := overlay.TrackPreedit(input, nil)
+	input.Element.OnKey(func(k ui.KeyEvent) bool {
+		if !saveShortcut(k) {
+			return false
+		}
+		if !k.Repeat && !preedit.Marked() {
+			save()
+		}
+		return true
+	})
+	overlay.RegisterKey(c, panel, func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || k.Repeat || !canEdit() {
+			return false
+		}
+		if !preedit.Marked() {
+			cancel()
+		}
+		return true
+	})
+	button.ActionGroup().Children(func() {
+		action(l.t("Cancel", "取消"), button.Quiet, cancel)
+		action(l.t("Done", "完成"), button.Primary, save).Key("plan-done")
 	})
 }
 

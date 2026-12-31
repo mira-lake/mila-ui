@@ -242,6 +242,7 @@ func TestCanceledConfirmPressLeavesKeyboardAction(t *testing.T) {
 	h.Type("你")
 	f.checkDraft(t, h, "Draft你")
 	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	if !h.Focused("Confirm text: First") {
 		t.Fatal("Tab did not focus confirm")
 	}

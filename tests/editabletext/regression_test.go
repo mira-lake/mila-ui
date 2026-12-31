@@ -78,6 +78,7 @@ func TestConfirmAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T
 	h.MustClick("Title")
 	h.Type("Final")
 	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	if !h.Focused("Confirm text: Title") {
 		t.Fatal("Tab did not focus confirm button after re-enable")
 	}
@@ -101,6 +102,7 @@ func TestOffButtonConfirmReleaseDiscardsStaleIMESample(t *testing.T) {
 		// Finish composition, Tab to Confirm, press Enter: must commit on first press.
 		h.Type("你")
 		f.checkDraft(t, h, "Draft你")
+		h.Key(0, ui.KeyTab)
 		h.Key(0, ui.KeyTab)
 		if !h.Focused("Confirm text: First") {
 			t.Fatal("Tab did not focus confirm button")

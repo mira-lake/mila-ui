@@ -645,6 +645,15 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							Size:    button.Small,
 						}
 						if editing {
+							cancelBtn := button.IconButton(
+								func() string { return actionLabel("editableTextCancel") },
+								icons.X(),
+								style,
+							).Disabled(!writable).Style(s.Width(28), s.Height(28))
+							cancelBtn.OnClick(func() {
+								cancel(epoch, ui.Untrack(cancelBtn.FocusVisible))
+							}).OnShortcut(0, ui.KeyEscape, cancelEdit)
+							guardActionRepeat(cancelBtn)
 							var applyBtn ui.Element
 							in := activeInput
 							buildConfirm := func() ui.Element {
@@ -665,15 +674,6 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								})
 								guardActionRepeat(btn)
 							}
-							cancelBtn := button.IconButton(
-								func() string { return actionLabel("editableTextCancel") },
-								icons.X(),
-								style,
-							).Disabled(!writable).Style(s.Width(28), s.Height(28))
-							cancelBtn.OnClick(func() {
-								cancel(epoch, ui.Untrack(cancelBtn.FocusVisible))
-							}).OnShortcut(0, ui.KeyEscape, cancelEdit)
-							guardActionRepeat(cancelBtn)
 						} else if writable {
 							editBtn := button.IconButton(
 								func() string { return actionLabel("editableTextEdit") },

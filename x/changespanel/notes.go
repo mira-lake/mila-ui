@@ -106,13 +106,13 @@ func renderStaleDrafts(state *State, content ui.Reader[*changesViewSnap]) {
 			surface.Banner(surface.BannerOptions{
 				Message: i18n.Live(c, "annotationChanged"), Wrap: true, Role: ui.RoleStatus,
 				Actions: func() {
-					button.CopyButton(i18n.Live(c, "copy"), body, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
-					panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesCancel"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
+					panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelFilesCloseTab"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
 						if body == text() {
 							clear()
 							state.Refresh()
 						}
 					})
+					button.CopyButton(i18n.Live(c, "copy"), body, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}}).Style(s.AlignSelf(s.Center))
 				},
 			}).Style(s.Width(s.Fill), s.NoShrink(true))
 		})

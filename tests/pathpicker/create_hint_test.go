@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
 
@@ -46,9 +47,18 @@ func TestExplicitCreateFromPath(t *testing.T) {
 			if !h.HasText("You can create this folder") || !h.HasText("Press Enter to review the name, then Enter again to create the folder.") || h.HasText("Path does not exist") {
 				t.Errorf("unexpected hint: %v", h.Texts())
 			}
-			if _, ok := h.AccessByRole(ui.RoleButton, `Create folder "demo-a"`); !ok {
+			create, ok := h.AccessByRole(ui.RoleButton, `Create folder "demo-a"`)
+			if !ok {
 				t.Fatal("missing named create action")
 			}
+			// The path field also has a Clear filter icon.
+			var clear ui.Rect
+			for _, node := range h.AccessAll() {
+				if node.Role == ui.RoleButton && node.Name == "Clear filter" && node.Bounds.Y == create.Bounds.Y {
+					clear = node.Bounds
+				}
+			}
+			testkit.AssertButtonOrder(t, ui.LeftToRight, clear, create.Bounds)
 			if ed, ok := h.AccessByRole(ui.RoleComboBox, ""); !ok || ed.Invalid {
 				t.Error("valid folder marked invalid")
 			}

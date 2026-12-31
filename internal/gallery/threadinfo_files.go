@@ -482,9 +482,6 @@ func (m *threadInfoFilesModel) closeConfirmDialog() func([]string) {
 		})
 	}, func() {
 		button.ActionGroup().Children(func() {
-			button.Button(threadInfoLabel("FilesCloseCancel"), button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-			}).Key("cancel").AutoFocus().OnClick(clearPrompt)
 			button.Button(threadInfoLabel("FilesCloseDiscard"), button.Options{
 				Style: button.Style{Variant: button.Danger, Size: button.Small},
 			}).Key("discard").OnClick(func() {
@@ -496,6 +493,9 @@ func (m *threadInfoFilesModel) closeConfirmDialog() func([]string) {
 				m.discardAndClose(targets, dirty)
 				clearPrompt()
 			})
+			button.Button(threadInfoLabel("FilesCloseCancel"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Key("cancel").AutoFocus().OnClick(clearPrompt)
 			button.Button(threadInfoLabel("FilesCloseSave"), button.Options{
 				Style: button.Style{Variant: button.Primary, Size: button.Small},
 			}).Key("save-close").Disabled(m.ReadOnly.Get).OnClick(func() {

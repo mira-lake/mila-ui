@@ -120,12 +120,12 @@ func TestBlurAndActionFocus(t *testing.T) {
 	f, h := setup(t)
 	h.MustClick("First")
 	h.Type("unconfirmed")
+	testkit.AssertButtonOrder(t, ui.LeftToRight, h.MustFind("Cancel editing: First"), h.MustFind("Confirm text: First"))
 	// Tab enters the first action, not outside the control.
 	h.Key(0, ui.KeyTab)
-	if !f.state[0].Editing() {
-		t.Fatal("focus on confirmation canceled editing")
+	if !f.state[0].Editing() || !h.Focused("Cancel editing: First") {
+		t.Fatal("Tab did not keep the draft active on Cancel")
 	}
-	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnter)
 	if f.state[0].Editing() || len(f.changes) != 0 || !h.Focused("First") {
 		t.Fatal("keyboard cancel failed")
@@ -404,7 +404,7 @@ func TestEscapeFromFocusedActionsCancelsDraft(t *testing.T) {
 			h.Key(0, ui.KeyTab)
 		}
 		action := "Confirm text: First"
-		if tabs == 2 {
+		if tabs == 1 {
 			action = "Cancel editing: First"
 		}
 		if !h.Focused(action) {
@@ -496,6 +496,11 @@ func TestStaticClosuresRTLAndNonClobberingRoot(t *testing.T) {
 	h.SetLocale("en")
 	if _, ok := h.Find("Confirm text: Title"); !ok {
 		t.Fatal("live locale switch to en did not update confirm label")
+	}
+	testkit.AssertButtonOrder(t, ui.RightToLeft, h.MustFind("Cancel editing: Title"), h.MustFind("Confirm text: Title"))
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Cancel editing: Title") {
+		t.Fatal("RTL Tab missed Cancel")
 	}
 	callerDisabled.Set(true)
 	h.SettleFrames(2)

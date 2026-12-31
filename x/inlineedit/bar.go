@@ -213,6 +213,7 @@ func (a *controls) render() {
 		return
 	}
 	unchanged := s.proposal != nil && s.proposal.Original() == s.proposal.Replacement()
+	deleting := s.proposal != nil && !unchanged && s.proposal.Replacement() == ""
 	if s.phase != Review {
 		a.prompt()
 	} else {
@@ -221,13 +222,13 @@ func (a *controls) render() {
 			edit := button.Button(a.label(a.Labels.Edit, "Edit"), button.Options{Style: a.quiet(), Icon: icons.Pencil})
 			fitAction(edit, 50)
 			a.click(edit, func() { s.EditInstruction() })
-			if a.OnAccept == nil && (!unchanged || a.OnRequest == nil) {
+			if a.OnAccept == nil && !deleting && (!unchanged || a.OnRequest == nil) {
 				a.focus(edit)
 			}
 		})
 	}
 	if s.proposal != nil && s.phase != Prompt {
-		a.review(unchanged)
+		a.review(unchanged, deleting)
 	}
 }
 
@@ -392,7 +393,7 @@ func (a *controls) presets() []Preset {
 	return out
 }
 
-func (a *controls) review(unchanged bool) {
+func (a *controls) review(unchanged, deleting bool) {
 	if unchanged {
 		ui.Text(a.label(a.Labels.Unchanged, "Unchanged")).Style(paintutil.MutedCaption(a.tokens)).Role(ui.RoleStatus)
 	}
@@ -435,7 +436,7 @@ func (a *controls) review(unchanged bool) {
 		fitAction(discard, 100)
 		a.click(discard, func() { a.dismiss(false) })
 		action := "Accept"
-		if !unchanged && a.state.proposal.Replacement() == "" {
+		if deleting {
 			action = "DeleteSelection"
 		}
 		accept := button.Button(a.label(a.Labels.Accept, action), button.Options{Style: acceptStyle, Icon: icons.Check})
@@ -444,7 +445,9 @@ func (a *controls) review(unchanged bool) {
 			accept.Disabled(true)
 		}
 		a.click(accept, func() { a.adopt() })
-		if a.OnAccept != nil && (!unchanged || a.OnRequest == nil) {
+		if deleting {
+			a.focus(discard)
+		} else if a.OnAccept != nil && (!unchanged || a.OnRequest == nil) {
 			a.focus(accept)
 		}
 	})

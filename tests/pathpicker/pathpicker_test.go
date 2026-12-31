@@ -479,6 +479,17 @@ func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Go to parent recovery action")
 	}
+	retry, _ := tt.AccessByRole(ui.RoleButton, "Retry")
+	testkit.AssertButtonOrder(t, ui.LeftToRight, goParent.Bounds, retry.Bounds)
+	img := tt.Image()
+	hasBorder := func(r ui.Rect) bool {
+		x, y := int(r.Center().X), int(r.Y)
+		bg := img.RGBAAt(x, y-2)
+		return img.RGBAAt(x, y) != bg || img.RGBAAt(x, y+1) != bg
+	}
+	if !hasBorder(retry.Bounds) || hasBorder(goParent.Bounds) {
+		t.Fatal("only Retry should have a visible border at rest")
+	}
 	tt.ClickAt(ui.Point{X: goParent.Bounds.X + goParent.Bounds.W/2, Y: goParent.Bounds.Y + goParent.Bounds.H/2})
 	tt.Frame()
 	if state.CurrentPath() != "~" {

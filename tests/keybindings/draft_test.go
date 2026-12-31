@@ -258,6 +258,7 @@ func TestPendingRowEdits(t *testing.T) {
 			}
 			if tab {
 				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
 				h.Frame()
 				if !r.HasConflict() || !h.Focused("Transfer") {
 					t.Fatal("Tab left the conflict prompt")

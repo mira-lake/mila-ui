@@ -28,6 +28,7 @@ func TestRenameFollowsLabelOnDirectionChange(t *testing.T) {
 		if !ok || !field.Focused || field.Bounds.W <= 0 {
 			t.Fatalf("%v: missing focused rename field: %+v", dir, field)
 		}
+		testkit.AssertButtonOrder(t, dir, h.MustFind("Cancel"), h.MustFind("Confirm"))
 		if initial.W == 0 {
 			initial = field.Bounds
 		}

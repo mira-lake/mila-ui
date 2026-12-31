@@ -99,6 +99,8 @@ Use existing button variants for emphasis, disabled and busy states.
 
 ## Focus, dismissal and confirmation
 
+In a decision row, including icon buttons and destructive actions, place Confirm or Continue at the trailing edge (far right in left-to-right layouts), Cancel, Reject or Keep before it, and the most consequential refusal (such as “Reject and Stop”) at the leading edge. Match Tab order to the visual order. For destructive or consequential choices, focus the safe option by default. Otherwise keep the component’s usual initial focus. When a control ends the action it started, keep it in place. An informational dialog with only a tool such as Copy and a Close button falls outside this rule.
+
 `Dialog` uses native MyGo `DialogBase`. Opening traps focus within the modal;
 `AutoFocus` chooses the initial field or action. Tab cycles within it. Escape,
 close and backdrop presses dismiss it; closing returns focus to its trigger.

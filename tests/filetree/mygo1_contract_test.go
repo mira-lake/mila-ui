@@ -542,6 +542,7 @@ func TestFileTreeToolbarAndEditorButtonsRejectCaptureSteal(t *testing.T) {
 					h.Frame()
 					h.Type("kbconfirm")
 					h.Key(0, ui.KeyTab)
+					h.Key(0, ui.KeyTab)
 					h.Key(0, ui.KeyEnter)
 					if actions != 2 {
 						t.Fatalf("keyboard Enter Confirm actions=%d, want 2", actions)
@@ -554,7 +555,6 @@ func TestFileTreeToolbarAndEditorButtonsRejectCaptureSteal(t *testing.T) {
 					clickControl(t, h, "one.go")
 					h.Key(0, ui.KeyF2)
 					h.Frame()
-					h.Key(0, ui.KeyTab)
 					h.Key(0, ui.KeyTab)
 					h.Key(0, ui.KeyEnter)
 					if actions != 0 || h.HasText("Name") {

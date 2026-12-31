@@ -95,6 +95,7 @@ func TestKeyRepeatDoesNotReconfirmReopenOrOverwriteMultiline(t *testing.T) {
 		h.MustClick("First")
 		h.Type("Beta")
 		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 		if !h.Focused("Confirm text: First") {
 			t.Fatal("Tab did not focus confirm button")
 		}
@@ -412,6 +413,7 @@ func TestSameBatchSourceSwitchAndNestedConfirmDoesNotCrossObjects(t *testing.T) 
 	h.MustClick("First")
 	h.Type("Old draft")
 	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	if !h.Focused("Confirm text: First") {
 		t.Fatal("Tab did not focus confirm button")
 	}
@@ -460,6 +462,7 @@ func TestMultilineEnterRepeatBlockedAfterRejectRevisionReplaceAndShift(t *testin
 
 		h.MustClick("First")
 		h.Type("Draft")
+		h.Key(0, ui.KeyTab)
 		h.Key(0, ui.KeyTab)
 		if !h.Focused("Confirm text: First") {
 			t.Fatal("Tab did not focus confirm button")

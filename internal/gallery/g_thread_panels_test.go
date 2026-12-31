@@ -718,6 +718,18 @@ func TestThreadInfoStageFilesInvalidImage(t *testing.T) {
 	}
 }
 
+func assertFileCloseActions(t *testing.T, tt *ui.Tester, discard, cancel, save string) {
+	t.Helper()
+	var prev ui.Rect
+	for _, label := range []string{discard, cancel, save} {
+		btn, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || btn.Bounds.Empty() || !prev.Empty() && (prev.Y != btn.Bounds.Y || prev.X+prev.W > btn.Bounds.X) {
+			t.Fatalf("expected %q after %v in the same row, got %v", label, prev, btn.Bounds)
+		}
+		prev = btn.Bounds
+	}
+}
+
 func TestThreadInfoStageFilesUnsavedCloseSingleAndClean(t *testing.T) {
 	var m threadInfoFilesModel
 	tt, _ := threadInfoStageTester(t, m.detail("en"))
@@ -760,13 +772,17 @@ func TestThreadInfoStageFilesUnsavedCloseSingleAndClean(t *testing.T) {
 	if !tt.Focused("Cancel") {
 		t.Fatal("safe Cancel button did not receive initial focus")
 	}
-	cancelBtn, okC := tt.AccessByRole(ui.RoleButton, "Cancel")
-	discardBtn, okD := tt.AccessByRole(ui.RoleButton, "Discard changes")
-	saveBtn, okS := tt.AccessByRole(ui.RoleButton, "Save and close")
-	if !okC || !okD || !okS || !(cancelBtn.Bounds.X < discardBtn.Bounds.X && discardBtn.Bounds.X < saveBtn.Bounds.X) {
-		t.Fatalf("expected left-to-right order Cancel < Discard changes < Save and close, got cancel=%+v discard=%+v save=%+v",
-			cancelBtn.Bounds, discardBtn.Bounds, saveBtn.Bounds)
+	assertFileCloseActions(t, tt, "Discard changes", "Cancel", "Save and close")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Discard changes") {
+		t.Fatal("Shift+Tab from Cancel missed Discard changes")
 	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Save and close") {
+		t.Fatal("Tab from Cancel missed Save and close")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
 	// Backdrop press leaves AlertDialog open.
 	tt.ClickAt(ui.Point{X: max(float32(2), alert.Bounds.X-10), Y: max(float32(2), alert.Bounds.Y-10)})
 	if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "Save changes to view.go?"); !stillOpen {
@@ -791,13 +807,7 @@ func TestThreadInfoStageFilesUnsavedCloseSingleAndClean(t *testing.T) {
 	if !tt.HasText("取消") || !tt.HasText("放弃修改") || !tt.HasText("保存并关闭") || !tt.HasText(viewPath) {
 		t.Fatal("AlertDialog actions or path missing in zh-Hans")
 	}
-	zhCancel, okZC := tt.AccessByRole(ui.RoleButton, "取消")
-	zhDiscard, okZD := tt.AccessByRole(ui.RoleButton, "放弃修改")
-	zhSave, okZS := tt.AccessByRole(ui.RoleButton, "保存并关闭")
-	if !okZC || !okZD || !okZS || !(zhCancel.Bounds.X < zhDiscard.Bounds.X && zhDiscard.Bounds.X < zhSave.Bounds.X) {
-		t.Fatalf("expected zh-Hans order 取消 < 放弃修改 < 保存并关闭, got cancel=%+v discard=%+v save=%+v",
-			zhCancel.Bounds, zhDiscard.Bounds, zhSave.Bounds)
-	}
+	assertFileCloseActions(t, tt, "放弃修改", "取消", "保存并关闭")
 	tt.Key(0, ui.KeyEscape)
 	if _, stillOpen := tt.AccessByRole(ui.RoleAlertDialog, "保存对 view.go 的修改？"); stillOpen {
 		t.Fatal("Escape did not dismiss AlertDialog")
@@ -1182,12 +1192,7 @@ func TestThreadInfoStageFilesAutoSaveCloseConfirmation(t *testing.T) {
 			if !tt.Focused("Cancel") {
 				t.Fatal("safe Cancel button did not keep initial focus")
 			}
-			cancelBtn, okC := tt.AccessByRole(ui.RoleButton, "Cancel")
-			discardBtn, okD := tt.AccessByRole(ui.RoleButton, "Discard changes")
-			saveBtn, okS := tt.AccessByRole(ui.RoleButton, "Save and close")
-			if !okC || !okD || !okS || !(cancelBtn.Bounds.X < discardBtn.Bounds.X && discardBtn.Bounds.X < saveBtn.Bounds.X) {
-				t.Fatalf("unexpected button order: cancel=%+v discard=%+v save=%+v", cancelBtn.Bounds, discardBtn.Bounds, saveBtn.Bounds)
-			}
+			assertFileCloseActions(t, tt, "Discard changes", "Cancel", "Save and close")
 
 			// Waiting past the auto-save delay while dialog is open must not auto-write or mutate user preference.
 			tt.Advance(2 * time.Second)

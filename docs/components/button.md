@@ -314,6 +314,8 @@ It preserves the content and the element's native disabled state. `Busy` blocks
 actions without adding progress content. Configure availability before attaching
 `OnClick`.
 
+In a decision row, including icon buttons and destructive actions, place Confirm or Continue at the trailing edge (far right in left-to-right layouts), Cancel, Reject or Keep before it, and the most consequential refusal (such as “Reject and Stop”) at the leading edge. Match Tab order to the visual order. For destructive or consequential choices, focus the safe option by default. Otherwise keep the component’s usual initial focus. When a control ends the action it started, keep it in place.
+
 `button.ActionGroup().Children(...)` builds an aligned wrapping row.
 Every enabled action has its own Tab stop. Enter or Space activates an
 ordinary button. Space toggles a focused toggle. Applications own focus

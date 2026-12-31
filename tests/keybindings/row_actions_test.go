@@ -49,12 +49,20 @@ func TestConflictTabConfirmsRecording(t *testing.T) {
 					h.Key(ui.Cmd, ui.KeyD)
 					h.SettleFrames(3)
 					h.Key(0, ui.KeyTab)
+					if !rec.HasConflict() || !h.Focused("Keep current") {
+						t.Fatal("Tab did not reach Keep current first")
+					}
+					h.Key(0, ui.KeyTab)
 					h.SettleFrames(2)
 					if !rec.HasConflict() || !h.Focused("Share") {
 						t.Fatal("Tab did not reach the conflict prompt")
 					}
 				}
 				openPrompt()
+				h.Key(ui.Shift, ui.KeyTab)
+				if !h.Focused("Keep current") {
+					t.Fatal("Shift+Tab missed Keep current")
+				}
 				h.Key(ui.Shift, ui.KeyTab)
 				h.Frame()
 				if !rec.HasConflict() || !h.Focused(trigger) {

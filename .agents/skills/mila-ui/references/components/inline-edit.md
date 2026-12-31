@@ -33,6 +33,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 - `State.Select` uses half-open rune offsets (`inlineedit.Selection{Start, End}`), rejects documents above 256 KiB or invalid UTF-8, and requires exact source matching rather than substring search.
 - `State.Preview` displays partial results in the bar while keeping the prose reference stable; only `State.Resolve` installs a reviewable inline diff, and `State.Accept` rejects partial previews or changed source documents (`inlineedit.ErrDocumentChanged`).
 - `State.Stop` and `State.Discard` return `(Request, bool)` so the host cancels obsolete provider work; stale replies return `inlineedit.ErrStaleRequest` (or `false` from `State.Fail`).
+- Enter activates the focused action. When focus follows a changed result, an empty replacement focuses Discard to prevent accidental deletion. Other changes focus Accept when available.
 - Keyboard selection supports `Ctrl+K` / `Super+K` to open the prompt; `State.EditInstruction` returns to prompt editing without discarding an existing completed proposal. `Ctrl+Enter` / `Super+Enter` accepts a completed proposal during review (including after a failed retry). While editing instructions, the control consumes the shortcut without accepting or forwarding it. Multi-line selections and wrapped diffs keep the floating bar anchored horizontally to the start of the selection's first line.
 
 ## Related & Next Hop

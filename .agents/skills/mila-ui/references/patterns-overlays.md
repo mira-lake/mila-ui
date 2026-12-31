@@ -17,6 +17,8 @@ Packages covered include `ui/surface`, `ui/floatingpanel`, `ui/hovercard`, `ui/h
 
 ## 2. Key Composition Patterns
 
+In a decision row, including icon buttons and destructive actions, place Confirm or Continue at the trailing edge (far right in left-to-right layouts), Cancel, Reject or Keep before it, and the most consequential refusal (such as “Reject and Stop”) at the leading edge. Match Tab order to the visual order. For destructive or consequential choices, focus the safe option by default. Otherwise keep the component’s usual initial focus. When a control ends the action it started, keep it in place. An informational dialog with only a tool such as Copy and a Close button falls outside this rule.
+
 Adopt the window appearance once when mounting the root so its overlays share the same material. Use `theme.WithAppearance` for a subtree with its own appearance.
 
 ```go

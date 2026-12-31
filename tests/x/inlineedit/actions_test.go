@@ -214,6 +214,11 @@ func TestReviewFocusWhenAcceptIsUnavailable(t *testing.T) {
 	if s.Phase() != inlineedit.Prompt || !tt.Focused("Rewrite instruction") {
 		t.Fatalf("edit did not return focus to the instruction: phase=%v", s.Phase())
 	}
+	resolve(t, &s, begin(t, &s), "")
+	tt.Frame()
+	if !tt.Focused("Discard") {
+		t.Fatal("deletion did not focus Discard with acceptance disabled")
+	}
 }
 
 func TestProseDragReplacesOpenFloatingSelection(t *testing.T) {

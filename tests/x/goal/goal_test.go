@@ -93,6 +93,11 @@ func TestGoalControlPauseResumeCancelAndClear(t *testing.T) {
 	if !tester.HasText("Complete Composer-06 top utility rail") {
 		t.Fatal("expected goal title inside open popover")
 	}
+	checkOrder := func(name string) {
+		t.Helper()
+		testkit.AssertButtonOrder(t, ui.LeftToRight, tester.MustFind("Cancel goal"), tester.MustFind(name))
+	}
+	checkOrder("Pause")
 	if err := tester.Click("Pause"); err != nil {
 		t.Fatalf("click Pause: %v", err)
 	}
@@ -101,6 +106,7 @@ func TestGoalControlPauseResumeCancelAndClear(t *testing.T) {
 	}
 
 	// Resume from paused state
+	checkOrder("Resume")
 	if err := tester.Click("Resume"); err != nil {
 		t.Fatalf("click Resume: %v", err)
 	}

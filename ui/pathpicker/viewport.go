@@ -310,15 +310,15 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			pathPreview: sess.parts.Dir,
 		}
 		if canGoUp {
-			spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
-			spec.primaryAction = func() {
+			spec.secondLabel = i18n.Live(c, "pathPickerGoParent")
+			spec.secondAction = func() {
 				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 				h.focus()
 			}
 		}
 		if o.OnLoadDirectory != nil {
-			spec.secondLabel = i18n.Live(c, "pathPickerRetry")
-			spec.secondAction = func() {
+			spec.primaryLabel = i18n.Live(c, "pathPickerRetry")
+			spec.primaryAction = func() {
 				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
 				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
 				h.focus()

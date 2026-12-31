@@ -191,16 +191,6 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 
 		// Stop pointer presses on the editor row from toggling a directory row
 		// or starting a drag on the enclosing tree row.
-		confirm := button.IconButton(
-			func() string { return rt.text("Confirm") },
-			icons.Check(),
-			button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			},
-		).Disabled(isReadOnly)
-		bindNameAction(confirm, model, row, preedit, isCurrent, commit)
-
 		dismiss := button.IconButton(
 			func() string { return rt.text("Cancel") },
 			icons.X(),
@@ -213,6 +203,16 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			return model.pending != nil
 		})
 		bindNameAction(dismiss, model, row, preedit, isCurrent, cancel)
+
+		confirm := button.IconButton(
+			func() string { return rt.text("Confirm") },
+			icons.Check(),
+			button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			},
+		).Disabled(isReadOnly)
+		bindNameAction(confirm, model, row, preedit, isCurrent, commit)
 	})
 
 	rt.activeEditorInput = inputEl

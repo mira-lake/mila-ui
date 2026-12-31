@@ -389,12 +389,6 @@ func renderGoalActions(state *State, o Options, status Status, guard func() bool
 					}
 				})
 			}
-			if pause {
-				action("composerGoalPause", icons.Pause, button.Neutral, o.OnPause)
-			}
-			if resume {
-				action("composerGoalResume", icons.Play, button.Primary, o.OnResume)
-			}
 			if cancel {
 				action("composerGoalCancel", icons.Square, button.Danger, func() {
 					open := state.open
@@ -407,6 +401,12 @@ func renderGoalActions(state *State, o Options, status Status, guard func() bool
 						}
 					})
 				})
+			}
+			if pause {
+				action("composerGoalPause", icons.Pause, button.Neutral, o.OnPause)
+			}
+			if resume {
+				action("composerGoalResume", icons.Play, button.Primary, o.OnResume)
 			}
 			if clearGoal {
 				action("composerGoalClear", nil, button.Quiet, func() { state.Dismiss(); o.OnClear() })

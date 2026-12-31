@@ -133,6 +133,12 @@ func renderInlineCreateRow(h *binding) {
 				v := h.view.Get()
 				return h.canCreate() && state.validateCreateName(draft.Get(), v.sess.style) == pathcore.NameOK
 			})
+			cancelButton := button.IconButton(i18n.Live(c, "pathPickerCancel"), icons.X(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(pending)
+			h.click(cancelButton, cancel)
+
 			createButton := button.Button(i18n.Live(c, "pathPickerCreateConfirm"), button.Options{
 				Style: button.Style{
 					Variant: button.Primary,
@@ -141,12 +147,6 @@ func renderInlineCreateRow(h *binding) {
 				},
 			}).Disabled(func() bool { return !canSubmit.Get() })
 			h.click(createButton, submit)
-
-			cancelButton := button.IconButton(i18n.Live(c, "pathPickerCancel"), icons.X(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			}).Disabled(pending)
-			h.click(cancelButton, cancel)
 		})
 		ui.Show(func() bool { return errText.Get() != "" }, func() {
 			ui.Text(errText).Role(ui.RoleAlert).Style(paintutil.DangerText(tokens), s.PaddingStart(23))

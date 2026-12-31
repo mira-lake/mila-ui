@@ -550,9 +550,11 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 	narrowH.ClickAt(pt(ntrig.Bounds.X+8, ntrig.Bounds.Y+8))
 	narrowH.Key(ui.Ctrl, ui.KeyW)
 	useBtn := narrowH.MustAccessByRole(ui.RoleButton, "Use anyway")
-	if useBtn.Bounds.X > 80 {
-		t.Fatalf("expected narrow 280px ConflictBanner to wrap Use anyway to next row (X <= 80), got X=%v", useBtn.Bounds.X)
+	keepBtn := narrowH.MustAccessByRole(ui.RoleButton, "Keep current")
+	if keepBtn.Bounds.X > 80 {
+		t.Fatalf("expected narrow banner to wrap actions below the warning: %v", keepBtn.Bounds)
 	}
+	testkit.AssertButtonOrder(t, ui.LeftToRight, keepBtn.Bounds, useBtn.Bounds)
 }
 
 func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {

@@ -374,10 +374,10 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 			h.Frame()
 			h.Type("draft")
 			h.Key(0, ui.KeyTab)
-			label := "确认"
-			if action == "cancel" {
+			label := "取消"
+			if action == "confirm" {
 				h.Key(0, ui.KeyTab)
-				label = "取消"
+				label = "确认"
 			}
 			if !h.Focused(label) {
 				t.Fatalf("Tab did not reach %s", label)
@@ -502,6 +502,7 @@ func TestRenameRejectsRepeatedEnter(t *testing.T) {
 			h.Frame()
 			h.Type("draft")
 			if from == "Confirm" {
+				h.Key(0, ui.KeyTab)
 				h.Key(0, ui.KeyTab)
 			}
 			if !h.Focused(from) {

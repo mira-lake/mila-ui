@@ -278,6 +278,10 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 		e := newConflictEditor(t, footer)
 		e.record(t)
 		e.h.Key(0, ui.KeyTab)
+		if !e.h.Focused("Keep current") {
+			t.Fatal("Tab did not reach Keep current first")
+		}
+		e.h.Key(0, ui.KeyTab)
 		if !e.h.Focused("Use anyway") {
 			t.Fatal("Tab did not focus confirmation")
 		}
@@ -285,6 +289,9 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 		e.h.Key(0, ui.KeyEnter)
 		if !e.state.HasConflict() || e.curChord() != e.initial || len(e.changes) != 0 || !e.h.HasText("Already used by Print document") {
 			t.Fatalf("keyboard accepted a changed label: value=%v texts=%q", e.curChord(), e.h.Texts())
+		}
+		if !e.h.Focused("Keep current") {
+			t.Fatal("replacement did not return focus to Keep current")
 		}
 		e.h.Key(0, ui.KeyEscape)
 		if e.state.HasConflict() || len(e.changes) != 0 || !e.h.Focused("Open: Control + K") {
@@ -401,6 +408,7 @@ func TestNewRecordingRetiresPressedConfirmation(t *testing.T) {
 				if e.state.Candidate() != next || len(e.changes) != 0 || e.curChord() != e.initial {
 					t.Fatalf("stale release on a new recording: candidate=%v changes=%+v value=%v", e.state.Candidate(), e.changes, e.curChord())
 				}
+				e.h.Key(0, ui.KeyTab)
 				e.h.Key(0, ui.KeyTab)
 				if !e.h.Focused("Use anyway") {
 					t.Fatal("new confirmation is unreachable by Tab")

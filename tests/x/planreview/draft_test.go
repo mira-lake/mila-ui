@@ -89,14 +89,14 @@ func TestReleaseOutsideAndCompleteDraft(t *testing.T) {
 	}
 }
 
-func TestEscapeCloseAndCancel(t *testing.T) {
+func TestSaveCloseAndCancel(t *testing.T) {
 	f := mountReview(t)
 	f.selectBlock("First paragraph", false, "Comment")
 	f.Type("Keep")
-	f.Key(0, ui.KeyEscape)
+	f.Key(ui.Ctrl, ui.KeyEnter)
 	f.SettleFrames(3)
 	if !f.visible.Peek() || !f.HasText("Keep") {
-		t.Fatal("escape dropped draft or closed panel")
+		t.Fatal("Ctrl+Enter dropped draft or closed panel")
 	}
 	f.selectBlock("Second paragraph", false, "Comment")
 	f.Type("Discard")
@@ -171,7 +171,7 @@ func TestPanelKeepsReadingWidthWithMarkers(t *testing.T) {
 	before := f.MustFind("First paragraph")
 	f.selectBlock("First paragraph", false, "Comment")
 	f.Type("Check this step")
-	f.Key(0, ui.KeyEscape)
+	f.Key(ui.Super, ui.KeyEnter)
 	f.SettleFrames(4)
 	f.MustAccessByRole(ui.RoleButton, "Edit comment · Check this step")
 	if after := f.MustFind("First paragraph"); after.X != before.X || after.W != before.W {
@@ -182,6 +182,49 @@ func TestPanelKeepsReadingWidthWithMarkers(t *testing.T) {
 	}
 }
 
+func TestBlockDraftShortcuts(t *testing.T) {
+	f := mountReview(t)
+	f.selectBlock("First paragraph", false, "Edit block")
+	f.Key(ui.Ctrl, ui.KeyA)
+	f.Type("Updated")
+	f.Key(ui.Ctrl, ui.KeyEnter)
+	f.SettleFrames(4)
+	if !f.HasExactText("Updated") || f.HasText("Done") {
+		t.Fatal("Ctrl+Enter did not save the edit")
+	}
+	f.Key(0, ui.KeyEnter)
+	f.SettleFrames(3)
+	f.Key(ui.Ctrl, ui.KeyA)
+	f.Type("~~~go")
+	testkit.AssertButtonOrder(t, ui.LeftToRight, f.MustFind("Cancel"), f.MustFind("Done"))
+	f.Key(0, ui.KeyEscape)
+	f.SettleFrames(4)
+	if !f.HasExactText("Updated") || f.HasText("Done") || !f.visible.Peek() {
+		t.Fatal("Escape did not discard an incomplete block")
+	}
+	f.Key(0, ui.KeyEscape)
+	if f.visible.Peek() {
+		t.Fatal("second Escape did not close the panel")
+	}
+}
+
+func TestHeldEscapeAfterPanelClose(t *testing.T) {
+	f := mountReview(t)
+	const header = "Plan Review Your decision"
+	f.MustFocus("Close panel")
+	f.KeyPress(0, ui.KeyEscape)
+	f.SettleFrames(3)
+	f.KeyRepeat(0, ui.KeyEscape)
+	f.KeyRelease(0, ui.KeyEscape)
+	if f.visible.Peek() || !f.MustAccessByRole(ui.RoleDisclosure, header).Expanded || !f.Focused("Open plan") {
+		t.Fatal("held Escape collapsed the card or lost focus after closing the panel")
+	}
+	f.Key(0, ui.KeyEscape)
+	if f.MustAccessByRole(ui.RoleDisclosure, header).Expanded {
+		t.Fatal("fresh Escape did not collapse the card")
+	}
+}
+
 func TestEscapeAfterLeavingDraft(t *testing.T) {
 	f := mountReview(t)
 	f.selectBlock("First paragraph", false, "Comment")
@@ -189,8 +232,8 @@ func TestEscapeAfterLeavingDraft(t *testing.T) {
 	f.MustFocus("Close panel")
 	f.Key(0, ui.KeyEscape)
 	f.SettleFrames(4)
-	if !f.visible.Peek() || !f.HasText("Retain") {
-		t.Fatal("escape closed the panel or discarded the note")
+	if !f.visible.Peek() || f.HasText("Retain") || f.HasText("Done") {
+		t.Fatal("escape closed the panel or retained the note")
 	}
 	f.Key(0, ui.KeyEnter)
 	f.SettleFrames(4)
@@ -255,8 +298,8 @@ func TestEscapeWithoutCloseHandler(t *testing.T) {
 	h.MustFocus("Done")
 	h.Key(0, ui.KeyEscape)
 	h.SettleFrames(3)
-	if !h.HasExactText("Updated") || h.HasExactText("Done") {
-		t.Fatal("draft not saved")
+	if !h.HasExactText("First") || h.HasExactText("Updated") || h.HasExactText("Done") {
+		t.Fatal("Escape did not discard the draft")
 	}
 	h.Key(0, ui.KeyEnter)
 	h.SettleFrames(3)
@@ -278,6 +321,198 @@ func TestMarkerDuringEditDoesNotStealFocusLater(t *testing.T) {
 	for _, n := range f.AccessAll() {
 		if n.Name == "#1" && n.Focused {
 			t.Fatal("marker stole focus")
+		}
+	}
+}
+
+func TestDraftCompositionKeys(t *testing.T) {
+	for _, action := range []string{"Edit block", "Comment"} {
+		t.Run(action, func(t *testing.T) {
+			f := mountReview(t)
+			f.selectBlock("First paragraph", false, action)
+			f.Key(ui.Ctrl, ui.KeyA)
+			f.Type("Draft")
+			f.Compose("ni", 2)
+			// KeyPress delivers the raw press even during composition, unlike Key.
+			for _, key := range []struct {
+				mods ui.Modifiers
+				key  ui.Key
+			}{{ui.Ctrl, ui.KeyEnter}, {ui.Super, ui.KeyEnter}, {0, ui.KeyEscape}} {
+				f.KeyPress(key.mods, key.key)
+				f.KeyRelease(key.mods, key.key)
+				if !f.Focused(action) {
+					t.Fatalf("candidate key %v ended editing", key.key)
+				}
+			}
+			f.Compose("", 0)
+			if got := f.MustAccessByRole(ui.RoleTextField, action).Value; got != "Draft" {
+				t.Fatalf("composition changed draft: %q", got)
+			}
+			f.Key(0, ui.KeyEscape)
+			if f.HasText("Done") || !f.visible.Peek() {
+				t.Fatal("fresh Escape did not cancel only the draft")
+			}
+		})
+	}
+}
+
+func TestSelectionEscapeAfterFocusMoves(t *testing.T) {
+	for _, target := range []string{"reader", "Close panel", "Comment"} {
+		t.Run(target, func(t *testing.T) {
+			f := mountReview(t)
+			b := f.MustFind("First paragraph")
+			f.DragBetween(b.X+12, b.Y+10, b.X+84, b.Y+10, 6)
+			f.SettleFrames(4)
+			if target == "reader" {
+				f.Key(ui.Shift, ui.KeyEscape)
+			} else {
+				f.MustFocus(target)
+			}
+			f.MustAccessByRole(ui.RoleButton, "Comment")
+			f.KeyPress(0, ui.KeyEscape)
+			f.KeyRepeat(0, ui.KeyEscape)
+			f.KeyRelease(0, ui.KeyEscape)
+			f.SettleFrames(3)
+			if _, open := f.AccessByRole(ui.RoleButton, "Comment"); open || !f.visible.Peek() {
+				t.Fatal("Escape did not dismiss only the menu")
+			}
+			f.Key(0, ui.KeyEnter)
+			f.SettleFrames(3)
+			if f.MustAccessByRole(ui.RoleTextField, "Edit block").Value != "First paragraph" {
+				t.Fatal("selection menu did not return focus to its block")
+			}
+		})
+	}
+}
+
+func TestHeldEscapeStopsAtDraft(t *testing.T) {
+	for _, host := range []string{"panel", "dialog"} {
+		t.Run(host, func(t *testing.T) {
+			var st planreview.State
+			p := ready("First")
+			open := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				o := planreview.PanelOptions{Plan: func() *planreview.Plan { return p }}
+				if host == "dialog" {
+					ui.DialogBase(open, func(_, panel ui.Element) {
+						panel.Style(s.Size(380, 400))
+						planreview.Panel(&st, o)
+					})
+				} else {
+					o.OnClose = func() { open.Set(false) }
+					planreview.Panel(&st, o)
+				}
+			}, testkit.WithSize(500, 500), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			h.MustClick("First")
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(3)
+			h.MustAccessByRole(ui.RoleTextField, "Edit block")
+			h.KeyPress(0, ui.KeyEscape)
+			h.SettleFrames(3)
+			h.KeyRepeat(0, ui.KeyEscape)
+			h.KeyRelease(0, ui.KeyEscape)
+			if !open.Peek() || h.HasText("Done") {
+				t.Fatal("held Escape did not stop after canceling the draft")
+			}
+			h.Key(0, ui.KeyEscape)
+			if open.Peek() {
+				t.Fatal("fresh Escape did not close host")
+			}
+		})
+	}
+}
+
+func TestReadOnlyEscapeIgnoresRetiredDraft(t *testing.T) {
+	f := mountReview(t)
+	f.selectBlock("First paragraph", false, "Edit block")
+	f.Key(ui.Ctrl, ui.KeyA)
+	f.Type("~~~go")
+	p := *f.plan.Peek()
+	p.Phase = planreview.Decided
+	f.plan.Set(&p)
+	f.SettleFrames(3)
+	f.MustFocus("Close panel")
+	f.Key(0, ui.KeyEscape)
+	if f.visible.Peek() {
+		t.Fatal("retired draft intercepted Escape")
+	}
+	next := p
+	next.Phase = planreview.Ready
+	f.plan.Set(&next)
+	f.visible.Set(true)
+	f.SettleFrames(4)
+	if f.HasText("Done") || !f.HasText("First paragraph") {
+		t.Fatal("returning to Ready revived the retired draft")
+	}
+}
+
+func TestReadOnlyEscapePreservesScroll(t *testing.T) {
+	var state planreview.State
+	plan := ui.NewSignal(ready("First paragraph\n\n" + strings.Repeat("Another step.\n\n", 40)))
+	h := testkit.New(t, func() {
+		planreview.Panel(&state, planreview.PanelOptions{Plan: plan.Get, OnClose: func() {}})
+	}, testkit.WithSize(400, 360), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.MustClick("First paragraph")
+	h.Key(ui.Ctrl, ui.KeyK)
+	h.SettleFrames(3)
+	h.MustAccessByRole(ui.RoleTextField, "Comment")
+	p := *plan.Peek()
+	p.Phase = planreview.Submitting
+	plan.Set(&p)
+	h.SettleFrames(3)
+	h.MustFocus("Close panel")
+	h.Scroll(ui.Point{X: 140, Y: 180}, 0, 540)
+	h.SettleFrames(3)
+	y := h.MustFind("First paragraph").Y
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	if after := h.MustFind("First paragraph").Y; y >= 0 || after != y {
+		t.Fatalf("read-only Escape changed scroll position: %g to %g", y, after)
+	}
+}
+
+func TestHeldDraftSave(t *testing.T) {
+	for _, mods := range []ui.Modifiers{ui.Ctrl, ui.Super} {
+		var st planreview.State
+		p := ready("First")
+		sent := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(360, 420)).OnShortcut(mods, ui.KeyEnter, func() { sent++ }).Children(func() {
+				planreview.Panel(&st, planreview.PanelOptions{Plan: func() *planreview.Plan { return p }})
+			})
+		}, testkit.WithSize(400, 480))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+		h.MustClick("First")
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(3)
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type("~~~go")
+		h.KeyPress(mods, ui.KeyEnter)
+		if !h.HasText("Close the unfinished block") || !h.Focused("Edit block") {
+			t.Fatal("save did not reject the unclosed fence")
+		}
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type("Corrected")
+		h.KeyRepeat(mods, ui.KeyEnter)
+		h.KeyRelease(mods, ui.KeyEnter)
+		if !h.Focused("Edit block") || !h.HasText("Done") {
+			t.Fatal("repeat saved a corrected draft")
+		}
+		h.KeyPress(mods, ui.KeyEnter)
+		h.SettleFrames(3)
+		h.KeyRepeat(mods, ui.KeyEnter)
+		h.KeyRelease(mods, ui.KeyEnter)
+		if sent != 0 || !h.HasExactText("Corrected") || h.HasText("Done") {
+			t.Fatalf("held save leaked or failed: host actions=%d", sent)
+		}
+		h.Key(mods, ui.KeyEnter)
+		if sent != 1 {
+			t.Fatal("fresh shortcut did not reach host")
 		}
 	}
 }

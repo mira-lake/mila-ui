@@ -9,6 +9,41 @@ import (
 	"github.com/mira-lake/mila-ui/x/inlineedit"
 )
 
+func TestDeleteSuggestionDefaultsToDiscard(t *testing.T) {
+	for _, layout := range []string{"floating", "embedded"} {
+		t.Run(layout, func(t *testing.T) {
+			var f actionFixture
+			selectText(t, &f.state, actionDocument, 0, 5)
+			r := begin(t, &f.state)
+			tt := f.tester(t, layout == "embedded")
+			resolve(t, &f.state, r, "")
+			tt.Frame()
+			if !tt.Focused("Discard") {
+				t.Error("deletion did not focus Discard")
+			}
+			// The floating bar can wrap the longer deletion label.
+			if layout == "embedded" {
+				discard, _ := tt.AccessByRole(ui.RoleButton, "Discard")
+				deleteBtn, _ := tt.AccessByRole(ui.RoleButton, "Delete selection")
+				testkit.AssertButtonOrder(t, ui.LeftToRight, discard.Bounds, deleteBtn.Bounds)
+				begin(t, &f.state)
+				tt.Frame()
+				if _, ok := f.state.Stop(); !ok {
+					t.Fatal("retry did not stop")
+				}
+				tt.Frame()
+				if !tt.Focused("Discard") {
+					t.Error("restored deletion did not focus Discard")
+				}
+			}
+			tt.Key(0, ui.KeyEnter)
+			if len(f.changes) != 0 || f.state.Phase() != inlineedit.Idle {
+				t.Fatalf("Enter on deletion: changes=%v phase=%v", f.changes, f.state.Phase())
+			}
+		})
+	}
+}
+
 func TestEscapeDoesNotDismissReplyDeliveredAfterView(t *testing.T) {
 	for _, layout := range []string{"floating", "embedded"} {
 		for _, result := range []string{"resolve", "fail"} {

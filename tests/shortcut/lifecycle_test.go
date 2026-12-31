@@ -727,6 +727,7 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 			// and moving from the banner to an unrelated control clears it.
 			recordPending()
 			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
 			if !h.Focused("Use anyway") || !state.HasConflict() {
 				t.Fatalf("focusing Use anyway did not preserve pending: focused=%t has=%t", h.Focused("Use anyway"), state.HasConflict())
 			}
@@ -738,6 +739,7 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 
 			// 4. Legitimate confirmation via keyboard focus on Use anyway commits cleanly.
 			recordPending()
+			h.Key(0, ui.KeyTab)
 			h.Key(0, ui.KeyTab)
 			if !h.Focused("Use anyway") || !state.HasConflict() {
 				t.Fatalf("expected Use anyway focused with pending intact: focused=%t has=%t", h.Focused("Use anyway"), state.HasConflict())
