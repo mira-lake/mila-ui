@@ -383,22 +383,31 @@ func TestCapacityDetailsFocusRingFitsScrollClip(t *testing.T) {
 	if !ok || !row.Focused {
 		t.Fatal("missing keyboard focus on first category")
 	}
-	h.Advance(time.Second)
-	img := h.Image()
-	// Compare the strongest blue focus pixels on each side of the light row.
-	edge := func(x, y, dx, dy int) int {
-		peak := 0
-		for i := -4; i <= 4; i++ {
-			c := img.RGBAAt(x+i*dx, y+i*dy)
-			peak = max(peak, int(c.B)-int(c.R))
+	for _, high := range []bool{false, true} {
+		h.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: high})
+		h.Advance(time.Second)
+		img := h.Image()
+		// The scroll clip must leave the full focus stroke on every edge.
+		edge := func(x, y, dx, dy int) (peak, width int) {
+			for i := -4; i <= 4; i++ {
+				c := img.RGBAAt(x+i*dx, y+i*dy)
+				contrast := int(c.B) - int(c.R)
+				peak = max(peak, contrast)
+				if contrast >= 50 {
+					width++
+				}
+			}
+			return peak, width
 		}
-		return peak
-	}
-	r := row.Bounds
-	left := edge(int(r.X), int(r.Center().Y), 1, 0)
-	right := edge(int(r.X+r.W), int(r.Center().Y), 1, 0)
-	top := edge(int(r.Center().X), int(r.Y), 0, 1)
-	if right < 50 || left < right/2 || top < right/2 {
-		t.Fatalf("focus ring contrast left=%d top=%d right=%d", left, top, right)
+		r := row.Bounds
+		left, lw := edge(int(r.X), int(r.Center().Y), 1, 0)
+		right, rw := edge(int(r.X+r.W), int(r.Center().Y), 1, 0)
+		top, tw := edge(int(r.Center().X), int(r.Y), 0, 1)
+		if right < 50 || left < right/2 || top < right/2 {
+			t.Fatalf("focus ring contrast left=%d top=%d right=%d", left, top, right)
+		}
+		if lw != rw || tw != rw {
+			t.Fatalf("high contrast=%v, stroke left=%d top=%d right=%d", high, lw, tw, rw)
+		}
 	}
 }
