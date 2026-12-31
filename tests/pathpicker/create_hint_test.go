@@ -367,3 +367,35 @@ func TestLongFolderBreadcrumb(t *testing.T) {
 		t.Fatalf("current folder %v runs into count %v", crumb, count)
 	}
 }
+
+func TestInvalidFolderDraftHidesPreview(t *testing.T) {
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			OnLoadDirectory:   newFakeFS().load(st),
+			OnCreateDirectory: func(pathpicker.CreateRequest) { t.Fatal("unexpected create") },
+		})
+	}, 840, 620)
+	focusOmnibar(t, h)
+	h.Type("demo-a")
+	h.Key(0, ui.KeyEnter)
+	for _, draft := range []string{"", "..", "../escape", "bad/name", "mila-ui"} {
+		h.Key(ui.Cmd, ui.KeyA)
+		if draft == "" {
+			h.Key(0, ui.KeyBackspace)
+		} else {
+			h.Type(draft)
+		}
+		create, ok := h.AccessByRole(ui.RoleButton, "Create")
+		_, alert := h.AccessByRole(ui.RoleAlert, "")
+		if !alert || !ok || !create.Disabled || h.HasText("You can create this folder") || h.HasText("~/escape") || h.HasText(`Select "`+draft+`"`) {
+			t.Errorf("invalid draft %q: %v", draft, h.Texts())
+		}
+	}
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("corrected")
+	if create, ok := h.AccessByRole(ui.RoleButton, "Create"); !ok || create.Disabled || !h.HasText("You can create this folder") || !h.HasText("~/workspaces/corrected") || !h.HasText(`Select "corrected"`) {
+		t.Fatalf("preview did not recover: %v", h.Texts())
+	}
+}

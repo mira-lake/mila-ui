@@ -258,8 +258,12 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		if v.sess.offerCreate && state.create.Open {
 			// Keep the filter intact for Escape, but preview the name that
 			// the inline editor will submit.
-			plan := pathcore.PlanCreateTarget(state.currentDir, state.create.Draft, "", v.sess.style)
-			v.sess.target.Path, v.sess.target.Name = plan.FullPath, plan.Name
+			if state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK {
+				plan := pathcore.PlanCreateTarget(state.currentDir, state.create.Draft, "", v.sess.style)
+				v.sess.target.Path, v.sess.target.Name = plan.FullPath, plan.Name
+			} else {
+				v.sess.target = resolvedTarget{}
+			}
 		}
 
 		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {

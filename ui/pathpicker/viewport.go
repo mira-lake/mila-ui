@@ -182,7 +182,10 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 						style:         v.sess.style,
 					}
 				})
-				ui.DynamicOn(statusKey.Get, func(dirStatusKey) {
+				ui.DynamicOn(statusKey.Get, func(key dirStatusKey) {
+					if key.createOpen && key.fullTarget == "" {
+						return
+					}
 					renderDirectoryStatus(h, h.view.Peek(), compact, popupAvailable)
 				})
 			})

@@ -13,7 +13,7 @@ func (v *view) pathMissing() bool {
 }
 
 func (v *view) creationHint() bool {
-	return v.sess.offerCreate || v.sess.target.WillCreate
+	return v.sess.target.WillCreate || v.sess.offerCreate && v.sess.target.Path != ""
 }
 
 func relativeBaseFor(path string, style pathcore.Style) string {
