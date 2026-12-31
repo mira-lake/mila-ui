@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -166,6 +167,28 @@ func TestFilesPanelNarrowTreeReopenClosesOnClickOrEnter(t *testing.T) {
 	}
 }
 
+func TestSwitchVisibleTab(t *testing.T) {
+	var state filepanel.State
+	defer state.Reset()
+	paths := []string{"README.md", "path_formatter.go", "diagram.svg", "snapshot.bin", "matrix.md"}
+	data := filepanel.Data{OpenFiles: paths, Document: &filepanel.Document{Path: "matrix.md"}}
+	opts := filepanel.Options{Width: 380, OnCloseFile: func(string) {}, OnSelectFile: func(path string) {
+		data.Document = &filepanel.Document{Path: path}
+		state.Refresh()
+	}}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceDark, 380, 560, "en")
+	tab, ok := tt.AccessByRole(ui.RoleTab, "snapshot.bin")
+	if !ok {
+		t.Fatal("missing snapshot tab")
+	}
+	clickNamed(t, tt, "snapshot.bin")
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleTab, "snapshot.bin")
+	if !ok || !after.Selected || after.Bounds.X != tab.Bounds.X {
+		t.Fatalf("tab moved from %v to %v, selected %t", tab.Bounds, after.Bounds, after.Selected)
+	}
+}
+
 func TestExpandActiveFolder(t *testing.T) {
 	var state filepanel.State
 	defer state.Reset()
@@ -191,5 +214,22 @@ func TestExpandActiveFolder(t *testing.T) {
 	tt.Frame()
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "guide.md · M · Unsaved changes"); !ok || !row.Selected {
 		t.Fatalf("active file visible=%t selected=%q", ok, state.Tree.Selected)
+	}
+}
+
+func TestTypingKeepsVisibleTabs(t *testing.T) {
+	var state filepanel.State
+	defer state.Reset()
+	paths := []string{"README.md", "view.go", "path_formatter.go", "diagram.svg", "snapshot.bin", "matrix.md"}
+	data := filepanel.Data{Tree: sampleFilesTree(), OpenFiles: paths, Document: &filepanel.Document{Path: paths[0], Content: "# Notes"}}
+	opts := filepanel.Options{Width: 804, OnCloseFile: func(string) {}, OnSave: func(filepanel.SaveRequest, func(string, error)) {}}
+	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceDark, 804, 560, "en")
+	before := visibleFileTabAccess(tt)
+
+	clickEditorBody(t, tt, paths[0])
+	tt.Type("x")
+	tt.Frame()
+	if !state.HasUnsavedChanges(paths[0]) || !slices.Equal(tabNames(before), tabNames(visibleFileTabAccess(tt))) {
+		t.Fatalf("before %v, after %v", tabNames(before), tabNames(visibleFileTabAccess(tt)))
 	}
 }

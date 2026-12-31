@@ -242,6 +242,12 @@ func renderFilesRow1Header(
 				active, preview, locale, font string
 				size, zoom                    float32
 			}
+			type layoutKey struct {
+				root, locale, font string
+				size, zoom, width  float32
+			}
+			var layout layoutKey
+			var previous *filesTabStripSnap
 			var measured measureKey
 			var measuredDirty map[string]bool
 			activeIdx := -1
@@ -255,6 +261,7 @@ func renderFilesRow1Header(
 
 				openFiles := snap.openFiles
 				if len(openFiles) == 0 {
+					previous = nil
 					return &filesTabStripSnap{
 						panelLabel: labelText,
 					}
@@ -306,24 +313,28 @@ func renderFilesRow1Header(
 				visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW, state.tabWidthCache.visibleIdx[:0])
 				state.tabWidthCache.visibleIdx = visibleIdx
 
-				visiblePaths := make([]string, len(visibleIdx))
-				widthByPath := make(map[string]float32, len(visibleIdx))
-				for i, idx := range visibleIdx {
-					p := openFiles[idx]
-					visiblePaths[i] = p
-					widthByPath[p] = widths[idx]
+				next := &filesTabStripSnap{
+					openFiles: openFiles, activePath: activePath, previewPath: previewPath,
+					dirtyPaths: dirty, rootPath: snap.data.RootPath, panelLabel: labelText,
 				}
-				return &filesTabStripSnap{
-					openFiles:    openFiles,
-					visiblePaths: visiblePaths,
-					widths:       widthByPath,
-					overflow:     overflow,
-					activePath:   activePath,
-					previewPath:  previewPath,
-					dirtyPaths:   dirty,
-					rootPath:     snap.data.RootPath,
-					panelLabel:   labelText,
+				// Keep a visible tab under the pointer. A heavier label or
+				// dirty dot can use the existing ellipsis within its slot.
+				geometry := layoutKey{next.rootPath, key.locale, key.font, key.size, key.zoom, stripW}
+				if previous != nil && geometry == layout && (previous.overflow || overflow) &&
+					previous.widths[activePath] > 0 && slices.Equal(previous.openFiles, openFiles) {
+					next.visiblePaths, next.widths, next.overflow = previous.visiblePaths, previous.widths, previous.overflow
+				} else {
+					next.visiblePaths = make([]string, len(visibleIdx))
+					next.widths = make(map[string]float32, len(visibleIdx))
+					next.overflow = overflow
+					for i, idx := range visibleIdx {
+						p := openFiles[idx]
+						next.visiblePaths[i] = p
+						next.widths[p] = widths[idx]
+					}
 				}
+				layout, previous = geometry, next
+				return next
 			}, sameFilesTabStripSnap)
 
 			hasTabs := ui.NewMemo(func() bool { return len(stripSnap.Get().openFiles) > 0 })
