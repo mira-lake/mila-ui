@@ -522,3 +522,31 @@ func assertFloatingRowVisible(t *testing.T, tt *ui.Tester, rowsBox ui.Rect, row 
 		}
 	}
 }
+
+func TestFloatingActionsStayOutsideRowTargets(t *testing.T) {
+	for _, w := range []float32{800, 340} {
+		d := newSelectionToolbarDemoWithRows(selectionToolbarFloatingRows(), 0)
+		d.Reduced.Set(true)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Children(func() { renderSelectionToolbar(d, true) })
+		}, w, 500)
+		tt.SetLocale("en")
+		tt.Frame()
+		d.Scroll.ScrollTo(0, d.Scroll.MaxY())
+		tt.Frame()
+		rows := *d.Rows.Peek()
+		last := rows[len(rows)-1]
+		before := d.Focus.Bounds()
+		mustClick(t, tt, "Select "+last.Name)
+		tt.Frame()
+		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+		if !ok {
+			t.Fatal("missing floating actions")
+		}
+		if bar.Bounds.Y < before.Y+before.H || bar.Bounds.Y < d.Focus.Bounds().Y+d.Focus.Bounds().H {
+			t.Errorf("width %.0f: toolbar %v took over a row target in %v", w, bar.Bounds, before)
+		}
+		assertFloatingRowVisible(t, tt, d.Focus.Bounds(), last, &bar)
+		tt.Close()
+	}
+}
