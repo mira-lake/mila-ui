@@ -72,7 +72,6 @@ func (v *panelView) matches() {
 	v.list = list.Element.Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(6)).Hidden(func() bool { return v.empty() }).Disabled(func() bool { return !v.hasHit() })
 	v.list.OnPointerMove(func(_, _ float32) { pathHints.Set(true) })
 	v.list.OnChange(func() {
-		pathHints.Set(false)
 		key := chosen.Peek()
 		if i, ok := st.byKey[key]; ok && v.current() {
 			st.selectIndex(i)
@@ -112,7 +111,10 @@ func (v *panelView) matches() {
 			idx = -1
 		}
 		return cursorSnap{serial: serial, idx: idx}
-	}, func(_, _ any) {
+	}, func(_, previous any) {
+		if previous != nil {
+			pathHints.Set(false)
+		}
 		chosen.Set(st.selectedKey())
 		if v.selSerial.Peek() != 0 && st.selected >= 0 {
 			list.ScrollTo(st.selected, 0)

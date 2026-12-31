@@ -1406,4 +1406,12 @@ func TestKeyboardSelectionDismissesPathTip(t *testing.T) {
 	h.MoveTo(ui.Point{X: r.X + 80, Y: r.Y + 206})
 	h.Advance(time.Second)
 	h.MustAccessByRole(ui.RoleTooltip, path)
+	p.tabTo(t, "Next match")
+	h.Key(0, ui.KeyEnter)
+	h.Advance(time.Second)
+	got, _ = p.state.Selected()
+	checkHit(t, got, rows[2])
+	if _, ok := h.AccessByRole(ui.RoleTooltip, path); ok {
+		t.Fatal("previous path tooltip remained after Next match")
+	}
 }
