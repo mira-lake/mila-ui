@@ -229,6 +229,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 			}
 			help := func() string { return i18n.TextFor(c.Locale(), helpKey, nil) }
 
+			// When help is omitted, an extra footer would move controls below
+			// the plot. Use the empty plot unless it still has target marks.
+			emptyPlot := func() bool { return o.HideHelp && len(state.core.Targets) == 0 }
 			var reading *ui.Memo[*barReading]
 			// Plot coordinates are physical. Only the readout content follows the host.
 			dir := mount.WatchDirection(c, root)
@@ -436,6 +439,16 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						box.Style(style.Dynamic(func() style.Attr { return slot.geomSig.Get().placement() }))
 					})
 				})
+				if o.HideHelp {
+					ui.Show(func() bool {
+						d := data.Get()
+						return d.status == "" && emptyPlot() && s.VisibleCount() == 0
+					}, func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
+							ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens))
+						})
+					})
+				}
 				reading = state.bindBarReadout(area, dir, model, data, hitSeries, o, format)
 				state.bindBarInput(area, effDisabled, o, &positions, &pointer, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
@@ -517,6 +530,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					known = d.geometry.HasComplete()
 				}
 				if !visible {
+					if emptyPlot() {
+						return
+					}
 					ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 				} else if !known {
 					ui.Text(i18n.Live(c, "lineAllMissing")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
