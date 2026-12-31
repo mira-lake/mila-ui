@@ -561,3 +561,15 @@ func TestMarkdownLinkDefaultNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckedTaskContrast(t *testing.T) {
+	var st markdownui.State
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, "- [x] complete", markdownui.ReaderOptions{})
+	}, testkit.WithMode(theme.AppearanceBlack))
+	h.SettleFrames(3)
+	fill := st.ResolvedTheme().Resolve(st.Native.Theme.Checkbox)
+	if ratio := theme.ContrastRatio(theme.SymbolContrastInks()[0], fill); ratio < 3 {
+		t.Fatalf("white check against task fill has contrast %.2f", ratio)
+	}
+}
