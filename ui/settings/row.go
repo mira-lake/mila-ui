@@ -278,24 +278,7 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
-	if o.Notice != nil {
-		// Native Tab scrolling reveals only the control. Keep the warning
-		// visible too, without moving a button under a pointer press.
-		var pointerDown bool
-		mount.ObserveInput(root, func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				pointerDown = true
-			case ui.InputPointerUp, ui.InputKeyDown:
-				pointerDown = false
-			}
-		})
-		ui.Watch(root.FocusWithin, func(in, was bool) {
-			if in && !was && !pointerDown && prop.ReadText(o.Notice) != "" {
-				root.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-		})
-	}
+	revealRowNotice(root, o.Notice)
 
 	var handoff *mount.HandoffOnRemoval
 	var rowActive func() bool
@@ -357,6 +340,22 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 	})
 }
 
+// Tab reveals only the focused control. Include its notice without moving
+// a button under the pointer when it takes focus from a click.
+func revealRowNotice(row ui.Element, notice prop.Text) {
+	if notice == nil {
+		return
+	}
+	c := ui.Current()
+	// Key tracking starts on first use, before the first focus change.
+	ui.Untrack(c.KeysDown)
+	ui.Watch(row.FocusWithin, func(in, was bool) {
+		if in && !was && c.KeyDown(ui.KeyTab) && prop.ReadText(notice) != "" {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
+}
+
 func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, desc prop.Text, nested bool) {
 	mount.OptionalText(desc,
 		s.LineHeight(1.45),
@@ -413,6 +412,8 @@ func renderStackedRowWithControl(
 	if !nested {
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
+
+	revealRowNotice(root, o.Notice)
 
 	var rowActive func() bool
 	var fallback mount.HandoffOnRemoval
