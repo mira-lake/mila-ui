@@ -214,7 +214,6 @@ type documentModel struct {
 	richEnding       string
 	richSnapshotText richtext.Text
 	original         []sourceBlock
-	serialized       map[string]serializedPart
 	syncedRichVer    uint64
 	cachedRichVer    uint64
 	cachedRichMD     string

@@ -40,7 +40,6 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.richEnding = ""
 	s.revealCaret = false
 	s.original = nil
-	s.serialized = nil
 	s.sourceSnapshotRaw = ""
 	s.sourceSnapshot = sourceKey{}
 	s.raw = raw

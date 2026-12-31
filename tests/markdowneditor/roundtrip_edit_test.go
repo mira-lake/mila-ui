@@ -150,12 +150,17 @@ func BenchmarkMarkdownKeystroke(b *testing.B) {
 func TestLargeMarkdownExportMatchesSerializer(t *testing.T) {
 	const sample = "## Topic\n\n> Quote\n\n- item\n- sub\n\n~~~go\nx\n~~~\n\n| Key | Value |\n| --- | --- |\n| a | b |\n\n"
 	var s markdowneditor.State
-	s.SetMarkdown(strings.Repeat(sample+strings.Repeat("Prose **marked** [link](/url)\n\n", 25), 85) + "Last")
+	raw := strings.Repeat(sample+strings.Repeat("Prose **marked** [link](/url)\n\n", 25), 85) + "Last"
+	s.SetMarkdown(raw)
 	d := s.Document()
 	for _, offset := range []int{0, d.Text().Len() / 2, d.Text().Len(), 10} {
 		d.SetSelection(offset, offset)
 		d.InsertText("edit\ntext")
-		if got, want := s.Markdown(), d.Text().Markdown(); got != want {
+		got := s.Markdown()
+		if offset == 0 && !strings.HasSuffix(got, raw[len("## Topic"):]) {
+			t.Fatal("splitting the first heading changed subsequent blocks")
+		}
+		if richtext.ParseMarkdown(got).Markdown() != d.Text().Markdown() {
 			t.Fatalf("export differs after editing at %d", offset)
 		}
 	}

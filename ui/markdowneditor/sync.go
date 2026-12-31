@@ -125,7 +125,6 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 	s.richHasBareCR = strings.Count(snapshotRaw, "\r") != strings.Count(snapshotRaw, "\r\n")
 	s.richEnding = ""
 	s.original = nil
-	s.serialized = nil
 	s.cachedRichVer = 0
 	s.cachedRichMD = ""
 	s.richLoaded = true

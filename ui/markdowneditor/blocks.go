@@ -23,37 +23,127 @@ func sameParagraph(a, b richtext.Paragraph) bool {
 }
 
 func (s *State) exportBlocks(text richtext.Text) string {
-	// Splicing an empty paragraph into the snapshot would retain its terminator.
 	if text.Len() == 0 {
 		return text.Markdown()
 	}
 	raw := s.richSnapshotRaw[len(s.frontmatter):]
-	current := paragraphsOf(text)
-	// Keep a second full parse off the synchronous typing path for large files.
-	const maxCheckedSize = 64 << 10
-	large := len(raw) > maxCheckedSize || text.Len() > maxCheckedSize
-	if large && text.ParagraphCount() != s.richSnapshotText.ParagraphCount() {
-		return s.serializeLarge(current)
-	}
 	if s.original == nil {
 		s.original = sourceBlocks(raw, paragraphsOf(s.richSnapshotText))
 	}
-	if candidate, ok := patchBlocks(raw, s.original, current, large); ok {
-		if large || slices.EqualFunc(current, paragraphsOf(richtext.ParseMarkdown(candidate)), sameParagraph) {
-			return candidate
+	blocks, current := s.original, paragraphsOf(text)
+	if len(blocks) == 0 {
+		return text.Markdown()
+	}
+	r := editRange{hi: len(blocks), last: len(current)}
+	for r.lo < r.hi && blocks[r.lo].matches(current, r.first) {
+		r.first += len(blocks[r.lo].paragraphs)
+		r.lo++
+	}
+	for r.hi > r.lo {
+		at := r.last - len(blocks[r.hi-1].paragraphs)
+		if at < r.first || !blocks[r.hi-1].matches(current, at) {
+			break
+		}
+		r.last, r.hi = at, r.hi-1
+	}
+	if r.lo == r.hi && r.first == r.last {
+		return raw
+	}
+	// A blank body paragraph disappears on parse in any context.
+	for _, p := range current[r.first:r.last] {
+		p.Style.ID = ""
+		if len(p.Runs) == 0 && p.Style == (richtext.ParagraphStyle{}) {
+			return text.Markdown()
 		}
 	}
-	if large {
-		return s.serializeLarge(current)
+	edits := r.changes(blocks, current)
+	for {
+		if md, ok := splice(raw, blocks, current, edits); ok {
+			return md
+		}
+		wider := r.expand(blocks)
+		if wider == r {
+			return text.Markdown()
+		}
+		r, edits = wider, []editRange{wider}
 	}
-	return text.Markdown()
 }
 
-// A source block may own several editor paragraphs. Pair source ranges with
-// the editor's original identities so duplicate text cannot move the splice.
+// [lo,hi) in the original source blocks corresponds to [first,last)
+// in the edited paragraphs.
+type editRange struct{ lo, hi, first, last int }
+
+func (r editRange) expand(blocks []sourceBlock) editRange {
+	if r.lo > 0 {
+		r.lo--
+		r.first -= len(blocks[r.lo].paragraphs)
+	}
+	if r.hi < len(blocks) {
+		r.last += len(blocks[r.hi].paragraphs)
+		r.hi++
+	}
+	return r
+}
+
+// A snapshot can contain several independent edits. Keep intact islands
+// between them, including source-only separators such as thematic breaks.
+func (r editRange) changes(blocks []sourceBlock, current []richtext.Paragraph) []editRange {
+	if r.hi-r.lo <= 1 {
+		return []editRange{r}
+	}
+	positions := make(map[string]int, r.last-r.first)
+	for j := r.first; j < r.last; j++ {
+		positions[current[j].Style.ID] = j
+	}
+	var edits []editRange
+	for i := r.lo + 1; i < r.hi; i++ {
+		b := blocks[i]
+		j, ok := positions[b.id]
+		if !ok || j < r.first || !b.matches(current[:r.last], j) {
+			continue
+		}
+		if r.lo < i || r.first < j {
+			edits = append(edits, editRange{r.lo, i, r.first, j})
+		}
+		r.lo, r.first = i+1, j+len(b.paragraphs)
+	}
+	return append(edits, r)
+}
+
+func equivalent(md string, want []richtext.Paragraph) bool {
+	return slices.EqualFunc(want, paragraphsOf(richtext.ParseMarkdown(md)), sameParagraph)
+}
+
+func splice(raw string, blocks []sourceBlock, current []richtext.Paragraph, edits []editRange) (string, bool) {
+	large := len(raw) > 64<<10
+	var out strings.Builder
+	out.Grow(len(raw))
+	from := 0
+	for _, r := range edits {
+		start, end, md := r.replacement(raw, blocks, current[r.first:r.last])
+		// Check both joins with one intact block on either side, without
+		// reparsing the rest of a large document on every keystroke.
+		if large {
+			w := r.expand(blocks)
+			check := raw[blocks[w.lo].start:start] + md + raw[end:blocks[w.hi-1].end]
+			if !equivalent(check, current[w.first:w.last]) {
+				return "", false
+			}
+		}
+		out.WriteString(raw[from:start])
+		out.WriteString(md)
+		from = end
+	}
+	out.WriteString(raw[from:])
+	md := out.String()
+	return md, large || equivalent(md, current)
+}
+
+// One source block may own several editor paragraphs, e.g. a table.
 type sourceBlock struct {
 	start, end  int
 	inner, tail int
+	id          string // A rule without a paragraph sits just before this identity.
 	paragraphs  []richtext.Paragraph
 }
 
@@ -70,13 +160,15 @@ func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
 		}
 		first := i
 		i = b.Next
-		if b.Kind == parser.ThematicBreak {
+		if b.Kind == parser.ThematicBreak && len(old) == 0 {
 			continue
 		}
 		start, end := b.Start, sourceBlockEnd(raw, b)
 		inner, tail := start, end
 		count := 1
 		switch {
+		case b.Kind == parser.ThematicBreak:
+			count = 0
 		case b.Kind == parser.Paragraph || b.Kind == parser.Heading:
 		case b.Kind == parser.Item && first+2 == i && d.Block(first+1).Kind == parser.Paragraph:
 			inner = d.Block(first + 1).Start
@@ -91,7 +183,7 @@ func sourceBlocks(raw string, old []richtext.Paragraph) []sourceBlock {
 		if count > len(old) {
 			return nil
 		}
-		blocks = append(blocks, sourceBlock{start, end, inner, tail, old[:count]})
+		blocks = append(blocks, sourceBlock{start, end, inner, tail, old[0].Style.ID, old[:count]})
 		old = old[count:]
 	}
 	if len(old) != 0 {
@@ -133,42 +225,44 @@ func sourceBlockEnd(raw string, b *parser.Block) int {
 	return end
 }
 
-func patchBlocks(raw string, blocks []sourceBlock, current []richtext.Paragraph, large bool) (string, bool) {
-	var out strings.Builder
-	from := 0
-	for i, block := range blocks {
-		old := block.paragraphs
-		if len(current) < len(old) || current[0].Style.ID != old[0].Style.ID {
-			return "", false
+func (b sourceBlock) matches(current []richtext.Paragraph, at int) bool {
+	end := at + len(b.paragraphs)
+	return end <= len(current) && slices.EqualFunc(b.paragraphs, current[at:end], sameParagraph)
+}
+
+func (r editRange) replacement(raw string, blocks []sourceBlock, part []richtext.Paragraph) (int, int, string) {
+	lo, hi := r.lo, r.hi
+	if lo == hi {
+		if lo == 0 {
+			at := blocks[0].start
+			return at, at, richtext.TextOf(part...).Markdown() + "\n\n"
 		}
-		n := len(old)
-		for n < len(current) && (i+1 == len(blocks) || current[n].Style.ID != blocks[i+1].paragraphs[0].Style.ID) {
-			n++
+		prev := blocks[lo-1]
+		if len(prev.paragraphs) > 0 && prev.paragraphs[0].Style.List != richtext.NoList && part[0].Style.List != richtext.NoList {
+			return prev.end, prev.end, "\n" + prev.markdown(raw, part)
 		}
-		part := current[:n]
-		current = current[n:]
-		if slices.EqualFunc(old, part, sameParagraph) {
-			continue
-		}
-		replacement := block.markdown(raw, part)
-		if large && !slices.EqualFunc(part, paragraphsOf(richtext.ParseMarkdown(replacement)), sameParagraph) {
-			return "", false
-		}
-		out.WriteString(raw[from:block.start])
-		out.WriteString(replacement)
-		from = block.end
+		return prev.end, prev.end, "\n\n" + richtext.TextOf(part...).Markdown()
 	}
-	if len(current) != 0 || from == 0 {
-		return "", false
+	start, end := blocks[lo].start, blocks[hi-1].end
+	if len(part) == 0 {
+		if hi < len(blocks) && strings.TrimSpace(raw[end:blocks[hi].start]) == "" {
+			end = blocks[hi].start
+		} else if lo > 0 && strings.TrimSpace(raw[blocks[lo-1].end:start]) == "" {
+			start = blocks[lo-1].end
+		}
+		return start, end, ""
 	}
-	out.WriteString(raw[from:])
-	return out.String(), true
+	if hi-lo > 1 {
+		return start, end, richtext.TextOf(part...).Markdown()
+	}
+	return start, end, blocks[lo].markdown(raw, part)
 }
 
 // Unchanged list structure and code fences belong to the source. Serialize
 // only the edited content, preserving the marker or the opening and closing lines.
 func (b sourceBlock) markdown(raw string, part []richtext.Paragraph) string {
 	if b.inner > b.start && b.tail <= b.end && slices.EqualFunc(b.paragraphs, part, func(a, b richtext.Paragraph) bool {
+		a.Style.ID, b.Style.ID = "", ""
 		return a.Style == b.Style
 	}) {
 		var body string
@@ -180,46 +274,4 @@ func (b sourceBlock) markdown(raw string, part []richtext.Paragraph) string {
 		return raw[b.start:b.inner] + body + raw[b.tail:b.end]
 	}
 	return richtext.TextOf(part...).Markdown()
-}
-
-type serializedPart struct {
-	paragraphs []richtext.Paragraph
-	markdown   string
-}
-
-// A plain body paragraph resets the serializer's list, quote, table and
-// fence context. Cache complete serializer output between those boundaries
-// so a keystroke need not re-escape every run of a large document.
-func (s *State) serializeLarge(current []richtext.Paragraph) string {
-	const group = 16
-	next := make(map[string]serializedPart, len(current)/group+1)
-	var out strings.Builder
-	start := 0
-	for i := group; ; i += group {
-		for i < len(current) {
-			style := current[i].Style
-			style.ID = ""
-			if style == (richtext.ParagraphStyle{}) {
-				break
-			}
-			i++
-		}
-		part := current[start:min(i, len(current))]
-		id := part[0].Style.ID
-		cached := s.serialized[id]
-		if !slices.EqualFunc(part, cached.paragraphs, sameParagraph) {
-			cached.markdown = richtext.TextOf(part...).Markdown()
-		}
-		next[id] = serializedPart{part, cached.markdown}
-		if start > 0 {
-			out.WriteString("\n\n")
-		}
-		out.WriteString(cached.markdown)
-		if i >= len(current) {
-			break
-		}
-		start = i
-	}
-	s.serialized = next
-	return out.String()
 }
