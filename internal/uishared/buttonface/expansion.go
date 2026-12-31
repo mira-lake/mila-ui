@@ -3,7 +3,6 @@ package buttonface
 import (
 	"slices"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -14,7 +13,7 @@ type ExpansionScope struct {
 	context         *ui.Context
 	mounted, active *ui.Signal[int]
 	addLabel        func(*expansionLabel) func() bool
-	nextHover       int
+	buttons         []ui.Element
 	pointer         *ui.Signal[int]
 	floating        *ui.Signal[bool]
 }
@@ -74,35 +73,50 @@ func WithFloatingLabels(build func()) {
 		build()
 		return
 	}
-	// A standalone toggle has no registered row. Measure its parent without
-	// adding an in-flow child or changing the button's hit area.
-	container := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).AccessHidden(true)
-	WithExpansionScope(ExpansionRow{Container: container, Floating: true}, build)
+	WithExpansionScope(ExpansionRow{Floating: true}, build)
 }
 
-// CaptionSide keeps a label between its icon and the opposite edge of
-// the visible row. Standalone toggles can use either side of their parent.
-func (s *ExpansionScope) CaptionSide(icon ui.Rect, width float32, rtl bool) ui.Side {
-	// The icon follows translations. Also track a resize at its fixed edge.
-	container := s.row.Container
-	_ = container.Size().Get()
-	visible := container.Shown()
+// Standalone reports whether the button can use either side up to its
+// surrounding clip, without a message row constraining the direction.
+func (s *ExpansionScope) Standalone() bool { return !s.row.Container.Valid() }
+
+// CaptionWidth extends an inward label to the far edge of any button it
+// would otherwise cut in half. A zero width requests the tooltip.
+func (s *ExpansionScope) CaptionWidth(icon ui.Rect, width float32, left bool) float32 {
+	row := s.row.Container
+	_ = row.Size().Get()
+	visible := row.Shown()
 	if visible.Empty() {
 		return 0
 	}
-	start := container.Bounds().X + visible.X
-	left, right := icon.X-start, start+visible.W-icon.X-icon.W
-	towardLeft := s.row.TowardStart != rtl
-	if s.row.Width == nil && (towardLeft && left < width || !towardLeft && right < width) {
-		towardLeft = !towardLeft
+	start := row.Bounds().X + visible.X
+	room := start + visible.W - icon.X - icon.W
+	if left {
+		room = icon.X - start
 	}
-	if towardLeft && left >= width {
-		return ui.SideLeft
+	for _, button := range s.buttons {
+		r := button.Bounds()
+		if r.Empty() || r.Y >= icon.Y+icon.H || r.Y+r.H <= icon.Y {
+			continue
+		}
+		gap := r.X - icon.X - icon.W
+		if left {
+			gap = icon.X - r.X - r.W
+		}
+		if gap >= 0 && gap < width {
+			// Carry the rounded edge into the gap so its antialiasing
+			// does not blend with the neighboring outline.
+			far := gap + r.W
+			if far > room {
+				return 0
+			}
+			width = max(width, min(room, far+s.row.Gap))
+		}
 	}
-	if !towardLeft && right >= width {
-		return ui.SideRight
+	if width > room {
+		return 0
 	}
-	return 0
+	return width
 }
 
 // Floating reports whether labels are painted outside the row's layout.
@@ -198,12 +212,12 @@ func allocateLabels(labels []*expansionLabel, space float32, towardStart bool) [
 
 // HoldHover keeps a revealed label in place when moving to an icon it
 // displaced. Release it on the way back or on leaving the action row.
-func (s *ExpansionScope) HoldHover(hovered, focused func() bool) (over func() bool, retain func(), current func() bool) {
+func (s *ExpansionScope) HoldHover(button ui.Element, hovered func() bool) (over func() bool, retain func(), current func() bool) {
 	if s == nil || s.pointer == nil {
 		return hovered, nil, readers.True
 	}
-	index := s.nextHover
-	s.nextHover++
+	index := len(s.buttons)
+	s.buttons = append(s.buttons, button)
 	held := ui.NewSignal(false)
 	// A Tab press can move focus while the pointer stays on a neighbor.
 	// Only the most recently reached action may paint over that neighbor.
@@ -213,8 +227,11 @@ func (s *ExpansionScope) HoldHover(hovered, focused func() bool) (over func() bo
 		}
 	}
 	readers.WatchBool(hovered, activate)
-	readers.WatchBool(func() bool { return s.Floating() && focused() }, activate)
-	current = func() bool { return !s.row.Hovered() || s.pointer.Get() == index }
+	readers.WatchBool(func() bool { return s.Floating() && button.FocusVisible() }, activate)
+	current = func() bool {
+		i := s.pointer.Get()
+		return !s.row.Hovered() || i == index || hovered() && (i < 0 || !s.buttons[i].FocusVisible())
+	}
 	readers.WatchInt(s.pointer.Get, func(i, _ int) {
 		if i < 0 || (s.row.TowardStart && i > index) || (!s.row.TowardStart && i < index) {
 			held.Set(false)

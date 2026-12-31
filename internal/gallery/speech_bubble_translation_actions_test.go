@@ -429,3 +429,28 @@ func requireExpandedAction(t *testing.T, tt *ui.Tester, label string) {
 		t.Fatalf("missing expanded text for %q", label)
 	}
 }
+
+func TestTranslationReceiptCoversWholeNeighbor(t *testing.T) {
+	var d speechBubbleTranslationDemo
+	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Advance(time.Second)
+	copyBox := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("zh-Hans", "ActionCopy"))
+	toggle := translationActionBounds(t, tt, ui.RoleToggleButton, i18n.TextFor("zh-Hans", "translationShowOriginal", nil))
+	before := tt.Image()
+	tt.ClickAt(copyBox.Center())
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasExactText("已复制") {
+		t.Fatal("missing copy receipt")
+	}
+	after := tt.Image()
+	y := int(toggle.Center().Y)
+	x := int(toggle.X+toggle.W) - 1
+	if before.RGBAAt(x, y) == after.RGBAAt(x, y) {
+		t.Fatal("receipt left the far edge of the translation button exposed")
+	}
+	tt.ClickAt(toggle.Center())
+	if d.replyView.Peek() != sessioncanvas.TranslationViewOriginal {
+		t.Fatal("receipt intercepted the translation button")
+	}
+}

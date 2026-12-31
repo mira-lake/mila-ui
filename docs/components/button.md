@@ -508,8 +508,9 @@ the logical end. In message actions and round footers with a translation
 toggle, transient labels extend inward over neighboring content and leave
 the icons in place. Only the original icon receives clicks. When the full
 label cannot fit before the opposite edge of the visible row, the tooltip
-supplies it. Buttons with `Style.Selected` continue
-to reserve space for their labels. Reduced motion changes width immediately.
+supplies it. A partially clipped icon stays collapsed. Buttons with
+`Style.Selected` continue to reserve space for their labels. Reduced motion
+changes width immediately.
 Disabled/busy actions do not expand or activate. Touch, Enter and Space activate
 on the first press without a separate reveal step. Each adjacent action remains
 its own Tab stop; the row is not a roving toolbar. Native metadata does not

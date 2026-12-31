@@ -31,6 +31,14 @@ func TestTranslationAncestorDirection(t *testing.T) {
 		if button.Bounds() != rest || !expandedText(h.Tester, "Show original") {
 			t.Fatalf("%v caption missing or anchor moved: %v", dir, button.Bounds())
 		}
+		caption := h.MustFind("Show original")
+		gap := caption.X - rest.X - rest.W
+		if dir == ui.RightToLeft {
+			gap = rest.X - caption.X - caption.W
+		}
+		if caption.X < 0 || caption.X+caption.W > 820 || gap < 0 || gap > 10 {
+			t.Fatalf("%v caption %v not beside %v within window", dir, caption, rest)
+		}
 		h.MoveTo(ui.Point{X: 410, Y: 400})
 		h.SettleFrames(2)
 	}

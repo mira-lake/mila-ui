@@ -31,7 +31,9 @@ extend toward the start of an end-aligned message. In a leading action row,
 including `working.MetricsOptions.Actions` with a translation toggle, they
 extend toward the end. Both directions mirror in RTL. The label can cover
 another icon without taking its clicks. If the visible row has too little
-room in that direction, a tooltip shows the full label. Buttons with
+room in that direction, a tooltip shows the full label. A standalone
+translation toggle can extend beyond a compact group up to the nearest
+clip or window edge. Partially clipped icons do not expand. Buttons with
 `Style.Selected` keep their in-flow labels.
 Bind copy to the same live text as the bubble so the clipboard matches the
 version on screen.

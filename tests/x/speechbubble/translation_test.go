@@ -90,7 +90,7 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	settledBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看译文")
-	if !ok || settledBtn.Checked || settledBtn.Bounds != hoverBtn.Bounds {
+	if !ok || settledBtn.Checked || settledBtn.Bounds != hoverBtn.Bounds || expandedText(tt, "查看译文") {
 		t.Fatalf("translation toggle moved after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	clicked = speechbubble.InlineTag{}
@@ -344,5 +344,78 @@ func TestTranslationFallsBackInsideNarrowColumn(t *testing.T) {
 		if tip, ok := h.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen {
 			t.Errorf("missing fallback inside narrow column (standalone=%v)", standalone)
 		}
+	}
+}
+
+func TestTranslationRestoresHoverAfterTab(t *testing.T) {
+	var copyAction, toggle, outside ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str("Message"), Alignment: speechbubble.Start, Actions: func() {
+				copyAction = button.CopyButton("Copy message", "Message", button.CopyButtonOptions{ExpandLabel: true})
+				toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{})
+			}})
+			outside = button.Button("Outside", button.Options{})
+		})
+	}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MoveTo(copyAction.Bounds().Center())
+	h.Advance(time.Second)
+	if !expandedText(h.Tester, "Copy message") {
+		t.Fatal("missing initial copy label")
+	}
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	if !toggle.Focused() || !expandedText(h.Tester, "Show original") {
+		t.Fatal("keyboard did not reveal the adjacent action")
+	}
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	if !outside.Focused() || !expandedText(h.Tester, "Copy message") {
+		t.Fatal("stationary pointer did not regain its label after Tab left the row")
+	}
+}
+
+func TestTranslationClippedAnchor(t *testing.T) {
+	var toggle ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(64, 12, 0)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(100)).Children(func() {
+				toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{})
+				ui.Box().Style(s.Height(320), s.NoShrink(true))
+			})
+		})
+	}, testkit.WithSize(600, 280), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Wheel(toggle.Bounds().Center(), 0, 14, true, 0)
+	h.Advance(time.Second)
+	r := toggle.Bounds()
+	if shown := toggle.Shown(); shown.H <= 0 || shown.H >= r.H {
+		t.Fatalf("expected a partially clipped button: %v in %v", shown, r)
+	}
+	h.MoveTo(ui.Point{X: r.Center().X, Y: r.Y + r.H - 3})
+	h.Advance(time.Second)
+	if expandedText(h.Tester, "Show original") {
+		t.Fatal("partially clipped toggle painted its caption above the scroll view")
+	}
+}
+
+func TestTranslationUsesClipBeyondCompactGroup(t *testing.T) {
+	var toggle ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
+			ui.Spacer()
+			ui.Row().Style(s.Gap(4)).Children(func() {
+				button.IconButton("Copy", icons.Copy(), button.Style{})
+				toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{})
+			})
+		})
+	}, testkit.WithSize(600, 160), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MoveTo(toggle.Bounds().Center())
+	h.Advance(time.Second)
+	if !expandedText(h.Tester, "Show original") {
+		t.Fatal("a compact parent without clipping suppressed the translation label")
 	}
 }
