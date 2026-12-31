@@ -117,6 +117,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) bool {
 		}
 	}
 	s.richSnapshotRaw = snapshotRaw
+	s.richSource = key
 	s.richHasBareCR = strings.Count(snapshotRaw, "\r") != strings.Count(snapshotRaw, "\r\n")
 	s.richEnding = ""
 	s.original = nil
@@ -153,8 +154,18 @@ func (s *State) loadSource(raw string) {
 
 func (s *State) loadSourceWithBaseline(raw, saved string) {
 	s.ensureSourcePrefs()
-	buf := editor.NewBuffer(raw)
-	if saved != raw {
+	// Previewing a rich edit needs a different buffer, but the original
+	// source still owns the history of the parsed snapshot. A retained
+	// host buffer may have changed independently since that parse.
+	var buf *editor.Buffer
+	if key := s.richSource; key.buf != nil && raw == s.richSnapshotRaw && sourceIdentity(key.buf) == key {
+		buf = key.buf
+	} else {
+		buf = editor.NewBuffer(raw)
+	}
+	if saved == raw {
+		buf.MarkSaved()
+	} else {
 		buf.MarkSavedAt(editor.NewBuffer(saved).Snapshot())
 	}
 	buf.SetLanguage(editor.LanguageNamed("markdown"))

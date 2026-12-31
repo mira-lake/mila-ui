@@ -243,3 +243,29 @@ func TestCompletedSaveReleasesState(t *testing.T) {
 		runtime.KeepAlive(confirm)
 	}
 }
+
+func TestSourceHistoryAfterPreviewingRichEdit(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMode(markdowneditor.ModeSource)
+	s.SetMarkdown("- [ ] task")
+	src := s.SourceState()
+	src.Select(10, 10)
+	src.Insert(" draft")
+	s.SetMode(markdowneditor.ModeRich)
+	s.Document().ToggleChecked(0)
+	s.SetMode(markdowneditor.ModeSource)
+	if got := s.Markdown(); got != "- [x] task draft" {
+		t.Fatalf("preview %q", got)
+	}
+	s.SetMode(markdowneditor.ModeRich)
+	s.Undo()
+	s.SetMode(markdowneditor.ModeSource)
+	s.Undo()
+	if got := s.Markdown(); got != "- [ ] task" {
+		t.Fatalf("undo after preview %q", got)
+	}
+	s.Redo()
+	if got := s.Markdown(); got != "- [ ] task draft" {
+		t.Fatalf("redo after preview %q", got)
+	}
+}

@@ -209,6 +209,7 @@ type documentModel struct {
 	richLoaded       bool
 	revealCaret      bool
 	richSnapshotRaw  string
+	richSource       sourceKey
 	richHasBareCR    bool
 	richEnding       string
 	richSnapshotText richtext.Text
