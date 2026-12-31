@@ -265,6 +265,13 @@ func (v *viewer) install() {
 			f.InSelection().Set(false)
 		}
 		v.panels.findFrom = d.ActiveSide()
+		// Reopening from either document focuses the existing field without
+		// mounting a new bar. Clicking the close button keeps the old origin.
+		ui.Watch(bar.FocusWithin, func(in, _ bool) {
+			if in && v.c.FocusTakesText() {
+				v.panels.findFrom = d.ActiveSide()
+			}
+		})
 		register(v.panels.find, f)
 		v.independentInput(bar)
 		if find := v.panels.host.find; find != nil {

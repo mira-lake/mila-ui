@@ -134,3 +134,29 @@ func TestCloseFindRevealsReturningEditableCaret(t *testing.T) {
 		t.Fatalf("returned to side %v with caret at %g", d.ActiveSide(), y)
 	}
 }
+
+func TestReopenFindReturnsToLatestPane(t *testing.T) {
+	for _, tc := range []struct{ first, last, query, want string }{
+		{"New text", "Old text", "before", "after"},
+		{"Old text", "New text", "nomatch", "afterX"},
+	} {
+		t.Run(tc.last, func(t *testing.T) {
+			d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260}) }, 920, 440)
+			tt.SetLocale("en")
+			focusNativeCode(t, tt, tc.first)
+			tt.Key(ui.Cmd, ui.KeyF)
+			focusNativeCode(t, tt, tc.last)
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(ui.Cmd, ui.KeyF)
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type(tc.query)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			tt.Type("X")
+			if d.BarOpen() || !tt.Focused(tc.last) || d.New.String() != tc.want {
+				t.Fatalf("open=%v active=%v new=%q", d.BarOpen(), d.ActiveSide(), d.New.String())
+			}
+		})
+	}
+}
