@@ -1601,3 +1601,25 @@ func TestPendingItemsAllowEscape(t *testing.T) {
 		t.Fatal("escape did not close")
 	}
 }
+
+func TestArrowFocusAfterPointerOpen(t *testing.T) {
+	var actions []string
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(ui.NewSignal(false), sampleItems(&actions), actioncluster.Options{Label: prop.Str("Quick actions"), Layout: actioncluster.LayoutFanUp})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.ClickAt(h.MustFind("Quick actions").Center())
+	h.SettleFrames(2)
+	item := h.MustFind("Quick note")
+	item.X -= 5
+	item.Y -= 5
+	item.W += 10
+	item.H += 10
+	before := snapshotRectPixels(h.Image(), item)
+	h.Key(0, ui.KeyRight)
+	h.SettleFrames(2)
+	if !h.Focused("Quick note") || bytes.Equal(before, snapshotRectPixels(h.Image(), item)) {
+		t.Fatal("first arrow did not visibly focus first action")
+	}
+}

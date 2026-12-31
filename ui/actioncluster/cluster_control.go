@@ -205,11 +205,11 @@ func (ctrl *clusterControl) checkOpenTrigger() bool {
 	return true
 }
 
-func (ctrl *clusterControl) focusItemAt(idx int) {
+func (ctrl *clusterControl) focusItemAt(idx int, options ...ui.FocusOptions) {
 	items := ctrl.items.Peek().items
 	if idx >= 0 && idx < len(items) {
 		if btn := ctrl.buttons[items[idx].key]; btn.Valid() {
-			btn.Focus()
+			btn.Focus(options...)
 		}
 	}
 }
@@ -316,9 +316,9 @@ func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 	case ui.KeyEscape:
 		ctrl.escape()
 	case ui.KeyHome:
-		ctrl.focusItemAt(ctrl.firstSelectableIndex(items))
+		ctrl.focusItemAt(ctrl.firstSelectableIndex(items), ui.FocusOptions{FocusVisible: true})
 	case ui.KeyEnd:
-		ctrl.focusItemAt(ctrl.lastSelectableIndex(items))
+		ctrl.focusItemAt(ctrl.lastSelectableIndex(items), ui.FocusOptions{FocusVisible: true})
 	case ui.KeyRight, ui.KeyDown, ui.KeyLeft, ui.KeyUp:
 		current, delta := -1, 1
 		if !fromTrigger {
@@ -332,7 +332,7 @@ func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 			(kind == clustercore.LayoutLineLeft && (key == ui.KeyLeft || key == ui.KeyRight)) {
 			delta = -delta
 		}
-		ctrl.focusItemAt(ctrl.stepSelectableIndex(items, current, delta))
+		ctrl.focusItemAt(ctrl.stepSelectableIndex(items, current, delta), ui.FocusOptions{FocusVisible: true})
 	default:
 		return false
 	}
