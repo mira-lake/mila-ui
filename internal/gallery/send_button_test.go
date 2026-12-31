@@ -345,3 +345,26 @@ func TestSendButtonStatusNearActionAndResetInSettings(t *testing.T) {
 		t.Fatalf("narrow SendButton-01 layout overflow or overlap: hint=%+v send=%+v", hint, send)
 	}
 }
+
+func TestStopCannotResubmitDraft(t *testing.T) {
+	for _, keyboard := range []bool{false, true} {
+		d := sendButtonDemo{}
+		tt := newGalleryTester(t, func() { renderSendButtonComposer(&d) }, 520, 280)
+		mustClick(t, tt, "发送")
+		tt.Advance(time.Second)
+		stop, ok := tt.AccessByRole(ui.RoleButton, "停止")
+		if !ok {
+			t.Fatal("missing stop action")
+		}
+		for range 2 {
+			if keyboard {
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.ClickAt(stop.Bounds.Center())
+			}
+		}
+		if !d.Stopped.Peek() || d.Status.Peek() != int(sendbutton.Idle) {
+			t.Errorf("second activation resubmitted the draft (keyboard=%v)", keyboard)
+		}
+	}
+}
