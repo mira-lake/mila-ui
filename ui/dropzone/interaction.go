@@ -71,9 +71,14 @@ func (v *dropzoneView) activatePicker() {
 	st.SetError(msg)
 }
 
-func (v *dropzoneView) activateRow(id string, retry bool) {
+type rowAction struct {
+	id    string
+	retry bool
+}
+
+func (v *dropzoneView) activateRow(id string, retry bool) bool {
 	if !v.availableNow() {
-		return
+		return false
 	}
 	v.userActivating = true
 	var changed bool
@@ -86,6 +91,7 @@ func (v *dropzoneView) activateRow(id string, retry bool) {
 	if changed {
 		v.userActionRev = v.state.rev
 	}
+	return changed
 }
 
 func (v *dropzoneView) handleRowKey(itemID string, ev ui.KeyEvent) bool {

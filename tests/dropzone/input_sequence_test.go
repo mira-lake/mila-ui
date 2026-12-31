@@ -352,3 +352,18 @@ func TestClosedTracksDisposal(t *testing.T) {
 		t.Fatalf("close not published: %v", observed)
 	}
 }
+
+func TestDoubleClickDoesNotRemoveNextFile(t *testing.T) {
+	h := newZoneHost(t, "root", dropzone.Item{ID: "first", Name: "first.txt"}, dropzone.Item{ID: "next", Name: "next.txt"})
+	p := h.MustAccessByRole(ui.RoleButton, "Remove first.txt").Bounds.Center()
+	h.ClickAt(p)
+	h.ClickCount(p, 2)
+	if h.state.Len() != 1 {
+		t.Fatal("double click removed the replacement row")
+	}
+	h.MustAccessByRole(ui.RoleButton, "Remove next.txt")
+	h.ClickAt(p)
+	if h.state.Len() != 0 {
+		t.Fatal("fresh click did not remove the next file")
+	}
+}

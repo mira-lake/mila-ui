@@ -188,6 +188,7 @@ type dropzoneView struct {
 	triggerSlot handlepool.Slot
 	retrySlots  handlepool.Slots[string]
 	removeSlots handlepool.Slots[string]
+	rowClicks   mount.RowClicks[rowAction]
 	dashPath    ui.Path
 
 	// Feedback & focus restoration bookkeeping (UI-thread only).
