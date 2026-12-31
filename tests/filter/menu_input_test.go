@@ -663,31 +663,33 @@ func TestNarrowMenuOverlapsAddButton(t *testing.T) {
 }
 
 func TestClickMenuDoubleClickStaysOnValues(t *testing.T) {
-	for _, counts := range [][]int{{2}, {1, 2}} {
+	for _, double := range []bool{false, true} {
 		var st filter.State
 		conditions := projectConditions()
 		conditions[0].Values[0] = "p2"
+		var got []filter.Condition
 		changes := 0
 		h := testkit.New(t, func() {
-			filter.Editor(&st, conditions, fields(), filter.Options{OnChange: func([]filter.Condition) { changes++ }})
+			filter.Editor(&st, conditions, fields(), filter.Options{OnChange: func(next []filter.Condition) {
+				changes++
+				got = next
+			}})
 		}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		click(t, h.Tester, ui.RoleButton, "Add filter")
 		point := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds.Center()
 		h.ClickAt(point)
-		for _, count := range counts {
+		if double {
 			press := point
-			if len(counts) == 1 {
-				press.X++ // Still part of the native double-click.
+			press.X++ // Still part of the native double-click.
+			h.ClickCount(press, 2)
+			if changes != 0 || !st.Open() {
+				t.Fatalf("double-click committed %v, open=%t", got, st.Open())
 			}
-			h.ClickCount(press, count)
-		}
-		if changes != 0 || !st.Open() {
-			t.Fatalf("field repeat %v changed conditions %d times, open=%t", counts, changes, st.Open())
 		}
 		h.ClickAt(point)
-		if changes != 1 {
-			t.Fatal("fresh value click did not commit")
+		if changes != 1 || st.Open() || len(got) != 1 || len(got[0].Values) != 1 || got[0].Values[0] != "p1" {
+			t.Fatalf("independent click at the same point after double=%t: got %v, changes=%d, open=%t", double, got, changes, st.Open())
 		}
 	}
 }

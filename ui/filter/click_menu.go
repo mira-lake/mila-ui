@@ -195,8 +195,15 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 				env.closeMenu(false, true)
 			})
 
-			// A field and its first value can occupy the same point across stages.
-			stageClicks := overlay.WatchRowClick(panel)
+			// Field and value rows can share a point. Only a continuation
+			// of the native click sequence that opened the values is unsafe.
+			var fieldClick bool
+			mount.ObserveInput(panel, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputPointerDown && ev.Clicks <= 1 {
+					fieldClick = false
+				}
+			})
+
 			// Track active stage + field + projected rows reactively.
 			ui.DynamicOn(func() uint64 {
 				_ = env.menuVer.Get()
@@ -629,7 +636,12 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							})
 						}
 
-						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool { return env.captureConditions() })
+						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool {
+							if it.isValues && fieldClick {
+								return readers.False
+							}
+							return env.captureConditions()
+						})
 						rowEl.OnPointerMove(func(x, y float32) {
 							b := rowEl.Bounds()
 							if !it.data.Disabled && env.s.core.TrackPointer(b.X+x, b.Y+y, true) {
@@ -641,7 +653,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							}
 						})
 						rowEl.OnClick(func() {
-							if rowBlocked() || it.data.Disabled || it.isValues && !stageClicks.Allows("values") {
+							if rowBlocked() || it.data.Disabled {
 								return
 							}
 							refreshLiveIfStale()
@@ -652,7 +664,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							syncActive(idx, false)
 							chooseIndex(idx)
 							if stageField == "" && env.s.core.Field != "" {
-								stageClicks.Displace("fields")
+								fieldClick = true
 							}
 						})
 					})
