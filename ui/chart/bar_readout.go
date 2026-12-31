@@ -48,7 +48,7 @@ func buildBarReadoutModel(
 		})
 		colors = append(colors, barSeriesColor(s, state.seriesColors, t, k, val, o.NegativeColor))
 	}
-	if g != nil && g.Mode != chartcore.AreaOverlay {
+	if g != nil && g.Mode != chartcore.AreaOverlay && s.VisibleCount() > 0 {
 		totDisplay := chartcore.FormatStackTotal(g, index, format, loc)
 		totAcc := totDisplay
 		if g.Complete[index] {
@@ -122,6 +122,9 @@ func (state *BarChartState) bindBarReadout(area ui.Element, dir ui.Reader[ui.Dir
 			targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(target, targetLabel), Value: format(target.Value)}
 		}
 		panel := buildBarReadoutModel(state, t, loc, &cache, d.geometry, i, unit, format, o, targetRow, t.Chart.Threshold, has, !o.Horizontal && d.geometry.Mode != chartcore.AreaOverlay)
+		if len(panel.metrics) == 0 {
+			return nil
+		}
 		minW := float32(readoutMinWidth)
 		if panel.compact {
 			minW = readoutCompactMinWidth

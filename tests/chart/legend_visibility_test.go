@@ -146,3 +146,40 @@ func TestPieChartLegendTooltipFollowsViewport(t *testing.T) {
 		t.Fatal("visible tooltip did not dismiss on Escape")
 	}
 }
+
+func TestHiddenSeriesLeaveNoReadout(t *testing.T) {
+	var s chart.LineChartState
+	if err := s.Replace(lineData()); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() { chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend")}) }, 600, 380)
+	s.SetSeriesVisible("s", false)
+	tt.Frame()
+	before := tt.Texts()
+	s.Inspect("b")
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+	if !ok || plot.Value != "" || len(tt.Texts()) != len(before) {
+		t.Fatalf("hidden series opened a reading: %q, %v", plot.Value, tt.Texts())
+	}
+}
+
+func TestHiddenSeriesLeaveOnlyBarTargets(t *testing.T) {
+	var s chart.BarChartState
+	if err := s.Replace(barData()); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() { chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Volume"), Mode: chart.BarStacked}) }, 600, 380)
+	s.SetSeriesVisible("s", false)
+	s.Inspect("a")
+	tt.Frame()
+	if tt.HasText("合计") || !hasReadoutPair(tt, "Goal", "12") {
+		t.Errorf("target should stand alone: %v", tt.Texts())
+	}
+	s.Inspect("b")
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Volume")
+	if !ok || plot.Value != "" || tt.HasText("合计") {
+		t.Fatalf("empty category reported a total: %q, %v", plot.Value, tt.Texts())
+	}
+}

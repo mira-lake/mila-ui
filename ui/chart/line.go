@@ -243,11 +243,17 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 				}
-				reading := func() string {
+				readoutIndex := func(d *model) int {
 					s.updates.cursor.Get()
+					if d.status != "" || d.footer == "lineAllHidden" {
+						return -1
+					}
+					return s.core.SelectedIndex()
+				}
+				reading := func() string {
 					d := data.Get()
-					i := s.core.SelectedIndex()
-					if d.status != "" || i < 0 {
+					i := readoutIndex(d)
+					if i < 0 {
 						return ""
 					}
 					loc := trendLocale(c)
@@ -430,11 +436,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				}
 				// Stage 1: format and measure readout content only when inspected point, data, or theme change.
 				readoutModel := ui.NewMemo(func() *lineReadoutModel {
-					s.updates.cursor.Get()
 					d := data.Get()
 					readoutCache.sync(s.core.TextStructRev())
-					selected := s.core.SelectedIndex()
-					if selected < 0 || d.status != "" {
+					selected := readoutIndex(d)
+					if selected < 0 {
 						return nil
 					}
 					areaGeometry := d.geometry

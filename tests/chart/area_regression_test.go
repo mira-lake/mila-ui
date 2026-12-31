@@ -109,8 +109,8 @@ func TestAreaChartAllHiddenTotalIsUnknown(t *testing.T) {
 					Mode: mode,
 				})
 			}, 640, 450)
-			if !hasReadoutPair(tt, "合计", "缺测") || hasReadoutPair(tt, "合计", "0") {
-				t.Fatal("all-hidden total invented zero", tt.Texts())
+			if tt.HasText("合计") || tt.HasText("缺测") {
+				t.Fatal("all-hidden plot reported a total or missing reading", tt.Texts())
 			}
 		})
 	}
