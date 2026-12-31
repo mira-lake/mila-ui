@@ -175,7 +175,12 @@ func RangeApplyKey(low, high, minVal, maxVal, step float64, knob int, action Key
 	var target float64
 	switch action {
 	case KeyStepBack, KeyStepForward:
-		target = SnapValue(cur, minVal, maxVal, step)
+		target = cur
+		if step > 0 {
+			if _, onGrid := gridIndex(cur, minVal, step); !onGrid {
+				target = SnapValue(cur, minVal, maxVal, step)
+			}
+		}
 		if action == KeyStepBack && target >= cur {
 			target -= keyStep
 		} else if action == KeyStepForward && target <= cur {

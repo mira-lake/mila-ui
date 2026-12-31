@@ -311,3 +311,42 @@ func TestGrabRangeThumbOffCenter(t *testing.T) {
 		t.Errorf("press moved range to %v..%v", low.Peek(), high.Peek())
 	}
 }
+
+func TestDecimalArrowStops(t *testing.T) {
+	for _, kind := range []string{"single", "range", "elastic"} {
+		t.Run(kind, func(t *testing.T) {
+			v := ui.NewSignal(.3)
+			label := "Level"
+			h := testkit.New(t, func() {
+				o := slider.Options{Label: prop.Str("Level"), Step: .1}
+				switch kind {
+				case "single":
+					slider.Slider(v, 0, 1, o)
+				case "range":
+					slider.RangeSlider(v, ui.NewSignal(1.), 0, 1, o)
+					label = "Level minimum"
+				case "elastic":
+					slider.ElasticSlider(v, 0, 1, slider.ElasticSliderOptions{Label: o.Label, Step: .1})
+				}
+			}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus(label)
+			for _, tc := range []struct{ start, left, right float64 }{
+				{0, 0, .1}, {.3, .2, .4}, {math.Nextafter(.3, 1), .2, .4},
+				{math.Nextafter(.3, 0), .2, .4}, {.34, .3, .4}, {.36, .3, .4}, {1, .9, 1},
+			} {
+				for _, dir := range []struct {
+					key  ui.Key
+					want float64
+				}{{ui.KeyLeft, tc.left}, {ui.KeyRight, tc.right}} {
+					v.Set(tc.start)
+					h.Frame()
+					h.Key(0, dir.key)
+					if got := v.Peek(); got != dir.want {
+						t.Errorf("from %g key %v got %g, want %g", tc.start, dir.key, got, dir.want)
+					}
+				}
+			}
+		})
+	}
+}
