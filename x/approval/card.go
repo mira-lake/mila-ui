@@ -19,9 +19,10 @@ import (
 )
 
 type imeTracker struct {
-	owner   *ui.TextAreaElement
-	primary bool
-	blocked func(keyboard bool) bool
+	owner    *ui.TextAreaElement
+	pressing bool
+	primary  bool
+	blocked  func(keyboard bool) bool
 }
 
 // Card renders an outlined desktop approval or question card built on
@@ -188,9 +189,16 @@ func (ime *imeTracker) observe(ev ui.InputEvent) {
 	switch ev.Kind {
 	case ui.InputPointerDown:
 		ime.primary = ev.Button == 0 && ev.Clicks <= 1 && ime.owner == nil
+		// Only this dispatch may arm a target. A release outside the card
+		// can go unseen, and a sibling may intercept the next input.
+		ime.pressing = ime.primary
+		if ime.pressing {
+			ui.Current().Post(func() { ime.pressing = false })
+		}
 	case ui.InputKeyDown:
 		ime.primary = false
 	case ui.InputPointerUp:
+		ime.pressing = false
 		if ev.Canceled {
 			ime.primary = false
 		}

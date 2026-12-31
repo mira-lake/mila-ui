@@ -167,8 +167,18 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 			// A pointer opens on the panel, before any row has focus.
 			return ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) && panel.Focused()
 		})
-		// The popup lives outside the card's input subtree.
-		mount.ObserveInput(panel, g.ime.observe)
+		// The popup lives outside the card's input subtree. Dragging from
+		// the arrow activates a row without sending it a pointer press.
+		var pressed, drop bool
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
+			g.ime.observe(ev)
+			drop = ev.Kind == ui.InputPointerUp && !pressed
+			pressed = ev.Kind == ui.InputPointerDown && ev.Button == 0
+			if drop {
+				// A release over padding has no click to consume the veto.
+				c.Post(func() { drop = false })
+			}
+		})
 
 		for i, choice := range items {
 			row := menu.StyleMenuItem(parts.Item().KeepOpen()).Key(keys[i]).Label(choice.Label)
@@ -183,6 +193,10 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 				continue
 			}
 			g.bind(row, nil, func() {
+				if drop {
+					drop = false
+					return
+				}
 				parts.Close()
 				choice.OnClick()
 			})
@@ -191,10 +205,8 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 }
 
 func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func()) {
-	// Observe releases over the target, including a drag from the menu
-	// arrow. An assistive press activates directly without a pointer pair.
-	blocked := mount.GuardPassiveRelease(b, func() func() bool {
-		armed := g.ime.primary && g.enabled(false)
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		armed := g.ime.pressing && g.enabled(false)
 		return func() bool { return armed && g.ime.primary }
 	})
 	b.OnClick(func() {

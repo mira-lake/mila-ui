@@ -253,11 +253,12 @@ func TestActionMenuShortcuts(t *testing.T) {
 
 func TestActionMenuPointer(t *testing.T) {
 	var approved bool
+	var rejected int
 	h := startApprovalKeyboard(t, func() {
 		approval.Card(new(approval.State), approval.Options{
 			Name: prop.Str("Review"),
 			Actions: []approval.Action{
-				menuAction(func() { t.Error("accidental decision") }),
+				menuAction(func() { rejected++ }),
 				{Label: "Approve", OnClick: func() { approved = true }},
 			},
 		})
@@ -266,17 +267,23 @@ func TestActionMenuPointer(t *testing.T) {
 	p := h.MustFind("Stop").Center()
 	h.MoveTo(p)
 	h.Release(p)
-	if !h.HasText("Stop") {
+	if rejected != 0 || !h.HasText("Stop") {
 		t.Fatal("drag from arrow chose item")
 	}
+	h.ClickAt(p)
+	if rejected != 1 || h.HasText("Stop") {
+		t.Fatal("fresh click after drag did not choose the item once")
+	}
+	h.MustClick(rejectMenu)
+	p = h.MustFind("Stop").Center()
 	h.RightClickAt(p)
 	h.ClickCount(p, 2)
 	h.Drag(p, ui.Point{X: 1, Y: 1})
-	if !h.HasText("Stop") {
+	if rejected != 1 || !h.HasText("Stop") {
 		t.Fatal("secondary click, double click or drag selected item")
 	}
 	h.MustClick("Approve")
-	if !approved || h.HasText("Stop") {
+	if !approved || rejected != 1 || h.HasText("Stop") {
 		t.Error("outside click did not approve and dismiss")
 	}
 }
