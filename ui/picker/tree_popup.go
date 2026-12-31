@@ -314,9 +314,6 @@ func mountTreeSelect(
 			}
 			toggleLiveBranch(id, keepFocus, focusVisible)
 		}
-		toggleExpand := func(id string, keepFocus bool) {
-			toggleExpandWith(id, keepFocus, false)
-		}
 
 		ui.Watch(openSig.Get, func(open, prev bool) {
 			if !alive {
@@ -723,9 +720,20 @@ func mountTreeSelect(
 					return ro.hasStatus()
 				}
 
+				click := watchPopupRowClick(panel)
 				treeBody := func(setMultiple func([]string), height func() float32) {
 					const padTop, padBottom = 2, 6
-					confirmID := func(id string) { confirmTreeID(id, setMultiple, false) }
+					confirmID := func(id string) {
+						if click.allows(id) {
+							confirmTreeID(id, setMultiple, false)
+						}
+					}
+					toggleExpand := func(id string, keepFocus bool) {
+						if click.allows(id) {
+							toggleExpandWith(id, keepFocus, false)
+							click.displaced = id
+						}
+					}
 					treeRoot = ui.Column().
 						Role(ui.RoleTree).Focusable().TabStop(false).
 						Multiselectable(multi).

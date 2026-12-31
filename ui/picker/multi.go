@@ -172,6 +172,7 @@ func selectCombo(
 			a := dis.gate.Peek()
 			return nav.alive && nav.openSig.Peek() && !a.Hidden && !dis.Peek() && !ro.hasStatusPeek() && (available == nil || available()) && frame.Valid() && a.InView
 		}
+		var click *popupRowClick
 		confirmID := func(id string, source ui.Element) {
 			if id == "" || !canCommit() {
 				return
@@ -198,6 +199,9 @@ func selectCombo(
 				nav.skipNextMove = false
 				nav.activeID.Set(id)
 				if expandResults {
+					if source.Valid() && source == nav.panel {
+						click.displaced = id
+					}
 					nav.requestScroll(id)
 				}
 				nav.openSig.Set(true)
@@ -621,6 +625,9 @@ func selectCombo(
 					handleBlur(panel, true)
 				})
 
+				if multi && ro.query != nil {
+					click = watchPopupRowClick(panel)
+				}
 				rowHost := popupListHost{
 					single:   single,
 					multiple: multiple,
@@ -633,6 +640,9 @@ func selectCombo(
 					bindRow:  func(id string, item ui.Element) { nav.bindRow(id, item) },
 					onClick: func(optID string, readChoice func() SelectOption, allowClick func() bool) {
 						if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
+							return
+						}
+						if click != nil && !click.allows(optID) {
 							return
 						}
 						confirmID(optID, panel)

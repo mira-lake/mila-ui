@@ -271,3 +271,23 @@ func TestMultiSelectPointerReentryAndCanceledPress(t *testing.T) {
 	f.SetFocused(true)
 	f.check(t, "", false, "alpha")
 }
+
+func TestMultiSelectRepeatAfterQueryExpansion(t *testing.T) {
+	choices := ui.NewSignalFunc(emptyMultiSelectChoices(5), nil)
+	h, ids, query := mountMultiWindow(t, choices, []string{"0", "1"}, multiTestMode{}, 520, 440, picker.MultiSelectOptions{})
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+	h.Type("3")
+	point := h.MustAccessByRole(ui.RoleListItem, "Option 3").Bounds.Center()
+	h.ClickAt(point)
+	if query.Peek() != "" || !slices.Equal(ids.Peek(), []string{"0", "1", "3"}) {
+		t.Fatalf("first click: query %q selection %v", query.Peek(), ids.Peek())
+	}
+	h.ClickAt(point)
+	if !slices.Equal(ids.Peek(), []string{"0", "1", "3"}) {
+		t.Fatalf("repeat toggled another option: %v", ids.Peek())
+	}
+	h.ClickAt(point)
+	if !slices.Equal(ids.Peek(), []string{"1", "3"}) {
+		t.Fatalf("fresh click did not toggle the visible option: %v", ids.Peek())
+	}
+}

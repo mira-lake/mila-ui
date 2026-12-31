@@ -216,3 +216,40 @@ func TestTreeKeyboardOpenHighlights(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeCollapseRepeatDoesNotSelectAnotherRow(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		state := new(picker.TreeSelectState)
+		state.SetExpanded("group", true)
+		state.SetExpanded("nested", true)
+		nodes := treeChoices()[:1]
+		branchNode := nodes[0].Children[1]
+		var children []picker.TreeSelectNode
+		for i := range 10 {
+			children = append(children, picker.TreeSelectNode{ID: "leaf" + strconv.Itoa(i), Label: "Leaf " + strconv.Itoa(i), Selectable: true})
+		}
+		nodes[0].Children = append(children, branchNode)
+		value := ui.NewSignal("")
+		ids := ui.NewSignalFunc([]string(nil), nil)
+		h := testkit.New(t, func() {
+			opts := picker.TreeSelectOptions{Label: prop.Str("Choices")}
+			if multi {
+				picker.TreeMultiSelect(ids, state, nodes, picker.TreeMultiSelectOptions{TreeSelectOptions: opts})
+			} else {
+				picker.TreeSelect(value, state, nodes, opts)
+			}
+		}, testkit.WithSize(420, 540), testkit.WithReduceMotion(true))
+		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+		h.Scroll(h.MustAccessByRole(ui.RoleTree, "Choices").Bounds.Center(), 0, 1000)
+		branch := h.MustAccessByRole(ui.RoleTreeItem, "Branch").Bounds
+		point := ui.Point{X: branch.X + 38, Y: branch.Center().Y}
+		h.ClickAt(point)
+		if state.Expanded("nested") {
+			t.Fatal("first click missed the disclosure")
+		}
+		h.ClickAt(point)
+		if value.Peek() != "" || len(ids.Peek()) != 0 {
+			t.Errorf("repeat on disclosure selected a leaf: %q %v", value.Peek(), ids.Peek())
+		}
+	}
+}
