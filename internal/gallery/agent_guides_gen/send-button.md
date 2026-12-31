@@ -16,7 +16,7 @@ Experimental fixed-footprint AI conversation submit and stop trigger (`sendbutto
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/x/sendbutton` (experimental `x/*` package; plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Bool` / `prop.Text` and `github.com/mira-lake/mila-ui/ui/button` or `ui/theme` for control sizes).
-- Pass `sendbutton.Options` to `sendbutton.Button(o)`. Use `sendbutton.Labels` to override `Send`, `Stop`, `Submitting` and `Empty` with `prop.Text`.
+- Pass `sendbutton.Options` to `sendbutton.Button(o)`. Use `sendbutton.Labels` to override `Send`, `Stop`, `Submitting` and `Empty` with `prop.Text`. Set `Labels.SendTooltip` for a separate Idle tooltip. Nil or empty follows the button name.
 - Status & shape enums: `sendbutton.Status` (`sendbutton.Idle`, `sendbutton.Submitting`, `sendbutton.Streaming`), `sendbutton.Shape` (`sendbutton.Round`, `sendbutton.Square`), and `theme.ControlSize` (`button.Mini`, `button.Compact`, `button.Small`, `button.Medium`, `button.Large`).
 - Forms: `SendButton-01` (Send and Stop Button: send/submitting/stop state transitions, empty-draft accessibility, `sendbutton.Round` vs `sendbutton.Square`, and `Mini`/`Compact`/`Small`/`Medium`/`Large` sizes).
 

@@ -1597,12 +1597,12 @@
   "composerSendModeLabel": "发送方式",
   "composerSendModeQueue": "排队",
   "composerSendModeQueueDesc": "等当前回复完成后发送",
-  "composerSendModeSteer": "补充本轮",
-  "composerSendModeSteerDesc": "在下一个安全节点插入本轮执行",
+  "composerSendModeSteer": "立即发送",
+  "composerSendModeSteerDesc": "不打断当前回复，在下一个安全节点发送",
   "composerSendModeInterrupt": "打断并发送",
   "composerSendModeInterruptDesc": "停止当前回复并立即发送",
   "composerSendQueueAction": "排队发送",
-  "composerSendSteerAction": "补充本轮",
+  "composerSendSteerAction": "立即发送",
   "composerSendInterruptAction": "打断并发送",
   "@composerCompletionRemoveRef": {
     "placeholders": {
@@ -1771,7 +1771,7 @@
     }
   },
   "composerOrchMore": "管理编排与勾选范围合并",
-  "composerOrchSteer": "立即补充发送",
+  "composerOrchSteer": "立即发送",
   "composerOrchSteerBarrier": "立即触发压缩",
   "composerOrchCheckout": "撤回至输入框修改",
   "composerOrchCancelCheckout": "取消修改并归位",

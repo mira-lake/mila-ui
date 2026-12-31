@@ -8987,6 +8987,7 @@ pkg x/sendbutton
     field Stop prop.Text
     field Submitting prop.Text
     field Empty prop.Text
+    field SendTooltip prop.Text
   type Options struct
     field Status func() Status
     field Empty prop.Bool

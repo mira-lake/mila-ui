@@ -142,8 +142,11 @@ with the chosen size and the target keeps that size across state changes.
 ## Accessibility and keys
 
 - The accessible name changes with the state, for example Send, Sending and
-  Stop. Set `sendbutton.Labels` to localize these names. Blank fields use
+  Stop. Set `sendbutton.Labels` to localize these names. Blank names use
   the library catalog and can be overridden by `mila.sendButton*` messages.
+- Set `Labels.SendTooltip` to supply a separate Idle tooltip, for example
+  to include a shortcut. Nil or empty follows the button name. Stop and
+  progress keep their own names and tooltips.
 - Empty Idle and Submitting buttons stay focusable. Assistive technology
   reports them as unavailable, and Submitting also exposes the busy state.
 - `OnSend` and `OnStop` run on activation. A pointer press must retain the

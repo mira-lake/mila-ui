@@ -166,8 +166,8 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			steerLabel := "Send immediately"
 			wantSteerPart := "Steered immediately"
 			if tc.locale == "zh-Hans" {
-				steerLabel = "立即补充发送"
-				wantSteerPart = "已立即补充发送"
+				steerLabel = "立即发送"
+				wantSteerPart = "已立即发送"
 			}
 			steerBtn, ok := tt.AccessByRole(ui.RoleButton, steerLabel)
 			if !ok {

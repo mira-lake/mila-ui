@@ -246,8 +246,9 @@ for the primary action. During checkout, Save commits the edited turn.
 
 Bind `Options.SendLabel` (`prop.Text`) to name the send button, including
 streaming follow-ups. The name stays in place with an empty draft or when
-sending is disabled. The tooltip appends the current shortcut. Nil or empty
-restores the localized action name.
+sending is disabled. A custom name hides the delivery mode badge. The
+tooltip appends the current shortcut to either name. Nil or empty restores
+the localized action name and the usual badge during streaming.
 
 Use `Options.SendHint` (`prop.Text`) for a short visual caption beside the
 button. It works independently of `SendLabel` and the queue. It appears
