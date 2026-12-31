@@ -27,9 +27,10 @@ const (
 
 // Options configures a deliberate horizontal slide-to-confirm control.
 // The host owns confirmed and the underlying business action: OnConfirm runs once
-// when a slide reaches the threshold and is released, or when confirmed via keyboard
-// after arming. Reset confirmed to false after undo, failure, or to permit another
-// confirmation; Confirm never auto-resets or simulates business completion.
+// when a slide reaches the threshold and is released without leaving the track
+// vertically, or when confirmed via keyboard after arming. Reset confirmed to
+// false after undo, failure, or to permit another confirmation. Confirm never
+// auto-resets or simulates business completion.
 // Disable via native Element.Disabled on the returned element or an ancestor
 // container, and configure reduced motion via theme.WithReducedMotion.
 type Options struct {

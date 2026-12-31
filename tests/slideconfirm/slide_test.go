@@ -956,3 +956,44 @@ func TestSlideConfirmActivationKeysDuringDrag(t *testing.T) {
 		}
 	}
 }
+
+func TestSlideConfirmLeavingTrackCancelsDrag(t *testing.T) {
+	for _, path := range []string{"detour", "release", "shift"} {
+		t.Run(path, func(t *testing.T) {
+			top := ui.NewSignal(float32(100))
+			done := ui.NewSignal(false)
+			calls := 0
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Top(top.Get)).Children(func() {
+					slideconfirm.Confirm(done, "Delete", slideconfirm.Options{
+						ArmedLabel: prop.Str("Release"), OnConfirm: func() { calls++ },
+					})
+				})
+			}, testkit.WithSize(420, 240))
+			r := h.MustAccessByRole(ui.RoleSlider, "Delete").Bounds
+			start := slideHandleCenter(r, false)
+			end := slideHandleCenter(r, true)
+			h.Press(start, 0)
+			switch path {
+			case "detour":
+				h.MoveTo(ui.Point{X: start.X, Y: r.Y - 40})
+				h.MoveTo(end)
+				if h.HasText("Release") {
+					t.Error("returning to the track rearmed a canceled drag")
+				}
+			case "release":
+				h.MoveTo(end)
+				end.Y += r.H
+			case "shift":
+				h.MoveTo(end)
+				top.Set(0)
+				h.Frame()
+			}
+			h.Release(end)
+			h.Frame()
+			if done.Peek() || calls != 0 {
+				t.Fatalf("off-track drag confirmed=%v calls=%d", done.Peek(), calls)
+			}
+		})
+	}
+}

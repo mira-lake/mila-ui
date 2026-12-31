@@ -290,8 +290,10 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	}
 	// Map both endpoints through the same transform so layout motion never
 	// counts as a drag, including flicks with no intermediate move.
-	start, _, ok := ctrl.track.WindowToLocal(st.grabStart.X, st.grabStart.Y)
-	if !ok || span != st.grabSpan {
+	// Horizontal overshoot is intentional. Leaving the track vertically,
+	// or scrolling it away from the press, ends this gesture.
+	start, startY, ok := ctrl.track.WindowToLocal(st.grabStart.X, st.grabStart.Y)
+	if !ok || span != st.grabSpan || y < 0 || y >= r.H || startY < 0 || startY >= r.H {
 		st.cancelGesture()
 		return
 	}
