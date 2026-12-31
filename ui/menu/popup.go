@@ -843,7 +843,7 @@ func buildPopupInternal(
 											return
 										}
 										if !sl.keepOpen {
-											if !root {
+											if !ui.Untrack(panel.FocusWithin) {
 												panel.Focus(ui.FocusOptions{PreventScroll: true})
 											}
 											m.Close()

@@ -276,13 +276,13 @@ func TestMenuDragRetarget(t *testing.T) {
 }
 
 func TestMenuBarNestedDragRelease(t *testing.T) {
-	for _, release := range []string{"leaf", "outside", "opener", "padding", "search"} {
+	for _, release := range []string{"leaf", "outside", "opener", "padding", "search", "sibling"} {
 		t.Run(release, func(t *testing.T) {
 			var calls []string
 			groups := []menu.MenuGroup{{Items: []menu.Entry{{
 				ID: "find", Label: "Find", SearchPlaceholder: "Search",
 				Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "next", Label: "Find next"}}}},
-			}}}}
+			}, {ID: "paste", Label: "Paste"}}}}
 			if release == "leaf" {
 				groups[0].Items[0].SearchPlaceholder = ""
 			}
@@ -295,13 +295,17 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			h.Press(h.MustFind("File").Center(), 0)
 			h.MoveTo(h.MustFind("Edit").Center())
 			h.Advance(time.Second)
-			opener := h.MustFind("Find").Center()
-			if release != "leaf" && release != "search" {
+			find := h.MustFind("Find")
+			opener := find.Center()
+			switch release {
+			case "sibling":
+				// Approach the submenu diagonally to keep the search field focused.
+				opener.X = find.X + 4
+			case "outside", "opener", "padding":
 				pt := opener
-				switch release {
-				case "outside":
+				if release == "outside" {
 					pt = ui.Point{X: 800, Y: 400}
-				case "padding":
+				} else if release == "padding" {
 					b := menuAccess(t, h.Tester, ui.RoleMenu, "Edit").Bounds
 					pt = ui.Point{X: b.X + 3, Y: b.Center().Y}
 				}
@@ -310,20 +314,31 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			}
 			h.MoveTo(opener)
 			h.Advance(time.Second)
-			if release == "search" {
+			pt := h.MustFind("Find next").Center()
+			want := ""
+			switch release {
+			case "leaf":
+				want = "next"
+			case "search":
 				h.Press(h.MustFind("Search").Center(), 0)
+			case "sibling":
+				paste := h.MustFind("Paste")
+				pt = ui.Point{X: paste.X + paste.W - 8, Y: paste.Center().Y}
+				want = "paste"
 			}
-			leaf := h.MustFind("Find next").Center()
-			h.MoveTo(leaf)
-			h.Release(leaf)
+			h.MoveTo(pt)
+			if release == "sibling" && !h.Focused("Search") {
+				t.Fatal("search lost focus before release")
+			}
+			h.Release(pt)
 			h.SettleFrames(3)
-			if release != "leaf" {
+			if want == "" {
 				if len(calls) != 0 {
 					t.Fatalf("canceled drag chose %v", calls)
 				}
 				return
 			}
-			if len(calls) != 1 || calls[0] != "next" || !h.Focused("Edit") {
+			if len(calls) != 1 || calls[0] != want || !h.Focused("Edit") {
 				t.Fatalf("calls=%v, focus returned=%t", calls, h.Focused("Edit"))
 			}
 		})
