@@ -1383,3 +1383,27 @@ func TestMountedFocusResults(t *testing.T) {
 	st.SetQuery("edited")
 	fallback()
 }
+
+func TestKeyboardSelectionDismissesPathTip(t *testing.T) {
+	path := "src/" + strings.Repeat("example/", 8) + "notes.txt"
+	rows := hits(t, searchresults.NewDocument("notes", "1", "Notes", path, "hit hit hit"), "hit")
+	p := newActionPanel(t, 900, rows)
+	p.focus(t, "Text matches")
+	h := p.tester
+	h.Key(0, ui.KeyHome)
+	h.Advance(time.Second)
+	r := h.MustFind("Text matches")
+	h.MoveTo(ui.Point{X: r.X + 55, Y: r.Y + 206})
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, path)
+	h.Key(0, ui.KeyDown)
+	h.Advance(time.Second)
+	got, _ := p.state.Selected()
+	checkHit(t, got, rows[1])
+	if _, ok := h.AccessByRole(ui.RoleTooltip, path); ok {
+		t.Fatal("previous path tooltip obscured keyboard selection")
+	}
+	h.MoveTo(ui.Point{X: r.X + 80, Y: r.Y + 206})
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, path)
+}
