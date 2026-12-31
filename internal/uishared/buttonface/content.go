@@ -83,6 +83,21 @@ type ContentOptions struct {
 	Content   func()
 }
 
+// LiveButton builds a labeled button with the host control's focus policy.
+func LiveButton(label prop.Text, o ContentOptions, cfg StyleOpts) ui.Element {
+	b := ui.ButtonBase()
+	cfg.ApplySize = true
+	cfg.TabStop = prop.True
+	StyleButton(b, o.Style, cfg)
+	text := LiveLabel(label)
+	BindTextLabel(b, text)
+	RenderContent(b, text, o, cfg.VariantRead, nil)
+	if o.Style.IconOnly {
+		BindTextTooltip(b, text)
+	}
+	return b
+}
+
 // RenderTrailing adds a decorative trailing icon matching size when icon is non-nil.
 func RenderTrailing(icon func() *ui.SVG, size Size) {
 	if icon == nil {

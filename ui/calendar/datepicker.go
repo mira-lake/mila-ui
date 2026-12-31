@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -737,15 +738,16 @@ func mountDateRangePresets(
 				ui.Row().BaseStyle(datePresetsRowBase).Children(func() {
 					mount.ForStrings(func() []string { return presetIndexMemo.Get().keys }, func(key string) {
 						isMatchedMemo := ui.NewMemo(func() bool { return matchedKey.Get() == key })
-						presetBtn := button.Button(
+						presetBtn := buttonface.LiveButton(
 							func() string { return presetIndexMemo.Get().byKey[key].Label },
-							button.Options{
-								Style: button.Style{
-									Variant:  button.Quiet,
-									Size:     button.Small,
+							buttonface.ContentOptions{
+								Style: buttonface.Style{
+									Variant:  buttonface.Quiet,
+									Size:     buttonface.Small,
 									Selected: isMatchedMemo.Get,
 								},
 							},
+							buttonface.StyleOpts{InsetFocusRing: true},
 						).Disabled(func() bool {
 							p, ok := presetIndexMemo.Get().byKey[key]
 							if !ok {

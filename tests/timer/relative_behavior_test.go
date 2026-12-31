@@ -516,3 +516,61 @@ func TestUnavailableCopyRespectsHostFocus(t *testing.T) {
 		t.Fatal("copy handoff stole host focus")
 	}
 }
+
+func TestUnknownEventCopyHasNoHoverFeedback(t *testing.T) {
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(constTime(time.Time{}), constTime(time.Unix(1, 0)), timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	tt.MoveTo(ui.Point{X: 470, Y: 350})
+	tt.Frame()
+	idle := tt.SnapshotRGBA()
+	if err := tt.Hover("Copy full date"); err != nil {
+		t.Fatal(err)
+	}
+	if !testkit.ImagesEqual(idle, tt.Image()) {
+		t.Fatal("unavailable copy action still responds to hover")
+	}
+}
+
+func TestRelativeTimeKeyboardRingsSurviveScrollClipping(t *testing.T) {
+	event := constTime(time.Unix(1, 0))
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(event, event, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	tt.Key(0, ui.KeyTab)
+	r := tt.MustAccessByRole(ui.RoleButton, "Copy full date").Bounds
+	for _, edge := range []ui.Rect{
+		{X: r.X - 6, Y: r.Y + r.H/2, W: 10, H: 2},
+		{X: r.X + r.W/2, Y: r.Y + r.H - 4, W: 2, H: 10},
+	} {
+		if !tt.AreaHasColor(edge, tt.Tokens().Peek().Focus.Ring, 1) {
+			t.Errorf("copy button missing keyboard ring at %v", edge)
+		}
+	}
+}
+
+func TestRelativeTimeCopyRingSurvivesNativeThemeSwitch(t *testing.T) {
+	var ctx *ui.Context
+	event := constTime(time.Unix(1, 0))
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ctx.SetTheme(ui.LightTheme())
+		timer.RelativeTime(event, event, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	dark := *ui.DarkTheme()
+	dark.Focus.A = 255 // Match the ring independently of the surface underneath.
+	ctx.SetTheme(&dark)
+	tt.Frame()
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	r := tt.MustAccessByRole(ui.RoleButton, "Copy full date").Bounds
+	if !tt.AreaHasColor(ui.Rect{X: r.X, Y: r.Y + r.H/2, W: 3, H: 2}, dark.Focus, 1) {
+		t.Error("copy button lost the left edge of its ring after a theme switch")
+	}
+}

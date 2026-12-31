@@ -451,3 +451,50 @@ func TestPairedZoomPreviewLeave(t *testing.T) {
 		t.Fatal("lost start")
 	}
 }
+
+func TestRangePickerRevealsKeyboardDayBetweenHeaderAndFooter(t *testing.T) {
+	var state calendar.DateFieldState
+	today := calDay(2026, 11, 12)
+	value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
+	first := time.Monday
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Box().Style(s.Height(325), s.NoShrink(true))
+			calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
+				Label: prop.Str("Period"), Today: constTime(today), WeekStartsOn: &first, Months: 2,
+				Presets: constRangePresets([]calendar.DateRangePreset{{ID: "today", Label: "Today", Range: calendar.DateRange{Start: today, End: today}}}),
+			})
+		})
+	}, testkit.WithSize(1152, 720))
+	tt.SetLocale("en")
+	clickDateField(t, tt.Tester, "Period")
+	check := func(label string) {
+		t.Helper()
+		day, ok := tt.AccessByRole(ui.RoleButton, label)
+		header, h := tt.AccessByRole(ui.RoleColumnHeader, "Mo")
+		footer, f := tt.AccessByRole(ui.RoleButton, "Cancel")
+		if !ok || !day.Focused || !h || !f || day.Bounds.Y < header.Bounds.Y+header.Bounds.H || day.Bounds.Y+day.Bounds.H > footer.Bounds.Y {
+			t.Errorf("focus %s (%v) day=%v header=%v footer=%v", label, day.Focused, day.Bounds, header.Bounds, footer.Bounds)
+		}
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	check("November 30, 2026")
+	tt.Key(0, ui.KeyRight)
+	check("December 1, 2026")
+	tt.Key(0, ui.KeyLeft)
+	tt.MustClick("November 2026")
+	for range 3 {
+		tt.Key(0, ui.KeyUp)
+	}
+	unit := tt.MustAccessByRole(ui.RoleButton, "Feb")
+	heading := tt.MustAccessByRole(ui.RoleButton, "2026")
+	if !unit.Focused || unit.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+		t.Fatalf("focused month behind heading: month=%v heading=%v", unit.Bounds, heading.Bounds)
+	}
+	tt.Key(0, ui.KeyEnter)
+	check("February 1, 2026")
+}
