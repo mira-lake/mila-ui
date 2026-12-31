@@ -66,6 +66,7 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 		d.prefs = ui.NewSignal(messagenav.NavigatorPrefs{})
 		d.active = ui.NewSignal("turn-1")
 	}
+	ui.OnCleanup(func() { d.selected = "" })
 	ui.DynamicOn(c.Locale, func(locale string) {
 		blocks := conversationBlocks(locale)
 		entries := make([]messagenav.Entry, 0, len(blocks))
@@ -229,7 +230,6 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 			}
 			d.active.Set(id)
 		})
-		ui.OnCleanup(func() { d.selected = "" })
 	})
 }
 
