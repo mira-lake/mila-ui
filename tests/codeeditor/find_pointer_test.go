@@ -53,24 +53,7 @@ func TestFindPointerSequence(t *testing.T) {
 	for i := range 2100 {
 		action := rng.IntN(14)
 		body := ui.Point{X: code().X + 92, Y: code().Y + 8}
-		offset := st.ScrollY()
-		top := code().Y
-		row, _ := st.Rect(st.Selection().Start())
-		checkScroll := func() {
-			t.Helper()
-			c := code()
-			want := max(0, offset+float64(c.Y-top))
-			if offset == 0 {
-				want = 0
-			}
-			// Keep a visible selection in view if the new strip takes its row.
-			if !st.Selection().Empty() && row.Y >= 0 && row.Y+top < c.Y {
-				want = min(want, offset+float64(row.Y))
-			}
-			if got := st.ScrollY(); got != want {
-				t.Fatalf("step %d action %d: top %g -> %g, row %v, scroll %g -> %g, want %g", i, action, top, c.Y, row, offset, got, want)
-			}
-		}
+		checkScroll := checkFindAnchor(t, st, code, i)
 		var at ui.Point
 		click := func(label string, touch bool) {
 			t.Helper()
@@ -111,7 +94,7 @@ func TestFindPointerSequence(t *testing.T) {
 			h.MustFocus("Find text")
 			h.Key(0, ui.KeyEnter)
 		case 6:
-			h.Key(0, ui.KeyF3)
+			nextMatchShortcut(h.Tester)
 		case 7:
 			h.Key(0, ui.KeyTab)
 		case 8:
@@ -128,8 +111,7 @@ func TestFindPointerSequence(t *testing.T) {
 			h.Key(0, ui.KeyEscape)
 			h.Frame()
 			checkScroll()
-			offset, top = st.ScrollY(), code().Y
-			row, _ = st.Rect(st.Selection().Start())
+			checkScroll = checkFindAnchor(t, st, code, i)
 			h.Key(ui.Cmd, ui.KeyF)
 		case 11:
 			line := int(st.ScrollY()/st.LineTop(1)) + 1 + rng.IntN(5)
@@ -162,5 +144,114 @@ func TestFindPointerSequence(t *testing.T) {
 				}
 			}
 		}
+	}
+	t.Run("resizing", testFindResizing)
+}
+
+// Follow a line on screen across layout changes. The only reasons to move it
+// are a document edge, a visible match reaching a viewport edge or a new jump.
+func checkFindAnchor(t *testing.T, st *editor.State, code func() ui.Rect, step int) func() {
+	first, _ := st.VisibleLines()
+	old := code()
+	screen := func() float64 { return float64(code().Y) + st.LineTop(first) - st.ScrollY() }
+	start := screen()
+	sel := st.Selection()
+	row, ok := st.Rect(sel.Start())
+	visible := ok && !sel.Empty() && row.Y >= 0 && row.Y+row.H <= old.H
+	atStart := st.ScrollY() == 0
+	return func() {
+		t.Helper()
+		r, _ := st.Rect(st.Selection().Start())
+		c := code()
+		if visible || st.Selection() != sel && !st.Selection().Empty() {
+			if r.Y < 0 || r.Y+r.H > c.H {
+				t.Fatalf("step %d: match %v outside %v after %v", step, r, c, old)
+			}
+			if r.Y == 0 || r.Y+r.H == c.H || st.Selection() != sel {
+				return
+			}
+		}
+		if st.ScrollY() == 0 && (atStart || start >= float64(c.Y)+st.LineTop(first)) {
+			return
+		}
+		if got := screen(); got != start {
+			t.Fatalf("step %d: line %d moved from %g to %g, %v -> %v, scroll %g", step, first, start, got, old, c, st.ScrollY())
+		}
+	}
+}
+
+func testFindResizing(t *testing.T) {
+	rng := rand.New(rand.NewPCG(62, 19))
+	const line = "needle "
+	text := line + strings.Repeat("word ", 20) + "\n"
+	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat(text, 80)), SoftWrap: true}
+	fit := editor.State{Buffer: editor.NewBuffer(strings.Repeat("one\n", 6)), FitContent: true}
+	shown := ui.NewSignal(true)
+	height := ui.NewSignal(float32(320))
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("Source")}).Style(s.Height(height.Get))
+		})
+		ui.Show(func() bool { return !shown.Get() }, func() {
+			codeeditor.CodeEditor(&fit, codeeditor.Options{Title: prop.Str("Preview")}).Style(s.Height(s.Auto))
+		})
+	}, testkit.WithSize(720, 550))
+	h.SetLocale("en")
+	code := func() ui.Rect { return h.MustAccessByRole(ui.RoleTextField, "Source").Bounds }
+	st.Run(editor.Find)
+	h.Frame()
+	width := float32(720)
+	for i := range 700 {
+		check := checkFindAnchor(t, &st, code, i)
+		switch rng.IntN(7) {
+		case 0, 1:
+			h.MustClick("Find and replace")
+		case 2:
+			width = 1080 - width
+			h.Resize(width, 550)
+		case 3:
+			height.Set([]float32{230, 320, 380}[rng.IntN(3)])
+		case 4:
+			pos := st.ScrollY()
+			shown.Set(false)
+			h.Frame()
+			if _, open := h.AccessNamed("Find text"); open {
+				h.MustClick("Close find")
+			} else {
+				fit.Run(editor.FindReplace)
+			}
+			h.Frame()
+			b := h.MustAccessByRole(ui.RoleTextField, "Preview").Bounds
+			end, _ := fit.Rect(fit.Buffer.Snapshot().Len())
+			if end.Y+end.H > b.H || fit.ScrollY() != 0 {
+				t.Fatalf("step %d: fitted row %v outside %v", i, end, b)
+			}
+			shown.Set(true)
+			h.Frame()
+			if st.ScrollY() != pos {
+				t.Fatalf("step %d: remount scrolled %g -> %g", i, pos, st.ScrollY())
+			}
+		case 5:
+			h.MustClick("Close find")
+			h.Frame()
+			_, last := st.VisibleLines()
+			r, _ := st.Rect(last * len(text))
+			if r.Y+r.H > code().H {
+				last--
+			}
+			off := last * len(text)
+			st.Select(off, off+len("needle"))
+			st.Refresh()
+			h.Frame()
+			check = checkFindAnchor(t, &st, code, i)
+			h.Key(ui.Cmd, ui.KeyF)
+		case 6:
+			st.ScrollTo(rng.IntN(55))
+			h.Frame()
+			continue
+		}
+		h.Frame()
+		h.Frame()
+		check()
 	}
 }

@@ -197,7 +197,6 @@ type codeViewport struct {
 	*view
 	slot          ui.Element
 	height, inset float32
-	scroll        float64
 }
 
 // ContentSize reports the combined height of the strip and the code.
@@ -208,28 +207,59 @@ func (p *codeViewport) Place(w, _ float32) {
 	_, strip := p.slot.MeasureWithin(w, 1e30)
 	_, total := p.input.MeasureWithin(w, 1e30)
 	p.slot.Place(0, 0, w, strip)
-	row, _ := p.st.Rect(p.st.Selection().Start())
-	body := max(total-strip, row.H)
-	p.input.Place(0, strip, w, body)
-	p.height = body + strip
-	if strip == p.inset || p.st.FitContent {
+	sel := p.st.Selection()
+	row, shown := p.st.Rect(sel.Start())
+	body := total
+	if !p.st.FitContent {
+		body = max(total-strip, row.H)
+	}
+	oldBody, delta := p.height-p.inset, strip-p.inset
+	adjust := p.inset >= 0 && !p.st.FitContent && (delta != 0 || strip > 0 && body != oldBody)
+	// FitContent and very short viewports can grow the enclosing frame.
+	if body+strip != p.height {
+		p.root.Relayout()
+	}
+	p.height, p.inset = body+strip, strip
+	if !adjust {
+		p.input.Place(0, strip, w, body)
 		return
 	}
-	delta := float64(strip - p.inset)
-	p.inset = strip
-	// At the start of the document the first line follows the strip.
-	target := p.scroll
-	if target > 0 {
-		target = max(0, target+delta)
+
+	// The last laid-out line is an anchor only if a host hasn't already
+	// scrolled to a different line since layout.
+	first, _ := p.st.VisibleLines()
+	before := p.st.ScrollY()
+	offset := before - p.st.LineTop(first)
+	anchored := offset >= 0 && before < p.st.LineTop(first+1)
+	visible := shown && !sel.Empty() && row.Y >= 0
+	if visible {
+		end, ok := p.st.Rect(sel.End())
+		visible = ok && end.Y+end.H <= oldBody
 	}
-	if delta > 0 && !p.st.Selection().Empty() {
-		r, ok := p.st.Rect(p.st.Selection().Start())
-		y := p.st.ScrollY() + float64(r.Y)
-		if ok && y >= p.scroll && y < p.scroll+float64(body)+delta {
-			target = min(target, y)
+	p.input.Place(0, strip, w, body)
+
+	// Rewrapping moves the anchor. An explicit reveal moves away from it
+	// and takes precedence over compensating for the strip.
+	scroll := p.st.ScrollY()
+	if !anchored || scroll != p.st.LineTop(first)+offset {
+		return
+	}
+	target := scroll
+	if scroll > 0 {
+		target = max(0, scroll+float64(delta))
+	}
+	if visible && p.st.Selection() == sel {
+		// A match may span wrapped rows. Move only as far as the nearer
+		// edge requires, preferring its start if it no longer fits.
+		start, startOK := p.st.Rect(sel.Start())
+		end, endOK := p.st.Rect(sel.End())
+		if startOK && endOK {
+			target = min(scroll+float64(start.Y), max(target, scroll+float64(end.Y+end.H-body)))
 		}
 	}
-	p.st.SetScrollY(target)
+	if target != scroll {
+		p.st.SetScrollY(target)
+	}
 }
 
 // Buttons check the generation at press and release. A host revision
@@ -416,18 +446,22 @@ func (v *view) completionValid() bool {
 	return v.available() && v.requested.owner == v.owner && v.st.Buffer.Version() == v.requested.version && !ui.Untrack(func() bool { return v.readOnly() })
 }
 
-func (v *view) bindAvailability(frame ui.Element) {
+func (v *view) bindAvailability(frame, slot ui.Element) {
 	v.bindPanelKeys()
 	// The native editor does not size the disabled probe. Sample its
 	// transform after layout and observe visibility on the outer frame.
 	_, check := mount.ObserveHostDisabled(v.input)
 	v.disabledNow = check
 	disabled := ui.NewSignal(false)
-	ui.AfterFrame(func() {
+	syncDisabled := func() {
 		if mounted[v.st] == v {
 			disabled.Set(check())
 		}
-	})
+	}
+	ui.AfterFrame(syncDisabled)
+	// A host can disable the input between frames. Its sibling strip must
+	// inherit that change before the focused field receives the next event.
+	mount.ObserveInput(slot, func(ui.InputEvent) { syncDisabled() })
 	v.gate = overlay.TrackAvailability(frame, disabled, nil)
 	ui.Watch(func() bool { return v.gate.Get().CanAct() }, func(ok, _ bool) {
 		if !ok {

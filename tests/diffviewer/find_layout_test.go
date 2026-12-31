@@ -263,6 +263,39 @@ func TestDiffViewerFindBarAboveNoteDivider(t *testing.T) {
 	}
 }
 
+func TestDiffViewerReplacementAlignsWithQuery(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), Editable: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{}) }, 472, 420)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	if err := tt.Click("Find and replace"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ locale, query, repl, current, all string }{
+		{"en", "Find text", "Replacement text", "Replace current", "Replace all"},
+		{"zh-Hans", "查找内容", "替换内容", "替换当前", "全部替换"},
+	} {
+		tt.SetLocale(tc.locale)
+		for _, width := range []float32{472, 880} {
+			tt.Resize(width, 420)
+			tt.Frame()
+			q, _ := tt.AccessByRole(ui.RoleTextField, tc.query)
+			r, _ := tt.AccessByRole(ui.RoleTextField, tc.repl)
+			one, _ := tt.AccessByRole(ui.RoleButton, tc.current)
+			all, _ := tt.AccessByRole(ui.RoleButton, tc.all)
+			adjacent := func(a, b ui.Rect) bool {
+				gap := b.X - (a.X + a.W)
+				return !b.Empty() && gap >= 0 && gap <= 6 && a.Center().Y == b.Center().Y
+			}
+			if q.Bounds.Empty() || r.Bounds.X != q.Bounds.X || r.Bounds.W != q.Bounds.W || r.Bounds.Y < q.Bounds.Y+q.Bounds.H ||
+				!adjacent(r.Bounds, one.Bounds) || !adjacent(one.Bounds, all.Bounds) {
+				t.Errorf("%s at %g: query %v, replacement %v, actions %v %v", tc.locale, width, q.Bounds, r.Bounds, one.Bounds, all.Bounds)
+			}
+		}
+	}
+}
+
 func TestDiffViewerFindCountFits(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("needle needle"), Editable: true, NoCaretFind: true}
 	const count = "第 2 项，共 2 项"

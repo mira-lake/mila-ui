@@ -28,11 +28,7 @@ func TestFindStripLayout(t *testing.T) {
 	if st.SelectedText() != "beta" {
 		t.Fatalf("reopening find did not select the query: %q", st.FindQuery().Text)
 	}
-	if ui.Cmd == ui.Super {
-		h.Key(ui.Cmd|ui.Alt, ui.KeyF)
-	} else {
-		h.Key(ui.Ctrl, ui.KeyH)
-	}
+	replaceShortcut(h.Tester)
 	for _, width := range []float32{730, 560, 360, 242, 160, 120, 730} {
 		h.Resize(width, 500)
 		h.Frame()
@@ -68,7 +64,8 @@ func TestFindStripLayout(t *testing.T) {
 }
 
 func TestFindStripScrolledLocation(t *testing.T) {
-	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("   \n", 100))}
+	// A word under the caret would also request a native jump to its match.
+	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("\n", 100))}
 	h := testkit.New(t, func() {
 		codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("Source"), Controls: true, Height: 320})
 	})
@@ -101,8 +98,16 @@ func TestFindStripShortWrappedViewport(t *testing.T) {
 	h.SetLocale("en")
 	h.MustClick("Find and replace")
 	h.Type("needle")
-	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyF3, ui.KeyEnter} {
-		h.Key(0, key)
+	for step := range 3 {
+		before := st.Selection().Start()
+		if step == 1 {
+			nextMatchShortcut(h.Tester)
+		} else {
+			h.Key(0, ui.KeyEnter)
+		}
+		if st.Selection().Start() == before {
+			t.Fatalf("step %d did not advance the match", step)
+		}
 		h.Frame()
 		r, ok := st.Rect(st.Selection().Start())
 		field := h.MustAccessByRole(ui.RoleTextField, "Source").Bounds
@@ -110,12 +115,15 @@ func TestFindStripShortWrappedViewport(t *testing.T) {
 		if !ok || st.SelectedText() != "needle" || r.Y < 0 || r.Y+r.H > field.H || field.Y < strip.Y+strip.H {
 			t.Fatalf("match %v in %v selection %v", r, field, st.Selection())
 		}
-		want := st.Buffer.Snapshot().LineOf(st.Selection().Start())
+		wantOffset := st.Selection().Start()
+		want := st.Buffer.Snapshot().LineOf(wantOffset)
 		h.ClickAt(ui.Point{X: field.X + r.X + 1, Y: field.Y + r.Y + r.H/2})
 		if !st.Focused() || !st.Selection().Empty() || st.CursorPos().Line != want {
 			t.Fatalf("wrong visual row: %v", st.CursorPos())
 		}
 		h.MustFocus("Find text")
+		// Restore the match after the click collapsed the selection.
+		st.Select(wantOffset, wantOffset+len("needle"))
 	}
 }
 
