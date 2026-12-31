@@ -516,3 +516,20 @@ func TestUnavailableCopyRespectsHostFocus(t *testing.T) {
 		t.Fatal("copy handoff stole host focus")
 	}
 }
+
+func TestUnknownEventCopyHasNoHoverFeedback(t *testing.T) {
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(constTime(time.Time{}), constTime(time.Unix(1, 0)), timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	tt.MoveTo(ui.Point{X: 470, Y: 350})
+	tt.Frame()
+	idle := tt.SnapshotRGBA()
+	if err := tt.Hover("Copy full date"); err != nil {
+		t.Fatal(err)
+	}
+	if !testkit.ImagesEqual(idle, tt.Image()) {
+		t.Fatal("unavailable copy action still responds to hover")
+	}
+}

@@ -425,11 +425,11 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 			}
 
 			ui.Watch(copyDisabledMemo.Get, func(disabled, _ bool) {
-				copyBtn.TabStop(!disabled)
 				if disabled && copyBtn.Focused() && act() && !mount.DisabledSync(root, disSentinel) {
 					root.Focus(ui.FocusOptions{PreventScroll: true})
 				}
 			})
+			copyBtn.Disabled(copyDisabledMemo)
 			status := clipboard.Bind[string](copyBtn, func() string {
 				return dateMemo.Peek()
 			}, clipboard.Options[string]{
