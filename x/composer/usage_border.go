@@ -229,7 +229,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		card.Repaint()
 	})
-	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	card.Draw(func(p *ui.Painter, r ui.Rect) {
 		var f *composerFrame
 		readers.Untrack(func() { f = view() })
 		u := f.o.UsageBorder

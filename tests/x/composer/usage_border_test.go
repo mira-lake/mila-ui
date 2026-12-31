@@ -736,3 +736,33 @@ func TestUsageBorderFractionalCoordsDarkAlignedAndLightUnmodified(t *testing.T) 
 		}
 	})
 }
+
+func TestInlineTooltipCoversUsageBorder(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	state.ReplaceDraftWithReferences("@file.go", []composer.Reference{{ID: "file", Trigger: composer.TriggerMention, Category: "file", Label: "file.go", Token: "@file.go", FullToken: "@src/file.go", RuneEnd: 8}})
+	remaining := ui.NewSignal(float64(100))
+	var card ui.Element
+	h := testkit.NewDeferred(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+			card = composer.Composer(state, composer.Options{UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: remaining.Get}})
+		})
+	}, 640, 300, testkit.WithReduceMotion(true))
+	h.Frame()
+	h.MustFocus("Message composer")
+	ed, _ := h.Find("Message composer")
+	h.MoveTo(ui.Point{X: ed.X + 20, Y: ed.Y + 10})
+	h.Frame()
+	tip, ok := h.AccessByRole(ui.RoleTooltip, "src/file.go")
+	y := int(card.Bounds().Y + 1)
+	if !ok || tip.Bounds.Y >= float32(y) || tip.Bounds.Y+tip.Bounds.H <= float32(y) {
+		t.Fatalf("tooltip %v does not cross border at %d", tip.Bounds, y)
+	}
+	x := int(tip.Bounds.X + 5)
+	full := h.Image().RGBAAt(x, y)
+	remaining.Set(0)
+	h.Frame()
+	if empty := h.Image().RGBAAt(x, y); empty != full {
+		t.Fatalf("usage border visible through tooltip at %d,%d: %v vs %v", x, y, full, empty)
+	}
+}
