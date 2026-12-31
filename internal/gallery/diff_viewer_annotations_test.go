@@ -286,9 +286,12 @@ func TestDiffViewerNoteUnmount(t *testing.T) {
 			v := d.Views[0]
 			tt := newGalleryTester(t, func() { renderDiffViewer(8, d) }, 880, 540)
 			mustClick(t, tt, "展开全部上下文")
+			// Expansion keeps the visible change in place. Scroll back to the first line.
+			view := validationTarget(t, tt, ui.RoleTextField, "新文本").Bounds
+			tt.Scroll(view.Center(), 0, -300)
 			clickDiffNote(t, tt, v, editor.DiffNew, 0)
 			tt.Type("first")
-			view := validationTarget(t, tt, ui.RoleTextField, "新文本").Bounds
+			view = validationTarget(t, tt, ui.RoleTextField, "新文本").Bounds
 			if op == "collapse" {
 				mustClick(t, tt, "展开全部上下文")
 			} else {
