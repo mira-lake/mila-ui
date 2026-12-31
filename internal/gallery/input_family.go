@@ -613,7 +613,7 @@ func renderInputExample(id string, d *inputExample) []ui.Element {
 			if id == "decimal" {
 				lo, hi, step, label = "0.00", "100.00", "0.05", msg("renderInputExample24")
 			}
-			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
+			numberinput.DecimalInput(d.Value, numberinput.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Style(style.AlignSelf(style.Center)).Disabled(d.Disabled.Get)
 		})
 	default:
 		return []ui.Element{input.Input(d.Value, o).Disabled(d.Disabled.Get)}

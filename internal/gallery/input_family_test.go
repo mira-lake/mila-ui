@@ -1126,3 +1126,29 @@ func TestNumberErrorKeepsStepperPosition(t *testing.T) {
 		t.Fatalf("stepper moved from %v to %v", before.Bounds, after.Bounds)
 	}
 }
+
+func TestDecimalFeedbackKeepsBothButtonsStill(t *testing.T) {
+	d := newInputExample("decimal")
+	tt := newGalleryTester(t, func() { renderInputExample("decimal", d) }, 320, 140)
+	tt.SetLocale("en")
+	buttons := func() [2]ui.Rect {
+		var result [2]ui.Rect
+		for i, name := range []string{"Decrease", "Increase"} {
+			button, ok := tt.AccessByRole(ui.RoleButton, name)
+			if !ok {
+				t.Fatalf("missing %s", name)
+			}
+			result[i] = button.Bounds
+		}
+		return result
+	}
+	mustClick(t, tt, "Exact amount")
+	before := buttons()
+	for _, value := range []string{"1.234", "1.23"} {
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(value)
+		if got := buttons(); got != before {
+			t.Errorf("buttons moved for %s: %v -> %v", value, before, got)
+		}
+	}
+}
