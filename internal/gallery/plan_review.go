@@ -334,7 +334,7 @@ func (l planLanguage) workflow(st *State, w float32, full bool) {
 				if t != nil {
 					pane := planreview.Panel(&t.state, planreview.PanelOptions{Plan: t.plan.Get, OnClose: func() { open.Set(nil) }})
 					if ui.Untrack(overlay) {
-						pane.Focusable().Focus(ui.FocusOptions{PreventScroll: true})
+						pane.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
 					}
 				}
 			})

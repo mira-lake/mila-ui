@@ -561,3 +561,26 @@ func TestLastCommentShowsActions(t *testing.T) {
 		t.Fatalf("last draft actions outside viewport: %v", done)
 	}
 }
+
+func TestPanelReturnsFocusAfterUncoveringCard(t *testing.T) {
+	var state planreview.State
+	p := ready("First")
+	plan := func() *planreview.Plan { return p }
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			planreview.Card(&state, planreview.CardOptions{Plan: plan, OnOpen: func() { open.Set(true) }}).IgnoreInput(open.Get)
+			ui.Show(open.Get, func() {
+				planreview.Panel(&state, planreview.PanelOptions{Plan: plan, OnClose: func() { open.Set(false) }})
+			})
+		})
+	}, testkit.WithSize(500, 720), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Open plan")
+	h.MustFocus("Close panel")
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	if open.Peek() || !h.Focused("Open plan") {
+		t.Fatal("closing the overlay lost the plan opener")
+	}
+}

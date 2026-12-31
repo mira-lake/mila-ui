@@ -62,7 +62,12 @@ func Panel(st *State, o PanelOptions) ui.Element {
 			}
 			o.OnClose()
 			if r != nil {
-				focus(r.openButton)
+				// Let the host restore input to the covered card first.
+				c.Post(func() {
+					if r.openButton.Valid() {
+						r.openButton.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
 			}
 		}
 	}
