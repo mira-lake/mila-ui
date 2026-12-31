@@ -494,7 +494,10 @@ func ScrollBodyKey(k ui.KeyEvent, body ui.Element, scroll *ui.ScrollState) bool 
 		return false
 	}
 	const line = 40
-	y := scroll.Y()
+	x, y, pending := scroll.Target()
+	if !pending {
+		x, y = scroll.X(), scroll.Y()
+	}
 	switch k.Key {
 	case ui.KeyUp:
 		y -= line
@@ -515,6 +518,6 @@ func ScrollBodyKey(k ui.KeyEvent, body ui.Element, scroll *ui.ScrollState) bool 
 	default:
 		return false
 	}
-	scroll.ScrollTo(scroll.X(), max(0, min(y, scroll.MaxY())))
+	scroll.ScrollTo(x, max(0, min(y, scroll.MaxY())))
 	return true
 }
