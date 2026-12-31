@@ -30,7 +30,7 @@ var navigationEnglishNames = map[string]string{
 	"相对时间":         "Relative Time",
 	"快捷键":          "Shortcuts",
 	"计划审阅":         "Plan Review",
-	"AI 任务清单":      "AI Todo List",
+	"状态栏入口":        "Status Bar Entries",
 	"后台进程":         "Background processes",
 	"任务清单":         "Task Checklist",
 	"可撤销操作":        "Reversible Actions",

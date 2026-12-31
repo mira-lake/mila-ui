@@ -265,3 +265,67 @@ func TestGoalPendingMemoCannotCancel(t *testing.T) {
 		})
 	}
 }
+
+func TestGoalStatusKeepsTriggerAndTransitions(t *testing.T) {
+	status := ui.NewSignal(goal.Active)
+	var state goal.State
+	h := testkit.New(t, func() {
+		ui.Row().Children(func() { goal.Popover(&state, goal.Options{Status: status.Get}) })
+	})
+	h.SetLocale("en")
+	first := h.MustAccessByRole(ui.RoleButton, "Goal")
+	sample := func() [2]uint32 {
+		r := first.Bounds
+		img := h.Image()
+		var sum [2]uint32
+		for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
+			for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
+				col := img.RGBAAt(x, y)
+				i := 0
+				if x > int(r.X)+5 && x < int(r.X+r.W)-5 {
+					i = 1
+				}
+				sum[i] += uint32(col.R) + uint32(col.G) + uint32(col.B)
+			}
+		}
+		return sum
+	}
+	before := sample()
+	status.Set(goal.Paused)
+	h.SettleFrames(3)
+	mid := sample()
+	h.SettleFrames(16)
+	after := sample()
+	if h.MustAccessByRole(ui.RoleButton, "Goal").ID != first.ID {
+		t.Fatal("status replaced the trigger")
+	}
+	for i := range mid {
+		if mid[i] == before[i] || mid[i] == after[i] {
+			t.Fatalf("abrupt status change %v -> %v -> %v", before, mid, after)
+		}
+	}
+	h.AssertIdle()
+	h.SetReduceMotion(true)
+	status.Set(goal.Active)
+	h.Frame()
+	if sample() != before {
+		t.Fatal("reduced motion did not snap to active")
+	}
+}
+
+func TestGoalTriggerRejectsStalePress(t *testing.T) {
+	var state goal.State
+	status := ui.NewSignal(goal.Active)
+	h := testkit.New(t, func() {
+		goal.Popover(&state, goal.Options{Status: status.Get})
+	})
+	h.SetLocale("en")
+	p := h.MustAccessByRole(ui.RoleButton, "Goal").Bounds.Center()
+	h.Press(p, 0)
+	status.Set(goal.Paused)
+	h.Frame()
+	h.Release(p)
+	if state.Open {
+		t.Fatal("press on an earlier goal phase opened the panel")
+	}
+}

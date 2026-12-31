@@ -57,6 +57,9 @@ var forAIGuideIndex = sync.OnceValue(func() []forAIGuideEntry {
 	for _, e := range catalogSearch.navigation {
 		if e.Guide != "" {
 			bySlug[e.Guide] = append(bySlug[e.Guide], e)
+			for _, slug := range e.relatedGuides {
+				bySlug[slug] = append(bySlug[slug], e)
+			}
 		}
 	}
 

@@ -28,7 +28,7 @@ func TestSpinnerGallerySettingsAndLocalizedMetadata(t *testing.T) {
 	if detail := s.spinnerSections(); detail.BuildCode != nil || detail.resolveCode() != wantCode {
 		t.Fatal("Spinner-01 compiled snippet drifted across settings")
 	}
-	for _, code := range []string{"Todo-01", "Spinner-01"} {
+	for _, code := range []string{"StatusEntry-01", "Spinner-01"} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok || !strings.Contains(catalogText("en", entry, "purpose"), " ") || strings.Contains(catalogText("en", entry, "purpose"), "任务") || strings.Contains(catalogText("en", entry, "purpose"), "弧线") {
 			t.Fatalf("missing localized catalogue purpose for %s", code)

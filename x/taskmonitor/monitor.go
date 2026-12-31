@@ -32,29 +32,29 @@ func mountPopover(state *State, split readers.List[Task], o Options) ui.Element 
 	m := newMonitor(state, split, o)
 	mount.Bind(state, func(st *State) { st.Dismiss() })
 	if !o.HideWhenEmpty {
-		return m.mountPopoverTrigger(true)
+		return m.mountPopoverTrigger(m.counts)
 	}
 	ui.Watch(func() bool { return state.open.Get() && m.counts.Get().total == 0 }, func(closeNow, _ bool) {
 		if closeNow {
 			state.Dismiss()
 		}
 	})
-	root := ui.Box().Style(s.NoShrink(true))
-	root.Children(func() {
-		ui.Show(func() bool { return m.counts.Get().total > 0 }, func() {
-			m.mountPopoverTrigger(false)
-		})
-	})
-	return root
+	return mount.StatusEntry(ui.Box(), func() *taskCounts {
+		n := m.counts.Get()
+		if n.total == 0 {
+			return nil
+		}
+		return n
+	}, nil, func(face *ui.Memo[*taskCounts]) { m.mountPopoverTrigger(face) })
 }
 
-func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
+func (m *monitor) mountPopoverTrigger(face ui.Reader[*taskCounts]) ui.Element {
 	st := m.state
 	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
 	headerDesc := func() string { return m.popupSummary(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
 		Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
-		Content: func() { m.badge() },
+		Content: func() { m.badge(face) },
 	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).
 		HasPopup(ui.PopupDialog).
 		Expanded(st.open.Get)
@@ -64,11 +64,16 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 		trigger.Description(desc)
 	}
 	blocked := trackBlocked(trigger)
-	m.bindClick(trigger, isRoot, func() bool {
-		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !blocked()
-	}, func() {
-		st.SetOpen(!st.open.Peek())
-	})
+	toggle := func() { st.SetOpen(!st.open.Peek()) }
+	if m.HideWhenEmpty {
+		mount.BindAvailableClick(trigger, func() bool { return m.counts.Get().total == 0 }, func() {
+			if !blocked() {
+				toggle()
+			}
+		})
+	} else {
+		m.bindClick(trigger, true, func() bool { return !blocked() }, toggle)
+	}
 	win := ui.Current().Size()
 	const edge, gap, minAboveH, maxH = 12, 6, 220, 340
 	place := ui.Placement{Side: ui.SideTop, Align: s.End, Offset: gap, EdgeMargin: edge}
@@ -238,8 +243,8 @@ func (n taskCounts) badge(processMode bool) (badgeDisplay, int) {
 	}
 }
 
-func (m *monitor) badge() {
-	mount.KeyedInt(func() int { display, _ := m.counts.Get().badge(m.ProcessMode); return int(display) }, func(raw int) {
+func (m *monitor) badge(face ui.Reader[*taskCounts]) {
+	mount.KeyedInt(func() int { display, _ := face.Get().badge(m.ProcessMode); return int(display) }, func(raw int) {
 		display := badgeDisplay(raw)
 		tone := func(t *theme.Tokens) theme.Tone {
 			switch display {
@@ -265,7 +270,7 @@ func (m *monitor) badge() {
 		if display == badgeEmpty || display == badgeRecordsOnly {
 			return
 		}
-		count := func() int { _, n := m.counts.Get().badge(m.ProcessMode); return n }
+		count := func() int { _, n := face.Get().badge(m.ProcessMode); return n }
 		number := func() {
 			motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
 				if display == badgeCompleted {

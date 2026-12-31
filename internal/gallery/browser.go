@@ -259,6 +259,9 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		if strings.EqualFold(n, "module/request-review") {
 			n = "Approval-01"
 		}
+		if strings.EqualFold(n, "Todo-01") {
+			n = "StatusEntry-01"
+		}
 		if m, isMod := strings.CutPrefix(n, "module/"); isMod {
 			modKey, ok := lookupBrowserModule(m)
 			if !ok {

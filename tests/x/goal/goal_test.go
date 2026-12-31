@@ -135,6 +135,10 @@ func TestGoalControlPauseResumeCancelAndClear(t *testing.T) {
 	if cleared != 1 || status != goal.Inactive {
 		t.Fatalf("expected clear callback and inactive state, got cleared=%d status=%v", cleared, status)
 	}
+	if _, ok := tester.AccessByRole(ui.RoleButton, "Goal"); ok || state.Open {
+		t.Fatal("cleared goal still available")
+	}
+	tester.SettleFrames(16)
 	if _, ok := tester.Find("Goal"); ok {
 		t.Fatal("expected trigger to hide after clearing to goal.Inactive")
 	}

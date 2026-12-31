@@ -18,7 +18,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/taskcard"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
-	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/toolcall"
 	"github.com/mira-lake/mila-ui/x/working"
 )
@@ -740,11 +739,7 @@ func (s *State) renderNamedPreview(id string) {
 	case "plan-review":
 		planReviewPreview(s.locale)
 	case "ai-todo-popover":
-		c := ui.Current()
-		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12)).Children(func() {
-			ui.Text(browserLabel("aiTodoPlanLabel")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-			todo.Popover(&s.AITodoPreview.popup, func() []todo.Item { return s.AITodoPreview.items(c.Locale()) }, s.AITodoPreview.options())
-		})
+		s.AITodoPreview.directory()
 	case "task-monitor":
 		c := ui.Current()
 		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {

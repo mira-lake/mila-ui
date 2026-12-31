@@ -1,5 +1,9 @@
 # Background processes (`x/taskmonitor`)
 
+The **Status Bar Entries** example (`StatusEntry-01`) shows the trigger alongside [plans](todo.md) and [goals](goal.md).
+
+Keep the popover mounted to animate changes in visibility. Existing entries appear immediately on mount. Hiding an entry dismisses its panel and removes it from keyboard navigation immediately. Reduced motion skips the transition.
+
 `github.com/mira-lake/mila-ui/x/taskmonitor` is a composite widget for inspecting and managing
 host-owned background tasks and background processes — shell commands, build or
 publish jobs, long-running scripts or preview servers, and scheduled jobs (for

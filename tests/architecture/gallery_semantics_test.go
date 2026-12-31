@@ -410,6 +410,16 @@ func catalogCodeNameProblems(claims []catalogFormClaim, cat *publicControlCatalo
 		if family == "DesignFoundation" {
 			continue
 		}
+		// Status Bar Entries is a composition. Keep the plan as its
+		// primary guide and require the example to render all three entries.
+		if claim.Code == "StatusEntry-01" {
+			for _, pkg := range []string{"x/todo", "x/goal", "x/taskmonitor"} {
+				if !slices.Contains(claim.RenderedPkgs, pkg) {
+					problems = append(problems, fmt.Sprintf("%s must render %s", claim.Code, pkg))
+				}
+			}
+			family = "Todo"
+		}
 		pkg, cands := cat.families.Resolve(family)
 		if pkg == "" {
 			if len(cands) > 1 {

@@ -271,6 +271,8 @@ func (s *State) closeHoverAndOverlayStates() {
 	}
 	for _, d := range []*todoDemo{&s.AITodo, &s.AITodoModule, &s.AITodoPreview} {
 		d.popup.Dismiss()
+		d.target.Dismiss()
+		d.monitor.Dismiss()
 	}
 	for _, d := range []*taskMonitorDemo{&s.TaskMonitor, &s.TaskMonitorModule, &s.TaskMonitorPreview} {
 		if d.tasks != nil {

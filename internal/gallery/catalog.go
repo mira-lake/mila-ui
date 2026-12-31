@@ -19,6 +19,7 @@ type CatalogEntry struct {
 	PurposeKey                         string // Optional locale key when Purpose does not use catalog_<id>_purpose.
 	Topic                              string // Stable subject shared by related forms and their usage snippets.
 	Guide                              string // Explicit canonical Agent Guide slug for this form.
+	relatedGuides                      []string
 	sourceFile                         string // Gallery source for this form, within this package.
 	NavigationGroup, NavigationModule  string
 	NavigationOrder                    int // Explicit one-based position within the current module.

@@ -141,7 +141,7 @@ var browserModuleIcons = map[string]func() *ui.SVG{
 	"会话输入区":        icons.Send,
 	"问答与审批":        icons.ShieldCheck,
 	"计划审阅":         icons.FileText,
-	"AI 任务清单":      icons.ListTodo,
+	"状态栏入口":        icons.ListTodo,
 	"任务与计划":        icons.ListTodo,
 	"任务清单":         icons.ListTodo,
 	"文件与 Git":      icons.GitBranch,

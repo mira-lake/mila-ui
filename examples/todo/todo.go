@@ -1,21 +1,38 @@
-// Package todoexamples contains canonical, compilable Mila UI AI todo popover usage examples.
+// Package todoexamples shows how to mount status bar entries together.
 package todoexamples
 
 import (
-	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
-// TodoList01 demonstrates an AI todo popover bound to host-owned plan state.
+// TodoList01 demonstrates independent plan, goal and background task entries.
 //
-//mila:example Todo-01
+//mila:example StatusEntry-01
 func TodoList01(todoPopup *todo.State) {
-	// Keep todoPopup (*todo.State) on the window model and call todoPopup.Dismiss() to close the popover.
-	todo.Popover(todoPopup, []todo.Item{
-		{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: todo.Completed},
+	// Keep todoPopup (*todo.State) and the other popup states on the window model.
+	var target goal.State
+	var monitor taskmonitor.State
+	status := ui.NewSignal(goal.Active)
+	clear := func() { status.Set(goal.Inactive) }
+	plan := ui.NewSignalFunc([]todo.Item{
+		{ID: "inspect", Title: "Inspect the current interface", Status: todo.Completed},
 		{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: todo.InProgress},
-		{ID: "keyboard", Title: "Verify keyboard interactions", ActiveTitle: "Verifying keyboard interactions", Status: todo.Pending},
-		{ID: "verify", Title: "Run regression checks", ActiveTitle: "Running regression checks", Status: todo.Pending},
-		{ID: "deliver", Title: "Prepare delivery notes", ActiveTitle: "Preparing delivery notes", Status: todo.Pending},
-	}, todo.Options{Loading: prop.Flag(false)})
+		{ID: "verify", Title: "Verify keyboard interactions", Status: todo.Pending},
+	}, nil)
+	jobs := ui.NewSignalFunc([]taskmonitor.Task{{ID: "build", Title: "Build preview", Status: taskmonitor.TaskRunning}}, nil)
+	working.Bar(func() working.BarData {
+		return working.BarData{Visible: true, Execution: working.ExecutionWorking}
+	}, working.BarOptions{Trailing: func() {
+		ui.Text("12s")
+		todo.Popover(todoPopup, plan, todo.Options{HideCount: true, HideWhenEmpty: true})
+		goal.Popover(&target, goal.Options{
+			Status: status.Get, OnPause: func() { status.Set(goal.Paused) },
+			OnResume: func() { status.Set(goal.Active) }, OnCancel: clear, OnClear: clear,
+		})
+		taskmonitor.Popover(&monitor, jobs, taskmonitor.Options{HideWhenEmpty: true})
+	}})
 }

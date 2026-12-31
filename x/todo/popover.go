@@ -51,9 +51,13 @@ func mountPopover(st *State, src readers.List[Item], o Options) ui.Element {
 			st.Dismiss()
 		}
 	})
-	// Collapse the empty slot and its gap without overriding the host's Hidden binding.
-	return ui.Box().Style(s.NoShrink(true), s.Collapse(func() bool { return !hasItems.Get() })).Children(func() {
-		ui.Show(hasItems, func() { mountTrigger(st, snapMemo, hasItems, o) })
+	return mount.StatusEntry(ui.Box(), func() *todoSnapshot {
+		if !hasItems.Get() {
+			return nil
+		}
+		return snapMemo.Get()
+	}, nil, func(face *ui.Memo[*todoSnapshot]) {
+		mountTrigger(st, face, hasItems, o)
 	})
 }
 
@@ -108,7 +112,7 @@ func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo
 			Size:    button.Small,
 		},
 		Content: func() {
-			ui.Show(hasItems, func() {
+			ui.Show(func() bool { return snapMemo.Get().total > 0 }, func() {
 				theme.WithReducedMotion(triggerRingStatic, func() {
 					progressring.Ring(
 						func() int { return snapMemo.Get().total },
@@ -193,11 +197,17 @@ func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo
 	}
 	trigger.Description(summaryText.Get).HasPopup(ui.PopupDialog).Expanded(openSig.Get)
 
-	mount.BindRootGuardedClick(trigger, func() bool {
-		return alive && (!o.HideWhenEmpty || hasItems.Peek()) && !mount.DisabledSync(trigger, triggerDis)
-	}, func() {
-		st.SetOpen(!openSig.Peek())
-	})
+	canToggle := func() bool { return alive && !mount.DisabledSync(trigger, triggerDis) }
+	toggle := func() { st.SetOpen(!openSig.Peek()) }
+	if o.HideWhenEmpty {
+		mount.BindAvailableClick(trigger, func() bool { return !hasItems.Get() }, func() {
+			if canToggle() {
+				toggle()
+			}
+		})
+	} else {
+		mount.BindRootGuardedClick(trigger, canToggle, toggle)
+	}
 
 	// Visual tooltip on trigger hover/focus when closed.
 	triggerHovered := ui.NewSignal(false).OwnedWrite()

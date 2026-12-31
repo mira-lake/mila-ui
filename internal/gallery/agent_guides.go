@@ -95,7 +95,13 @@ func formatAgentGuidePayload(entry CatalogEntry) string {
 		if g.Body == "" {
 			return header.String()
 		}
-		return header.String() + "\n\n" + g.Body
+		header.WriteString("\n\n" + g.Body)
+		for _, slug := range entry.relatedGuides {
+			if related, ok := lookupAgentGuide(slug); ok {
+				header.WriteString("\n\n" + related.Body)
+			}
+		}
+		return header.String()
 	}
 	pkgs := agentGuideFallbackPackages[entry.Guide]
 	var b strings.Builder

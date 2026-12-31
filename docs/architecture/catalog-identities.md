@@ -6,8 +6,8 @@ The [catalog](../../internal/gallery/catalog_entries.go) registers a canonical f
 
 All 557 active component forms use code-derived `<Name>-<NN>` identifiers across 140 families. When adding a new form or component:
 
-- Derive `<Name>` from the Go source: the public package name, an exported control name in that package, or the package name concatenated with an exported control name (`DesignFoundation` is the sole non-package exception).
-- Assign each `<Name>` to exactly one public package (`ui/*` or `x/*`), even when forms from the same package appear in multiple Gallery modules.
+- Derive `<Name>` from the Go source: the public package name, an exported control name in that package, or the package name concatenated with an exported control name. The exceptions are `DesignFoundation` for reading pages and `StatusEntry` for the [plan](../components/todo.md), [goal](../components/goal.md) and [background task](../components/task-monitor.md) composition.
+- Assign each control family to exactly one public package (`ui/*` or `x/*`), even when forms from the same package appear in multiple Gallery modules.
 - Number each family consecutively with two-digit suffixes starting from `01` (`01`, `02`, ...) with no gaps or duplicates.
 
 ## Current identity index
@@ -461,7 +461,7 @@ All 557 active component forms use code-derived `<Name>-<NN>` identifiers across
 | `Divider-05` | Event Divider | [Usage](../components/divider.md) |
 | `Divider-06` | Inset Action Divider | [Usage](../components/divider.md) |
 | `PlanReview-01` | Plan Review | [Usage](../components/plan-review.md) |
-| `Todo-01` | AI Checklist Popover | [Usage](../components/todo.md) |
+| `StatusEntry-01` | Status Bar Entries | [Usage](../components/todo.md) · [Goal](../components/goal.md) · [Background tasks](../components/task-monitor.md) |
 | `Spinner-01` | Arc Glow Spinner | [Usage](../components/spinner.md) |
 | `Menu-11` | Descriptive Action Menu | [Usage](../components/menu.md) |
 | `Menu-09` | Workspace Identity Menu | [Usage](../components/menu.md) |

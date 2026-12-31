@@ -15,7 +15,7 @@ Show a long-running goal in a compact status pill with an upward popover.
 
 - Import `github.com/mira-lake/mila-ui/x/goal`.
 - Call `goal.Popover(state, o)` with a retained `*goal.State` and keyed `goal.Options`.
-- The popover appears in the composer utility rail and has no standalone form.
+- See [Status Bar Entries](todo.md) for the shared plan, goal and background task example.
 
 ## State, Identity & Host Ownership
 

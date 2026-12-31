@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -150,26 +151,27 @@ func Popover(state *State, o Options) ui.Element {
 				state.Dismiss()
 			}
 		})
-		mount.KeyedInt(func() int {
-			return int(readGoalStatus(o.Status))
-		}, func(statusCode int) {
-			st := Status(statusCode)
-			if st == Inactive && !o.ShowWhenInactive {
-				return
-			}
-			renderGoal(state, o, st, gate.Tokens, func() bool {
-				return state.open == open && !gate.InputBlocked()
+		read := func() Status { return readGoalStatus(o.Status) }
+		build := func(status *ui.Memo[Status]) {
+			renderGoal(state, o, status, gate.Tokens, func() bool {
+				return state.open == open && read() != Inactive && !gate.InputBlocked()
 			})
-		})
+		}
+		if o.ShowWhenInactive {
+			status := ui.NewMemo(read)
+			ui.DynamicOn(func() bool { return status.Get() == Inactive }, func(bool) { build(status) })
+		} else {
+			mount.StatusEntry(host, read, Inactive, build)
+		}
 	})
 	return host
 }
 
-func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.Tokens], enabled func() bool) {
+func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Reader[*theme.Tokens], enabled func() bool) {
 	c := ui.Current()
 	goalLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerGoalLabel", nil) }
-	statusText := func() string { return goalStatusLabelIn(c, status) }
-	tone := func() theme.Tone { return goalStatusTone(*tokens.Get(), status) }
+	statusText := func() string { return goalStatusLabelIn(c, status.Get()) }
+	tone := func() theme.Tone { return goalStatusTone(*tokens.Get(), status.Get()) }
 	accentCol := func() style.Color { return tone().Text }
 	title := func() string { return strings.TrimSpace(prop.ReadText(o.Title)) }
 	desc := func() string {
@@ -197,13 +199,14 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 	}).Ref(&state.trigger).Style(style.Size(24, 24)).Style(style.MinHeight(24)).Style(style.Padding(0)).
 		Label(goalLabel).Description(desc).Tooltip(tooltip)
 
-	if status != Inactive {
+	if status.Peek() != Inactive {
 		trigger.Disabled(c.WindowHidden().Get).HasPopup(ui.PopupDialog).Expanded(state.open)
 	} else {
 		trigger.Disabled(true).TabStop(false)
 	}
 
-	trigger.Style(style.Dynamic(func() style.Attr {
+	trigger.Style(motion.Animate(motion.ColorTransition(theme.DurationFast), false), style.Dynamic(func() style.Attr {
+		status := status.Get()
 		tok := tokens.Get()
 		var face style.Attr
 		ink := tok.Text.Muted
@@ -225,13 +228,19 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 	}))
 	composerface.BindOLEDFocus(tokens, trigger)
 
-	if status == Inactive {
+	if status.Peek() == Inactive {
 		return
 	}
 
 	mount.IgnoreInheritedRepeat(trigger)
-	mount.BindGuardedClick(trigger, enabled, func() {
-		state.open.Set(!state.open.Peek())
+	blocked := mount.GuardTargetRelease(trigger, func() func() bool {
+		phase := status.Peek()
+		return func() bool { return readGoalStatus(o.Status) == phase }
+	})
+	trigger.OnClick(func() {
+		if !blocked() && enabled() {
+			state.open.Set(!state.open.Peek())
+		}
 	})
 	available := composerface.WatchPickerAnchor(trigger, state.open, func() { state.Dismiss() })
 	guard := func() bool { return enabled() && available() }
@@ -347,21 +356,24 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 				})
 			})
 
-			renderGoalActions(state, o, status, func() bool {
-				if !guard() {
-					return false
-				}
-				matches := false
-				pending := ui.Untrack(func() bool {
-					return ui.IsPending(func() { matches = readGoalStatus(o.Status) == status })
-				})
-				return matches && !pending
-			}, border)
+			mount.KeyedInt(func() int { return int(status.Get()) }, func(code int) {
+				status := Status(code)
+				renderGoalActions(root, state, o, status, func() bool {
+					if !guard() {
+						return false
+					}
+					matches := false
+					pending := ui.Untrack(func() bool {
+						return ui.IsPending(func() { matches = readGoalStatus(o.Status) == status })
+					})
+					return matches && !pending
+				}, border)
+			})
 		})
 	})
 }
 
-func renderGoalActions(state *State, o Options, status Status, guard func() bool, border style.Attr) {
+func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr) {
 	cancel := (status == Active || status == Paused) && o.OnCancel != nil
 	pause := status == Active && o.OnPause != nil
 	resume := status == Paused && o.OnResume != nil
@@ -374,10 +386,12 @@ func renderGoalActions(state *State, o Options, status Status, guard func() bool
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Padding(8, 14, 10, 14), style.Gap(8),
 		style.Align(style.Center), style.Justify(style.End), border, style.BorderWidth(1, 0, 0, 0)).
 		Children(func() {
+			handoff := mount.HandoffOnRemoval{Target: root, PreventScroll: true}
 			action := func(key string, icon func() *ui.SVG, variant button.Variant, fn func()) {
 				btn := button.Button(i18n.Live(c, key), button.Options{
 					Icon: icon, Style: button.Style{Variant: variant, Size: button.Small},
 				}).Style(style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Shrink(1)).TooltipTruncated()
+				handoff.Watch(btn)
 				blocked := mount.GuardTargetRelease(btn, func() func() bool {
 					// guard checks the phase captured when this panel was mounted.
 					startOK := guard()
@@ -394,7 +408,7 @@ func renderGoalActions(state *State, o Options, status Status, guard func() bool
 					open := state.open
 					state.Dismiss()
 					o.OnCancel()
-					// The host can replace the trigger by changing status.
+					// Return focus only if the host left this goal mounted.
 					c.Post(func() {
 						if state.open == open && !state.Open && !c.FocusInOverlay() && !c.Root().FocusWithin() {
 							state.trigger.Focus(ui.FocusOptions{PreventScroll: true})

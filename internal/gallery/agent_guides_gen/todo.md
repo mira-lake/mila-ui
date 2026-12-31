@@ -17,7 +17,7 @@ Experimental external AI plan popovers (`Popover`), inline plan lists (`List`), 
 - Import `github.com/mira-lake/mila-ui/x/todo` (experimental `x/*` package, plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary calls: `todo.Popover(st, items, o)`, `todo.List(items, o)`, and `todo.Rail(items)`. Each positional `items` argument accepts any `ui.ListValue` (slice, `func() []...`, signal, or memo).
 - State & structs/enums: `todo.NewState()`, `todo.State` (`IsOpen()`, `SetOpen(open)`, `Dismiss()`), `todo.Options` (`Title` as `prop.Text`, `Loading` as `prop.Bool`, static `HideCount` and `HideWhenEmpty`), `todo.Item` (`ID`, `Title`, `ActiveTitle`, `Detail`, `Status`), and `todo.Status` (`todo.Pending`, `todo.InProgress`, `todo.Completed`).
-- Forms: `Todo-01` (AI Todo popover and status rail).
+- Forms: `StatusEntry-01` (Status Bar Entries, alongside [goal](goal.md) and [background tasks](task-monitor.md)).
 
 ## State, Identity & Host Ownership
 

@@ -1,5 +1,9 @@
 # Goal popover
 
+The **Status Bar Entries** example (`StatusEntry-01`) combines goals with [plans](todo.md) and [background tasks](task-monitor.md).
+
+Keep the popover mounted to animate changes in visibility. Existing entries appear immediately on mount. Hiding an entry dismisses its panel and removes it from keyboard navigation immediately. Reduced motion skips the transition.
+
 Use `goal.Popover` from `github.com/mira-lake/mila-ui/x/goal` to show the
 current goal in a toolbar or in the [composer](composer.md) top tray.
 Retain a zero-value `goal.State` per control. The host owns the task and

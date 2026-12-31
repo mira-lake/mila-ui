@@ -290,7 +290,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Tool Calls | `ToolCall-01..ToolCall-08` | `tool-call` | [tool-call](components/tool-call.md) | `internal/gallery/tool_call.go`, `internal/gallery/tool_call_effects.go`, `internal/gallery/tool_call_group.go`, `internal/gallery/tool_call_narrative.go`, `internal/gallery/tool_call_question_story.go`, `internal/gallery/tool_call_settings.go`, `internal/gallery/tool_call_states.go`, `internal/gallery/tool_call_thinking.go` |
 | Tool Calls | `Approval-01..Approval-04` | `request-review` | [approval](components/approval.md) | `internal/gallery/approval.go` |
 | Plan Review | `PlanReview-01` | `plan-review` | [plan-review](components/plan-review.md) | `internal/gallery/plan_review.go` |
-| AI Todo List | `Todo-01` | `todo` | [todo](components/todo.md) | `internal/gallery/todo.go` |
+| Status Bar Entries | `StatusEntry-01` | `todo` | [todo](components/todo.md) | `internal/gallery/todo.go` |
 | Working State | `Working-01..Working-11` | `working-bar`, `working-state` | [working](components/working.md) | `internal/gallery/working_bar.go`, `internal/gallery/working_round_metrics.go`, `internal/gallery/working_state.go` |
 | Turn Changes | `TurnChanges-01` | `turn-changes` | [turn-changes](components/turn-changes.md) | `internal/gallery/turn_changes.go` |
 

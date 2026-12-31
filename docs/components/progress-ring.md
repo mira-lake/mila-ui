@@ -4,7 +4,7 @@
 circular progress indicator that lights discrete arc segments for small step
 counts and switches to a continuous clockwise arc above the segment limit
 (eight steps by default at 22 DIP and larger). `ExpandableCard-03` uses it as
-its leading header indicator. `Todo-01` uses it in both the compact
+its leading header indicator. `StatusEntry-01` uses it in both the compact
 trigger button and the open popover header.
 
 ```go

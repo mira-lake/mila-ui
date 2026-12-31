@@ -1,0 +1,268 @@
+package todo_test
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
+	"github.com/mira-lake/mila-ui/x/working"
+)
+
+var entryNames = [...]string{"Todos", "Goal", "Tasks"}
+
+type entries struct {
+	plan      todo.State
+	target    goal.State
+	tasks     taskmonitor.State
+	mask      *ui.Signal[int]
+	alternate [3]*ui.Signal[bool]
+	slots     [3]ui.Element
+}
+
+func (e *entries) mount(i int) {
+	e.alternate[i] = ui.NewSignal(false)
+	visible := func() bool { return e.mask.Get()&(1<<i) != 0 }
+	switch i {
+	case 0:
+		e.slots[i] = todo.Popover(&e.plan, func() []todo.Item {
+			if !visible() {
+				return nil
+			}
+			status := todo.Pending
+			if e.alternate[i].Get() {
+				status = todo.Completed
+			}
+			return []todo.Item{{ID: "a", Title: "Plan", Status: status}}
+		}, todo.Options{Title: prop.Str("Todos"), HideCount: true, HideWhenEmpty: true})
+	case 1:
+		e.slots[i] = goal.Popover(&e.target, goal.Options{Status: func() goal.Status {
+			if visible() {
+				if e.alternate[i].Get() {
+					return goal.Paused
+				}
+				return goal.Active
+			}
+			return goal.Inactive
+		}})
+	case 2:
+		e.slots[i] = taskmonitor.Popover(&e.tasks, func() []taskmonitor.Task {
+			if !visible() {
+				return nil
+			}
+			status := taskmonitor.TaskRunning
+			if e.alternate[i].Get() {
+				status = taskmonitor.TaskFailed
+			}
+			return []taskmonitor.Task{{ID: "a", Title: "Build", Status: status}}
+		}, taskmonitor.Options{Title: prop.Str("Tasks"), HideWhenEmpty: true})
+	}
+}
+
+func TestEntryPresence(t *testing.T) {
+	for i, name := range entryNames {
+		t.Run(name, func(t *testing.T) {
+			bit := 1 << i
+			e := entries{mask: ui.NewSignal(bit)}
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Button("Before")
+					e.mount(i)
+					// A flat witness behind the icon isolates the slot's opacity.
+					e.slots[i].Style(s.Background(s.Palette.Accent))
+					ui.Button("After")
+				})
+			})
+			h.SetLocale("en")
+			gap := func() float32 {
+				b := h.MustFind("Before")
+				return h.MustFind("After").X - b.X - b.W
+			}
+			marker := func() uint8 {
+				r := e.slots[i].Bounds()
+				return h.Image().RGBAAt(int(r.X)+2, int(r.Y)+1).R
+			}
+			full, opaque := gap(), marker()
+			h.SettleFrames(16)
+			if gap() != full || full <= 24 || marker() != opaque {
+				t.Fatalf("initial gap/color %v/%v settled at %v/%v", full, opaque, gap(), marker())
+			}
+			h.AssertIdle()
+			h.MustClickRole(ui.RoleButton, name)
+			open := func() bool { return e.plan.IsOpen() || e.target.Open || e.tasks.Open() }
+			if !open() {
+				t.Fatal("popup did not open")
+			}
+			p := h.MustFind(name).Center()
+			e.mask.Set(0)
+			h.Frame()
+			if open() {
+				t.Fatal("popup still open")
+			}
+			if _, ok := h.Find(name); !ok {
+				t.Fatal("trigger disappeared before its exit transition")
+			}
+			h.ClickAt(p)
+			if open() || h.Focused(name) {
+				t.Fatal("exiting entry accepted input")
+			}
+			h.MustFocus("Before")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("After") {
+				t.Fatal("exit trapped Tab")
+			}
+			h.SettleFrames(25)
+			if _, ok := h.Find(name); ok || gap() != 8 {
+				t.Fatalf("exit left trigger=%v gap=%v", ok, gap())
+			}
+			h.MoveTo(ui.Point{})
+			h.SettleFrames(40)
+			h.AssertIdle()
+			e.mask.Set(bit)
+			h.SettleFrames(3)
+			if faded := marker(); faded == opaque {
+				t.Fatal("entry did not fade")
+			}
+			mid := gap()
+			if mid <= 8 || mid >= full {
+				t.Fatalf("no partial entry: %v / %v", mid, full)
+			}
+			e.mask.Set(0)
+			h.SettleFrames(3)
+			back := gap()
+			if back <= 8 || back >= mid {
+				t.Fatalf("exit jumped: %v -> %v", mid, back)
+			}
+			e.mask.Set(bit)
+			h.SettleFrames(3)
+			if gap() <= back || gap() >= full {
+				t.Fatalf("re-entry jumped: %v -> %v", back, gap())
+			}
+			h.SettleFrames(30)
+			if gap() != full {
+				t.Fatalf("re-entry left gap %v", gap())
+			}
+			h.AssertIdle()
+			p = h.MustFind(name).Center()
+			h.Press(p, 0)
+			e.mask.Set(0)
+			h.Frame()
+			e.mask.Set(bit)
+			h.Frame()
+			h.Release(p)
+			if open() {
+				t.Fatal("press survived a hidden entry")
+			}
+			h.SetReduceMotion(true)
+			for _, n := range []int{0, bit} {
+				e.mask.Set(n)
+				h.Frame()
+				if n == 0 && gap() != 8 || n != 0 && gap() != full {
+					t.Fatalf("reduced motion gap %v", gap())
+				}
+			}
+		})
+	}
+}
+
+func TestEntryBarReflow(t *testing.T) {
+	e := entries{mask: ui.NewSignal(0)}
+	h := testkit.New(t, func() {
+		working.Bar(func() working.BarData {
+			return working.BarData{Visible: true, Status: "Working", Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true}}}}
+		}, working.BarOptions{Trailing: func() {
+			ui.Text("12s")
+			for i := range entryNames {
+				e.mount(i)
+			}
+			ui.Button("Stop")
+		}})
+	}, testkit.WithSize(720, 200))
+	h.SetLocale("en")
+	h.SettleFrames(6)
+	stop := h.MustFind("Stop")
+	base := h.MustFind("24.8k").X
+	elapsed := h.MustFind("12s").X
+	rng := rand.New(rand.NewPCG(91, 72))
+	for range 48 {
+		index := rng.IntN(3)
+		bit := 1 << index
+		mask := e.mask.Peek()
+		change := mask&bit != 0 && rng.IntN(2) == 0
+		if !change {
+			mask ^= bit
+		}
+		// Collapse clips a full-sized button. Compare the actual pixels of
+		// every control to its right, including the stop button.
+		fixed := stop.X
+		for i, name := range entryNames {
+			if 1<<i > bit && mask&(1<<i) != 0 {
+				fixed = min(fixed, h.MustFind(name).X)
+			}
+		}
+		pixels := func() []byte {
+			img := h.Image()
+			var data []byte
+			for y := 0; y < 36; y++ {
+				data = append(data, img.Pix[img.PixOffset(int(fixed), y):img.PixOffset(720, y)]...)
+			}
+			return data
+		}
+		before := pixels()
+		if change {
+			e.alternate[index].Set(!e.alternate[index].Peek())
+		} else {
+			e.mask.Set(mask)
+		}
+		prev := h.MustFind("24.8k").X
+		for frame := range 18 {
+			h.Frame()
+			if r := h.MustFind("Stop"); r.X < stop.X-.001 || r.X > stop.X+.001 || r.Y != stop.Y || r.W != stop.W || r.H != stop.H {
+				t.Fatalf("mask %d frame %d stop moved %v -> %v", mask, frame, stop, r)
+			}
+			x := h.MustFind("24.8k").X
+			if delta := h.MustFind("12s").X - elapsed - (x - base); delta < -.001 || delta > .001 {
+				t.Fatalf("readouts diverged by %v", delta)
+			}
+			dx := x - prev
+			if mask&bit != 0 {
+				dx = -dx
+			}
+			if change && dx > .001 || dx < -.001 || dx > (e.slots[index].Bounds().W+4)/2 {
+				t.Fatalf("mask %d frame %d readout jumped %v -> %v", mask, frame, prev, x)
+			}
+			prev = x
+			if !bytes.Equal(before, pixels()) {
+				t.Fatalf("mask %d frame %d changed fixed controls", mask, frame)
+			}
+			right := stop.X
+			for i := len(entryNames) - 1; i >= 0; i-- {
+				r := e.slots[i].Shown()
+				r.X += e.slots[i].Bounds().X
+				if r.Empty() {
+					continue
+				}
+
+				if (change || 1<<i != bit) && r.X+r.W > right+.001 || r.X+.001 < h.MustFind("12s").X+h.MustFind("12s").W {
+					t.Fatalf("overlap at %v", r)
+				}
+				right = r.X
+			}
+		}
+		want := base
+		for i, name := range entryNames {
+			if mask&(1<<i) != 0 {
+				want -= h.MustFind(name).W + 4
+			}
+		}
+		if x := h.MustFind("24.8k").X; x < want-.001 || x > want+.001 {
+			t.Fatalf("mask %d extra gap, x=%v base=%v", mask, x, base)
+		}
+	}
+}

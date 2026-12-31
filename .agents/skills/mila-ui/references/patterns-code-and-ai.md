@@ -81,7 +81,7 @@ composer.Composer(&w.composerState, composer.Options{
 ### Tool Calls, Tasks, Quota Pools & Shell Layout
 
 - **Tool invocations (`x/toolcall`)**: `toolcall.ToolCall`, `toolcall.Group`, `toolcall.Recap`, and `toolcall.Thinking` (`ToolCall-01`..`08`). Share one `NameWidth` (default 92 DIP) across adjacent calls so summaries align; call `toolcall.GroupState.Dismiss()` to close the category overflow menu.
-- **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`06`), `messagenav.Navigator` (`x/messagenav`, `MessageNav-01`..`02`), `turnchanges.Card` (`x/turnchanges`, `TurnChanges-01`), `checklist.Checklist` (`ui/checklist`, `Checklist-01`..`02`), `todo.Popover` / `todo.List` / `todo.Rail` (`x/todo`, `Todo-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
+- **Messages, tasks & navigation**: `speechbubble.Bubble` (`x/speechbubble`, `SpeechBubble-01`..`06`), `messagenav.Navigator` (`x/messagenav`, `MessageNav-01`..`02`), `turnchanges.Card` (`x/turnchanges`, `TurnChanges-01`), `checklist.Checklist` (`ui/checklist`, `Checklist-01`..`02`), `todo.Popover` / `todo.List` / `todo.Rail` (`x/todo`, `StatusEntry-01`), `taskcard.Card` (`TaskCard-01`..`02`), `taskmonitor.Popover` / `Panel` (`TaskMonitor-01`).
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`x/quotapool`, `x/shell`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Dismiss()` for the detail card, `Reset()` to settle motion/scroll and timers); supports `VariantCornerBadge` and `VariantSubmergedLogo`.

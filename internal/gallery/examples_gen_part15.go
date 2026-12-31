@@ -259,15 +259,6 @@ ui.Watch(func() schedule {
 		}
 	})
 })`, "examples/timer/controls.go", true
-	case "Todo-01":
-		return `// Keep todoPopup (*todo.State) on the window model and call todoPopup.Dismiss() to close the popover.
-todo.Popover(todoPopup, []todo.Item{
-	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: todo.Completed},
-	{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: todo.InProgress},
-	{ID: "keyboard", Title: "Verify keyboard interactions", ActiveTitle: "Verifying keyboard interactions", Status: todo.Pending},
-	{ID: "verify", Title: "Run regression checks", ActiveTitle: "Running regression checks", Status: todo.Pending},
-	{ID: "deliver", Title: "Prepare delivery notes", ActiveTitle: "Preparing delivery notes", Status: todo.Pending},
-}, todo.Options{Loading: prop.Flag(false)})`, "examples/todo/todo.go", true
 	case "ToggleGroup-01":
 		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
 items := []button.ToggleItem{

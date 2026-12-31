@@ -149,7 +149,7 @@ The inventory lists all 557 active forms in display order across three sidebar p
 - **工具调用**: `ToolCall-01`, `ToolCall-02`, `ToolCall-03`, `ToolCall-04`, `ToolCall-05`, `ToolCall-06`, `ToolCall-07`, `ToolCall-08`, `Approval-01`, `Approval-02`, `Approval-03`, `Approval-04`.
   The former `#components/module/request-review` link opens `#components/Approval-01`.
 - **计划审阅**: `PlanReview-01`.
-- **AI 任务清单**: `Todo-01`.
+- **状态栏入口**: `StatusEntry-01`.
 - **工作状态**: `Working-01`, `Working-02`, `Working-03`, `Working-04`, `Working-05`, `Working-06`, `Working-07`, `Working-08`, `Working-09`, `Working-10`, `Working-11`.
 - **Turn 变更**: `TurnChanges-01`.
 
