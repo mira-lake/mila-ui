@@ -195,6 +195,8 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 				env.closeMenu(false, true)
 			})
 
+			// A field and its first value can occupy the same point across stages.
+			var stageClicks mount.RowClicks[bool]
 			// Track active stage + field + projected rows reactively.
 			ui.DynamicOn(func() uint64 {
 				_ = env.menuVer.Get()
@@ -638,18 +640,19 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 								}
 							}
 						})
-						rowEl.OnClick(func() {
+						rowEl.OnClick(stageClicks.Guard(rowEl, it.isValues, func() bool {
 							if rowBlocked() || it.data.Disabled {
-								return
+								return false
 							}
 							refreshLiveIfStale()
 							idx := filtercore.IndexByEnabledID(rowsSnap, rowID)
 							if idx < 0 {
-								return
+								return false
 							}
 							syncActive(idx, false)
 							chooseIndex(idx)
-						})
+							return env.s.core.Field != stageField
+						}))
 					})
 				})
 
