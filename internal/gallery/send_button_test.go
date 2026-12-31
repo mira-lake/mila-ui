@@ -356,15 +356,29 @@ func TestStopCannotResubmitDraft(t *testing.T) {
 		if !ok {
 			t.Fatal("missing stop action")
 		}
-		for range 2 {
-			if keyboard {
-				tt.Key(0, ui.KeyEnter)
-			} else {
-				tt.ClickAt(stop.Bounds.Center())
-			}
+		if keyboard {
+			tt.KeyPress(0, ui.KeyEnter)
+			tt.KeyRepeat(0, ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
+		} else {
+			tt.ClickAt(stop.Bounds.Center())
+			tt.PressButton(stop.Bounds.Center(), 0, 2)
+			tt.ReleaseButton(stop.Bounds.Center(), 0)
 		}
 		if !d.Stopped.Peek() || d.Status.Peek() != int(sendbutton.Idle) {
-			t.Errorf("second activation resubmitted the draft (keyboard=%v)", keyboard)
+			t.Errorf("repeat resubmitted the draft (keyboard=%v)", keyboard)
+		}
+		send, ok := tt.AccessByRole(ui.RoleButton, "发送")
+		if !ok || send.Disabled || !tt.Focused("发送") {
+			t.Errorf("retained draft is not ready to resend (keyboard=%v)", keyboard)
+		}
+		if keyboard {
+			tt.Key(0, ui.KeyEnter)
+		} else {
+			tt.ClickAt(stop.Bounds.Center())
+		}
+		if d.Status.Peek() != int(sendbutton.Submitting) {
+			t.Errorf("fresh activation did not send (keyboard=%v)", keyboard)
 		}
 	}
 }

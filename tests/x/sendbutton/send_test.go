@@ -1022,3 +1022,25 @@ func TestSendPointerQueuedDestination(t *testing.T) {
 		t.Fatal("thread did not switch")
 	}
 }
+
+func TestStopClickSeriesDoesNotStartAnotherRequest(t *testing.T) {
+	phase := ui.NewSignal(sendbutton.Streaming)
+	sends := 0
+	h := testkit.New(t, func() {
+		sendbutton.Button(sendbutton.Options{Status: phase.Get, Labels: sendLabels(),
+			OnStop: func() { phase.Set(sendbutton.Idle) }, OnSend: func() { sends++ },
+		})
+	})
+	at := h.MustFind("Stop generating").Center()
+	for count := 1; count <= 3; count++ {
+		h.PressButton(at, 0, count)
+		h.ReleaseButton(at, 0)
+	}
+	if sends != 0 {
+		t.Errorf("repeat dispatched %d requests", sends)
+	}
+	h.ClickAt(at)
+	if sends != 1 {
+		t.Fatalf("want a single fresh send, got %d", sends)
+	}
+}

@@ -112,7 +112,8 @@ const (
 // An empty Idle button stays focusable and readable but is unavailable to
 // assistive technology and activation, so focus survives stopping a request
 // when the draft is empty. The accessible name follows the visible state.
-// A held Enter or Space activates only on its initial key-down.
+// A pointer click series or a held Enter or Space activates only on the
+// first press. A fresh press can immediately activate the new action.
 // Unsupported Status values use Idle.
 //
 // Dispatch lifts the arrow into a short arc without delaying OnSend or
@@ -262,14 +263,17 @@ func Button(o Options) ui.Element {
 	}
 	// BindClick observes Space as well as pointer presses. OnKey owns Space,
 	// so only take a second snapshot for an overlapping pointer press.
-	pointerDown := false
+	pointerClicks := 0
 	mount.ObserveRelease(b, func(ev ui.InputEvent) {
-		pointerDown = ev.Kind == ui.InputPointerDown && ev.Button == 0
+		pointerClicks = 0
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+			pointerClicks = max(1, ev.Clicks)
+		}
 	})
 	button.BindClick(b, func() func() bool {
-		pointer := pointerDown
-		pointerDown = false
-		if !pointer && c.KeyDown(ui.KeySpace) {
+		clicks := pointerClicks
+		pointerClicks = 0
+		if clicks > 1 || clicks == 0 && c.KeyDown(ui.KeySpace) {
 			return readers.False
 		}
 		return capture(false)

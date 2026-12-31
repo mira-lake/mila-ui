@@ -89,27 +89,15 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 
 	theme.WithReducedMotion(d.ReduceMotion, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
-			// Re-entering the draft arms the next send. Repeated activations at
-			// the stop target cannot dispatch the retained text.
 			ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).OnSubmit(submit).
 				Placeholder(liveText(sendButtonCopy, "Placeholder")).Label(liveText(sendButtonCopy, "ComposerLabel")).
-				Disabled(d.Disabled).Style(style.Width(style.Fill)).OnFocus(func(focused bool) {
-				if focused {
-					d.Stopped.Set(false)
-				}
-			})
+				Disabled(d.Disabled).Style(style.Width(style.Fill))
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.End), style.Gap(theme.SpaceTight)).Children(func() {
 				ui.Text(func() string { return d.hint(c.Locale()) }).Role(ui.RoleStatus).
 					Style(style.Shrink(1), style.MinWidth(0), style.TextAlign(style.End), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				send := sendbutton.Button(sendbutton.Options{
-					Status: func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) },
-					Empty:  func() bool { return d.Stopped.Get() || d.empty() },
-					Labels: sendbutton.Labels{Empty: func() string {
-						if d.Stopped.Get() {
-							return sendButtonCopy(c.Locale(), "StoppedHint")
-						}
-						return ""
-					}},
+					Status:       func() sendbutton.Status { return sendbutton.Status(d.Status.Get()) },
+					Empty:        d.empty,
 					SendRevision: revision.Get,
 					OnSend:       submit,
 					OnStop: func() {
