@@ -129,19 +129,15 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 	var escape mount.EscapePress
 	escape.Bind(parts.Trigger)
 	mount.IgnoreInheritedRepeat(parts.Trigger)
-	// The native arrow opens on press. Capture composition before focus
-	// moves from the editor and clears the preedit.
+	// Only an observed primary press may open the menu by pointer.
+	// Focus may already have moved and cleared the editor's preedit.
 	c := ui.Current()
 	var blockedPress bool
-	mount.ObserveInput(parts.Trigger, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			blockedPress = !g.ime.primary
-		}
-	})
-	// A canceled touch never opens the popup. Keep the veto through the
-	// release click, then discard it before an accessibility activation.
 	parts.Trigger.OnPress(func(down bool) {
-		if !down && blockedPress {
+		if down {
+			blockedPress = !g.ime.pressing
+		} else if blockedPress {
+			// Keep the veto through a touch release but not a later activation.
 			c.Post(func() { blockedPress = false })
 		}
 	})
@@ -167,18 +163,7 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 			// A pointer opens on the panel, before any row has focus.
 			return ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) && panel.Focused()
 		})
-		// The popup lives outside the card's input subtree. Dragging from
-		// the arrow activates a row without sending it a pointer press.
-		var pressed, drop bool
-		mount.ObserveInput(panel, func(ev ui.InputEvent) {
-			g.ime.observe(ev)
-			drop = ev.Kind == ui.InputPointerUp && !pressed
-			pressed = ev.Kind == ui.InputPointerDown && ev.Button == 0
-			if drop {
-				// A release over padding has no click to consume the veto.
-				c.Post(func() { drop = false })
-			}
-		})
+		bindItem := g.menuBinder(parts, panel)
 
 		for i, choice := range items {
 			row := menu.StyleMenuItem(parts.Item().KeepOpen()).Key(keys[i]).Label(choice.Label)
@@ -192,16 +177,42 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 				row.Disabled(true)
 				continue
 			}
-			g.bind(row, nil, func() {
-				if drop {
-					drop = false
-					return
-				}
-				parts.Close()
-				choice.OnClick()
-			})
+			bindItem(row, choice.OnClick)
 		}
 	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: theme.SpaceTight})
+}
+
+func (g decisionGuard) menuBinder(parts *ui.MenuParts, panel ui.Element) func(ui.Element, func()) {
+	// Only a primary press on the arrow starts a drag. The native menu
+	// cancels it on a new press and can otherwise choose on the first
+	// release, even when another button goes up first.
+	c := ui.Current()
+	drag := g.ime.pressing
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
+		g.ime.observe(ev)
+		if ev.Kind == ui.InputPointerDown {
+			drag = false
+		}
+	})
+	return func(row ui.Element, run func()) {
+		var drop bool
+		mount.ObserveInput(row, func(ev ui.InputEvent) {
+			drop = drag && ev.Kind == ui.InputPointerUp && !ev.Canceled
+			if drop {
+				drag = false
+				// A disabled target may never receive the native click.
+				c.Post(func() { drop = false })
+			}
+		})
+		g.bind(row, nil, func() {
+			if drop {
+				drop = false
+				return
+			}
+			parts.Close()
+			run()
+		})
+	}
 }
 
 func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func()) {

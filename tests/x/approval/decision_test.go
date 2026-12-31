@@ -13,14 +13,24 @@ import (
 func TestApprovalNearTouchDuringComposition(t *testing.T) {
 	var st approval.State
 	st.SetOpen(true)
+	var card ui.Element
 	var hits int
 	h := testkit.New(t, func() {
-		approval.Card(&st, approval.Options{
+		card = approval.Card(&st, approval.Options{
 			Name:      prop.Str("Review"),
 			Questions: []approval.Question{{Header: "Reason"}},
 			Actions:   []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
 		})
 	}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true))
+	// A touch must start inside the card or menu panel. A touch snapped
+	// from outside is indistinguishable from a press behind an overlay.
+	outside := h.MustAccessByRole(ui.RoleButton, "Approve").Bounds.Center()
+	outside.Y = card.Bounds().Y + card.Bounds().H + 2
+	h.FingerDown(outside)
+	h.FingerUp(outside)
+	if hits != 0 {
+		t.Fatal("touch outside card approved")
+	}
 	h.MustClick("Reason")
 	h.Compose("ni", 2)
 	r := h.MustAccessByRole(ui.RoleButton, "Approve").Bounds
@@ -49,16 +59,21 @@ func TestApprovalUnderSiblingOverlay(t *testing.T) {
 				Questions: []approval.Question{{Header: "Reason"}},
 				Name:      prop.Str("Review"),
 				Actions: []approval.Action{
-					{Label: "Reject", OnClick: func() { t.Error("unexpected rejection") }},
+					menuAction(func() { t.Error("unexpected rejection") }),
 					{Label: "Approve", OnClick: func() { hits++ }},
 				},
 			})
 			ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(32767)).PassThrough(pass)
 		})
 	}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
 	h.MustClick("Reason")
 	pass.Set(false)
 	h.Frame()
+	h.MustClick(rejectMenu)
+	if h.HasText("Stop") {
+		t.Fatal("press through overlay opened the decision menu")
+	}
 	p := h.MustFind("Approve").Center()
 	h.Press(h.MustFind("Reject").Center(), 0)
 	h.MoveTo(p)

@@ -251,6 +251,33 @@ func TestActionMenuShortcuts(t *testing.T) {
 	}
 }
 
+func TestActionMenuClickAcrossKeyRelease(t *testing.T) {
+	for name, key := range map[string]ui.Key{"open": ui.KeyDown, "letter": ui.KeyA} {
+		t.Run(name, func(t *testing.T) {
+			var hits int
+			h := startApprovalKeyboard(t, func() {
+				approval.Card(new(approval.State), approval.Options{
+					Name:    prop.Str("Review"),
+					Actions: []approval.Action{menuAction(func() { hits++ })},
+				})
+			})
+			if key == ui.KeyDown {
+				h.MustFocus(rejectMenu)
+			} else {
+				h.MustClick(rejectMenu)
+			}
+			h.KeyPress(0, key)
+			p := h.MustFind("Stop").Center()
+			h.Press(p, 0)
+			h.KeyRelease(0, key)
+			h.Release(p)
+			if hits != 1 || h.HasText("Stop") {
+				t.Fatalf("decisions=%d menu open=%v", hits, h.HasText("Stop"))
+			}
+		})
+	}
+}
+
 func TestActionMenuPointer(t *testing.T) {
 	var approved bool
 	var rejected int

@@ -78,7 +78,7 @@ func Card(state *State, options Options) ui.Element {
 		return a.Hidden || a.Inactive || a.Disabled
 	}, func(inactive, _ bool) {
 		if inactive {
-			ime.primary = false
+			ime.pressing, ime.primary = false, false
 		}
 	})
 
@@ -196,7 +196,7 @@ func (ime *imeTracker) observe(ev ui.InputEvent) {
 			ui.Current().Post(func() { ime.pressing = false })
 		}
 	case ui.InputKeyDown:
-		ime.primary = false
+		ime.pressing, ime.primary = false, false
 	case ui.InputPointerUp:
 		ime.pressing = false
 		if ev.Canceled {
