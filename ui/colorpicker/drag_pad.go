@@ -28,6 +28,7 @@ func bindDragPad(
 	reduced ui.Reader[bool],
 	canEdit func() bool,
 	onReset func(),
+	thumbCenter func(ui.Rect) ui.Point,
 	onPoint func(local ui.Point, bounds ui.Rect),
 ) dragPad {
 	winHidden := c.WindowHidden()
@@ -71,7 +72,12 @@ func bindDragPad(
 		draggingSig.Set(false)
 	}
 
+	var offset, last ui.Point
 	applyEvent := func(ev ui.PointerEvent) {
+		if ev.Window == last {
+			return
+		}
+		last = ev.Window
 		if !canEdit() {
 			cancelDrag()
 			return
@@ -84,7 +90,7 @@ func bindDragPad(
 		if !finiteRect32(b) {
 			return
 		}
-		onPoint(pt, b)
+		onPoint(ui.Point{X: pt.X - offset.X, Y: pt.Y - offset.Y}, b)
 	}
 
 	el.OnPointer(func(ev ui.PointerEvent) {
@@ -116,6 +122,13 @@ func bindDragPad(
 			if !ui.Untrack(el.Focused) {
 				el.Focus(ui.FocusOptions{PreventScroll: true})
 			}
+			last = ev.Window
+			center := thumbCenter(b)
+			offset = ui.Point{X: pt.X - center.X, Y: pt.Y - center.Y}
+			if offset.X*offset.X+offset.Y*offset.Y <= railThumbRadius*railThumbRadius {
+				return
+			}
+			offset = ui.Point{}
 			onPoint(pt, b)
 		case ui.PointerMove:
 			if !dragActive {

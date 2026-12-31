@@ -1633,3 +1633,18 @@ func TestColorClipboardRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestHueGrabKeepsColor(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#2563EB"))
+	h := testkit.New(t, func() { colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Accent")}) }, testkit.WithSize(420, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Hue").Bounds
+	p := r.Center()
+	p.X = r.X + 9.5 + (r.W-19)*float32(st.Hue()/360) + 4
+	h.ClickAt(p)
+	if col.Peek() != s.Hex("#2563EB") {
+		t.Fatalf("grabbing hue changed color to %v", col.Peek())
+	}
+}

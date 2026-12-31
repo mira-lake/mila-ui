@@ -109,6 +109,7 @@ func spectrumCanvas(
 	lastU, lastV := -1.0, -1.0
 	pad := bindDragPad(c, sq, readDisabled, editableFn, reduced, canEdit,
 		func() { lastU, lastV = -1, -1 },
+		func(b ui.Rect) ui.Point { return spectrumCenter(b, st.hsv, dirReader.Peek() == ui.RightToLeft) },
 		func(pt ui.Point, b ui.Rect) {
 			if b.W <= 0 || b.H <= 0 {
 				return
@@ -227,17 +228,23 @@ func spectrumCanvas(
 	})
 }
 
+func spectrumCenter(b ui.Rect, hsv colorcore.HSVA, rtl bool) ui.Point {
+	sat := float32(hsv.S)
+	if rtl {
+		sat = 1 - sat
+	}
+	return ui.Point{X: sat * b.W, Y: float32(1-hsv.V) * b.H}
+}
+
 func paintSpectrumCanvas(p *ui.Painter, r ui.Rect, tok *theme.Tokens, rtl bool, hsv colorcore.HSVA, thumbScale float32, focusVis bool) {
 	spectrumRadius := tok.Radius.Card
 	pureHue := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 	opaqueSample := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: hsv.S, V: hsv.V, A: 1}).ToRGBA8())
-	satFrac := float32(hsv.S)
+
 	horizAngle := float32(90)
 	if rtl {
-		satFrac = 1 - satFrac
 		horizAngle = 270
 	}
-	valFrac := float32(1 - hsv.V)
 
 	p.Clip(r, spectrumRadius, func() {
 		p.FillGradient(r, ui.LinearGradient{
@@ -249,9 +256,8 @@ func paintSpectrumCanvas(p *ui.Painter, r ui.Rect, tok *theme.Tokens, rtl bool, 
 	})
 	p.Border(r, paintutil.Color(p.Theme(), tok.Border.Control), 1, spectrumRadius)
 
-	cx := r.X + satFrac*r.W
-	cy := r.Y + valFrac*r.H
-	paintSliderThumb(p, cx, cy, 9.5*thumbScale, opaqueSample, false, focusVis, resolveSliderThumbStyle(tok))
+	center := spectrumCenter(r, hsv, rtl)
+	paintSliderThumb(p, r.X+center.X, r.Y+center.Y, railThumbRadius*thumbScale, opaqueSample, false, focusVis, resolveSliderThumbStyle(tok))
 }
 
 type sliderThumbStyle struct {
