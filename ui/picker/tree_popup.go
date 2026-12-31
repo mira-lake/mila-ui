@@ -229,6 +229,7 @@ func mountTreeSelect(
 			focusRowWhen(id, focusVisible, nil)
 		}
 
+		var click overlay.RowClick
 		toggleLiveBranch := func(id string, keepFocus, focusVisible bool) {
 			// Move focus before folding a keyboard-focused descendant away.
 			if multi && keepFocus && !focusVisible {
@@ -238,6 +239,9 @@ func mountTreeSelect(
 			panel := panelEl
 			gen := focusGen
 			state.Toggle(id)
+			if !focusVisible {
+				click.Displace(id)
+			}
 			if keepFocus {
 				c.Post(func() {
 					if !alive || !openSig.Peek() || panelEl != panel || focusGen != gen {
@@ -720,7 +724,7 @@ func mountTreeSelect(
 					return ro.hasStatus()
 				}
 
-				click := overlay.WatchRowClick(panel)
+				click.Watch(panel)
 				treeBody := func(setMultiple func([]string), height func() float32) {
 					const padTop, padBottom = 2, 6
 					confirmID := func(id string) {
@@ -731,7 +735,6 @@ func mountTreeSelect(
 					toggleExpand := func(id string, keepFocus bool) {
 						if click.Allows(id) {
 							toggleExpandWith(id, keepFocus, false)
-							click.Displace(id)
 						}
 					}
 					treeRoot = ui.Column().

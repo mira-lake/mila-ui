@@ -218,12 +218,14 @@ func TestTreeKeyboardOpenHighlights(t *testing.T) {
 }
 
 func TestTreeCollapseRepeatDoesNotSelectAnotherRow(t *testing.T) {
-	for _, multi := range []bool{false, true} {
+	for _, path := range []string{"single", "multi", "body", "independent"} {
+		multi := path == "multi"
 		state := new(picker.TreeSelectState)
 		state.SetExpanded("group", true)
 		state.SetExpanded("nested", true)
 		nodes := treeChoices()[:1]
 		branchNode := nodes[0].Children[1]
+		branchNode.Selectable = path != "body"
 		var children []picker.TreeSelectNode
 		for i := range 10 {
 			children = append(children, picker.TreeSelectNode{ID: "leaf" + strconv.Itoa(i), Label: "Leaf " + strconv.Itoa(i), Selectable: true})
@@ -243,13 +245,23 @@ func TestTreeCollapseRepeatDoesNotSelectAnotherRow(t *testing.T) {
 		h.Scroll(h.MustAccessByRole(ui.RoleTree, "Choices").Bounds.Center(), 0, 1000)
 		branch := h.MustAccessByRole(ui.RoleTreeItem, "Branch").Bounds
 		point := ui.Point{X: branch.X + 38, Y: branch.Center().Y}
-		h.ClickAt(point)
-		if state.Expanded("nested") {
-			t.Fatal("first click missed the disclosure")
+		if path == "body" {
+			point = branch.Center()
 		}
 		h.ClickAt(point)
+		if state.Expanded("nested") {
+			t.Fatalf("first click failed to collapse the branch on %s", path)
+		}
+		if path == "independent" {
+			h.ClickAt(point)
+			if value.Peek() != "leaf9" {
+				t.Errorf("independent click selected %q, want leaf9", value.Peek())
+			}
+			continue
+		}
+		h.ClickCount(point, 2)
 		if value.Peek() != "" || len(ids.Peek()) != 0 {
-			t.Errorf("repeat on disclosure selected a leaf: %q %v", value.Peek(), ids.Peek())
+			t.Errorf("repeat on %s selected a leaf: %q %v", path, value.Peek(), ids.Peek())
 		}
 	}
 }

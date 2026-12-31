@@ -195,14 +195,8 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 				env.closeMenu(false, true)
 			})
 
-			// Field and value rows can share a point. Only a continuation
-			// of the native click sequence that opened the values is unsafe.
-			var fieldClick bool
-			mount.ObserveInput(panel, func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputPointerDown && ev.Clicks <= 1 {
-					fieldClick = false
-				}
-			})
+			var click overlay.RowClick
+			click.Watch(panel)
 
 			// Track active stage + field + projected rows reactively.
 			ui.DynamicOn(func() uint64 {
@@ -637,7 +631,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 						}
 
 						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool {
-							if it.isValues && fieldClick {
+							if !click.Allows(stageField) {
 								return readers.False
 							}
 							return env.captureConditions()
@@ -664,7 +658,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							syncActive(idx, false)
 							chooseIndex(idx)
 							if stageField == "" && env.s.core.Field != "" {
-								fieldClick = true
+								click.Displace(stageField)
 							}
 						})
 					})

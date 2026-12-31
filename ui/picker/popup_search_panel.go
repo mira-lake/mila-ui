@@ -359,6 +359,10 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					},
 				}
 
+				if st.multi {
+					rowHost.click.Watch(panel)
+				}
+
 				ui.DynamicOn(func() uint8 {
 					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls)
 				}, func(kind uint8) {

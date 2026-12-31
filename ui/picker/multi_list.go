@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -299,6 +300,7 @@ func newUnavailableSelectedMemo(multiple *ui.Signal[[]string], snapMemo *ui.Memo
 // popupListHost holds the shared option-row and unavailable-chip wiring for
 // both eager and virtualized popup bodies across inline and PopupSearch hosts.
 type popupListHost struct {
+	click            overlay.RowClick
 	single           *ui.Signal[string]
 	multiple         *ui.Signal[[]string]
 	snapMemo         *ui.Memo[*selectSnapshot]
@@ -350,7 +352,14 @@ func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected 
 		})
 	}
 	item.OnClick(func() {
+		if !h.click.Allows(optID) {
+			return
+		}
+		filtered := h.multiple != nil && h.ro.query != nil && h.ro.query.Peek() != ""
 		h.onClick(optID, readChoice, allowClick)
+		if filtered && h.ro.query.Peek() == "" {
+			h.click.Displace(optID)
+		}
 	})
 }
 
