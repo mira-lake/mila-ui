@@ -304,3 +304,22 @@ func TestReplaceAllLeavesOnlyOldMatches(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceAllWithoutReportedMatches(t *testing.T) {
+	prefix := "cat\n" + strings.Repeat("context\n", 15)
+	d := editor.DiffState{Old: editor.NewBuffer(prefix + "before"), New: editor.NewBuffer(prefix + "after"), Editable: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260}) }, 920, 440)
+	tt.SetLocale("en")
+	clickEditingTool(t, tt, "Find in code")
+	tt.Type("cat")
+	clickEditingTool(t, tt, "Find and replace")
+	tt.Type("dog")
+	if !tt.HasText("No results") {
+		t.Fatal("expected a folded match")
+	}
+	clickEditingTool(t, tt, "Replace all")
+	tt.Frame()
+	if d.New.String() != prefix+"after" || d.ExpandUnchanged {
+		t.Fatalf("empty search expanded or edited the document: %q", d.New.String())
+	}
+}
