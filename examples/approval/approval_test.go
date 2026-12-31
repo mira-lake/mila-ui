@@ -51,6 +51,12 @@ func TestApproval01(t *testing.T) {
 	if !h.HasText("Declined") || decision.Peek() != "Declined" {
 		t.Fatal("could not decline after reset")
 	}
+	click(t, h, "Reset example")
+	click(t, h, "Decline · More actions")
+	click(t, h, "Decline and stop")
+	if decision.Peek() != "Declined and stopped" {
+		t.Fatal("secondary decision missing")
+	}
 }
 
 func TestApproval02(t *testing.T) {

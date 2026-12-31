@@ -8609,6 +8609,8 @@
   "requestReviewCommand": "Command",
   "requestReviewSummary": "Check files",
   "requestReviewPending": "Needs approval",
+  "requestReviewDeclineStop": "Decline and stop",
+  "requestReviewDeclinedStopped": "Declined and stopped",
   "requestReviewDecline": "Decline",
   "requestReviewAllow": "Allow once",
   "requestReviewDeclined": "Declined",

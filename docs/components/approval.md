@@ -4,7 +4,7 @@ The [approval package](../../x/approval) builds on the [tool call card](tool-cal
 
 | Form | Interaction |
 | --- | --- |
-| `Approval-01` | Inspect the working directory and command, then allow once or decline. |
+| `Approval-01` | Inspect the working directory and command, then allow once, decline, or use the arrow beside Decline to decline and stop. |
 | `Approval-02` | Compare two patches and decide for both files. Source shows the full proposed text, even after you decline. |
 | `Approval-03` | Inspect the read-only result of an independent simulated run. Your choice in the approval example has no effect on this result. |
 | `Approval-04` | Choose an export format and enter a report title. Submit to see both answers or reset to start again. |
@@ -49,7 +49,10 @@ Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a 
 - Pass non-secret questions and exact option labels in source order. Only offer a custom answer when the question permits one.
 - The footer shows the total file count beside the actions for editable multi-file requests without commands, questions, warnings or missing details. If an action grants wider access, such as a directory or session, set `Options.Scope` to describe that access or use `func() string { return "" }` to hide the text (`prop.Str("")` selects the default).
 - Supply only actions the host offers. Each callback must verify request identity, revision and access again. Display decisions and tool execution outcomes independently.
-- Activation requires a direct click or a host-approved modified Enter on a focused button via `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`). Keep `OnConfirmKey` unset (`nil`) for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval regardless of `OnConfirmKey`.
+- The card preserves the left-to-right order of `Options.Actions`. Put approval or continuation on the far right and rejection to its left.
+- Set `Action.Menu` to a short list of `approval.MenuItem` values. The main button runs `Action.OnClick`. Tab reaches the adjacent arrow next. Down opens the menu, and Escape dismisses it without a decision. Give each item a unique stable `Key`, a localized `Label`, and its own `OnClick`. Use `Danger` for destructive choices. Reserve the main button's key with a `-menu` suffix for the arrow. Existing button keys take precedence if keys collide.
+- A nil `Action.OnClick`, `Action.Disabled` returning true, or a read-only card disables both halves. A nil `MenuItem.OnClick` disables that item.
+- Activation requires a direct click or a host-approved modified Enter on a focused button or menu item via `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`). Keep `OnConfirmKey` unset (`nil`) for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval regardless of `OnConfirmKey`.
 
 ## Layout
 

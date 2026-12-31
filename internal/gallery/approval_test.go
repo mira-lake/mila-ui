@@ -554,3 +554,24 @@ func TestApprovalQuestionsSubmitShortcut(t *testing.T) {
 		t.Fatal("shortcut did not submit answers")
 	}
 }
+
+func TestApprovalCommandStop(t *testing.T) {
+	var d approvalDemo
+	tt := newGalleryTester(t, func() { renderApprovalExample(&d, approvalCommand, false) }, 650, 480, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Decline · More actions"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Decline and stop"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Declined and stopped") {
+		t.Fatal("missing stop decision")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("已拒绝并停止") {
+		t.Fatal("missing translated decision")
+	}
+}

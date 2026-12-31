@@ -71,3 +71,18 @@ func TestApprovalDisabledContract(t *testing.T) {
 		Fires: func() int { return clicks },
 	})
 }
+
+func TestApprovalIdleOpenMenuUnmount(t *testing.T) {
+	testkit.AssertStandardIdleAndUnmount(t, testkit.IdleUnmountConfig{
+		Width: 540, Height: 460, Locale: "en",
+		Build: func() {
+			approval.Card(new(approval.State), approval.Options{Name: prop.Str("Review"), Actions: []approval.Action{menuAction(func() {})}})
+		},
+		Interact: func(h *testkit.Harness) {
+			h.MustClick(rejectMenu)
+			if !h.HasText("Stop") {
+				t.Fatal("menu did not open")
+			}
+		},
+	})
+}

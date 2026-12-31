@@ -83,8 +83,8 @@ type Option struct {
 }
 
 // Action describes one caller-supplied decision button rendered in the card footer.
-// Buttons render strictly in the supplied order without inferred defaults or
-// authorization rules.
+// Supply buttons in left-to-right order, with approval or continuation on
+// the far right and rejection to its left. The card preserves that order.
 type Action struct {
 	// Key uniquely identifies this action within the card.
 	Key string
@@ -94,10 +94,26 @@ type Action struct {
 	Primary bool
 	// Danger applies destructive visual emphasis when Primary is false.
 	Danger bool
-	// Disabled dynamically disables the button when returning true.
+	// Disabled dynamically disables the button and its menu.
 	Disabled prop.Bool
 	// OnClick runs when the user clicks the button directly or presses a
 	// permitted single Enter modifier chord while the button is focused.
+	OnClick func()
+	// Menu adds a separate arrow for secondary decisions. An empty menu
+	// leaves a single button. A nil OnClick disables both halves.
+	Menu []MenuItem
+}
+
+// MenuItem is a secondary decision attached to an Action.
+type MenuItem struct {
+	// Key is a stable semantic key unique within the card.
+	Key string
+	// Label is the caller-localized menu item caption.
+	Label string
+	// Danger marks a destructive decision.
+	Danger bool
+	// OnClick handles a direct click or permitted modified Enter.
+	// A nil callback disables this item.
 	OnClick func()
 }
 
@@ -171,7 +187,7 @@ type Options struct {
 	// Use func() string { return "" } to hide it. prop.Str("") returns nil
 	// and selects the default.
 	Scope prop.Text
-	// OnConfirmKey reports whether a focused action button may activate on ev.
+	// OnConfirmKey reports whether a focused action or menu item may activate on ev.
 	// Bare Enter (Mods == 0), Space, Escape, key auto-repeat, and events during
 	// active IME composition are always rejected regardless of OnConfirmKey.
 	OnConfirmKey func(ui.KeyEvent) bool

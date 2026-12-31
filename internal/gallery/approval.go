@@ -155,6 +155,10 @@ func (d *approvalDemo) options(index int, locale string) approval.Options {
 		{Key: "accept", Label: label("Allow"), Primary: true, OnClick: func() { d.decision.Set("Allowed") }},
 	}
 	if index == approvalCommand {
+		o.Actions[0].Menu = []approval.MenuItem{{
+			Key: "decline-stop", Label: label("DeclineStop"), Danger: true,
+			OnClick: func() { d.decision.Set("DeclinedStopped") },
+		}}
 		// A successful execution would hide the decision label behind a status dot.
 		o.StatusColor = theme.Color(func(t *theme.Tokens) style.Color {
 			if d.decision.Get() == "Allowed" {
@@ -162,7 +166,7 @@ func (d *approvalDemo) options(index int, locale string) approval.Options {
 			}
 			return style.Color{}
 		})
-		o.Failed = func() bool { return d.decision.Get() == "Declined" }
+		o.Failed = func() bool { return d.decision.Get() == "Declined" || d.decision.Get() == "DeclinedStopped" }
 		o.Name = prop.Str(label("Command"))
 		o.Summary = prop.Str(label("Summary"))
 		o.Command = &approval.Command{Text: "git status --short", CWD: "/project"}

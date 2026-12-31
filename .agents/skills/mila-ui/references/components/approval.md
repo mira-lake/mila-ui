@@ -17,7 +17,7 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 - Import `github.com/mira-lake/mila-ui/x/approval`.
 - `approval.Card(state, options)` renders a retained `approval.State` and `approval.Options`. The card fills the available width.
 - Pass the full `approval.Command`, ordered `approval.File` records, or ordered `approval.Question` records with their original `approval.Option` values.
-- `Approval-01` previews a command and its working directory with a local allow or decline decision.
+- `Approval-01` previews a command and its working directory with local allow, decline, and decline-and-stop choices.
 - `Approval-02` reviews two patches under one decision. Source shows each file's proposed text even after a decline. `Approval-03` shows an independent simulated result with `ReadOnly: prop.True` and no actions. Both support switching files.
 - `Approval-04` collects a preset and a free-form answer without preselecting a choice. Use `approval.State.SetAnswer(index, "")` to clear each answer when resetting.
 
@@ -36,7 +36,8 @@ A desktop review surface for commands, file changes, and non-secret questions. T
 ## Key Contracts & Pitfalls
 
 - Supply only offered actions. Use `ReadOnly` for history, and disable acceptance via `Action.Disabled` when scope or details are incomplete. While an asynchronous `ReadOnly` or `Action.Disabled` check is pending or has failed, the affected controls stay unavailable. `Options.MissingDetail` (`prop.Bool`) forces the warning callout even with partial metadata (non-empty `Options.Warning` takes precedence; `nil` warns only with no payload) and does not block bound actions.
-- Confirm by click unless the host supplies `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`) for a modified Enter shortcut. Keep unmodified Enter, Space, Escape, key repeats, and active IME composition out of consent decisions regardless of `OnConfirmKey`.
+- Supply `approval.Options.Actions` in visual order, with approval or continuation on the far right and rejection to its left. Set `approval.Action.Menu` to a few `approval.MenuItem` values with distinct stable keys and callbacks. Mark destructive choices with `Danger`. The main button keeps its action. Tab reaches the arrow next, Down opens the menu, and Escape dismisses it. Read-only or disabled actions block both halves.
+- Confirm buttons and menu items by click unless the host supplies `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`) for a modified Enter shortcut. Keep unmodified Enter, Space, Escape, key repeats, and active IME composition out of consent decisions regardless of `OnConfirmKey`.
 - Leave `Options.Summary` unset to show a single file path or the localized file count in the header. The footer shows the count for editable multi-file requests without commands, questions, warnings or missing details. For wider grants such as a directory or session, describe the actual scope in `approval.Options.Scope` or hide it with `Scope: func() string { return "" }`. `prop.Str("")` returns nil and selects the default.
 - Set `File.Navigation` to an `approval.FileNavigation` with `OnOpen` for source and `OnOpenDiff` for the change snapshot. Omit unavailable callbacks. A single named file with default summaries uses the header. Custom summaries and multi-file reviews put the actions beside the selected file’s controls. Navigation remains available in read-only cards and never confirms a decision.
 - Provide the raw source along with any validated patch. Keep command text and paths intact. Long file names shorten visually beside the path copy button, which always copies the full path. The toolbar copies the visible diff or source.

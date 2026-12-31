@@ -24,16 +24,15 @@ func Approval01(state *approval.State, decision *ui.Signal[string]) {
 		Name: prop.Str("Command"), Summary: prop.Str("Check files"),
 		Command:  &approval.Command{CWD: "/project", Text: "git status --short"},
 		Note:     prop.Str("This example records your choice locally. No command runs."),
-		Failed:   func() bool { return decision.Get() == "Declined" },
+		Failed:   func() bool { return strings.HasPrefix(decision.Get(), "Declined") },
 		ReadOnly: answered, Attention: prop.Not(answered),
-		Status: func() string {
-			if answered() {
-				return decision.Get()
-			}
-			return "Needs approval"
-		},
+		Status: func() string { return prop.TextOr(decision.Get, "Needs approval") },
 		Actions: []approval.Action{
-			{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") }},
+			{Key: "decline", Label: "Decline", OnClick: func() { decision.Set("Declined") },
+				Menu: []approval.MenuItem{
+					{Key: "decline-stop", Label: "Decline and stop", Danger: true, OnClick: func() { decision.Set("Declined and stopped") }},
+				},
+			},
 			{Key: "accept", Label: "Allow once", Primary: true, OnClick: func() { decision.Set("Allowed once") }},
 		},
 	})

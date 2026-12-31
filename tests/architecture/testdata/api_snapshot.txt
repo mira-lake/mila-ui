@@ -7666,6 +7666,7 @@ pkg x/approval
     field Danger bool
     field Disabled prop.Bool
     field OnClick func()
+    field Menu []MenuItem
   type Command struct
     field Text string
     field CWD string
@@ -7681,6 +7682,11 @@ pkg x/approval
   type FileNavigation struct
     field OnOpen func()
     field OnOpenDiff func()
+  type MenuItem struct
+    field Key string
+    field Label string
+    field Danger bool
+    field OnClick func()
   type Option struct
     field Label string
     field Description string

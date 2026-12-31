@@ -11182,6 +11182,8 @@
   "requestReviewCommand": "命令",
   "requestReviewSummary": "查看文件状态",
   "requestReviewPending": "待确认",
+  "requestReviewDeclineStop": "拒绝并停止",
+  "requestReviewDeclinedStopped": "已拒绝并停止",
   "requestReviewDecline": "拒绝",
   "requestReviewAllow": "允许一次",
   "requestReviewDeclined": "已拒绝",

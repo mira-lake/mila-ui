@@ -2,11 +2,9 @@ package approval
 
 import (
 	"math"
-	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -148,7 +146,6 @@ func Card(state *State, options Options) ui.Element {
 	}
 
 	if len(options.Actions) > 0 {
-		actions := options.Actions
 		heading.Actions = func() {
 			if scope != nil {
 				ui.Show(func() bool { return scope() != "" }, func() {
@@ -168,19 +165,7 @@ func Card(state *State, options Options) ui.Element {
 			}
 			mount.IgnoreInheritedRepeat(group)
 			group.Children(func() {
-				seen := make(keyutil.Occurrences, len(actions))
-				for i, act := range actions {
-					rawKey := act.Key
-					if rawKey == "" {
-						rawKey = "idx-" + strconv.Itoa(i)
-					}
-					occ := seen.Next(rawKey)
-					actionKey := occ.Label("act-")
-					if occ.Index == 0 && isExplicitActionKey(act.Key) {
-						actionKey = act.Key
-					}
-					mountActionButton(group, act, actionKey, readOnly, state, &options, ime)
-				}
+				mountActions(group, &options, readOnly, state.Open, ime)
 			})
 		}
 	}
@@ -190,24 +175,26 @@ func Card(state *State, options Options) ui.Element {
 			s.Width(s.Fill),
 			s.MinWidth(0),
 		)
-		mount.ObserveInput(imeHost, func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				ime.primary = ev.Button == 0 && ev.Clicks <= 1 && ime.owner == nil
-			case ui.InputKeyDown:
-				ime.primary = false
-			case ui.InputPointerUp:
-				if ev.Canceled {
-					ime.primary = false
-				}
-			}
-		})
+		mount.ObserveInput(imeHost, ime.observe)
 		imeHost.Children(func() {
 			toolcall.ToolCall(state.openSignal(), heading).Key("approval-tool-call")
 		})
 	})
 
 	return root
+}
+
+func (ime *imeTracker) observe(ev ui.InputEvent) {
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		ime.primary = ev.Button == 0 && ev.Clicks <= 1 && ime.owner == nil
+	case ui.InputKeyDown:
+		ime.primary = false
+	case ui.InputPointerUp:
+		if ev.Canceled {
+			ime.primary = false
+		}
+	}
 }
 
 func actionScope(c *ui.Context, o Options, readOnly func() bool) prop.Text {
@@ -354,21 +341,6 @@ func mountAlertBanner(text func() string, danger func() bool) {
 	})
 }
 
-func isExplicitActionKey(key string) bool {
-	if key == "" || len(key) > 128 {
-		return false
-	}
-	if len(key) >= 6 && key[:6] == "act-h-" {
-		return false
-	}
-	for i := range len(key) {
-		if key[i] <= 0x20 || key[i] >= 0x7f {
-			return false
-		}
-	}
-	return true
-}
-
 // A suspended read can retain its previous value. Revoke it until the
 // source resolves, including when the new source has never produced a value.
 func approvalSample[T comparable](read func() T, fallback T) func() T {
@@ -421,80 +393,4 @@ func approvalRestriction(read prop.Bool) func() bool {
 		pending := ui.Untrack(func() bool { return ui.IsPending(func() { allowed = !read() }) })
 		return !allowed || pending
 	}
-}
-
-func mountActionButton(group ui.Element, act Action, key string, readOnly func() bool, state *State, options *Options, ime *imeTracker) {
-	variant := button.Neutral
-	if act.Primary {
-		variant = button.Primary
-	} else if act.Danger {
-		variant = button.Danger
-	}
-	restricted := approvalRestriction(act.Disabled)
-	disabled := func() bool { return act.OnClick == nil || readOnly() || restricted() }
-	enabled := func(keyboard bool) bool { return !ime.blocked(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
-	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key)
-	if act.OnClick == nil {
-		b.Disabled(true)
-	} else if act.Disabled != nil || options.ReadOnly != nil {
-		readers.WatchBool(disabled, func(off, _ bool) {
-			// Transfer focus before native disablement clears it.
-			if off && b.Focused() {
-				group.TabStop(false).FocusRing(false).Focus()
-			}
-			b.Disabled(off)
-		})
-	}
-	// Only a primary press on this button can arm the following click.
-	// A native keyboard activation must never reuse a previous pointer press.
-	c := ui.Current()
-	var generation uint64
-	released := false
-	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		generation++
-		at := generation
-		released = false
-		armed := ime.primary && enabled(false)
-		return func() bool {
-			released = at == generation && armed && ime.primary && enabled(false)
-			if released {
-				// Dragging off the button can leave a release without a click.
-				c.Post(func() {
-					if generation == at {
-						released = false
-					}
-				})
-			}
-			return released
-		}
-	})
-	b.OnClick(func() {
-		isBlocked := blocked()
-		ok := released && ime.primary
-		released = false
-		if !isBlocked && ok && enabled(false) {
-			act.OnClick()
-		}
-	})
-	b.OnKey(func(ev ui.KeyEvent) bool {
-		switch ev.Key {
-		case ui.KeySpace:
-			return ev.Mods == 0 || ev.Mods == ui.Shift
-		case ui.KeyEscape:
-			return ev.Mods == 0 && state.Open()
-		case ui.KeyEnter:
-			if ev.Mods == 0 {
-				return true
-			}
-			if options.OnConfirmKey == nil || !options.OnConfirmKey(ev) {
-				return false
-			}
-			// Apply any request switch from the host before checking the original button.
-			if !ev.Repeat && mount.FocusedEnabled(b, nil) && enabled(true) {
-				act.OnClick()
-			}
-			return true
-		}
-		return false
-	})
 }
