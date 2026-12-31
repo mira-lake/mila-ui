@@ -242,9 +242,16 @@ func renderCardBody(
 			}),
 		).DimDisabled(false)
 		col.Children(func() {
-			hooks.scroll = ui.NewScrollState()
-			hooks.body = ui.ScrollView().TrackScroll(hooks.scroll)
-			hooks.body.Style(
+			scroll := ui.NewScrollState()
+			body := ui.ScrollView().TrackScroll(scroll)
+			whole := hooks.scrollKey
+			hooks.scrollKey = func(k ui.KeyEvent) bool {
+				if pinned.Peek() {
+					return overlay.ScrollBodyKey(k, body, scroll)
+				}
+				return whole(k)
+			}
+			body.Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
@@ -283,7 +290,15 @@ func renderCardBody(
 					renderHairlineDivider(tokens)
 				})
 				renderFooter()
-				hooks.footer.OnKey(func(k ui.KeyEvent) bool { return overlay.ScrollBodyKey(k, hooks.body, hooks.scroll) })
+				hooks.footer.OnKey(func(k ui.KeyEvent) bool {
+					if hooks.link && k.Key == ui.KeySpace && k.Mods&^ui.Shift == 0 {
+						k.Key = ui.KeyPageDown
+						if k.Mods == ui.Shift {
+							k.Key, k.Mods = ui.KeyPageUp, 0
+						}
+					}
+					return hooks.scrollKey(k)
+				})
 			})
 		})
 	})

@@ -48,8 +48,7 @@ func fallbackLabel(c *ui.Context, text prop.Text, key string) prop.Text {
 }
 
 type bodyHooks struct {
-	body            ui.Element
-	scroll          *ui.ScrollState
+	scrollKey       func(ui.KeyEvent) bool
 	footer          ui.Element
 	link, spaceHeld bool
 	beginClose      func() func()
@@ -452,7 +451,7 @@ func HelpTip(o Options) ui.Element {
 			available:  checkAvailable,
 		}
 		btn.OnKey(func(k ui.KeyEvent) bool {
-			return popOpen.Peek() && btn.Focused() && overlay.ScrollBodyKey(k, hooks.body, hooks.scroll)
+			return popOpen.Peek() && btn.Focused() && hooks.scrollKey != nil && hooks.scrollKey(k)
 		})
 		register := overlay.CardPanelRegistration()
 		popOpts := surface.PopoverOptions{
@@ -460,6 +459,7 @@ func HelpTip(o Options) ui.Element {
 			Width:     wantW,
 			MaxHeight: clickMaxH,
 			NoPadding: true,
+			NoScroll:  true,
 			Role:      ui.RoleDialog,
 			Label:     dlgLabel,
 			OnDismiss: func() {
@@ -484,7 +484,15 @@ func HelpTip(o Options) ui.Element {
 			},
 		}
 		surface.PopoverWith(btn, popOpen, popOpts, func() {
-			renderCardBody(bodyCfg, hooks, contentMaxHMemo, tokens)
+			// Without a pinned footer the whole bubble scrolls as one unit.
+			scroll := ui.NewScrollState()
+			body := ui.ScrollView().TrackScroll(scroll).Style(s.MinHeight(0), s.Shrink(1))
+			hooks.scrollKey = func(k ui.KeyEvent) bool { return overlay.ScrollBodyKey(k, body, scroll) }
+			ui.OnCleanup(func() {
+				hooks.scrollKey = nil
+				hooks.footer = ui.Element{}
+			})
+			body.Children(func() { renderCardBody(bodyCfg, hooks, contentMaxHMemo, tokens) })
 		})
 	})
 
