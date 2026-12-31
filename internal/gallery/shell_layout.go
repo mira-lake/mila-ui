@@ -119,10 +119,11 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	// Carry the activated control across that remount, never across a drag.
 	const toggleIndex = 2
 	pendingFocus := -1
+	var pendingVisible bool
 	restoreFocus := func(btn ui.Element, index int) {
 		if pendingFocus == index {
 			pendingFocus = -1
-			btn.AutoFocus(ui.FocusOptions{PreventScroll: true})
+			btn.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: pendingVisible})
 		}
 	}
 	renderToolButtons := func(showSelected bool) {
@@ -138,6 +139,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				btn.OnClick(func() {
 					if !compact() && d.ToolClosed.Peek() {
 						pendingFocus = idx
+						pendingVisible = btn.FocusVisible()
 					}
 					d.ToolID.Set(idx)
 					d.ToolClosed.Set(false)
@@ -159,6 +161,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				}
 			} else {
 				pendingFocus = toggleIndex
+				pendingVisible = toggle.FocusVisible()
 				d.ToolClosed.Set(!d.ToolClosed.Peek())
 			}
 		})

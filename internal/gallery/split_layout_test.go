@@ -661,3 +661,32 @@ func TestShellCompactNavigationToggleReturnsToConversation(t *testing.T) {
 		t.Fatal("second toggle left navigation open")
 	}
 }
+
+func TestShellInspectorToggleKeepsKeyboardRing(t *testing.T) {
+	d := newCodeLayoutDemo()
+	tt := newGalleryTester(t, func() { ui.Current().SetTheme(theme.Theme(false)); renderWindowShell(shellPlatformWindows, &d) }, 1200, 600)
+	label := shellCopy("zh-Hans", "panelRevealTogglePanel")
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		el, ok := tt.AccessByRole(ui.RoleButton, label)
+		r := el.Bounds
+		if !ok || !el.Focused {
+			t.Fatal("missing focused toggle")
+		}
+		img := tt.Image()
+		for x := int(r.X) - 5; x < int(r.X)+2; x++ {
+			p := img.RGBAAt(x, int(r.Y+r.H/2))
+			if int(p.B)-int(p.R) > 30 {
+				return
+			}
+		}
+		t.Fatalf("no focus ring around %v", r)
+	}
+	check()
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	check()
+}
