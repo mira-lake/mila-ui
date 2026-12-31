@@ -680,3 +680,43 @@ func TestTableFixedNaNWidthBecomesResizable(t *testing.T) {
 		t.Fatalf("resized width = %g, want 140", got)
 	}
 }
+
+func TestEscapeCancelsColumnGestures(t *testing.T) {
+	for _, gesture := range []string{"resize", "move"} {
+		t.Run(gesture, func(t *testing.T) {
+			cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
+			layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+			changes := 0
+			h := testkit.New(t, func() {
+				table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{Layout: layout}).
+					Style(s.Size(s.Fill)).OnChange(func() { changes++ })
+			}, testkit.WithSize(380, 160))
+			header := func() ui.Rect { return h.MustAccessByRole(ui.RoleColumnHeader, "A").Bounds }
+			before := header()
+			start := before.Center()
+			if gesture == "resize" {
+				start.X = before.X + before.W - 2
+			}
+			h.Press(start, 0)
+			at := ui.Point{X: start.X + 80, Y: start.Y}
+			h.MoveTo(at)
+			if header() == before {
+				t.Fatal("gesture did not start")
+			}
+			h.Key(0, ui.KeyEscape)
+			at.X += 45
+			h.MoveTo(at)
+			if got := header(); got != before {
+				t.Errorf("after Escape and move: header %v, want %v", got, before)
+			}
+			h.Release(at)
+			if header() != before || changes != 0 || !layout.Peek().Equal(ui.TableLayout{}) {
+				t.Fatalf("canceled gesture committed %v, changes %d", layout.Peek(), changes)
+			}
+			h.Drag(start, at)
+			if header() == before || changes != 1 {
+				t.Fatalf("next drag failed: header %v, changes %d", header(), changes)
+			}
+		})
+	}
+}
