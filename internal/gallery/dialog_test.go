@@ -560,6 +560,12 @@ func TestDialog03EmptySubmitCancelReopenKeepsValidation(t *testing.T) {
 			if !d.Open.Peek() || !d.Attempted.Peek() || !tt.HasText(dialogCopy(lang, "Required")) {
 				t.Fatalf("reopening Dialog-03 after empty submit and cancel lost validation error: open=%v attempted=%v", d.Open.Peek(), d.Attempted.Peek())
 			}
+			mustClick(t, tt, dialogCopy(lang, "Submit"))
+			tt.Type("Name")
+			if d.Value.Peek() != "Name" {
+				t.Fatal("retry after empty submission did not reach field")
+			}
+
 		})
 	}
 }

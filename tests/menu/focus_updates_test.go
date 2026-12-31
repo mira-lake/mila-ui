@@ -214,3 +214,98 @@ func TestMenuSubmenuDisableRespectsExternalFocus(t *testing.T) {
 		t.Fatal("closing submenu stole focus")
 	}
 }
+
+func TestActionMenuHomeClearsHeader(t *testing.T) {
+	h := testkit.New(t, func() {
+		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"), Title: prop.Str("Project"), Detail: prop.Str("Description"), MaxHeight: 180,
+			Actions: func() []menu.ActionItem {
+				var items []menu.ActionItem
+				for _, name := range []string{"First", "Second", "Third", "Fourth", "Fifth", "Last"} {
+					items = append(items, menu.ActionItem{ID: name, Label: name, OnInvoke: func(string) {}})
+				}
+				return items
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	menuClick(t, h.Tester, "Actions")
+	h.Key(0, ui.KeyEnd)
+	if last, ok := h.AccessNamed("Last"); !ok || last.Offscreen || !last.Focused {
+		t.Fatal("End did not show the last action")
+	}
+	h.Key(0, ui.KeyHome)
+	h.SettleFrames(2)
+	header, first := h.MustFind("Description"), h.MustFind("First")
+	if !h.Focused("First") || first.Y < header.Y+header.H {
+		t.Fatalf("first action %v hidden by header %v", first, header)
+	}
+	panel := menuAccess(t, h.Tester, ui.RoleMenu, "Actions").Bounds
+	y := panel.Y + panel.H - 20
+	h.Scroll(ui.Point{X: panel.X + 2, Y: y}, 0, 400)
+	h.Frame()
+	if h.MustFind("First").Y >= first.Y {
+		t.Fatal("left edge did not scroll down")
+	}
+	h.Scroll(ui.Point{X: panel.X + panel.W - 2, Y: y}, 0, -400)
+	h.Frame()
+	if h.MustFind("First").Y != first.Y {
+		t.Fatal("right edge did not scroll back")
+	}
+}
+
+func TestMenuHomeClearsHeader(t *testing.T) {
+	for _, header := range []string{"Description", "Search"} {
+		t.Run(header, func(t *testing.T) {
+			groups := []menu.MenuGroup{{}}
+			for _, name := range []string{"First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Last"} {
+				groups[0].Items = append(groups[0].Items, menu.Entry{ID: name, Label: name})
+			}
+			h := testkit.New(t, func() {
+				opts := menu.Options{Label: prop.Str("Actions"), MaxHeight: 180, OnAction: func(string) {}}
+				if header == "Search" {
+					groups = []menu.MenuGroup{{Items: []menu.Entry{{ID: "tools", Label: "Tools", SearchPlaceholder: header, Children: groups}}}}
+				} else {
+					opts.Title, opts.Detail = prop.Str("Project"), prop.Str(header)
+				}
+				menu.DropdownMenu(ui.NewSignal(false), groups, opts)
+			}, testkit.WithSize(850, 480), testkit.WithReduceMotion(true))
+			menuClick(t, h.Tester, "Actions")
+			if header == "Search" {
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyRight)
+				h.Key(0, ui.KeyDown)
+			}
+			h.Key(0, ui.KeyEnd)
+			if last, ok := h.AccessNamed("Last"); !ok || last.Offscreen || !last.Focused {
+				t.Fatal("End did not show the last item")
+			}
+			h.Key(0, ui.KeyHome)
+			h.SettleFrames(2)
+			top, first := h.MustFind(header), h.MustFind("First")
+			if !h.Focused("First") || first.Y < top.Y+top.H {
+				t.Fatalf("first item %v hidden by %v", first, top)
+			}
+		})
+	}
+}
+
+func TestMenuNavigationBeforeResizedFrame(t *testing.T) {
+	var c *ui.Context
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{
+			{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
+		}}}, menu.Options{Label: prop.Str("Options"), OnAction: func(string) {}})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	menuClick(t, h.Tester, "Options")
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Alpha") {
+		t.Fatal("missing initial focus")
+	}
+	// Change the content size without presenting the next frame yet.
+	c.SetZoom(1.1)
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Beta") {
+		t.Fatal("navigation lost during resize")
+	}
+}

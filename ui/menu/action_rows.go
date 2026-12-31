@@ -114,7 +114,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealG
 					o.placement.trackSubmenu(child)
 				}
 				path := append(prefix[:len(prefix):len(prefix)], step)
-				o.panel(sub, child, func() []ActionItem { return action().Children }, path, ui.SideRight)
+				o.panel(sub, child, guard, func() []ActionItem { return action().Children }, path, ui.SideRight)
 			})
 		} else if !sl.hold {
 			o.bindClick(item, panel, menucore.AppendActionPath(prefix, step), disabled, sl, pressed)

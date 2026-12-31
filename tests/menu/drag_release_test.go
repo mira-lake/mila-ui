@@ -224,3 +224,123 @@ func TestActionDragInsideContextRow(t *testing.T) {
 		t.Fatal("drag from embedded trigger did not select")
 	}
 }
+
+func TestMenuDragRetarget(t *testing.T) {
+	for _, kind := range []string{"menu", "bar", "toolbar"} {
+		t.Run(kind, func(t *testing.T) {
+			bar := kind == "bar"
+			var calls []string
+			run := func(id string) { calls = append(calls, id) }
+			other := []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}
+			target := menu.Entry{ID: "copy", Label: "Copy"}
+			h := testkit.New(t, func() {
+				if kind == "toolbar" {
+					toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+						{ID: "tools", Label: "Tools", Children: other}, {ID: "copy", Label: "Copy"},
+					}}}, toolbar.Options{Width: 40, MoreLabel: prop.Str("File"), OnAction: run})
+					return
+				}
+				if bar {
+					menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{
+						{ID: "file", Label: "File", Groups: other},
+						{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{Items: []menu.Entry{target}}}},
+					}, menubar.Options{OnAction: run})
+					return
+				}
+				menu.DropdownMenu(ui.NewSignal(false), []menu.MenuGroup{{Items: []menu.Entry{
+					{ID: "tools", Label: "Tools", Children: other}, target,
+				}}}, menu.Options{Label: prop.Str("File"), OnAction: run})
+			}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+			h.Press(h.MustFind("File").Center(), 0)
+			if bar {
+				h.MoveTo(h.MustFind("Edit").Center())
+			} else {
+				h.MoveTo(h.MustFind("Tools").Center())
+			}
+			h.Advance(time.Second)
+			if !bar && !h.HasText("New") {
+				t.Fatal("submenu did not open")
+			}
+			pt := h.MustFind("Copy").Center()
+			h.MoveTo(pt)
+			h.Advance(time.Second)
+			if h.HasText("New") {
+				t.Fatal("previous menu stayed open")
+			}
+			h.Release(pt)
+			if len(calls) != 1 || calls[0] != "copy" || h.HasText("Copy") {
+				t.Fatalf("drag invoked %v, open=%v", calls, h.HasText("Copy"))
+			}
+		})
+	}
+}
+
+func TestMenuBarNestedDragRelease(t *testing.T) {
+	for _, release := range []string{"leaf", "outside", "opener", "padding", "search", "sibling"} {
+		t.Run(release, func(t *testing.T) {
+			var calls []string
+			groups := []menu.MenuGroup{{Items: []menu.Entry{{
+				ID: "find", Label: "Find", SearchPlaceholder: "Search",
+				Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "next", Label: "Find next"}}}},
+			}, {ID: "paste", Label: "Paste"}}}}
+			if release == "leaf" {
+				groups[0].Items[0].SearchPlaceholder = ""
+			}
+			h := testkit.New(t, func() {
+				menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{
+					{ID: "file", Label: "File", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}},
+					{ID: "edit", Label: "Edit", Groups: groups},
+				}, menubar.Options{OnAction: func(id string) { calls = append(calls, id) }})
+			}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+			h.Press(h.MustFind("File").Center(), 0)
+			h.MoveTo(h.MustFind("Edit").Center())
+			h.Advance(time.Second)
+			find := h.MustFind("Find")
+			opener := find.Center()
+			switch release {
+			case "sibling":
+				// Approach the submenu diagonally to keep the search field focused.
+				opener.X = find.X + 4
+			case "outside", "opener", "padding":
+				pt := opener
+				if release == "outside" {
+					pt = ui.Point{X: 800, Y: 400}
+				} else if release == "padding" {
+					b := menuAccess(t, h.Tester, ui.RoleMenu, "Edit").Bounds
+					pt = ui.Point{X: b.X + 3, Y: b.Center().Y}
+				}
+				h.MoveTo(pt)
+				h.Release(pt)
+			}
+			h.MoveTo(opener)
+			h.Advance(time.Second)
+			pt := h.MustFind("Find next").Center()
+			want := ""
+			switch release {
+			case "leaf":
+				want = "next"
+			case "search":
+				h.Press(h.MustFind("Search").Center(), 0)
+			case "sibling":
+				paste := h.MustFind("Paste")
+				pt = ui.Point{X: paste.X + paste.W - 8, Y: paste.Center().Y}
+				want = "paste"
+			}
+			h.MoveTo(pt)
+			if release == "sibling" && !h.Focused("Search") {
+				t.Fatal("search lost focus before release")
+			}
+			h.Release(pt)
+			h.SettleFrames(3)
+			if want == "" {
+				if len(calls) != 0 {
+					t.Fatalf("canceled drag chose %v", calls)
+				}
+				return
+			}
+			if len(calls) != 1 || calls[0] != want || !h.Focused("Edit") {
+				t.Fatalf("calls=%v, focus returned=%t", calls, h.Focused("Edit"))
+			}
+		})
+	}
+}

@@ -182,6 +182,7 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 	if index == 4 {
 		show = surface.AlertDialog
 	}
+	var formField ui.Element
 	body := func() {
 		switch index {
 		case 2:
@@ -227,8 +228,8 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 					Placeholder: liveText(dialogCopy, "Placeholder"),
 					Invalid:     func() bool { return errorText() != "" },
 				})
-				field.Disabled(d.Busy.Get)
-				field.OnSubmit(func() { d.submit(index) })
+				field.Disabled(d.Busy.Get).Ref(&formField)
+				field.OnSubmit(func() { d.submit(index, formField) })
 				return field.AutoFocus()
 			})
 		case 3:
@@ -319,14 +320,14 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 					return submitting()
 				}
 				return submit()
-			}, opts).Style(buttonLabelMinWidth(submit, submitting, opts)).OnClick(func() { d.submit(index) })
+			}, opts).Style(buttonLabelMinWidth(submit, submitting, opts)).OnClick(func() { d.submit(index, formField) })
 			return
 		}
 		labelKey, variant := "Continue", button.Primary
 		if index == 4 {
 			labelKey, variant = "Confirm", button.Danger
 		}
-		button.StyleButton(ui.Button(liveText(dialogCopy, labelKey)), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index) })
+		button.StyleButton(ui.Button(liveText(dialogCopy, labelKey)), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index, formField) })
 	}
 	ui.DynamicOn(d.width, func(w float32) {
 		opts := o
@@ -345,7 +346,7 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 	})
 }
 
-func (d *dialogDemo) submit(index int) {
+func (d *dialogDemo) submit(index int, field ui.Element) {
 	if !d.Open.Peek() || d.Child.Peek() || d.Busy.Peek() {
 		return
 	}
@@ -353,6 +354,7 @@ func (d *dialogDemo) submit(index int) {
 		value := d.Value.Peek()
 		if strings.TrimSpace(value) == "" {
 			d.Attempted.Set(true)
+			field.Focus()
 			return
 		}
 		d.Submitted.Set(value)

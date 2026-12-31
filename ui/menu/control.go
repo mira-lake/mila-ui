@@ -259,6 +259,7 @@ func renderSubmenuSearchBar(
 	c *ui.Context,
 	panel, opener, trigger ui.Element,
 	hover *menuHoverState,
+	drag *overlay.MenuDrag,
 	search *menucore.SubmenuSearchState,
 	querySig *ui.Signal[string],
 	autofocus bool,
@@ -281,11 +282,9 @@ func renderSubmenuSearchBar(
 	var searchIn *ui.TextInputElement
 
 	row := ui.Row().Style(
-		s.Width(s.Fill),
+		s.Margin(0, 6),
 		s.MinWidth(0),
 		s.NoShrink(true),
-		s.Position(s.Sticky),
-		s.Top(0),
 		s.Padding(8, 4, 6, 4),
 		s.Gap(4),
 		s.Align(s.Center),
@@ -303,6 +302,7 @@ func renderSubmenuSearchBar(
 				hadFocus = field.Valid() && ui.Untrack(field.FocusWithin)
 			})
 			hover.observePanel(field)
+			drag.ChildPanel(field)
 			// The attached field has its own input path outside the panel.
 			showMenuReturnFocus(c, field, opener, trigger)
 			hub.Wrap(func() {

@@ -983,3 +983,22 @@ func TestPreeditRejectedByEditor(t *testing.T) {
 		t.Error("rejected preedit swallowed escape")
 	}
 }
+
+func TestScrollBodyKeyAccumulatesBeforeFrame(t *testing.T) {
+	ui.TakeTurn(t)
+	scroll := ui.NewScrollState()
+	var body ui.Element
+	tt := ui.NewTester(func() {
+		body = ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll)
+		body.Children(func() { ui.Box().Style(s.Height(500), s.NoShrink(true)) })
+	}, 200, 180)
+	defer tt.Close()
+	tt.Frame()
+	for range 2 {
+		ScrollBodyKey(ui.KeyEvent{Key: ui.KeyDown}, body, scroll)
+	}
+	tt.Frame()
+	if got := scroll.Y(); got != 80 {
+		t.Fatalf("two Down keys scrolled %v, want 80", got)
+	}
+}

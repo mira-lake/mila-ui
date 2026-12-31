@@ -67,6 +67,7 @@ func (sn menuSnapshot) enabledKey(id string) string {
 }
 
 type triggerEntry struct {
+	drag       *overlay.MenuDrag
 	focusFirst bool
 	parts      *ui.MenuParts
 	openSig    *ui.Signal[bool]
@@ -190,11 +191,14 @@ func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	b.hoverSwitchGen++
 	if keyboard {
 		b.quietPointer.Set(true)
+	} else if previous := b.slots[b.snapMemo.Peek().enabledKey(b.activeOpenID.Peek())]; previous != nil && previous != entry {
+		entry.drag.TakeFrom(previous.drag)
 	}
 	b.keyboardReturn.Set("")
 	b.slots.closeExcept(targetKey)
 	entry.focusAndReveal()
 	if !ui.Untrack(entry.parts.Trigger.Focused) {
+		entry.drag.Cancel()
 		b.retireOpen()
 		return
 	}

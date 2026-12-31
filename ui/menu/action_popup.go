@@ -100,7 +100,7 @@ func (p *actionPopup) mount(m *ui.MenuParts, anchor *actionAnchor, dir ui.Reader
 		placement.panel = panel
 		root.rootPanel = panel
 		root.press.drag = anchor.drag
-		root.panel(m, panel, p.session.openActions, nil, pl.Side)
+		root.panel(m, panel, nil, p.session.openActions, nil, pl.Side)
 	}, pl)
 }
 
@@ -147,7 +147,7 @@ func (p *actionPopup) reasonWrapHeight(tok *theme.Tokens, viewportWidth float32,
 	return extra
 }
 
-func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
+func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, parent *kbRevealGuard, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
 	panel.Direction(o.dir.Peek())
 	readers.WatchInt(func() int { return int(o.dir.Get()) }, func(raw, _ int) {
 		if panel.Valid() {
@@ -158,7 +158,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	panel.MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 	p := o.popup
-	root := len(prefix) == 0
+	root := parent == nil
 	c := ui.Current()
 	viewport := c.Size()
 	var subDir ui.Reader[ui.Direction]
@@ -182,10 +182,12 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		h := menucore.ActionMenuMaxHeight(sz.Height, p.maxHeight)
 		clampedW, minW, maxH := menucore.ClampPopupBounds(sz.Width, sz.Height, w, h)
 		pad := s.Padding(6)
-		if root && (p.title() != "" || p.detail() != "") {
-			pad = s.Padding(0, 6, 6, 6)
+		overflow := s.Scroll
+		if root {
+			pad = menuPanelPadding(p.title() != "" || p.detail() != "")
+			overflow = s.Clip
 		}
-		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(s.Scroll), s.MaxHeight(maxH)}
+		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(overflow), s.MaxHeight(maxH)}
 		if clampedW > 0 {
 			attrs = append(attrs, s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
 		}
@@ -211,7 +213,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	if root {
 		o.anchor.escape.Panel(panel)
 		bindPropLabel(panel, p.label)
-		menuHeader(tokens, p.title, p.detail, p.headerIcon)
+		ui.Column().Style(s.Padding(0, 6), s.NoShrink(true)).Children(func() {
+			menuHeader(tokens, p.title, p.detail, p.headerIcon)
+		})
 	}
 	holdHub := &menuHoldPanelHub{}
 	panel.OnKey(func(ev ui.KeyEvent) bool { return holdHub.onKey(ev) })
@@ -222,12 +226,20 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		firstFocus = startMenuFocus(panel)
 	}
 	if !root {
-		o.press.drag.Panel(panel)
+		o.press.drag.ChildPanel(panel)
 	}
-	guard := attachKBRevealGuard(panel, m)
-	o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
+	guard := attachKBRevealGuard(panel, parent, m)
+	rows := func() {
+		o.rows(m, panel, guard, holdHub, tokens, actions, layout, prefix, firstFocus)
+		if root {
+			o.footer(m, guard, tokens, layout)
+		}
+	}
 	if root {
-		o.footer(m, guard, tokens, layout)
+		// Keep the scrollbar aligned with the inset rows.
+		menuRowsViewport().ScrollbarInsets(s.Pad(0, 6)).Children(rows)
+	} else {
+		rows()
 	}
 }
 

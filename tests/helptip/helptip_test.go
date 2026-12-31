@@ -896,6 +896,15 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 			t.Fatalf("expected Final Section initially below pinned footer viewport: final=%+v footer=%+v", finalBefore, footerBefore.Bounds)
 		}
 
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyPageDown)
+		tt.Advance(time.Second)
+		if after, ok := tt.Find("Final Section"); !ok || after.Y >= finalBefore.Y || !tt.Focused("Re-verify sync status") {
+			t.Errorf("keyboard did not scroll body from footer: %v -> %v", finalBefore, after)
+		}
+		tt.Key(0, ui.KeyHome)
+		tt.Advance(time.Second)
+
 		// Wheel-scroll the upper scrollable viewport until Final Section enters view.
 		scrollPt := ui.Point{X: dlg.Bounds.X + dlg.Bounds.W/2, Y: dlg.Bounds.Y + 40}
 		tt.Wheel(scrollPt, 0, 4000, false, 0)
@@ -1911,5 +1920,66 @@ func TestHelpTipDynamicHeaderAvoidsSectionRebuild(t *testing.T) {
 	}
 	if !tt.HasText("Stable custom body") {
 		t.Fatalf("sections missing after clearing header: %v", tt.Texts())
+	}
+}
+
+func TestHelpTipKeyboardScrollFromOutsideBody(t *testing.T) {
+	for _, kind := range []string{"plain", "tiny", "pinned", "link"} {
+		t.Run(kind, func(t *testing.T) {
+			outer := ui.NewScrollState()
+			height := float32(200)
+			if kind == "tiny" {
+				height = 86
+			}
+			var footer *helptip.Action
+			if kind != "plain" {
+				footer = &helptip.Action{Label: "Guide", URL: "https://example.com/guide"}
+			}
+			tt := newEnTester(t, func() {
+				ui.ScrollView().TrackScroll(outer).Style(s.Size(s.Fill)).Children(func() {
+					helptip.HelpTip(helptip.Options{Label: prop.Str("Details"), MaxHeight: height, Footer: footer,
+						Sections: []helptip.Section{{Body: func() {
+							ui.Box().Style(s.Height(450), s.NoShrink(true))
+							ui.Text("Last line")
+						}}},
+					})
+					ui.Box().Style(s.Height(900), s.NoShrink(true))
+				})
+			}, 640, 480)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(time.Second)
+			if !tt.Focused("Details") {
+				t.Fatal("trigger lost focus on open")
+			}
+			key := ui.KeyPageDown
+			if kind == "link" {
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Guide") {
+					t.Fatal("link not focused")
+				}
+				key = ui.KeySpace
+			}
+			before, ok := tt.Find("Last line")
+			if !ok {
+				t.Fatal("missing content")
+			}
+			tt.Key(0, key)
+			tt.Advance(time.Second)
+			if after, ok := tt.Find("Last line"); !ok || after.Y >= before.Y || outer.Y() != 0 {
+				t.Fatalf("last line %v -> %v, outer scroll %v", before, after, outer.Y())
+			}
+			if kind == "link" {
+				tt.Key(ui.Shift, ui.KeySpace)
+				tt.Advance(time.Second)
+				if after, _ := tt.Find("Last line"); after.Y != before.Y || len(tt.OpenedURLs()) != 0 {
+					t.Fatal("Space activated link or Shift+Space did not scroll back")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if !slices.Equal(tt.OpenedURLs(), []string{footer.URL}) {
+					t.Fatal("Enter did not open link")
+				}
+			}
+		})
 	}
 }

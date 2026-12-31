@@ -267,15 +267,19 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32, anchor
 // pre-paint rehover pass. The guard expires as soon as the frame paints so any
 // subsequent real pointer movement moves focus normally.
 type kbRevealGuard struct {
-	reveal   mount.FocusReveal
-	order    *ui.Signal[int]
-	panel    ui.Element
-	armed    bool
-	kbTarget ui.Element
+	reveal    mount.FocusReveal
+	order     *ui.Signal[int]
+	panel     ui.Element
+	parent    *kbRevealGuard
+	opener    ui.Element
+	frameSize ui.Size
+	armed     bool
+	kbTarget  ui.Element
 }
 
-func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
-	g := &kbRevealGuard{panel: panel, order: ui.NewSignal(0).OwnedWrite()}
+func attachKBRevealGuard(panel ui.Element, parent *kbRevealGuard, parts *ui.MenuParts) *kbRevealGuard {
+	size := ui.Current().Size()
+	g := &kbRevealGuard{panel: panel, parent: parent, opener: parts.Trigger, frameSize: size.Peek(), order: ui.NewSignal(0).OwnedWrite()}
 	if !panel.Valid() {
 		return g
 	}
@@ -286,8 +290,9 @@ func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
 			parts.Item().Disabled(true).Hidden(true).AccessHidden(true)
 		}
 	})
-	ui.AfterFrame(func() { g.armed = false; g.kbTarget = ui.Element{} })
+	ui.AfterFrame(func() { g.frameSize = size.Peek(); g.armed = false; g.kbTarget = ui.Element{} })
 	panel.OnPointerMove(func(_, _ float32) {
+		g.frameSize = size.Peek()
 		g.armed = false
 		g.kbTarget = ui.Element{}
 	})
@@ -309,6 +314,17 @@ func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
 		return false
 	})
 	return g
+}
+
+// Each submenu has a separate native focus tree. Only its openers can
+// regain pointer focus while the same branch remains open across a resize.
+func (g *kbRevealGuard) rehoveredOpener(size ui.Size) bool {
+	for ; g.parent != nil; g = g.parent {
+		if g.parent.frameSize != size && ui.Untrack(g.opener.Focused) && !ui.Untrack(g.opener.FocusVisible) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
@@ -346,6 +362,10 @@ func (g *kbRevealGuard) watchItem(item ui.Element, disabled ui.Reader[bool]) {
 			g.kbTarget = item
 			g.armed = false
 
+			return
+		}
+		if prev == 3 && cur == 0 && g.rehoveredOpener(c.Size().Peek()) && item.Valid() {
+			item.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 			return
 		}
 		if prev == 3 && cur == 0 && g.kbTarget == item {

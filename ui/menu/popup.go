@@ -273,6 +273,19 @@ func (f *initialMenuFocus) take() {
 	}
 }
 
+// The fixed header and scroll viewport each inset their contents so
+// wheel events reach the rows all the way to either edge of the panel.
+func menuPanelPadding(hasHeader bool) s.Attr {
+	if hasHeader {
+		return s.Padding(0, 0, 6, 0)
+	}
+	return s.Padding(6, 0)
+}
+
+func menuRowsViewport() ui.Element {
+	return ui.ScrollView().Style(s.Width(s.Fill), s.Padding(0, 6), s.MinHeight(0), s.Shrink(1))
+}
+
 func buildPopupInternal(
 	c *ui.Context,
 	m *ui.MenuParts,
@@ -450,14 +463,10 @@ func buildPopupInternal(
 				clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, width, maxH)
 				defMinW, defMaxW := menucore.StylePanelWidthLimits(sz.Width)
 
-				pad := s.Padding(6)
-				if cl.hasHeader {
-					pad = s.Padding(0, 6, 6, 6)
-				}
 				attrs := []s.Attr{
 					tok.FloatingStyle(),
-					pad,
-					s.Overflow(s.Scroll),
+					menuPanelPadding(cl.hasHeader),
+					s.Overflow(s.Clip),
 					s.MaxHeight(maxHClamped),
 				}
 				if clampedW > 0 {
@@ -493,31 +502,30 @@ func buildPopupInternal(
 			bindPropLabel(panel, o.Label)
 			hover.observePanel(panel)
 			press := entryPress{drag: nav.drag}
-			var rootGuard *kbRevealGuard
 
-			// Sticky header identity or title/detail header.
-			ui.Show(func() bool { return readHeaderID() != nil }, func() {
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.NoShrink(true),
-					s.Position(s.Sticky),
-					s.Top(0),
-					s.Padding(6, 0, 0, 0),
-					menuStickyHeaderStyle(panelTokens),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(10), s.Align(s.Center)).Children(func() {
-						menuIdentityContent(panelTokens, func() MenuIdentity {
-							if id := readHeaderID(); id != nil {
-								return *id
-							}
-							return MenuIdentity{}
-						}, 36, nil, func() s.Color { return panelTokens.Get().Surface.Overlay })
+			// Keep the header outside the viewport used to reveal focused rows.
+			ui.Column().Style(s.Padding(0, 6), s.NoShrink(true)).Children(func() {
+				ui.Show(func() bool { return readHeaderID() != nil }, func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.NoShrink(true),
+						s.Padding(6, 0, 0, 0),
+						menuStickyHeaderStyle(panelTokens),
+					).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(10), s.Align(s.Center)).Children(func() {
+							menuIdentityContent(panelTokens, func() MenuIdentity {
+								if id := readHeaderID(); id != nil {
+									return *id
+								}
+								return MenuIdentity{}
+							}, 36, nil, func() s.Color { return panelTokens.Get().Surface.Overlay })
+						})
+						menuSeparator()
 					})
-					menuSeparator()
+				}, func() {
+					menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 				})
-			}, func() {
-				menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 			})
 
 			var buildLevel func(
@@ -525,7 +533,7 @@ func buildPopupInternal(
 				levelPanel ui.Element,
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
-				root bool,
+				parent *kbRevealGuard,
 				readSearchPlaceholder func() string,
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
@@ -536,12 +544,17 @@ func buildPopupInternal(
 				levelPanel ui.Element,
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
-				root bool,
+				parent *kbRevealGuard,
 				readSearchPlaceholder func() string,
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
-				nav.drag.Panel(levelPanel)
+				root := parent == nil
+				if nav.drag.BoundTo(parts.Trigger) {
+					nav.drag.Panel(levelPanel)
+				} else {
+					nav.drag.ChildPanel(levelPanel)
+				}
 				if register != nil {
 					register(levelPanel)
 				}
@@ -574,7 +587,7 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
+						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, nav.drag, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
 							for _, group := range level.Peek().groups.order {
 								if focus := groupFocus[group]; focus != nil && focus() {
 									return
@@ -598,10 +611,7 @@ func buildPopupInternal(
 					initial = startMenuFocus(levelPanel)
 				}
 				showMenuReturnFocus(c, levelPanel, parts.Trigger, m.Trigger)
-				kbGuard := attachKBRevealGuard(levelPanel, parts)
-				if root {
-					rootGuard = kbGuard
-				}
+				kbGuard := attachKBRevealGuard(levelPanel, parent, parts)
 				level = readers.Memo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
@@ -624,239 +634,254 @@ func buildPopupInternal(
 					return snapshot
 				})
 
-				ui.Show(func() bool { return level.Get().noMatches }, func() {
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuNoMatches", nil)
-					}).Style(
-						s.Padding(8, 10),
-						paintutil.Caption(levelTokens),
-					)
-				})
-
-				readers.WatchChange(func() any { return level.Get() }, func() { kbGuard.reveal.Refresh() })
-				mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
-					group := func() menuGroupData { return level.Get().groups.data[gs] }
-					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
-					readHeader := func() groupHeaderSnap { return group().header }
-					ui.Watch(func() string { return readHeader().label }, func(lbl, _ string) {
-						if !groupBox.Valid() {
-							return
-						}
-						if lbl != "" {
-							groupBox.Role(ui.RoleGroup).Label(lbl)
-						} else {
-							groupBox.Role(ui.RoleNone).Label("")
-						}
+				menuRowsViewport().Children(func() {
+					ui.Show(func() bool { return level.Get().noMatches }, func() {
+						ui.Text(func() string {
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuNoMatches", nil)
+						}).Style(
+							s.Padding(8, 10),
+							paintutil.Caption(levelTokens),
+						)
 					})
 
-					groupBox.Children(func() {
-						ui.Show(func() bool { return group().separator }, menuSeparator)
-						renderMenuGroupHeader(parts, levelTokens, readHeader, func() {
-							env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
-						}, initial, &press, kbGuard)
-
-						focus := mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
-							data := func() menuItemData { return group().items.data[sl] }
-							isDisabled := ui.NewMemo(func() bool {
-								d := data()
-								hasChildren := len(d.entry.Children) > 0
-								hasWritableChk := readers.Writable(d.entry.Checked)
-								return menucore.EntryDisabled(d.entry.Disabled, hasChildren, hasWritableChk, o.OnAction != nil)
-							})
-
-							item, subParts := sl.item(parts, isDisabled)
-							initial.offer(item, isDisabled)
-							switch sl.kind {
-							case menucore.KindCheck:
-								item.Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
-									return readers.Flag(data().entry.Checked)
-								})
-							case menucore.KindRadio:
-								item.Role(ui.RoleMenuItemRadio).Checked(func() bool {
-									return readers.Flag(data().entry.Selected)
-								})
+					readers.WatchChange(func() any { return level.Get() }, func() { kbGuard.reveal.Refresh() })
+					mountRows(kbGuard, func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) ui.Element {
+						group := func() menuGroupData { return level.Get().groups.data[gs] }
+						groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
+						readHeader := func() groupHeaderSnap { return group().header }
+						ui.Watch(func() string { return readHeader().label }, func(lbl, _ string) {
+							if !groupBox.Valid() {
+								return
 							}
-							kbGuard.watchItem(item, isDisabled)
-							pressedSig := ui.NewSignal(false).OwnedWrite()
-
-							var subOpen *ui.Signal[bool]
-							var side *ui.Signal[ui.Side]
-							if subParts != nil {
-								subOpen = ui.NewSignal(false).OwnedWrite()
-								side = ui.NewSignal(ui.Side(0)).OwnedWrite()
+							if lbl != "" {
+								groupBox.Role(ui.RoleGroup).Label(lbl)
+							} else {
+								groupBox.Role(ui.RoleNone).Label("")
 							}
-							renderSnap := readers.MemoFunc(func() *entryRenderSnap {
-								snapshot := level.Get()
-								d := snapshot.groups.data[gs].items.data[sl]
-								return &entryRenderSnap{
-									entry:          d.entry,
-									subSide:        side,
-									submenu:        sl.kind == menucore.KindSubmenu,
-									leadingSlot:    snapshot.leadingSlot,
-									prefixWidth:    snapshot.prefixWidth,
-									searchCategory: d.searchCategory,
-									trailingMode:   o.TrailingIconMode,
-									disabled:       isDisabled.Get(),
+						})
+
+						groupBox.Children(func() {
+							ui.Show(func() bool { return group().separator }, menuSeparator)
+							renderMenuGroupHeader(parts, levelTokens, readHeader, func() {
+								env.dispatchGroupAction(gs.key, ui.Untrack(readHeader).actionLabel)
+							}, initial, &press, kbGuard)
+
+							focus := mountRows(kbGuard, func() []rowSlot { return group().items.order }, func(sl rowSlot) ui.Element {
+								data := func() menuItemData { return group().items.data[sl] }
+								isDisabled := ui.NewMemo(func() bool {
+									d := data()
+									hasChildren := len(d.entry.Children) > 0
+									hasWritableChk := readers.Writable(d.entry.Checked)
+									return menucore.EntryDisabled(d.entry.Disabled, hasChildren, hasWritableChk, o.OnAction != nil)
+								})
+
+								item, subParts := sl.item(parts, isDisabled)
+								initial.offer(item, isDisabled)
+								switch sl.kind {
+								case menucore.KindCheck:
+									item.Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
+										return readers.Flag(data().entry.Checked)
+									})
+								case menucore.KindRadio:
+									item.Role(ui.RoleMenuItemRadio).Checked(func() bool {
+										return readers.Flag(data().entry.Selected)
+									})
 								}
-							}, nil)
+								kbGuard.watchItem(item, isDisabled)
+								pressedSig := ui.NewSignal(false).OwnedWrite()
 
-							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
-							if subParts != nil || !root && sl.kind == menucore.KindAction {
-								item.FocusRing(true)
-								readers.WatchFunc(func() theme.FocusTokens { return levelTokens.Get().Focus }, func(focus, _ theme.FocusTokens) {
-									item.FocusRingColor(focus.Ring).FocusRingOffset(-max(focus.Width, theme.BorderWidthStrong))
-								}, func(a, b theme.FocusTokens) bool { return a == b })
-							}
-
-							click := func() {}
-							if subParts != nil {
-								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
-								mountSubmenu(subParts, levelPanel, restoreParent, isDisabled, subOpen, placement, func(subPanel ui.Element, restore func()) {
-									// Resolve live child groups from root by identity and CURRENT
-									// indices at every level so parent reorders never route to siblings.
-									initD := readers.UntrackValue(data)
-									nextPrefix := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], initD.path.Root)
-									subStyleEnv := &popupLevelEnv{
-										rootReadGroups: readGroups,
-										rootLiveGroups: liveGroups,
-										rootSource:     rootSource,
-										prefixSteps:    nextPrefix,
+								var subOpen *ui.Signal[bool]
+								var side *ui.Signal[ui.Side]
+								if subParts != nil {
+									subOpen = ui.NewSignal(false).OwnedWrite()
+									side = ui.NewSignal(ui.Side(0)).OwnedWrite()
+								}
+								renderSnap := readers.MemoFunc(func() *entryRenderSnap {
+									snapshot := level.Get()
+									d := snapshot.groups.data[gs].items.data[sl]
+									return &entryRenderSnap{
+										entry:          d.entry,
+										subSide:        side,
+										submenu:        sl.kind == menucore.KindSubmenu,
+										leadingSlot:    snapshot.leadingSlot,
+										prefixWidth:    snapshot.prefixWidth,
+										searchCategory: d.searchCategory,
+										trailingMode:   o.TrailingIconMode,
+										disabled:       isDisabled.Get(),
 									}
-									if rootSource != nil && initD.entry.ID == "" {
-										if _, _, ok := subStyleEnv.resolveLiveLevel(false); !ok {
-											c.Post(func() {
-												if subPanel.Valid() {
-													subParts.Close()
+								}, nil)
+
+								menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, subOpen, reduced, nil)
+								if subParts != nil || !root && sl.kind == menucore.KindAction {
+									item.FocusRing(true)
+									readers.WatchFunc(func() theme.FocusTokens { return levelTokens.Get().Focus }, func(focus, _ theme.FocusTokens) {
+										item.FocusRingColor(focus.Ring).FocusRingOffset(-max(focus.Width, theme.BorderWidthStrong))
+									}, func(a, b theme.FocusTokens) bool { return a == b })
+								}
+
+								click := func() {}
+								if subParts != nil {
+									placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
+									mountSubmenu(subParts, levelPanel, restoreParent, isDisabled, subOpen, placement, func(subPanel ui.Element, restore func()) {
+										// Resolve live child groups from root by identity and CURRENT
+										// indices at every level so parent reorders never route to siblings.
+										initD := readers.UntrackValue(data)
+										nextPrefix := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], initD.path.Root)
+										subStyleEnv := &popupLevelEnv{
+											rootReadGroups: readGroups,
+											rootLiveGroups: liveGroups,
+											rootSource:     rootSource,
+											prefixSteps:    nextPrefix,
+										}
+										if rootSource != nil && initD.entry.ID == "" {
+											if _, _, ok := subStyleEnv.resolveLiveLevel(false); !ok {
+												c.Post(func() {
+													if subPanel.Valid() {
+														subParts.Close()
+													}
+												})
+												return
+											}
+										}
+										subPanel.Direction(dirReader.Peek())
+										readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
+											if subPanel.Valid() {
+												subPanel.Direction(ui.Direction(raw))
+											}
+										})
+
+										subTokens := paintutil.ObserveTheme(subPanel)
+										subClampDX := attachSideClamp(c, subPanel, 12, item, dirReader, 2)
+										subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
+
+										trackSubmenuSide(item, subPanel, side)
+										subGroupsFn := func() []MenuGroup {
+											gs, _, ok := subStyleEnv.resolveLiveLevel(true)
+											if !ok {
+												return nil
+											}
+											return gs
+										}
+
+										subPanel.MaterialFunc(func() ui.Material {
+											return subTokens.Get().FloatingMaterial()
+										})
+										var panelWidth, commandPrefix float32
+										metrics := readers.VersionMemo(func() bool {
+											tok := subTokens.Get()
+											sz := sizeReader.Get()
+											sgs := subGroupsFn()
+											sp := subPlaceholderFn()
+											var requested, minFloor, pw float32
+											if isControlSubmenu(sgs, sp) {
+												pw = menuPrefixWidth(measure, tok, sgs)
+												capW := menucore.PanelWidthWithFloor(sz.Width, 1e6, 0, true)
+												requested = menuControlSubmenuWidth(measure, tok, sgs, pw, sp, capW, o.TrailingIconMode)
+											} else {
+												requested = o.Width
+												if requested > 0 {
+													pw = menuPrefixWidth(measure, tok, sgs)
+												} else {
+													var cmdW float32
+													pw, cmdW = menuCommandLayout(measure, tok, sgs, o.TrailingIconMode)
+													requested = max(float32(280), cmdW)
 												}
-											})
+												minFloor = menucore.CommandMinPanelWidth(pw, menuHasLeadingSlot(sgs))
+											}
+											w := menucore.PanelWidthWithFloor(sz.Width, requested, minFloor, true)
+											changed := panelWidth != w || commandPrefix != pw
+											panelWidth, commandPrefix = w, pw
+											return changed
+										})
+										subPanel.Style(s.Dynamic(func() s.Attr {
+											tok := subTokens.Get()
+											sz := sizeReader.Get()
+											sp := subPlaceholderFn()
+											reqH := o.MaxHeight
+											metrics.Get()
+											w := panelWidth
+											clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, w, reqH)
+											attrs := []s.Attr{
+												tok.FloatingStyle(),
+												menuPanelPadding(sp != ""),
+												s.Overflow(s.Clip),
+												s.MaxHeight(maxHClamped),
+											}
+											if clampedW > 0 {
+												attrs = append(attrs, s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
+											}
+											dx := subClampDX.Get()
+											if dx == 0 && clampedW > 0 && item.Valid() {
+												side := ui.SideRight
+												if dirReader.Get() == ui.RightToLeft {
+													side = ui.SideLeft
+												}
+												dx = overlay.SideClampShift(sz.Width, 12, 2, clampedW, item.Bounds(), side)
+											}
+											if dx != 0 {
+												attrs = append(attrs, s.X(dx))
+											}
+											return s.Of(attrs...)
+										}))
+
+										hover.observePanel(subPanel)
+										buildLevel(
+											subParts, subPanel, restore, subTokens,
+											kbGuard, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
+										)
+									})
+								} else {
+									click = func() {
+										if env.anchorAvail != nil && !env.anchorAvail() {
+											if env.onAnchorRetired != nil {
+												env.onAnchorRetired()
+											}
 											return
 										}
+										d := readers.UntrackValue(data)
+										env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 									}
-									subPanel.Direction(dirReader.Peek())
-									readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
-										if subPanel.Valid() {
-											subPanel.Direction(ui.Direction(raw))
-										}
-									})
-
-									subTokens := paintutil.ObserveTheme(subPanel)
-									subClampDX := attachSideClamp(c, subPanel, 12, item, dirReader, 2)
-									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
-
-									trackSubmenuSide(item, subPanel, side)
-									subGroupsFn := func() []MenuGroup {
-										gs, _, ok := subStyleEnv.resolveLiveLevel(true)
-										if !ok {
-											return nil
-										}
-										return gs
-									}
-
-									subPanel.MaterialFunc(func() ui.Material {
-										return subTokens.Get().FloatingMaterial()
-									})
-									var panelWidth, commandPrefix float32
-									metrics := readers.VersionMemo(func() bool {
-										tok := subTokens.Get()
-										sz := sizeReader.Get()
-										sgs := subGroupsFn()
-										sp := subPlaceholderFn()
-										var requested, minFloor, pw float32
-										if isControlSubmenu(sgs, sp) {
-											pw = menuPrefixWidth(measure, tok, sgs)
-											capW := menucore.PanelWidthWithFloor(sz.Width, 1e6, 0, true)
-											requested = menuControlSubmenuWidth(measure, tok, sgs, pw, sp, capW, o.TrailingIconMode)
-										} else {
-											requested = o.Width
-											if requested > 0 {
-												pw = menuPrefixWidth(measure, tok, sgs)
-											} else {
-												var cmdW float32
-												pw, cmdW = menuCommandLayout(measure, tok, sgs, o.TrailingIconMode)
-												requested = max(float32(280), cmdW)
-											}
-											minFloor = menucore.CommandMinPanelWidth(pw, menuHasLeadingSlot(sgs))
-										}
-										w := menucore.PanelWidthWithFloor(sz.Width, requested, minFloor, true)
-										changed := panelWidth != w || commandPrefix != pw
-										panelWidth, commandPrefix = w, pw
-										return changed
-									})
-									subPanel.Style(s.Dynamic(func() s.Attr {
-										tok := subTokens.Get()
-										sz := sizeReader.Get()
-										sp := subPlaceholderFn()
-										reqH := o.MaxHeight
-										metrics.Get()
-										w := panelWidth
-										clampedW, minW, maxHClamped := menucore.ClampPopupBounds(sz.Width, sz.Height, w, reqH)
-										pad := s.Padding(6)
-										if sp != "" {
-											pad = s.Padding(0, 6, 6, 6)
-										}
-										attrs := []s.Attr{
-											tok.FloatingStyle(),
-											pad,
-											s.Overflow(s.Scroll),
-											s.MaxHeight(maxHClamped),
-										}
-										if clampedW > 0 {
-											attrs = append(attrs, s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
-										}
-										dx := subClampDX.Get()
-										if dx == 0 && clampedW > 0 && item.Valid() {
-											side := ui.SideRight
-											if dirReader.Get() == ui.RightToLeft {
-												side = ui.SideLeft
-											}
-											dx = overlay.SideClampShift(sz.Width, 12, 2, clampedW, item.Bounds(), side)
-										}
-										if dx != 0 {
-											attrs = append(attrs, s.X(dx))
-										}
-										return s.Of(attrs...)
-									}))
-
-									hover.observePanel(subPanel)
-									buildLevel(
-										subParts, subPanel, restore, subTokens,
-										false, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
-									)
-								})
-							} else {
-								click = func() {
-									if env.anchorAvail != nil && !env.anchorAvail() {
-										if env.onAnchorRetired != nil {
-											env.onAnchorRetired()
-										}
-										return
-									}
-									d := readers.UntrackValue(data)
-									env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 								}
+								if subParts == nil {
+									nav.drag.OnPeerRelease(item, func() {
+										if isDisabled.Peek() {
+											return
+										}
+										if !sl.keepOpen {
+											if !ui.Untrack(panel.FocusWithin) {
+												panel.Focus(ui.FocusOptions{PreventScroll: true})
+											}
+											m.Close()
+										}
+										click()
+									})
+								}
+								press.bind(item, pressedSig, isDisabled, click)
+								if env.rootSource != nil && sl.kind == menucore.KindCheck {
+									press.watchTarget(pressedSig, func() any { return data().entry.Checked })
+								} else if !root && sl.kind == menucore.KindAction && slot.ReadTarget != nil {
+									press.watchTarget(pressedSig, func() any { return slot.ReadTarget(data().entry.ID) })
+								}
+								return item
+							})
+							if !root {
+								groupFocus[gs] = focus
+								ui.OnCleanup(func() { delete(groupFocus, gs) })
 							}
-							press.bind(item, pressedSig, isDisabled, click)
-							if env.rootSource != nil && sl.kind == menucore.KindCheck {
-								press.watchTarget(pressedSig, func() any { return data().entry.Checked })
-							} else if !root && sl.kind == menucore.KindAction && slot.ReadTarget != nil {
-								press.watchTarget(pressedSig, func() any { return slot.ReadTarget(data().entry.ID) })
-							}
-							return item
 						})
-						if !root {
-							groupFocus[gs] = focus
-							ui.OnCleanup(func() { delete(groupFocus, gs) })
-						}
+						return ui.Element{}
 					})
-					return ui.Element{}
+					if root {
+						menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, kbGuard)
+					}
 				})
 			}
 
 			buildLevel(
 				m, panel, func() { restorePanelFocus(c, panel) }, panelTokens,
-				true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
+				nil, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
 			)
-			menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, rootGuard)
+
 			if nav.navigate != nil {
 				nav.navigate(panel, false)
 			}
@@ -927,65 +952,6 @@ func menuHasChildren(groups []MenuGroup) bool {
 
 func menuStickySurface(tok *theme.Tokens) s.Color {
 	return tok.RestingSurface(tok.Surface.Overlay)
-}
-
-func menuHeader(
-	tokens ui.Reader[*theme.Tokens],
-	readTitle func() string,
-	readDetail func() string,
-	readIcon func() *ui.SVG,
-) {
-	iconMemo := memoIcon(readIcon)
-	ui.Show(func() bool {
-		return readTitle() != "" || readDetail() != ""
-	}, func() {
-		ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.NoShrink(true),
-			s.Position(s.Sticky),
-			s.Top(0),
-			s.Padding(6, 0, 0, 0),
-			menuStickyHeaderStyle(tokens),
-		).Children(func() {
-			ui.Row().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Padding(8, 10),
-				s.Align(s.Center),
-				s.Gap(menucore.ItemGap),
-			).Children(func() {
-				ui.Show(func() bool { return iconMemo.Get() != nil }, func() {
-					ui.Dynamic(func() {
-						svg := iconMemo.Get()
-						if svg == nil {
-							return
-						}
-						ui.Icon(svg).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
-					})
-				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					ui.Show(func() bool { return readTitle() != "" }, func() {
-						// Keep both ends of the target name, including file extensions.
-						ui.Text(readTitle).TruncateMiddle().Style(
-							s.FontWeight(s.Semibold),
-							s.SingleLine(true),
-							s.MinWidth(0),
-							paintutil.BodySize(tokens),
-						)
-					})
-					hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
-					ui.Show(hasDetail, func() {
-						ui.Text(readDetail).Style(
-							s.LineHeight(1.5),
-							paintutil.Caption(tokens),
-						)
-					})
-				})
-			})
-			menuSeparator()
-		})
-	})
 }
 
 func menuSeparator() {

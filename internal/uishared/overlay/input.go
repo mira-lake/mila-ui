@@ -486,3 +486,38 @@ func TakePreeditSubmit(pending *bool) bool {
 func SearchRow(height, gap float32) ui.Element {
 	return ui.Row().Style(s.Height(height), s.Gap(gap), s.Align(s.Center))
 }
+
+// ScrollBodyKey routes vertical navigation from a focused trigger or footer
+// outside the scrolling body. Keep the outer page still at both ends.
+func ScrollBodyKey(k ui.KeyEvent, body ui.Element, scroll *ui.ScrollState) bool {
+	if k.Mods != 0 || !body.Valid() || scroll == nil || scroll.MaxY() <= 0 {
+		return false
+	}
+	const line = 40
+	x, y, pending := scroll.Target()
+	if !pending {
+		x, y = scroll.X(), scroll.Y()
+	}
+	switch k.Key {
+	case ui.KeyUp:
+		y -= line
+	case ui.KeyDown:
+		y += line
+	case ui.KeyPageUp, ui.KeyPageDown:
+		h := body.Bounds().H
+		page := max(h-line, h/2)
+		if k.Key == ui.KeyPageUp {
+			y -= page
+		} else {
+			y += page
+		}
+	case ui.KeyHome:
+		y = 0
+	case ui.KeyEnd:
+		y = scroll.MaxY()
+	default:
+		return false
+	}
+	scroll.ScrollTo(x, max(0, min(y, scroll.MaxY())))
+	return true
+}

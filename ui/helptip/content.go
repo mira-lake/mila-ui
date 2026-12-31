@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -241,7 +242,16 @@ func renderCardBody(
 			}),
 		).DimDisabled(false)
 		col.Children(func() {
-			ui.ScrollView().Style(
+			scroll := ui.NewScrollState()
+			body := ui.ScrollView().TrackScroll(scroll)
+			whole := hooks.scrollKey
+			hooks.scrollKey = func(k ui.KeyEvent) bool {
+				if pinned.Peek() {
+					return overlay.ScrollBodyKey(k, body, scroll)
+				}
+				return whole(k)
+			}
+			body.Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
@@ -280,6 +290,15 @@ func renderCardBody(
 					renderHairlineDivider(tokens)
 				})
 				renderFooter()
+				hooks.footer.OnKey(func(k ui.KeyEvent) bool {
+					if hooks.link && k.Key == ui.KeySpace && k.Mods&^ui.Shift == 0 {
+						k.Key = ui.KeyPageDown
+						if k.Mods == ui.Shift {
+							k.Key, k.Mods = ui.KeyPageUp, 0
+						}
+					}
+					return hooks.scrollKey(k)
+				})
 			})
 		})
 	})

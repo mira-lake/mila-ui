@@ -562,3 +562,81 @@ func TestUnmountReleasesScopeAndDoesNotLeaveWarmOrPending(t *testing.T) {
 		t.Fatal("unmounting idle open preview left text mounted")
 	}
 }
+
+func TestKeyboardScrollPreview(t *testing.T) {
+	outer := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(outer).Children(func() {
+			hovercard.HoverCard(ui.Button("Log"), hovercard.Options{MaxHeight: 140}, func() {
+				ui.Box().Style(s.Height(170), s.NoShrink(true))
+				ui.Text("Last line")
+			})
+			ui.Box().Style(s.Height(800), s.NoShrink(true))
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	before := h.MustFind("Last line")
+	h.Key(0, ui.KeyPageDown)
+	h.SettleFrames(2)
+	if after, ok := h.Find("Last line"); !ok || after.Y >= before.Y || outer.Y() != 0 || !h.Focused("Log") {
+		t.Fatalf("page down: last line %v -> %v, outer scroll %v", before, after, outer.Y())
+	}
+}
+
+func TestPreviewLeavesNavigationToAnchor(t *testing.T) {
+	for _, kind := range []string{"list", "toolbar", "row", "readonly"} {
+		t.Run(kind, func(t *testing.T) {
+			var handled bool
+			h := testkit.New(t, func() {
+				group := ui.Column().FocusGroup(ui.Vertical)
+				if kind == "toolbar" {
+					group.FocusGroup(ui.Horizontal)
+				}
+				group.Children(func() {
+					var anchor ui.Element
+					if kind == "readonly" {
+						anchor = ui.TextInput(ui.NewSignal("Document")).ReadOnly(true).Element
+					} else {
+						anchor = ui.Button("Log")
+					}
+					if kind == "row" {
+						anchor.OnKey(func(k ui.KeyEvent) bool {
+							handled = k.Key == ui.KeyPageDown
+							return handled
+						})
+					}
+					hovercard.HoverCard(anchor, hovercard.Options{MaxHeight: 140}, func() {
+						ui.Box().Style(s.Height(300), s.NoShrink(true))
+						ui.Text("Last line")
+					})
+					ui.Button("Next")
+				})
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+			h.Key(0, ui.KeyTab)
+			h.SettleFrames(2)
+			before := h.MustFind("Last line")
+			switch kind {
+			case "readonly":
+				h.Key(0, ui.KeyEnd)
+				if after := h.MustFind("Last line"); after.Y != before.Y {
+					t.Fatal("End scrolled the preview in a read-only field")
+				}
+			case "row":
+				h.Key(0, ui.KeyPageDown)
+				if !handled {
+					t.Fatal("row did not receive PageDown")
+				}
+			default:
+				key := ui.KeyDown
+				if kind == "toolbar" {
+					key = ui.KeyEnd
+				}
+				h.Key(0, key)
+				if !h.Focused("Next") {
+					t.Fatal("focus group navigation blocked")
+				}
+			}
+		})
+	}
+}
