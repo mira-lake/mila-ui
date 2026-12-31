@@ -421,3 +421,83 @@ func TestSlashWheelSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestSlashOpensUnderStationaryPointer(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown("")
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 650)
+	focus(t, tt, "Draft")
+	tt.Type("/")
+	settleFrames(tt, 8)
+	point := access(t, tt, "Code block").Bounds.Center()
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyBackspace)
+	settleFrames(tt, 8)
+	tt.MoveTo(point)
+	tt.Type("/")
+	settleFrames(tt, 8)
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("x")
+	if got := s.Markdown(); got != "# x" {
+		t.Fatalf("default command produced %q", got)
+	}
+}
+
+func TestReadOnlyKeepsReadingPosition(t *testing.T) {
+	var s markdowneditor.State
+	s.SetMarkdown(strings.Repeat("line\n\n", 40))
+	placeholder := ui.NewSignal("empty")
+	readOnly := ui.NewSignal(false)
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: readOnly.Get, Placeholder: placeholder.Get}, 940, 500)
+	tt.Scroll(access(t, tt, "Draft").Bounds.Center(), 0, 350)
+	settleFrames(tt, 8)
+	doc := s.Document()
+	first := doc.VisibleParagraphs()[0].Index
+	if first < 3 {
+		t.Fatal("did not scroll")
+	}
+	readOnly.Set(true)
+	settleFrames(tt, 8)
+	if got := doc.VisibleParagraphs()[0].Index; got < first-1 || got > first+1 {
+		t.Fatalf("first paragraph changed from %d to %d", first, got)
+	}
+	placeholder.Set("new placeholder")
+	settleFrames(tt, 8)
+	if got := doc.VisibleParagraphs()[0].Index; got < first-1 || got > first+1 {
+		t.Fatalf("placeholder change scrolled from %d to %d", first, got)
+	}
+}
+
+func TestStationaryPointerKeepsSlashKeyboardChoice(t *testing.T) {
+	for _, filter := range []bool{false, true} {
+		var s markdowneditor.State
+		s.SetMarkdown("")
+		tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft")}, 940, 650)
+		focus(t, tt, "Draft")
+		tt.Type("/")
+		settleFrames(tt, 8)
+		want := "# x"
+		if filter {
+			tt.MoveTo(access(t, tt, "Heading 3").Bounds.Center())
+			tt.Frame()
+			tt.Type("list")
+			want = "- x"
+		} else {
+			point := access(t, tt, "Code block").Bounds.Center()
+			tt.Key(0, ui.KeyEscape)
+			tt.Key(0, ui.KeyBackspace)
+			settleFrames(tt, 8)
+			tt.MoveTo(point)
+			tt.Type("/")
+			settleFrames(tt, 8)
+			tt.HoldModifiers(ui.Shift)
+			tt.HoldModifiers(0)
+		}
+		settleFrames(tt, 8)
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("x")
+		if got := s.Markdown(); got != want {
+			t.Errorf("filter %v: got %q, want %q", filter, got, want)
+		}
+	}
+}

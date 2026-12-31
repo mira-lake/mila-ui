@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -114,6 +115,47 @@ func (t *readerGeometryTracker) registerHeading(d *parser.Document, i int) {
 	})
 }
 
+// Native inline links share their paragraph's focus. Leaving it on the
+// source after a jump would let Tab activate another link off screen.
+// Match the native top-level anchors in document order, including repeated
+// titles. Custom and nested targets still use native anchor resolution.
+func (m *readerBodyMount) followHeading(dest string) bool {
+	st := m.d.st
+	v := st.viewSignal().Peek()
+	o := &st.outline
+	if v == nil || !o.viewportEl.Valid() || len(o.markers) == 0 {
+		return false
+	}
+	name := strings.ToLower(strings.TrimPrefix(dest, "#"))
+	heads := v.Headings()
+	index := -1
+	for i, h := range heads {
+		if h.Anchor == name {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return false
+	}
+	var targets []headingMarker
+	for _, marker := range o.markers {
+		if marker.el.Valid() && marker.blockIdx < marker.doc.Len() && marker.doc.Block(marker.blockIdx).Parent == 0 {
+			targets = append(targets, marker)
+		}
+	}
+	if len(targets) != len(heads) {
+		return false
+	}
+	sort.Slice(targets, func(i, j int) bool { return targets[i].blockIdx < targets[j].blockIdx })
+	el := targets[index].el
+	st.stopHeadingJump()
+	st.clearPendingAnchor()
+	readerFocusTarget(el).Focus(ui.FocusOptions{PreventScroll: true})
+	el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true})
+	return true
+}
+
 func (o *outlineState) snapshotHeadings(root ui.Rect) []Heading {
 	var notesDoc *parser.Document
 	var numbers map[string]int
@@ -197,7 +239,7 @@ func (st *State) syncOutlineCommitted() {
 
 func (st *State) scheduleOutlineSync(c *ui.Context) {
 	o := &st.outline
-	if c == nil || o.dirtyPost {
+	if c == nil || !o.tracking || o.dirtyPost {
 		return
 	}
 	o.postGen++

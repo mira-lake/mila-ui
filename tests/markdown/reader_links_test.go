@@ -123,3 +123,25 @@ func TestReaderVisitedLink(t *testing.T) {
 		t.Fatalf("OnLink=%d opened=%q", calls, got)
 	}
 }
+
+func TestReaderTabAfterAnchorJump(t *testing.T) {
+	var st markdown.State
+	st.Native.OnLink = func(dest string) bool { return dest != "#end" }
+	src := "[Jump](#end) · [Guide](guide)\n\n" + strings.Repeat("body\n\n", 24) + "## End\n\n[Next](next)"
+	h := testkit.New(t, func() {
+		markdown.Reader(&st, src, markdown.ReaderOptions{Height: 180})
+	}, testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	r := h.MustAccessByRole(ui.RoleLink, "Jump").Bounds
+	h.ClickAt(ui.Point{X: r.X + 4, Y: r.Center().Y})
+	h.SettleFrames(3)
+	if st.Scroll().Y() < 200 {
+		t.Fatal("jump did not scroll")
+	}
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(4)
+	link := h.MustAccessByRole(ui.RoleLink, "Next")
+	if !link.Focused || link.Offscreen {
+		t.Fatalf("focused link %v at scroll %v", link.Bounds, st.Scroll().Y())
+	}
+}

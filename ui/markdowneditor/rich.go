@@ -95,6 +95,7 @@ func (v *view) readRichConfig() richConfig {
 
 func (v *view) richCanvas() {
 	config := ui.NewSignal[any](nil).OwnedWrite()
+	var first int
 	readers.WatchAny(func() any {
 		v.revisionSignal().Get()
 		return v.readRichConfig()
@@ -104,9 +105,21 @@ func (v *view) richCanvas() {
 		if next.doc == prev.doc && !next.readOnly && v.richComposition().Peek() && v.input.Valid() {
 			v.commitBeforeRebuild(next.doc)
 		}
+		first = 0
+		if next.doc == prev.doc {
+			if rows := next.doc.VisibleParagraphs(); len(rows) != 0 {
+				first = rows[0].Index
+			}
+		}
 		config.Set(raw)
 	})
-	mount.KeyedAny(config.Get, func(raw any) { v.mountRich(raw.(richConfig)) })
+	mount.KeyedAny(config.Get, func(raw any) {
+		cfg := raw.(richConfig)
+		v.mountRich(cfg)
+		if first > 0 {
+			cfg.doc.ScrollToParagraph(first, s.Start)
+		}
+	})
 }
 
 // Only the native client knows the actual replacement range. Blur it

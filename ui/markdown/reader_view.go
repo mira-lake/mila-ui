@@ -127,6 +127,9 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 
 	view := m.view
 	m.watchTableFit(root)
+	if view.flow != nil || !m.d.st.Native.ShareSelection {
+		m.followSelection(root)
+	}
 	drag := mount.SelectionDrag()
 	var dragging bool
 	ui.Watch(func() bool {
@@ -180,6 +183,14 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
+			view.touch = ev.Pointer == ui.PointerTouch
+		}
+		view.extending = false
+		if ev.Kind == ui.InputKeyDown && ev.Mods&ui.Shift != 0 {
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+				view.extending = true
+			}
 		}
 		if !tasks {
 			return
@@ -256,6 +267,9 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func(bo
 			}
 		}
 		if local && st.viewSignal().Peek() != nil {
+			if st.Native.AnchorBlock == nil && m.followHeading(dest) {
+				return true
+			}
 			st.ScrollToAnchor(dest)
 			return true
 		}
@@ -374,7 +388,9 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	readFocusRail := m.readFocusRail
 
 	canTrackRail := m.d.retained || o.FocusRail
-	needBlock := canTrackRail || o.TrackHeadings || o.Find
+	trackTargets := !m.d.inline && m.d.boundedH > 0
+	m.mountedTables = m.trackTables()
+	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || m.mountedTables
 	if !needBlock {
 		return
 	}
@@ -406,8 +422,16 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 				}
 			})
 		}
-		if !handled && o.TrackHeadings {
+		if !handled && (o.TrackHeadings || trackTargets && doc.Block(i).Parent == 0) {
 			tracker.registerHeading(doc, i)
+		}
+		if !handled && m.mountedTables && doc.Block(i).Kind == parser.Table {
+			if m.view.tables == nil {
+				m.view.tables = make(map[ui.Element]struct{})
+			}
+			table := readerCanvas()
+			m.view.tables[table] = struct{}{}
+			ui.OnCleanup(func() { delete(m.view.tables, table) })
 		}
 		if !handled && o.Find {
 			b := doc.Block(i)
@@ -506,13 +530,11 @@ func (m *readerBodyMount) buildDefaultCodeFence(viewOpts *nativemd.Options, b *n
 		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
-			if m.view.flow == nil {
-				if m.view.codeBodies == nil {
-					m.view.codeBodies = make(map[ui.Element]struct{})
-				}
-				m.view.codeBodies[bodyEl] = struct{}{}
-				ui.OnCleanup(func() { delete(m.view.codeBodies, bodyEl) })
+			if m.view.codeBodies == nil {
+				m.view.codeBodies = make(map[ui.Element]struct{})
 			}
+			m.view.codeBodies[bodyEl] = struct{}{}
+			ui.OnCleanup(func() { delete(m.view.codeBodies, bodyEl) })
 			if m.gate.alive && m.d.o.Find {
 				st.find.registerCodeBody(b.SourceLine, bodyEl)
 			}

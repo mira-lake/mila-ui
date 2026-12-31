@@ -194,6 +194,10 @@ func (st *State) resolvePresentation(
 		}
 	}
 
+	// Native task markers use a fixed white check, even on a light accent.
+	if !key.custom.Checkbox.IsSet() && theme.ContrastRatio(theme.SymbolContrastInks()[0], face.Accent) < theme.ContrastNonText {
+		th.Checkbox = tok.Text.Faint
+	}
 	if !key.custom.Link.IsSet() {
 		th.Link = key.link
 		th.LinkUnderline = th.LinkUnderline || key.underline.IsSet()

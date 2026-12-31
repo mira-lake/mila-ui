@@ -222,3 +222,99 @@ func TestKeyboardRevealKeepsFocusVisible(t *testing.T) {
 		t.Fatalf("focused=%v offscreen=%v OnLocate=%d", q.Focused, q.Offscreen, located)
 	}
 }
+
+func TestLocateSourceShowsHeadingAboveMarker(t *testing.T) {
+	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{
+		{ID: "title", Heading: 1, Spans: []ui.Span{{Text: "Article title"}}},
+		{ID: "body", Spans: []ui.Span{{Text: strings.Repeat("body ", 400)}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("title", 0, 5), "comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scroll ui.Element
+	h := testkit.New(t, func() {
+		scroll = ui.ScrollView().Style(s.Size(460, 160)).Children(func() {
+			annotation.Reader(&st, d, annotation.ReaderOptions{})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 500)
+	h.SettleFrames(2)
+	st.LocateSource(note.ID)
+	h.SettleFrames(4)
+	title := h.MustFind("Article title")
+	marker := h.MustAccessByRole(ui.RoleButton, "Open annotation 1")
+	if title.Y < scroll.Bounds().Y || marker.Offscreen || !marker.Focused {
+		t.Fatalf("title %v, marker %v, focused %v in %v", title, marker.Bounds, marker.Focused, scroll.Bounds())
+	}
+}
+
+func TestReviewExpandShowsDone(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("first", 0, 4), "comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scroll ui.Element
+	h := testkit.New(t, func() {
+		scroll = ui.ScrollView().Style(s.Size(460, 260)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				ui.Box().Style(s.Height(400))
+				annotation.Review(&st, d, annotation.ReviewOptions{})
+			})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	st.LocateNote(note.ID)
+	h.SettleFrames(3)
+	h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Annotation 1").Bounds.Center())
+	h.SettleFrames(4)
+	done := h.MustAccessByRole(ui.RoleButton, "Done")
+	if done.Bounds.Y+done.Bounds.H > scroll.Bounds().Y+scroll.Bounds().H {
+		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
+	}
+}
+
+func TestReviewEditShowsDoneBelowExpandedQuote(t *testing.T) {
+	text := strings.Repeat("sample ", 100)
+	d, err := annotation.NewDocument("doc", "r", []annotation.Paragraph{{ID: "p", Spans: []ui.Span{{Text: text}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("p", 0, len(text)-1), "comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scroll ui.Element
+	h := testkit.New(t, func() {
+		scroll = ui.ScrollView().Style(s.Size(420, 220)).Children(func() {
+			annotation.Review(&st, d, annotation.ReviewOptions{})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	if err := h.Click("Show full quote"); err != nil {
+		t.Fatal(err)
+	}
+	h.SettleFrames(3)
+	st.LocateNote(note.ID)
+	h.SettleFrames(3)
+	h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Annotation 1").Bounds.Center())
+	h.SettleFrames(4)
+	done := h.MustAccessByRole(ui.RoleButton, "Done")
+	if done.Offscreen || done.Bounds.Y+done.Bounds.H > scroll.Bounds().Y+scroll.Bounds().H {
+		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
+	}
+}

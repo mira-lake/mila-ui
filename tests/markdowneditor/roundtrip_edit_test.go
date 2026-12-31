@@ -97,12 +97,14 @@ func TestEditMarkdownRoundTrip(t *testing.T) {
 					}
 					got := s.Markdown()
 					want := visibleParagraphs(d.Text())
+					// A blank body paragraph adds a separator. Markdown
+					// collapses it without changing either neighboring block.
+					if op == "blank" && strings.Contains(strings.ReplaceAll(got, "\r\n", "\n"), "\n\n\n\n") && len(want[1].Runs) == 0 && want[1].Style == (richtext.ParagraphStyle{}) {
+						want = append(want[:1], want[2:]...)
+					}
 					if !reflect.DeepEqual(visibleParagraphs(richtext.ParseMarkdown(got)), want) {
 						full := d.Text().Markdown()
-						if ending != "none" && full != "" && !strings.HasSuffix(full, "\n") {
-							full += "\n"
-						}
-						if strings.ReplaceAll(got, "\r\n", "\n") != full {
+						if got != full {
 							t.Errorf("read back %q, expected %q or full export %q", got, d.Text().String(), full)
 						} else {
 							t.Logf("full export cannot reproduce rich text: %q", full)
@@ -150,13 +152,55 @@ func BenchmarkMarkdownKeystroke(b *testing.B) {
 func TestLargeMarkdownExportMatchesSerializer(t *testing.T) {
 	const sample = "## Topic\n\n> Quote\n\n- item\n- sub\n\n~~~go\nx\n~~~\n\n| Key | Value |\n| --- | --- |\n| a | b |\n\n"
 	var s markdowneditor.State
-	s.SetMarkdown(strings.Repeat(sample+strings.Repeat("Prose **marked** [link](/url)\n\n", 25), 85) + "Last")
+	raw := strings.Repeat(sample+strings.Repeat("Prose **marked** [link](/url)\n\n", 25), 85) + "Last"
+	s.SetMarkdown(raw)
 	d := s.Document()
 	for _, offset := range []int{0, d.Text().Len() / 2, d.Text().Len(), 10} {
 		d.SetSelection(offset, offset)
 		d.InsertText("edit\ntext")
-		if got, want := s.Markdown(), d.Text().Markdown(); got != want {
+		got := s.Markdown()
+		if offset == 0 && !strings.HasSuffix(got, raw[len("## Topic"):]) {
+			t.Fatal("splitting the first heading changed subsequent blocks")
+		}
+		if richtext.ParseMarkdown(got).Markdown() != d.Text().Markdown() {
 			t.Fatalf("export differs after editing at %d", offset)
 		}
+	}
+}
+
+func TestRichEditPreservesOtherSourceBlocks(t *testing.T) {
+	const body = "---\ntitle: Sunny\n---\n\n# Notes\n\nAlpha.\n\n\n* one\n* two\n\n+ third\n+ fourth\n\n*italic* and _other_\n\n| key | value |\n|:---|---:|\n| a | b |\n\n~~~go\nx := 1\n~~~\n\nAlpha.\n"
+	for _, word := range []string{"Notes", "Alpha.", "two", "third", "x := 1"} {
+		t.Run(word, func(t *testing.T) {
+			raw := strings.ReplaceAll(body, "\n", "\r\n")
+			var s markdowneditor.State
+			s.SetMarkdown(raw)
+			d := s.Document()
+			at := strings.LastIndex(d.Text().String(), word)
+			if at < 0 {
+				t.Fatal("missing text")
+			}
+			d.SetSelection(at, at+len(word))
+			d.InsertText("Edited")
+			start := strings.LastIndex(raw, word)
+			want := raw[:start] + "Edited" + raw[start+len(word):]
+			s.SetMode(markdowneditor.ModeSource)
+			if got := s.Markdown(); got != want {
+				t.Errorf("source after edit %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestLargeRichCodeEditPreservesOtherBlocks(t *testing.T) {
+	raw := "* one\n* two\n\n~~~go\nvalue\n~~~\n\n" + strings.Repeat("_unchanged_\n\n", 5200)
+	var s markdowneditor.State
+	s.SetMarkdown(raw)
+	d := s.Document()
+	start := strings.Index(d.Text().String(), "value")
+	d.SetSelection(start, start+5)
+	d.InsertText("changed")
+	if s.Markdown() != strings.Replace(raw, "value", "changed", 1) {
+		t.Fatal("editing one code line rewrote other source blocks")
 	}
 }

@@ -169,6 +169,7 @@ type readerBodyMount struct {
 
 	mountedTheme    nativemd.Theme
 	hasMountedTheme bool
+	mountedTables   bool
 	view            *readerViewState
 }
 
@@ -180,6 +181,11 @@ type readerViewState struct {
 	codeBodies   map[ui.Element]struct{}
 	restoreFocus bool
 	taskRelease  uint64
+	extending    bool
+	touch        bool
+	frame        ui.Element
+	inside       *ui.Signal[bool]
+	tables       map[ui.Element]struct{}
 }
 
 func newReaderBodyMount(d *readerBodyDeps, gate *readerOwnerGate) (*readerBodyMount, readerThemeSnapshot) {
@@ -417,6 +423,7 @@ func (m *readerBodyMount) buildViewportSection() {
 		}
 		return offset
 	}))
+	m.view.frame = viewportFrame
 	viewportFrame.Children(func() {
 		mountView := func() { m.mountMarkdownView() }
 		if boundedH > 0 {
@@ -490,12 +497,19 @@ func (m *readerBodyMount) watchRevealStop() {
 	})
 }
 
+func (m *readerBodyMount) trackTables() bool {
+	return !m.d.inline && !m.d.st.Native.ShareSelection && len(m.d.st.tableFit.cols) > 0
+}
+
 func (m *readerBodyMount) watchTableFit(root ui.Element) {
+	changed := func() bool {
+		return m.mountedTheme.TableMaxColumn != m.d.st.effectiveTheme.TableMaxColumn || m.mountedTables != m.trackTables()
+	}
 	ui.Watch(func() bool {
 		if !m.tablePending.Get() || !m.gate.alive {
 			return false
 		}
-		return m.mountedTheme.TableMaxColumn == m.d.st.effectiveTheme.TableMaxColumn ||
+		return !changed() ||
 			!root.Selecting() && (!root.FocusWithin() ||
 				len(root.SelectedTexts()) == 0 && (root.Focused() || m.d.c.FocusSelectsText()))
 	}, func(ready, _ bool) {
@@ -508,7 +522,7 @@ func (m *readerBodyMount) watchTableFit(root ui.Element) {
 				return
 			}
 			m.tablePending.Set(false)
-			if m.mountedTheme.TableMaxColumn != m.d.st.effectiveTheme.TableMaxColumn {
+			if changed() {
 				m.captureRetainedSelection()
 				m.themeEpoch.Set(m.themeEpoch.Peek() + 1)
 			}
@@ -563,7 +577,8 @@ func (m *readerBodyMount) watchPresentationAndSource(previous *readerHandoff, pr
 		} else {
 			// A width-only rebuild would discard the live selection owner,
 			// its native copy separators and the focused fence control.
-			m.tablePending.Set(m.hasMountedTheme && st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax))
+			m.tablePending.Set(m.hasMountedTheme && !snap.streaming &&
+				(m.mountedTables != m.trackTables() || st.needsTableLayout(m.mountedTheme.TableMaxColumn, snap.pres.customMax)))
 		}
 		if snap.source != prev.source {
 			m.handleSourceChange(snap.source, prev.source)
