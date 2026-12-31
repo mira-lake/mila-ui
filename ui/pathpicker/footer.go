@@ -23,7 +23,6 @@ import (
 // for that case, but retire held clicks when the target itself changes.
 type footerReadoutKey struct {
 	target      resolvedTarget
-	fullTarget  string
 	offerCreate bool
 	disabled    bool
 }
@@ -45,9 +44,11 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 		v := h.view.Get()
 		next := footerReadoutKey{
 			target:      v.sess.target,
-			fullTarget:  v.sess.parts.FullTarget,
 			offerCreate: v.sess.offerCreate,
 			disabled:    v.disabled,
+		}
+		if next.target.Path == "" && !next.offerCreate {
+			next.target.Path = v.sess.parts.FullTarget
 		}
 		if next == readout {
 			return false
@@ -87,36 +88,36 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 	foot.Children(func() {
 		// Resolved target readout on the left + Cancel & Primary CTA on the right.
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+			var summary ui.Element
 			if browser {
-				ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center)).Children(func() {
-					mount.KeyedUint64(readoutKey.Get, func(uint64) {
-						rv := readout
-						targetPath := rv.target.Path
-						if targetPath == "" {
-							targetPath = rv.fullTarget
-						}
-						tint := o.IconTint
-						if rv.disabled {
-							tint = theme.TintPercent(0)
-						}
-						if !rv.target.IsDir && o.Mode == ModeFile {
-							icons.DrawFileType(targetPath, 20, tint)
-						} else {
-							icons.DrawFolder(true, 20, tint)
-						}
-						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-							renderFooterReadout(c, tokens, rv, true)
-						})
-					})
-				})
+				summary = ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center))
 			} else {
-				ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(func() {
-					mount.KeyedUint64(readoutKey.Get, func(uint64) {
-						rv := readout
+				summary = ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2))
+			}
+			summary.Children(func() {
+				mount.KeyedUint64(readoutKey.Get, func(uint64) {
+					rv := readout
+					if rv.offerCreate && rv.target.Path == "" {
+						return
+					}
+					if !browser {
 						renderFooterReadout(c, tokens, rv, false)
+						return
+					}
+					tint := o.IconTint
+					if rv.disabled {
+						tint = theme.TintPercent(0)
+					}
+					if !rv.target.IsDir && o.Mode == ModeFile {
+						icons.DrawFileType(rv.target.Path, 20, tint)
+					} else {
+						icons.DrawFolder(true, 20, tint)
+					}
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						renderFooterReadout(c, tokens, rv, true)
 					})
 				})
-			}
+			})
 
 			ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 				if inDialog || o.OnCancel != nil {
@@ -178,9 +179,6 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 
 func renderFooterReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], rv footerReadoutKey, browser bool) {
 	targetPath := rv.target.Path
-	if targetPath == "" {
-		targetPath = rv.fullTarget
-	}
 	creationHint := rv.target.WillCreate || rv.offerCreate
 	notFound := rv.target.NotFound
 	canConfirm := rv.target.CanConfirm

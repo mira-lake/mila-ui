@@ -1,6 +1,7 @@
 package pathpicker_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -97,6 +98,9 @@ func TestExplicitCreateFromPath(t *testing.T) {
 			}
 			checkStatus()
 			h.Type("edited")
+			if status, ok := h.AccessByRole(ui.RoleStatus, ""); !ok || status.Name != "You can create this folder "+tc.path[:len(tc.path)-len("demo-a")]+"edited" || !h.HasText(`Select "edited"`) {
+				t.Errorf("stale creation preview %q: %v", status.Name, h.Texts())
+			}
 			h.Key(0, ui.KeyEscape)
 			if !h.HasText("Press Enter to review") || !h.HasText(`Create folder "demo-a"`) || !h.HasText("Clear filter") || h.HasText("Rejected") {
 				t.Fatalf("unexpected status after cancel: %v", h.Texts())
@@ -321,5 +325,77 @@ func TestAutoPrefilledDraftSelection(t *testing.T) {
 	h.Type("new")
 	if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "new" {
 		t.Fatalf("name=%q", ed.Value)
+	}
+}
+
+func TestLongFolderAction(t *testing.T) {
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	open := ui.NewSignal(true)
+	h := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{
+			OnLoadDirectory: newFakeFS().load(st), OnCreateDirectory: func(pathpicker.CreateRequest) {},
+		}})
+	}, 840, 620)
+	focusOmnibar(t, h)
+	name := strings.Repeat("long-folder-name-", 10) + "002"
+	h.Type(name)
+	card, _ := h.AccessByRole(ui.RoleStatus, "")
+	btn, ok := h.AccessByRole(ui.RoleButton, `Create folder "`+name+`"`)
+	if !ok || btn.Bounds.X+btn.Bounds.W > card.Bounds.X+card.Bounds.W {
+		t.Fatalf("create action %v outside card %v", btn.Bounds, card.Bounds)
+	}
+}
+
+func TestLongFolderBreadcrumb(t *testing.T) {
+	name := strings.Repeat("long-folder-name-", 5) + "002"
+	path := "~/workspaces/" + name
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	fs := newFakeFS()
+	fs.dirs[path] = nil
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{Width: 720, OnLoadDirectory: fs.load(st)}})
+	}, testkit.WithSize(840, 620))
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type(path + "/")
+	h.SettleFrames(3)
+	crumb, ok := h.Find(name)
+	count, found := h.Find("0")
+	if !ok || !found || crumb.X+crumb.W > count.X {
+		t.Fatalf("current folder %v runs into count %v", crumb, count)
+	}
+}
+
+func TestInvalidFolderDraftHidesPreview(t *testing.T) {
+	st := pathpicker.NewState("~/workspaces")
+	defer st.Close()
+	h := newEnTester(t, func() {
+		pathpicker.Browser(st, pathpicker.Options{
+			OnLoadDirectory:   newFakeFS().load(st),
+			OnCreateDirectory: func(pathpicker.CreateRequest) { t.Fatal("unexpected create") },
+		})
+	}, 840, 620)
+	focusOmnibar(t, h)
+	h.Type("demo-a")
+	h.Key(0, ui.KeyEnter)
+	for _, draft := range []string{"", "..", "../escape", "bad/name", "mila-ui"} {
+		h.Key(ui.Cmd, ui.KeyA)
+		if draft == "" {
+			h.Key(0, ui.KeyBackspace)
+		} else {
+			h.Type(draft)
+		}
+		create, ok := h.AccessByRole(ui.RoleButton, "Create")
+		_, alert := h.AccessByRole(ui.RoleAlert, "")
+		if !alert || !ok || !create.Disabled || h.HasText("You can create this folder") || h.HasText("~/escape") || h.HasText(`Select "`+draft+`"`) {
+			t.Errorf("invalid draft %q: %v", draft, h.Texts())
+		}
+	}
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("corrected")
+	if create, ok := h.AccessByRole(ui.RoleButton, "Create"); !ok || create.Disabled || !h.HasText("You can create this folder") || !h.HasText("~/workspaces/corrected") || !h.HasText(`Select "corrected"`) {
+		t.Fatalf("preview did not recover: %v", h.Texts())
 	}
 }

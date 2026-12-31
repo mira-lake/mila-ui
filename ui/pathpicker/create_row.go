@@ -57,7 +57,7 @@ func renderInlineCreateRow(h *binding) {
 			return state.create.Error
 		}
 		d := draft.Get()
-		if p := state.validateCreateName(d, v.sess.style); p != pathcore.NameOK && (state.createProblem != pathcore.NameOK || strings.TrimSpace(d) != "") {
+		if p := state.validateCreateName(d, v.sess.style); p != pathcore.NameOK && (v.sess.offerCreate || state.createProblem != pathcore.NameOK || strings.TrimSpace(d) != "") {
 			return nameProblemMessage(c, p)
 		}
 		return ""

@@ -105,6 +105,7 @@ type Options struct {
 }
 
 type mountedRow struct {
+	inView    ui.Reader[bool]
 	label     ui.Element
 	menu      *ui.Signal[bool]
 	protected ui.Element
@@ -200,6 +201,8 @@ type treeRuntime struct {
 	hoverOverlays         map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
+	pressPoint           ui.Point
+	collapsedRow         string
 	lastDownButton       int
 	stolenArrowUp        bool
 	stolenArrowGen       uint64
@@ -573,6 +576,7 @@ func FileTree(st *State, o Options) ui.Element {
 		swapped := rt.boundModel != nil && rt.boundModel != m
 		if swapped {
 			rt.boundModel.detachView(rt)
+			rt.collapsedRow = ""
 			rt.multiHeldModel = nil
 			rt.pendingScrollKey = ""
 			rt.pendingLocateSeq = 0
@@ -952,6 +956,7 @@ func FileTree(st *State, o Options) ui.Element {
 			}
 			return m.errorText
 		}
+		ui.Watch(status, rt.revealRenameOnStatus)
 		ui.Show(func() bool { return status() != "" }, func() {
 			ui.Text(status).Style(
 				paintutil.CaptionSize(rt.tokensReader),

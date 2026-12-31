@@ -22,6 +22,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 	// Observe wheel scroll on the host wrapper (NOT on tr itself, because
 	// Element.OnScroll on a virtual list overrides its native scroll handler).
 	host.OnScroll(func(_ ui.ScrollEvent) bool {
+		rt.collapsedRow = ""
 		rt.scrollTick.Set(rt.scrollTick.Peek() + 1)
 		return false
 	})
@@ -33,11 +34,21 @@ func (rt *treeRuntime) mountOutlineHost() {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			rt.pointerDownSeq++
+			// InputEvent retains the platform click count. Row pointer
+			// events restart at one when layout changes the hit target.
+			point := ui.Point{X: ev.X, Y: ev.Y}
+			if ev.Clicks != 2 || ev.Button != 0 || point != rt.pressPoint {
+				rt.collapsedRow = ""
+			}
+			rt.pressPoint = point
 			rt.lastDownButton = ev.Button
 			if ev.Button == 0 {
 				rt.stolenArrowUp = false
 			}
+		case ui.InputKeyDown:
+			rt.collapsedRow = ""
 		case ui.InputPointerUp:
+			rt.collapsedRow = ""
 			if ev.Button == 0 && (ev.Canceled || rt.lastDownButton != 0) {
 				rt.stolenArrowUp = true
 				rt.stolenArrowGen++
@@ -55,6 +66,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 	host.OnPressInside(cancelDrag).OnPressOutside(func() {
 		// A press on the header can interrupt an outstanding disclosure click.
 		rt.lastDownButton = -1
+		rt.collapsedRow = ""
 		cancelDrag()
 	})
 	rt.outlineHost = host
@@ -362,7 +374,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key string, enter 
 			return
 		}
 		rt.selectRow(st, m, key)
-		rt.toggleDirectory(st, m, key)
+		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), false)
 		return
 	}
 	rt.activateRow(st, m, key, true)
@@ -814,6 +826,7 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 	}
 
 	if m.pendingSelect {
+		m.hiddenSelection = ""
 		m.cursor = ""
 		m.chosen.Clear()
 		if chosenKey, i := m.resolveSelection(st.Selected); i >= 0 {
@@ -829,9 +842,30 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 					v.pendingScrollKey = chosenKey
 				}
 			}
+		} else if !rt.o.Multiple && m.query == "" {
+			// SetSelected and SetActive may arrive in either order.
+			// Keep the requested ID out of the keyboard cursor until visible.
+			m.hiddenSelection = st.Selected
 		}
 		st.Selected = m.keys.item(m.cursor).ID
 		m.pendingSelect, m.reveal = false, Item{}
+	}
+	if id := m.hiddenSelection; id != "" {
+		switch {
+		case m.cursor != "" || m.query != "" || rt.o.Multiple:
+			m.hiddenSelection = ""
+		case id == st.active.ID:
+			key, _ := m.keys.lookup(st.active)
+			alias := m.Aliases[key]
+			if alias == "" {
+				m.hiddenSelection = ""
+			} else if m.VisibleAncestor(alias, &m.open) == alias {
+				m.hiddenSelection = ""
+				st.setCursor(m, alias)
+				m.chosen.Clear()
+				m.chosen.Add(alias)
+			}
+		}
 	}
 
 	scrollTarget := rt.pendingScrollKey

@@ -394,3 +394,120 @@ func TestOperationsUseReplacementBeforeRender(t *testing.T) {
 		t.Fatal("removed source remains writable")
 	}
 }
+
+func TestRenameAtBottom(t *testing.T) {
+	t.Run("input", func(t *testing.T) { renameAtBottom(t, false) })
+	t.Run("confirm", func(t *testing.T) { renameAtBottom(t, true) })
+}
+
+func renameAtBottom(t *testing.T, confirm bool) {
+	st := filetree.State{Ref: fileTestRef()}
+	for i := range 30 {
+		name := fmt.Sprintf("file-%d", i)
+		st.Nodes = append(st.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
+	}
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Height: 416, Multiple: true, Search: true, OnAction: func(filetree.FileTreeActionRequest) { t.Fatal("invalid rename") }})
+		ui.Button("Other")
+	}, testkit.WithSize(240, 480))
+	clickControl(t, h, "file-13")
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Type("bad/name")
+	if confirm {
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+	}
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(3)
+	ed, ok := h.AccessByRole(ui.RoleTextField, "名称")
+	issue := h.MustFind("名称不能为空，且不能包含路径分隔符。")
+	focused := ed.Focused
+	if confirm {
+		focused = h.MustAccessByRole(ui.RoleButton, "确认").Focused
+	}
+	if !ok || ed.Disabled || !focused || ed.Value != "bad/name" || ed.Bounds.Y+ed.Bounds.H > issue.Y {
+		t.Errorf("rename lost after validation: focused=%t text=%q", focused, ed.Value)
+	}
+	h.Key(0, ui.KeyEscape)
+	if _, open := h.AccessByRole(ui.RoleTextField, "名称"); open || !h.HasText("file-13") {
+		t.Error("Escape did not restore the original row")
+	}
+}
+
+func TestRenameClearsAdjacentPathHint(t *testing.T) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(500, 400))
+	h.MustClick("one.go")
+	h.MoveTo(h.MustFind("two.go").Center())
+	h.Advance(time.Second)
+	if !h.HasText("/src/two.go") {
+		t.Fatal("missing adjacent path hint")
+	}
+	h.Key(0, ui.KeyF2)
+	h.Frame()
+	h.Type("renamed")
+	if h.HasText("/src/two.go") {
+		t.Fatal("path hint obscures rename")
+	}
+}
+
+func TestCollapseDoubleClickKeepsTarget(t *testing.T) {
+	st := outlineTestTree()
+	st.Nodes = st.Nodes[:1]
+	for i := range 20 {
+		name := fmt.Sprintf("file-%d", i)
+		st.Nodes = append([]*filetree.FileNode{{ID: name, Name: name, Path: "/" + name}}, st.Nodes...)
+	}
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Height: 240, Multiple: true}) }, testkit.WithSize(500, 320))
+	h.Scroll(h.MustFind("file-19").Center(), 0, 1200)
+	h.Frame()
+	p := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds.Center()
+	h.ClickCount(p, 1)
+	h.Frame()
+	if st.Nodes[20].Expanded || st.Selected != "src" {
+		t.Fatalf("collapse selected %q", st.Selected)
+	}
+	h.ClickCount(p, 2)
+	h.Frame()
+	if st.Selected != "src" {
+		t.Fatalf("second click selected %q", st.Selected)
+	}
+}
+
+func TestHiddenActiveSelection(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		st := outlineTestTree()
+		src := st.Nodes[0]
+		src.Expanded = false
+		target := src.Children[0]
+		want := target
+		if compact {
+			want = &filetree.FileNode{ID: "end", Name: "end", Path: "/src/mid/end", Directory: true, Loaded: true}
+			target = &filetree.FileNode{ID: "mid", Name: "mid", Path: "/src/mid", Directory: true, Loaded: true, Children: []*filetree.FileNode{want}}
+			src.Children[0] = target
+			st.SetCompact(true)
+		}
+		h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }, testkit.WithSize(500, 320))
+		if compact {
+			st.SetActive(st.Item(target))
+			st.SetSelected(target.ID)
+		} else {
+			st.SetSelected(target.ID)
+			h.Frame()
+			st.SetActive(st.Item(target))
+		}
+		h.Frame()
+		if len(st.Selection()) != 0 || src.Expanded {
+			t.Fatal("hidden item selected before expansion")
+		}
+		r := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds
+		h.ClickAt(ui.Point{X: r.X + 15, Y: r.Center().Y})
+		h.Frame()
+		if got := st.Selection(); st.Selected != want.ID || len(got) != 1 || got[0] != st.Item(want) {
+			t.Errorf("compact %t: selected %q, choice %v, want %q", compact, st.Selected, got, want.ID)
+		}
+	}
+}

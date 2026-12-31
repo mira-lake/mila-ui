@@ -228,3 +228,67 @@ func TestPendingFileSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestFastClickAfterDirectoryToggle(t *testing.T) {
+	st := outlineTestTree()
+	src := st.Nodes[0]
+	src.Expanded = false
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }, testkit.WithSize(500, 320))
+	row := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds
+	p := ui.Point{X: row.Center().X, Y: row.Y + row.H - 1}
+	h.ClickCount(p, 1)
+	p.Y += 2
+	h.ClickCount(p, 2)
+	if st.Selected != "one" {
+		t.Errorf("fast click on newly revealed child selected %q", st.Selected)
+	}
+	p.Y -= 2
+	h.ClickCount(p, 1)
+	p.Y += 2
+	h.ClickCount(p, 2)
+	if st.Selected != "docs" {
+		t.Errorf("click at different position after collapse selected %q", st.Selected)
+	}
+}
+
+func TestCollapseDoubleClickAcrossDisclosure(t *testing.T) {
+	for _, arrowFirst := range []bool{true, false} {
+		st := outlineTestTree()
+		src := st.Nodes[0]
+		st.Nodes = nil
+		for i := range 16 {
+			id := string(rune('a' + i))
+			st.Nodes = append(st.Nodes, &filetree.FileNode{ID: id, Name: id, Path: "/" + id})
+		}
+		deep := &filetree.FileNode{ID: "deep", Name: "deep", Path: "/folder/deep", Directory: true, Loaded: true,
+			Children: []*filetree.FileNode{{ID: "child", Name: "child", Path: "/folder/deep/child"}}}
+		if !arrowFirst {
+			st.Nodes = append(st.Nodes, &filetree.FileNode{ID: "folder", Name: "folder", Path: "/folder", Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{deep}})
+		}
+		st.Nodes = append(st.Nodes, &filetree.FileNode{ID: "last", Name: "last", Path: "/last"}, src)
+		var activated string
+		h := testkit.New(t, func() {
+			filetree.FileTree(&st, filetree.Options{Height: 240, OnActivate: func(item filetree.Item, _ bool) { activated = item.ID }})
+		}, testkit.WithSize(500, 320))
+		h.Scroll(h.MustFind("a").Center(), 0, 1200)
+		h.Frame()
+		row := h.MustAccessByRole(ui.RoleTreeItem, "src").Bounds
+		p := ui.Point{X: row.X + 15, Y: row.Center().Y}
+		if !arrowFirst {
+			p.X += 12
+		}
+		h.ClickCount(p, 1)
+		selected := st.Selected
+		if src.Expanded {
+			t.Fatal("first click did not collapse src")
+		}
+		h.ClickCount(p, 2)
+		if activated != "" || st.Selected != selected || deep.Expanded {
+			t.Errorf("arrow first %t: activated %q selected %q expanded %t", arrowFirst, activated, st.Selected, deep.Expanded)
+		}
+		h.ClickCount(p, 1)
+		if arrowFirst && activated == "" || !arrowFirst && !deep.Expanded {
+			t.Errorf("arrow first %t: new click did not reach replacement", arrowFirst)
+		}
+	}
+}

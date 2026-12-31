@@ -596,14 +596,14 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 		})
 
 		if spec.primaryAction != nil || spec.secondAction != nil {
-			ui.Row().Style(s.Wrap(true), s.Gap(8), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.MaxWidth(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(8), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 				action := func(label prop.Text, variant button.Variant, busy, disabled bool, run func()) {
 					if run == nil {
 						return
 					}
 					btn := button.Button(label, button.Options{Style: button.Style{
 						Variant: variant, Size: button.Small, Busy: prop.Flag(busy),
-					}}).Disabled(disabled)
+					}}).Disabled(disabled).Style(s.MaxWidth(s.Fill), s.MinWidth(0))
 					h.click(btn, func() {
 						if available == nil || available() {
 							run()
