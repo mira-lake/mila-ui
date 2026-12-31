@@ -259,7 +259,7 @@ func TestActionMenuGestures(t *testing.T) {
 	for _, layout := range []string{"plain", "scroll"} {
 		for _, gesture := range []string{
 			"click", "tap", "hold", "keyboard", "hold-down", "hold-letter", "repeat-letter", "reopen",
-			"drag", "release-right-first", "release-left-first", "unsafe", "swipe",
+			"drag", "drag-after-escape", "release-right-first", "release-left-first", "unsafe", "swipe",
 		} {
 			t.Run(layout+"/"+gesture, func(t *testing.T) {
 				testMenuGesture(t, layout == "scroll", gesture)
@@ -291,6 +291,7 @@ func testMenuGesture(t *testing.T, scroll bool, gesture string) {
 		}
 		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(sv).Children(func() {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				ui.Box().Style(s.Height(240))
 				card()
 				ui.Box().Style(s.Height(800))
 			})
@@ -298,8 +299,12 @@ func testMenuGesture(t *testing.T, scroll bool, gesture string) {
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
-	if scroll && sv.MaxY() == 0 {
-		t.Fatal("expected a scrollable page")
+	if scroll {
+		sv.ScrollTo(0, 220)
+		h.Frame()
+		if sv.Y() <= 0 {
+			t.Fatal("expected the card to be on a scrolled page")
+		}
 	}
 	arrow := h.MustFind(rejectMenu).Center()
 	tap := func(p ui.Point) {
@@ -330,8 +335,20 @@ func testMenuGesture(t *testing.T, scroll bool, gesture string) {
 			h.Key(0, ui.KeyDown)
 		})
 		h.ClickCount(arrow, 2)
+	case "drag-after-escape":
+		h.ClickAt(arrow)
+		// Neither the menu nor the card receives the release in empty space.
+		h.Drag(h.MustFind("Stop").Center(), ui.Point{X: 1, Y: 470})
+		if hits != 0 || !h.HasText("Stop") {
+			t.Fatal("releasing outside the card selected or dismissed the menu")
+		}
+		h.Key(0, ui.KeyEscape)
+		if h.HasText("Stop") {
+			t.Fatal("Escape did not close the menu")
+		}
+		fallthrough
 	case "drag", "release-right-first", "release-left-first":
-		if gesture != "drag" {
+		if gesture == "release-right-first" || gesture == "release-left-first" {
 			h.PressButton(arrow, 1, 1)
 		}
 		h.Press(arrow, 0)
@@ -345,6 +362,7 @@ func testMenuGesture(t *testing.T, scroll bool, gesture string) {
 			h.ReleaseButton(p, 1)
 		}
 	case "swipe":
+		before := sv.Y()
 		h.FingerDown(arrow)
 		p := arrow
 		p.Y -= 50
@@ -353,13 +371,13 @@ func testMenuGesture(t *testing.T, scroll bool, gesture string) {
 		h.FingerMove(p)
 		h.Advance(200 * time.Millisecond)
 		h.FingerUp(p)
-		if hits != 0 || scroll && sv.Y() == 0 {
+		if hits != 0 || scroll && sv.Y() <= before {
 			t.Fatalf("swipe: decisions=%d scroll=%v", hits, sv.Y())
 		}
 		if h.HasText("Stop") {
 			h.Key(0, ui.KeyEscape)
 		}
-		sv.ScrollTo(0, 0)
+		sv.ScrollTo(0, before)
 		h.Frame()
 		h.MustClick(rejectMenu)
 	default:
