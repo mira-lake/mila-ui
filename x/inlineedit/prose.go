@@ -47,10 +47,12 @@ type rangeLayout struct {
 	markers            []ui.Element
 	part               *ui.Memo[*prosePassage]
 	diff               *ui.Memo[*inlineDiff]
+	preview            *ui.Memo[reviewExtent]
 	cache              rangeCache
+}
 
-	reviewY, reviewHeight float32
-	reviewWidth           float32
+type reviewExtent struct {
+	bottom, bodyHeight float32
 }
 
 // ContentSize leaves the intrinsic size to the underlying text.
@@ -151,6 +153,11 @@ func (p *rangeLayout) Place(w, h float32) {
 		} else {
 			p.selection.Place(x, y, anchorW, anchorH)
 		}
+		// Reserve the full comparison before fitting the anchor to the
+		// viewport. Its visible line can change on every scroll.
+		if p.cache.part != nil && p.cache.part.reading {
+			anchorH = max(anchorH, p.preview.Peek().bottom-y)
+		}
 		// Subscribe even when no text follows the selection: scrolling can
 		// leave neither side of a long passage room for the bar.
 		shown := p.layer.Shown()
@@ -164,16 +171,6 @@ func (p *rangeLayout) Place(w, h float32) {
 		} else {
 			anchorH += p.followingHeight(y, anchorH, h, shown)
 		}
-	}
-	// Keep the toggle in place when the clean revision removes lines.
-	// Visibility still follows the actual run (or the deletion caret).
-	if a := p.cache.part; a != nil && a.reading && p.reviewWidth == w {
-		y, anchorH = p.reviewY, p.reviewHeight
-	} else if a != nil && a.cmp != nil && !a.dim {
-		p.reviewY, p.reviewHeight = y, anchorH
-		p.reviewWidth = w
-	} else {
-		p.reviewWidth = 0
 	}
 	p.anchor.Place(x, y, anchorW, anchorH)
 	if p.cache.hasMarkers {
@@ -254,7 +251,9 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		p.diff = ui.NewMemo(func() *inlineDiff {
 			a := part.Get()
 			if a.cmp == nil {
-				builder = diffBuilder{}
+				if !a.reading {
+					builder = diffBuilder{}
+				}
 				return nil
 			}
 			t := tokens.Get()
@@ -263,6 +262,30 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 			d.style = readingStyleAttr(v.FontSize, v.LineHeight, t)
 			return d
 		})
+		// Measure only the current comparison while reading the clean text.
+		// A retry can temporarily hide that text without changing the proposal.
+		size := v.scope.Size()
+		width := ui.NewMemo(func() float32 { return size.Get().Width })
+		p.preview = ui.NewMemo(func() reviewExtent {
+			a := part.Get()
+			if !a.reading || width.Get() <= 0 {
+				return reviewExtent{}
+			}
+			t := tokens.Get()
+			d := builder.build(s.Proposal(), t, a.before, a.after, false)
+			style := readingStyleAttr(v.FontSize, v.LineHeight, t)
+			lay := textmeasure.ShapeRichText(c, d.spans, style, width.Get(), p.rtl.Get())
+			end := len(lay.Runes) - utf8.RuneCountInString(a.after)
+			result := reviewExtent{bodyHeight: lay.Height}
+			for _, line := range lay.Lines {
+				if line.Start >= end {
+					break
+				}
+				result.bottom = line.Y + line.Height
+			}
+			return result
+		})
+		v.scope.Style(st.MinHeight(func() float32 { return p.preview.Get().bodyHeight }))
 		v.body = ui.RichText(func() {
 			ui.Text(func() string { return part.Get().before })
 			p.run = ui.Spans(func() []ui.Span {

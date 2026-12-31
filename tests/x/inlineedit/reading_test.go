@@ -9,6 +9,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/inlineedit"
 )
 
@@ -553,6 +554,74 @@ func TestReviewPointerTargets(t *testing.T) {
 			h.SettleFrames(4)
 			if s.Phase() != inlineedit.Review || !h.HasText("Read revision") {
 				t.Fatalf("lost review after clicking %s", target)
+			}
+		})
+	}
+}
+
+func TestRevisionKeepsActionsOnScreen(t *testing.T) {
+	var s inlineedit.State
+	doc := strings.Repeat("Original line.\n", 30)
+	selectText(t, &s, doc, 0, len(doc))
+	resolve(t, &s, begin(t, &s), strings.Repeat("New line.\n", 26))
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(st.Width(st.Fill), st.Height(st.Fill)).Children(func() {
+			inlineedit.View(&s, doc, inlineedit.Options{OnAccept: func(inlineedit.Change) {}}).Style(st.Shrink(0))
+		})
+	}, testkit.WithSize(620, 320), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Read revision")
+	h.Wheel(ui.Point{X: 500, Y: 220}, 0, 260, true, 0)
+	h.SettleFrames(5)
+	h.Resize(620, 380)
+	h.SettleFrames(3)
+	h.MustClick("Show edits")
+}
+
+func TestDeletionReviewKeepsActionRow(t *testing.T) {
+	const doc = "First line\nSecond line\nThird line\nFourth line\nKeep this."
+	for _, mode := range []string{"floating", "embedded"} {
+		t.Run(mode, func(t *testing.T) {
+			var s inlineedit.State
+			selectText(t, &s, doc, 0, strings.Index(doc, "Keep"))
+			resolve(t, &s, begin(t, &s), "")
+			source := ui.NewSignal(doc)
+			h := testkit.New(t, func() {
+				inlineedit.View(&s, source, inlineedit.Options{
+					Embedded:  mode == "embedded",
+					Labels:    inlineedit.Labels{Hint: "Ready"},
+					OnRequest: func(inlineedit.Request) {},
+					OnAccept:  func(c inlineedit.Change) { source.Set(c.After) },
+				})
+			}, testkit.WithSize(620, 520), testkit.WithReduceMotion(true), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))
+			h.SetLocale("en")
+			h.SettleFrames(4)
+			y := h.MustAccessNamed("Read revision").Bounds.Y
+			h.MustClick("Read revision")
+			check := func() {
+				h.SettleFrames(4)
+				if got := h.MustAccessNamed("Show edits").Bounds.Y; math.Abs(float64(got-y)) > 1 {
+					t.Fatalf("action row moved from %v to %v", y, got)
+				}
+			}
+			check()
+			h.MustClick("Try again")
+			h.Key(0, ui.KeyEscape)
+			check()
+			h.SetAppearanceOptions(theme.AppearanceOptions{Typography: theme.TypographyOptions{ReadingSize: 20}})
+			h.SettleFrames(4)
+			larger := h.MustAccessNamed("Show edits").Bounds.Y
+			h.MustClick("Show edits")
+			h.SettleFrames(4)
+			if got := h.MustAccessNamed("Read revision").Bounds.Y; larger <= y || math.Abs(float64(got-larger)) > 1 {
+				t.Fatalf("larger type moved actions from %v to %v, initial %v", larger, got, y)
+			}
+			h.MustClick("Read revision")
+			h.MustClick("Delete selection")
+			h.SettleFrames(4)
+			body, hint := h.MustFind("Keep this."), h.MustFind("Ready")
+			if gap := hint.Y - body.Y - body.H; gap >= body.H {
+				t.Fatalf("review left a gap of %v below the revised text", gap)
 			}
 		})
 	}
