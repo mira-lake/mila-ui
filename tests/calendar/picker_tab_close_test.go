@@ -252,3 +252,37 @@ func TestDateRangePickerTabOutClosesAndPreservesValue(t *testing.T) {
 		}
 	})
 }
+
+func TestDatePickerInertClicksKeepDayNavigation(t *testing.T) {
+	for _, label := range []string{"November 14, 2026", "Mo"} {
+		t.Run(label, func(t *testing.T) {
+			var state calendar.DateFieldState
+			today := calDay(2026, 11, 12)
+			value := ui.NewSignal(today)
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Button("Before")
+					calendar.DatePicker(&state, value, calendar.DatePickerOptions{
+						Label: prop.Str("Due"), Today: constTime(today),
+						Constraints: constConstraints(calendar.DateConstraints{DisabledDate: func(day time.Time) bool {
+							return day.Weekday() == time.Saturday || day.Weekday() == time.Sunday
+						}}),
+					})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(800, 600))
+			tt.SetLocale("en")
+			clickDateField(t, tt.Tester, "Due")
+			tt.Key(0, ui.KeyRight)
+			tt.MustClick(label)
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("November 16, 2026") || value.Peek() != today {
+				t.Errorf("lost day navigation after pressing %s, value=%v", label, value.Peek())
+			}
+			tt.Key(0, ui.KeyTab)
+			if state.Open() || !tt.Focused("After") {
+				t.Fatal("Tab did not dismiss to the following control")
+			}
+		})
+	}
+}

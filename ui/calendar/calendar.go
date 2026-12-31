@@ -494,7 +494,7 @@ func mountCalendarMonths(
 					head.Children(func() {
 						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
 						ui.Show(isDayGrid, func() {
-							ui.Row().Children(func() {
+							ui.Row().KeepFocus().Children(func() {
 								for j := range 7 {
 									colIdx := j
 									ui.Text(func() string {
@@ -551,7 +551,9 @@ func mountCalendarDayGrid(
 		}
 	})
 
-	ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
+	// Inert hits in the grid must not clear keyboard focus. Only a day
+	// that actually receives the primary press takes it.
+	ui.Column().KeepFocus().BaseStyle(calendarWeeksColBase).Children(func() {
 		for row := range calendarcore.DayRows {
 			ui.Row().Role(ui.RoleRow).Children(func() {
 				for col := range 7 {
@@ -667,6 +669,11 @@ func mountCalendarDayGrid(
 							pick(g.grid.Days[slot])
 						},
 					)
+					cell.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Button == 0 {
+							cell.Focus(ui.FocusOptions{NoRing: true, PreventScroll: true})
+						}
+					})
 					cell.OnFocus(func(focused bool) {
 						if focused {
 							focusedDaySlotSig.Set(slot)
