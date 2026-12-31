@@ -188,7 +188,7 @@ func renderCompareBlueprintScene(rendered, compact bool) {
 	})
 }
 
-func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int], scroll *ui.ScrollState, compact bool) {
+func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int], scroll *ui.ScrollState, compact bool, position *ui.Signal[float64]) {
 	c := ui.Current()
 
 	pad := float32(16)
@@ -205,6 +205,23 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Base), s.Padding(pad), s.Gap(10))
 		})).TrackScroll(scroll)
 	}
+	// ClipInset limits pointer hits but does not remove clipped controls
+	// from Tab order. Only expose an action once its label is readable.
+	bindAction := func(action ui.Element) {
+		if position == nil {
+			return
+		}
+		paneSize, actionSize := container.Size(), action.Size()
+		action.IgnoreInput(func() bool {
+			width, w := paneSize.Get().Width, actionSize.Get().Width
+			shown := float32(position.Get()) * width
+			offset := action.LayoutBounds().X - container.LayoutBounds().X
+			if c.Direction() == ui.RightToLeft {
+				offset = width - offset - w
+			}
+			return w <= 0 || offset+w > shown
+		})
+	}
 	container.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0)).Children(func() {
@@ -217,9 +234,10 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 					}))
 			})
 			if !compact {
-				button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(c.Locale(), "RunCheck"), runs.Get()) }, button.Options{
+				run := button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(c.Locale(), "RunCheck"), runs.Get()) }, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() { runs.Set(runs.Peek() + 1) })
+				bindAction(run)
 			}
 		})
 		doneCount := ui.NewMemo(func() int {
@@ -253,9 +271,10 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 			ui.Row().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 				return s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Align(s.Center), s.Radius(tok.Radius.Card), s.Background(rowBg(tok)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
 			})).Children(func() {
-				checkbox.Checkbox(tasks[i], checkbox.Options{
+				check := checkbox.Checkbox(tasks[i], checkbox.Options{
 					Label: liveText(compareCopy, itemKeys[i]),
 				})
+				bindAction(check)
 				ui.Box().Style(s.Grow(1))
 				tone := func(tok *theme.Tokens) theme.Tone {
 					if tasks[i].Get() {

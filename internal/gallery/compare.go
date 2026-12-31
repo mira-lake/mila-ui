@@ -319,7 +319,7 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 						Edge:        cfg.edge,
 						Radius:      cfg.radius,
 					}, func() {
-						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
+						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact, d.Position)
 					}, func() {
 						renderCompareConsolePane(d.AfterScroll, compact)
 					}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -389,7 +389,7 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 						Radius:   cfg.radius,
 						Duration: cfg.duration,
 					}, func() {
-						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
+						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact, nil)
 					}, func() {
 						renderCompareConsolePane(d.AfterScroll, compact)
 					}).Style(style.Width(style.Fill), style.Height(style.Fill))

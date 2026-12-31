@@ -188,3 +188,31 @@ func TestMotionCompareBindings(t *testing.T) {
 		}
 	})
 }
+
+func TestCompareClippedActionsSkipKeyboardActivation(t *testing.T) {
+	d := compareLiveDemo{}
+	tt := newGalleryTester(t, func() { renderCompareLiveDemo(&d, false) }, 900, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	focusNext := func() {
+		t.Helper()
+		if err := tt.Focus(compareCopy("en", "LiveAria")); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+	}
+	initial := d.Runs.Peek()
+	d.Position.Set(.5)
+	tt.Advance(time.Second)
+	focusNext()
+	if d.Runs.Peek() != initial {
+		t.Fatal("keyboard ran the covered check")
+	}
+	d.Position.Set(1)
+	tt.Advance(time.Second)
+	focusNext()
+	if d.Runs.Peek() != initial+1 {
+		t.Fatal("visible check was not reachable")
+	}
+}
