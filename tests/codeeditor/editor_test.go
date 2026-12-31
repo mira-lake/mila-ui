@@ -715,3 +715,20 @@ func TestCodeEditorHeaderTooltipOnlyWhenTruncated(t *testing.T) {
 		t.Fatalf("truncated CodeEditor title missing tooltip: ok=%t tip=%+v", ok, tip)
 	}
 }
+
+func TestFindStatusFollowsLocale(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("one")}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find in code")
+	tt.Type("one")
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText("第 1 项，共 1 项") {
+		t.Fatalf("stale count: %v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	tt.Type("z")
+	if !tt.HasText("No results") {
+		t.Fatalf("stale empty status: %v", tt.Texts())
+	}
+}

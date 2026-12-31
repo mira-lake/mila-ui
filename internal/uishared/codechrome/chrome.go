@@ -542,18 +542,30 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		if layout.reader || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
 		}
-		status := f.Status().Get
-		if layout.docked != nil {
-			status = ui.NewMemo(func() string {
-				text := f.Status().Get()
-				// A split diff can lose every editable match while the old
-				// side still has results. No remaining match is selected.
-				if n, current := f.Matches(); n > 0 && current >= n {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavMatches", map[string]any{"count": n})
-				}
-				return text
-			}).Get
-		}
+		// Native status strings use the locale at editor mount. Keep the
+		// finder as the source of counts while following the window locale.
+		status := ui.NewMemo(func() string {
+			raw := f.Status().Get()
+			locale := i18n.ResolveLocaleIn(c)
+			if f.Invalid().Get() {
+				return i18n.TextFor(locale, "codeFindInvalid", nil)
+			}
+			if raw == "" {
+				return ""
+			}
+			n, current := f.Matches()
+			if n == 0 {
+				return i18n.TextFor(locale, "codeFindNone", nil)
+			}
+			if current >= n {
+				return i18n.TextFor(locale, "messageNavMatches", map[string]any{"count": n})
+			}
+			key := "codeFindCount"
+			if n >= 100000 && layout.docked == nil {
+				key = "codeFindMore"
+			}
+			return i18n.TextFor(locale, key, map[string]any{"current": current + 1, "total": n})
+		}).Get
 		ui.Text(status).Role(ui.RoleStatus).Tooltip(status).Style(statusStyle...)
 		p.action(QuietTool(i18n.Live(c, "codeBlockPrevious"), icons.ArrowUp()).Style(s.Shrink(0)), previous)
 		p.action(QuietTool(i18n.Live(c, "codeBlockNext"), icons.ArrowDown()).Style(s.Shrink(0)), next)
