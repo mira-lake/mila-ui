@@ -145,19 +145,20 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 		if got := actions(); got != rest {
 			t.Fatalf("hover moved targets: %v -> %v", rest, got)
 		}
-		if tip, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen || tip.Bounds.Empty() {
-			t.Fatalf("missing floating label %q", label)
-		}
+		requireExpandedAction(t, tt, label)
 	}
 	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Advance(time.Second)
 	if got := actions(); got != rest {
 		t.Fatalf("leaving did not restore icons: %v, want %v", got, rest)
 	}
-	tt.MoveTo(copyPoint)
-	tt.Frame()
+	tt.ClickAt(copyPoint)
+	tt.Advance(200 * time.Millisecond)
+	if tt.Clipboard() == "" || !tt.HasExactText("Copied") || actions() != rest {
+		t.Fatal("copy receipt missing or changed the layout")
+	}
+	tt.SetClipboard("")
 	tt.MoveTo(fork)
-	tt.Advance(time.Second)
 	tt.ClickAt(fork)
 	if d.forkCount.Peek() != 1 || tt.Clipboard() != "" {
 		t.Fatalf("copy to fork at %v: forks=%d, clipboard=%q", fork, d.forkCount.Peek(), tt.Clipboard())
@@ -223,12 +224,33 @@ func TestTranslationReplyExpansionPastWindowCenter(t *testing.T) {
 			if dir == ui.LeftToRight && rest.Center().X <= width/2 || dir == ui.RightToLeft && rest.Center().X >= width/2 {
 				t.Fatalf("toggle must be past the window midpoint, got %v", rest)
 			}
+			// The leading action has room away from its neighbors.
+			copyBox := translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy"))
+			before := tt.Image()
+			tt.MoveTo(copyBox.Center())
+			tt.Advance(time.Second)
+			after := tt.Image()
+			ink := 0
+			for dx := 8; dx < 68; dx++ {
+				x := int(copyBox.X) - dx
+				if dir == ui.RightToLeft {
+					x = int(copyBox.X+copyBox.W) + dx
+				}
+				for y := int(copyBox.Y); y < int(copyBox.Y+copyBox.H); y++ {
+					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+						ink++
+					}
+				}
+			}
+			if ink < 30 {
+				t.Fatal("copy label covered neighboring icons despite space on the leading side")
+			}
 			tt.MoveTo(rest.Center())
 			tt.Advance(time.Second)
 			got := toggle()
-			tip, ok := tt.AccessByRole(ui.RoleTooltip, "Show original")
-			if got != rest || !ok || tip.Offscreen || !tip.Bounds.Intersect(fork).Empty() {
-				t.Fatalf("floating caption should clear fork %v: %v -> %v, tip %v", fork, rest, got, tip.Bounds)
+			requireExpandedAction(t, tt, "Show original")
+			if got != rest || translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")) != fork {
+				t.Fatalf("translation or fork moved: %v -> %v", rest, got)
 			}
 			tt.MoveTo(ui.Point{X: 1, Y: 1})
 			tt.Advance(time.Second)
@@ -264,10 +286,11 @@ func TestTranslationActionsNarrow(t *testing.T) {
 					if !ok || n.Offscreen || n.Bounds != n.UnclippedBounds {
 						t.Errorf("%q cut off: bounds %v, full %v", label, n.Bounds, n.UnclippedBounds)
 					}
-					if n.Bounds.W == n.Bounds.H {
-						if tip, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen || tip.Bounds.Empty() {
-							t.Errorf("missing full caption for compact %q", label)
-						}
+					if n.Bounds.Center() != point {
+						t.Fatalf("%q moved from %v to %v", label, point, n.Bounds)
+					}
+					if tip, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen || tip.Bounds.Empty() {
+						requireExpandedAction(t, tt, label)
 					}
 					tt.ClickAt(point)
 					tt.MoveTo(ui.Point{X: 1, Y: 1})
@@ -295,6 +318,7 @@ func TestTranslationReplyLocaleDuringFocus(t *testing.T) {
 	if !tt.Focused("Show original") {
 		t.Fatal("lost focus on locale change")
 	}
+	requireExpandedAction(t, tt, "Show original")
 	checkTranslationReadingsAfterBlur(t, tt)
 }
 
@@ -312,6 +336,7 @@ func TestTranslationReplyResizeDuringFocus(t *testing.T) {
 	if !tt.Focused("Show original") {
 		t.Fatal("lost translation focus on resize")
 	}
+	requireExpandedAction(t, tt, "Show original")
 	checkTranslationReadingsAfterBlur(t, tt)
 }
 
@@ -368,4 +393,20 @@ func TestTranslationLiteralFocusOutline(t *testing.T) {
 		}
 	}
 	t.Fatalf("focus outline missing below literal at %v", r)
+}
+
+func requireExpandedAction(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, label); ok {
+		t.Fatalf("%q appeared as a tooltip instead of expanding", label)
+	}
+	count := 0
+	for _, text := range tt.Texts() {
+		if text == label {
+			count++
+		}
+	}
+	if count < 2 {
+		t.Fatalf("missing expanded text for %q", label)
+	}
 }

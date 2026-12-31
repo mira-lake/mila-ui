@@ -201,8 +201,8 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			},
 			Actions: func() {
 				button.CopyButton(liveGallery("bubbleCopy"), userText, button.CopyButtonOptions{
-					RetainFocus: true,
-					Style:       button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+					RetainFocus: true, ExpandLabel: true,
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Key("translation-user-copy")
 				speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
 					ShowingOriginal:     d.userOriginal.Get,
@@ -245,7 +245,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				HideTranslationAction:   true,
 			}).Key("translation-demo-reply")
 
-			look := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}
+			look := button.Style{Variant: button.Quiet, Size: button.Small}
 			working.RoundMetrics(
 				func() working.MetricsSnapshot { return d.roundSnapshot(c.Locale()) },
 				func() working.MetricsRef { return translationDemoRoundRef },
@@ -255,10 +255,10 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 					IDs: []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal},
 					Actions: func() {
 						button.CopyButton(liveText(roundMetricsCopy, "ActionCopy"), activeReply, button.CopyButtonOptions{
-							RetainFocus: true,
-							Style:       look,
+							RetainFocus: true, ExpandLabel: true,
+							Style: look,
 						}).Key("translation-reply-copy")
-						button.IconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
+						button.ExpandingIconButton(liveText(roundMetricsCopy, "ActionFork"), icons.GitFork(), look).Key("translation-reply-fork").OnClick(func() {
 							d.forkCount.Set(d.forkCount.Peek() + 1)
 						})
 						speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{

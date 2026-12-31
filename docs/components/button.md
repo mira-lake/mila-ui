@@ -504,9 +504,11 @@ collapses it unless `Style.Selected` keeps it open.
 The glyph stays in its fixed size-dependent slot. Text expands inside a
 clipping region, capped at 200 DIPs with ellipsis. By default the glyph
 anchors at the logical start. An end-aligned message footer anchors it at
-the logical end. Message and round footers retain an open label while the
-pointer moves to an icon the label displaced. Reduced motion changes width
-immediately.
+the logical end. In message actions and round footers with a translation
+toggle, transient labels extend over neighboring content and leave the icons
+in place. Only the original icon receives clicks. When neither side fits,
+the tooltip supplies the full label. Buttons with `Style.Selected` continue
+to reserve space for their labels. Reduced motion changes width immediately.
 Disabled/busy actions do not expand or activate. Touch, Enter and Space activate
 on the first press without a separate reveal step. Each adjacent action remains
 its own Tab stop; the row is not a roving toolbar. Native metadata does not

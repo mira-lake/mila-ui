@@ -281,7 +281,7 @@ See [Status Indicator](status-indicator.md), [Activity Indicator](particle-orb.m
 
 `RoundMetrics` (`Working-11`) renders a 36-DIP footer at rest after a terminal round (`Snapshot.Terminal && Slot == Snapshot.Ref`). A 1-DIP hairline separates it from the round. The details button stays in place. Leading actions expand toward the readings. If the visible readings still fit, they stay on the same line. Otherwise they move together to a second line and return when there is room.
 
-Build expanding controls synchronously in `MetricsOptions.Actions`. The footer tracks `button.ExpandingIconButton`, `button.CopyButton` with `ExpandLabel`, and `speechbubble.TranslationToggle` through the last closing animation, including copy feedback. Controls mounted later by a conditional branch miss registration. Only rows with no registered controls infer expansion from width changes on hover or focus, so a delayed control in a fixed-width slot can overlap readings.
+Build expanding controls synchronously in `MetricsOptions.Actions`. The footer tracks `button.ExpandingIconButton` and `button.CopyButton` with `ExpandLabel` through the last closing animation, including copy feedback. Adding a standard `speechbubble.TranslationToggle` to the row makes these labels extend above the readings without moving them. Buttons with `Style.Selected` still reserve space for their labels. Controls mounted later by a conditional branch miss registration. Only rows with no registered controls infer expansion from width changes on hover or focus, so a delayed control in a fixed-width slot can overlap readings.
 
 Each `Metric` supports optional `Tone` (`MetricToneDefault`, `MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`) and `AlertNote`:
 

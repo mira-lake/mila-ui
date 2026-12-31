@@ -15,6 +15,7 @@ type ExpansionScope struct {
 	addLabel        func(*expansionLabel) func() bool
 	nextHover       int
 	pointer         *ui.Signal[int]
+	floating        *ui.Signal[bool]
 }
 
 // MyGo builds views on the UI thread. Restore the enclosing scope even when
@@ -26,6 +27,7 @@ var currentExpansion *ExpansionScope
 // details button. ContentWidth measures the row including custom actions.
 type ExpansionRow struct {
 	TowardStart  bool
+	Floating     bool
 	Width        func() float32
 	ContentWidth func() float32
 	Gap          float32
@@ -35,6 +37,7 @@ type ExpansionRow struct {
 // WithExpansionScope collects buttons built by build in the current window.
 func WithExpansionScope(row ExpansionRow, build func()) *ExpansionScope {
 	scope := &ExpansionScope{row: row, context: ui.Current(), mounted: ui.NewSignal(0).OwnedWrite(), active: ui.NewSignal(0)}
+	scope.floating = ui.NewSignal(row.Floating).OwnedWrite()
 	if row.Width != nil {
 		scope.addLabel = labelBudget(row, scope.mounted, scope.active)
 	}
@@ -60,6 +63,23 @@ func CurrentExpansion() *ExpansionScope {
 	}
 	return nil
 }
+
+// WithFloatingLabels keeps a conversation action and its neighbors on
+// fixed targets, including buttons built earlier in the same row.
+func WithFloatingLabels(build func()) {
+	if scope := CurrentExpansion(); scope != nil {
+		scope.floating.Set(true)
+		build()
+		return
+	}
+	WithExpansionScope(ExpansionRow{Floating: true}, build)
+}
+
+// Floating reports whether labels are painted outside the row's layout.
+func (s *ExpansionScope) Floating() bool { return s != nil && s.floating.Get() }
+
+// Hovered reports whether the pointer is over the action row.
+func (s *ExpansionScope) Hovered() bool { return s.row.Hovered != nil && s.row.Hovered() }
 
 // TowardStart keeps the glyph on the trailing side of an end-aligned row.
 func (s *ExpansionScope) TowardStart() bool { return s != nil && s.row.TowardStart }
@@ -146,9 +166,9 @@ func allocateLabels(labels []*expansionLabel, space float32, towardStart bool) [
 
 // HoldHover keeps a revealed label in place when moving to an icon it
 // displaced. Release it on the way back or on leaving the action row.
-func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retain func()) {
+func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retain func(), preferStart func() bool) {
 	if s == nil || s.pointer == nil {
-		return hovered, nil
+		return hovered, nil, s.TowardStart
 	}
 	index := s.nextHover
 	s.nextHover++
@@ -163,7 +183,15 @@ func (s *ExpansionScope) HoldHover(hovered func() bool) (over func() bool, retai
 			held.Set(false)
 		}
 	})
-	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }
+	// Prefer the unoccupied side of the first and last action. The count
+	// is final once the synchronous build returns and hover can begin.
+	preferStart = func() bool {
+		if s.nextHover > 1 && (index == 0 || index == s.nextHover-1) {
+			return index == 0
+		}
+		return s.TowardStart()
+	}
+	return func() bool { return hovered() || held.Get() && s.row.Hovered() }, func() { held.Set(true) }, preferStart
 }
 
 // State reports whether any buttons are registered and whether any are expanded.

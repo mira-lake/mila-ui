@@ -19,6 +19,7 @@ func TestTranslationAncestorDirection(t *testing.T) {
 			button = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{OnToggle: func() {}})
 		})
 	}, testkit.WithSize(820, 510), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
 	h.SettleFrames(3)
 
 	for _, dir := range []ui.Direction{ui.RightToLeft, ui.LeftToRight} {
@@ -27,9 +28,8 @@ func TestTranslationAncestorDirection(t *testing.T) {
 		rest := button.Bounds()
 		h.MoveTo(rest.Center())
 		h.Advance(time.Second)
-		r := h.MustAccessByRole(ui.RoleTooltip, "").Bounds
-		if button.Bounds() != rest || r.W < 50 || r.X < 0 || r.X+r.W > 820 {
-			t.Fatalf("%v floating label outside window or moved its anchor: %v", dir, r)
+		if button.Bounds() != rest || !expandedText(h.Tester, "Show original") {
+			t.Fatalf("%v caption missing or anchor moved: %v", dir, button.Bounds())
 		}
 		h.MoveTo(ui.Point{X: 410, Y: 400})
 		h.SettleFrames(2)

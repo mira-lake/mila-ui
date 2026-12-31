@@ -719,9 +719,14 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 		tt.MoveTo(toggle.Bounds.Center())
 		tt.Advance(time.Second)
-		tip, shown := tt.AccessByRole(ui.RoleTooltip, "Read original")
-		if !shown || tip.Offscreen {
-			t.Fatal("missing translation label")
+		labels := 0
+		for _, text := range tt.Texts() {
+			if text == "Read original" {
+				labels++
+			}
+		}
+		if _, tip := tt.AccessByRole(ui.RoleTooltip, "Read original"); tip || labels < 2 {
+			t.Fatal("translation did not expand in place")
 		}
 		hit, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
 		if !ok || hit.Bounds != before.Bounds {

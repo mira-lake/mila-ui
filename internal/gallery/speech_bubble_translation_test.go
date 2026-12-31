@@ -77,10 +77,7 @@ func TestTranslationLabelsFloatWithoutReflow(t *testing.T) {
 			button, reading, rest := toggle(), bounds(completed), height()
 			tt.MoveTo(button.Center())
 			tt.Advance(time.Second)
-			tip, ok := tt.AccessByRole(ui.RoleTooltip, tc.action)
-			if !ok || tip.Offscreen || tip.Bounds.Empty() || tip.Bounds != tip.UnclippedBounds || !tip.Bounds.Intersect(button).Empty() {
-				t.Fatalf("missing or clipped caption %q: %+v", tc.action, tip)
-			}
+			requireExpandedAction(t, tt, tc.action)
 			for range 16 {
 				checkNeighbors(before)
 				tt.Frame()

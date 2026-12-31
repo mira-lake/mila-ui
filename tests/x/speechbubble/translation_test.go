@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
@@ -65,8 +67,7 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.MoveTo(ui.Point{X: restBtn.Bounds.X + restBtn.Bounds.W/2, Y: restBtn.Bounds.Y + restBtn.Bounds.H/2})
 	tt.Advance(time.Second)
 	hoverBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
-	tip, shown := tt.AccessByRole(ui.RoleTooltip, "查看原文")
-	if !ok || hoverBtn.Bounds != restBtn.Bounds || !shown || tip.Offscreen {
+	if !ok || hoverBtn.Bounds != restBtn.Bounds || !expandedText(tt, "查看原文") {
 		t.Fatalf("translation label did not float on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
@@ -242,11 +243,82 @@ func TestShortBubbleBodyStaysAnchoredWhileCopyOpens(t *testing.T) {
 		body, rest := tt.MustFind("OK"), copyAction.Bounds()
 		tt.MoveTo(rest.Center())
 		tt.Frame()
-		if copyAction.Bounds().W <= rest.W {
-			t.Fatal("copy label did not open")
+		tt.Advance(time.Second)
+		if copyAction.Bounds() != rest || !expandedText(tt.Tester, "Copy") {
+			t.Fatal("copy did not expand in place")
 		}
 		if got := tt.MustFind("OK"); got != body {
 			t.Errorf("alignment %v: body moved from %v to %v", align, body, got)
 		}
+	}
+}
+
+func expandedText(tt *ui.Tester, label string) bool {
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, label); ok {
+		return false
+	}
+	n := 0
+	for _, text := range tt.Texts() {
+		if text == label {
+			n++
+		}
+	}
+	return n >= 2
+}
+
+func TestSelectedActionKeepsItsPlaceBesideTranslation(t *testing.T) {
+	chosen := ui.NewSignal(false)
+	var action, toggle ui.Element
+	h := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{Text: prop.Str("A message"), Alignment: speechbubble.Start, Actions: func() {
+			action = button.ExpandingIconButton("Pinned", icons.Copy(), button.Style{Selected: chosen.Get})
+			toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{})
+		}})
+	}, testkit.WithSize(520, 180), testkit.WithReduceMotion(true))
+	h.Advance(time.Second)
+	before, next := action.Bounds(), toggle.Bounds()
+	chosen.Set(true)
+	h.Advance(time.Second)
+	if action.Bounds().W <= before.W || toggle.Bounds().X <= next.X {
+		t.Fatalf("selected label did not reserve space: %v, %v", action.Bounds(), toggle.Bounds())
+	}
+}
+
+func TestTranslationTooltipOnlyWhenNeitherSideFits(t *testing.T) {
+	const label = "Display the original response in English"
+	var b ui.Element
+	h := testkit.New(t, func() {
+		b = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{ShowOriginalLabel: prop.Str(label)})
+	}, testkit.WithSize(148, 160))
+	h.MoveTo(b.Bounds().Center())
+	h.Advance(time.Second)
+	if tip, ok := h.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen {
+		t.Fatal("missing fallback for narrow window")
+	}
+	h.Resize(820, 160)
+	h.Advance(time.Second)
+	if !expandedText(h.Tester, label) {
+		t.Fatal("label did not expand after widening window")
+	}
+}
+
+func TestTranslationExpansionKeepsKeyboardOutline(t *testing.T) {
+	var toggle ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			toggle = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{ShowOriginalLabel: prop.Str("Read source")})
+		})
+	}, testkit.WithSize(420, 180), testkit.WithReduceMotion(true))
+	rest := toggle.Bounds()
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	if !toggle.Focused() || toggle.Bounds() != rest || !expandedText(h.Tester, "Read source") {
+		t.Fatal("keyboard focus did not expand the toggle in place")
+	}
+	img := h.Image()
+	y := int(rest.Center().Y)
+	left, right := img.RGBAAt(int(rest.X)-3, y), img.RGBAAt(int(rest.X+rest.W)+2, y)
+	if left != right {
+		t.Fatalf("caption covered the focus outline: left=%v right=%v", left, right)
 	}
 }

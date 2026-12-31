@@ -24,9 +24,13 @@ metadata and independent actions underneath. The gallery places it under
   tooltip for each state, and `IconOnly` renders a non-expanding compact icon
   button for tight `SideAction` slots while `OnToggle` handles clicks.
 
-Use an icon-only copy button beside the translation toggle in
-`Options.Actions`. Both show their full labels in floating tooltips
-without moving the metadata, neighboring actions or round readings.
+Set `ExpandLabel: true` on the copy button beside the translation toggle in
+`Options.Actions`. On hover and keyboard focus, the button label extends over
+the row while the icons and metadata stay in place. Only the icon accepts
+clicks. If neither side has room for the full label, a tooltip shows it.
+The same behavior applies to expanding actions built alongside a translation
+toggle in `working.MetricsOptions.Actions`. Buttons with `Style.Selected` keep
+their in-flow labels.
 Bind copy to the same live text as the bubble so the clipboard matches the
 version on screen.
 
@@ -97,8 +101,9 @@ func View() {
 			},
 			Actions: func() {
 				button.CopyButton("Copy message", body, button.CopyButtonOptions{
+					ExpandLabel: true,
 					Style: button.Style{
-						Variant: button.Quiet, Size: button.Small, IconOnly: true,
+						Variant: button.Quiet, Size: button.Small,
 					},
 				})
 			},

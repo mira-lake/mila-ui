@@ -31,9 +31,9 @@ type TranslationToggleOptions struct {
 
 // TranslationToggle renders a compact quiet control that switches a message
 // bubble or reply between translated and original views using the shared
-// languages glyph. Hover and keyboard focus show the full label in a
-// floating tooltip without moving adjacent actions. IconOnly selects
-// the compact size for side actions.
+// languages glyph. Hover and keyboard focus extend the label beside
+// the icon without moving adjacent actions. IconOnly keeps a compact
+// icon and tooltip for side actions.
 func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
@@ -52,14 +52,14 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		return i18n.TextFor(locale(), "translationShowOriginal", nil)
 	}
 
-	size := button.Small
+	var el ui.Element
 	if o.IconOnly {
-		size = button.Compact
+		el = button.IconButton(label, icons.Languages(), button.Style{Variant: button.Quiet, Size: button.Compact})
+	} else {
+		buttonface.WithFloatingLabels(func() {
+			el = button.ExpandingIconButton(label, icons.Languages(), button.Style{Variant: button.Quiet, Size: button.Small})
+		})
 	}
-	el := button.Button(label, button.Options{
-		Icon:  icons.Languages,
-		Style: button.Style{Variant: button.Quiet, Size: size, IconOnly: true},
-	})
 
 	tokens := theme.TokensOf()
 	buttonface.BindToggle(el, showingTranslated)
