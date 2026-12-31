@@ -182,7 +182,6 @@ type readerViewState struct {
 	restoreFocus bool
 	taskRelease  uint64
 	extending    bool
-	press        ui.Point
 	tables       map[ui.Element]struct{}
 }
 

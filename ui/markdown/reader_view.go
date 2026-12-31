@@ -183,7 +183,6 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
-			view.press.X, view.press.Y = root.LocalToWindow(ev.X, ev.Y)
 		}
 		view.extending = false
 		if ev.Kind == ui.InputKeyDown && ev.Mods&ui.Shift != 0 {

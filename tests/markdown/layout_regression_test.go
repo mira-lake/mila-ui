@@ -367,6 +367,70 @@ func BenchmarkStreamingReaderTable(b *testing.B) {
 	}
 }
 
+func TestTableSelectionUsesPointerBoundary(t *testing.T) {
+	const normal = "| First | MMMMMMM | WWWWWW | ZZZZZZ | Last |\n|---|---|---|---|---|\n| a | b | c | d | e |"
+	const aligned = "| First | WideRightCol | Last |\n|---|---:|---|\n| aaa | 999 | d |"
+	for _, tc := range []struct {
+		name, src, from, to       string
+		width, scroll, press, end float32
+	}{
+		{"sameRight", "| First | WWWWWW | Last |\n|---|---|---|\n| a | b | c |", "WWWWWW", "WWWWWW", 160, 0, 12, 0},
+		{"sameLeft", normal, "MMMMMMM", "MMMMMMM", 200, 20, 52, -1},
+		{"return", strings.Replace(normal, "MMMMMMM", "MMMMM", 1), "ZZZZZZ", "WWWWWW", 200, -150, 25, 0},
+		{"number", aligned, "aaa", "999", 160, 0, 5, 0},
+		{"visible", aligned, "d", "999", 180, 12, 5, 71},
+		{"header", normal, "First", "MMMMMMM", 170, 0, 5, 0},
+		{"farRight", normal, "MMMMMMM", "WWWWWW", 170, 0, 10, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st markdownui.State
+			h := testkit.New(t, func() {
+				markdownui.Reader(&st, tc.src, markdownui.ReaderOptions{Height: 220, HideHeader: true})
+			}, testkit.WithSize(tc.width, 240), testkit.WithReduceMotion(true))
+			h.SettleFrames(4)
+			if tc.scroll != 0 {
+				r := h.MustFind("First")
+				offset := h.MustFind(tc.from).X + tc.scroll
+				if tc.name == "visible" {
+					offset = h.MustFind(tc.to).X + tc.scroll
+				}
+				h.Scroll(r.Center(), offset, 0)
+				h.SettleFrames(3)
+			}
+			from := h.MustFind(tc.from)
+			p := ui.Point{X: from.X + tc.press, Y: from.Center().Y}
+			h.Press(p, 0)
+			if tc.name == "return" {
+				p.X = h.MustFind("MMMMM").X + 1
+				h.MoveTo(p)
+				h.SettleFrames(2)
+			}
+			if tc.name == "farRight" {
+				// The native selection reaches only cells with visible text.
+				p.X = from.X + from.W - 1
+				h.MoveTo(p)
+				h.SettleFrames(2)
+			}
+			before := h.MustFind(tc.to)
+			p.X = before.X + before.W - 1
+			if tc.end < 0 {
+				p.X = before.X + 1
+			} else if tc.end > 0 {
+				p.X = tc.end
+			}
+			h.MoveTo(p)
+			h.Release(p)
+			h.SettleFrames(3)
+			after := h.MustFind(tc.to)
+			if len(st.View().SelectedTexts()) == 0 || tc.end > 0 && before.X != after.X ||
+				tc.end < 0 && (p.X >= 0 || after.X < 0) ||
+				tc.end == 0 && (p.X <= tc.width || after.X+after.W > tc.width) {
+				t.Errorf("from %v to %v: %v became %v", from, p, before, after)
+			}
+		})
+	}
+}
+
 func TestTableSelectionWithCustomColumnWidth(t *testing.T) {
 	const table = "| First column | WWWWWW | Third column | Last column |\n|---|---|---|---|\n| a | b | c | d |"
 	for _, initial := range []string{table, "Paragraph"} {

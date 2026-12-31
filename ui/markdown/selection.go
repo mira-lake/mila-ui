@@ -10,14 +10,21 @@ import (
 // therefore misses scroll containers nested inside it, such as code fences
 // and tables. Follow only the moving end, leaving Select All in place.
 func (m *readerBodyMount) followSelection(root ui.Element) {
-	type ends struct{ first, last ui.SelectedText }
+	type ends struct {
+		first, last ui.SelectedText
+		x           float32
+	}
+	var pointerX ui.Signal[float32]
+	if m.mountedTables {
+		root.OnPointer(func(ev ui.PointerEvent) { pointerX.Set(ev.Window.X) })
+	}
 	var layout *findBlockEntry
 	readers.WatchAny(func() any {
 		parts := root.SelectedTexts()
 		if len(parts) == 0 {
 			return ends{}
 		}
-		return ends{parts[0], parts[len(parts)-1]}
+		return ends{parts[0], parts[len(parts)-1], pointerX.Get()}
 	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(ends)
 		prev, _ := prevRaw.(ends)
@@ -26,29 +33,34 @@ func (m *readerBodyMount) followSelection(root ui.Element) {
 			layout = nil
 			return
 		}
-		// The native range is sorted. Its anchor is shared by successive
-		// ranges, or identified by the press on the first table drag.
 		reveal := func(part ui.SelectedText, pos int) bool {
-			if part.Element == prev.first.Element && pos == prev.first.Start ||
-				part.Element == prev.last.Element && pos == prev.last.End {
-				return false
-			}
 			el := part.Element
 			r := el.LayoutBounds()
 			if r.W <= 0 || el.Shown().W >= r.W {
 				return false
 			}
-			body, kind := containingBlock(m.view.tables, el), findBlockTable
-			if !body.Valid() {
-				body, kind = containingBlock(m.view.codeBodies, el), findBlockCode
-				if !body.Valid() || m.d.st.wrapSignal().Peek() {
+			// A drag can cross the clip without changing the selected character.
+			table := containingBlock(m.view.tables, el)
+			if table.Valid() && !m.view.extending {
+				box := table.Bounds()
+				left := next.x < box.X && r.X < box.X
+				right := next.x >= box.X+box.W && r.X+r.W > box.X+box.W
+				if !left && !right {
 					return false
 				}
-			} else if !m.view.extending && el.Bounds().Contains(m.view.press) {
+			} else if el == prev.first.Element && pos == prev.first.Start || el == prev.last.Element && pos == prev.last.End {
 				return false
 			}
-			if layout == nil || layout.kind != kind {
-				layout = &findBlockEntry{kind: kind}
+			if table.Valid() {
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: s.Center})
+				return true
+			}
+			body := containingBlock(m.view.codeBodies, el)
+			if !body.Valid() || m.d.st.wrapSignal().Peek() {
+				return false
+			}
+			if layout == nil {
+				layout = &findBlockEntry{kind: findBlockCode}
 			}
 			layout.plain = part.Text
 			th := m.presMemo.Peek().theme
@@ -58,12 +70,10 @@ func (m *readerBodyMount) followSelection(root ui.Element) {
 			}
 			x, _, _ := lay.Caret(pos)
 			box := body.LayoutBounds()
-			if (kind == findBlockCode || !m.view.extending) && r.X+x >= box.X && r.X+x < box.X+box.W {
+			if r.X+x >= box.X && r.X+x < box.X+box.W {
 				return false
 			}
-			if kind == findBlockTable {
-				el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: s.Center})
-			} else if r.X+x < box.X {
+			if r.X+x < box.X {
 				body.ScrollTo(x, 0)
 			} else {
 				body.ScrollTo(x+2*thCodeBlockPad(th)-box.W, 0)
