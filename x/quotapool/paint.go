@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,23 +42,16 @@ func semanticToneSpec(tok *theme.Tokens, tier metercore.HealthTier, custom s.Col
 }
 
 func detailBarTone(tok *theme.Tokens, tier metercore.HealthTier, custom s.Color) s.Color {
-	switch tier {
-	case metercore.HealthUnknown:
+	if tier == metercore.HealthUnknown {
 		return tok.Disabled.Border
-	case metercore.HealthDanger:
-		return tok.Status.Danger.Mark
-	case metercore.HealthWarn:
-		return tok.Status.Warning.Mark
-	default:
-		// Let the capacity bar resolve symbolic colors against its painter.
-		if custom.Themed() {
-			return custom
-		}
-		if custom.A > 0 {
-			return tok.ToneFromSeed(custom).Mark
-		}
-		return tok.Status.Neutral.Mark
 	}
+	if tier == metercore.HealthNormal && custom.Themed() {
+		// Symbolic overrides resolve against the painter's subtree theme.
+		return custom
+	}
+	mark := semanticToneSpec(tok, tier, custom).Mark
+	track := theme.Composite(themerecipe.EmptyTrack(tok, false), tok.Surface.Raised)
+	return themerecipe.FitInk(mark, track, theme.ContrastNonText, tok.Text.Primary)
 }
 
 func refreshAccentTone(tok *theme.Tokens, custom s.Color) s.Color {
