@@ -560,9 +560,9 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 		navRow := row
 		group := s.Of(s.Direction(s.Vertical), row, s.Gap(4))
 		if layout.docked != nil {
-			// The close button and its gap belong to the navigation row.
-			navRow = layout.rowStyle(row, s.Of(s.Basis(228), s.Grow(1), s.MinWidth(0)))
-			row = layout.rowStyle(row, s.Of(s.Basis(172), s.Grow(1), s.MinWidth(0)))
+			// Keep the wrap threshold while giving the localized count room before the query grows.
+			navRow = layout.rowStyle(row, s.Of(s.Basis(280), s.Grow(1), s.MinWidth(0)))
+			row = layout.rowStyle(row, s.Of(s.Basis(120), s.Grow(1), s.MinWidth(0)))
 			group = layout.rowStyle(group, s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)))
 		}
 		hub.Wrap(func() {
@@ -579,7 +579,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			}), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center))
 			stripRow := s.Of(row, s.Align(s.Center), s.Wrap(true), s.GapY(4), s.GapX(6))
 			query := func() {
-				queryEl = panelField(f.Query(), "codeBlockQuery")
+				queryEl = panelField(f.Query(), "codeBlockQuery").Placeholder(i18n.Live(c, "codeFindPlaceholder"))
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
 				if layout.strip {
@@ -632,7 +632,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			}
 
 			replacement := func() {
-				el := panelField(f.Replacement(), "codeEditorReplacement")
+				el := panelField(f.Replacement(), "codeEditorReplacement").Placeholder(i18n.Live(c, "codeReplacePlaceholder"))
 				replaceEl = el
 				ui.OnCleanup(func() {
 					if replaceEl == el {

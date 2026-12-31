@@ -472,6 +472,8 @@
   "codeEditorGoToLine": "Go to line",
   "codeEditorLineCount": "{count} lines",
   "codeEditorModified": "Modified",
+  "codeFindPlaceholder": "Find",
+  "codeReplacePlaceholder": "Replace with",
   "codeFindInvalid": "Invalid",
   "codeFindNone": "No results",
   "codeFindCount": "{current} of {total}",

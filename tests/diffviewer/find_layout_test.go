@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func checkFindStrip(t *testing.T, tt *ui.Tester, viewport ui.Rect) ui.Rect {
@@ -259,6 +260,27 @@ func TestDiffViewerFindBarAboveNoteDivider(t *testing.T) {
 	tt.ClickAt(close)
 	if d.BarOpen() {
 		t.Fatal("close did not dismiss Find")
+	}
+}
+
+func TestDiffViewerFindCountFits(t *testing.T) {
+	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("needle needle"), Editable: true, NoCaretFind: true}
+	const count = "第 2 项，共 2 项"
+	var width float32
+	tt := tester(t, func() {
+		typ := theme.TokensOf().Peek().Typography
+		width = ui.Current().ShapeText(count, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Caption), s.FontFeatures("tnum")), 0).Width
+		diffviewer.DiffViewer(&d, diffviewer.Options{})
+	}, 472, 420)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, "New text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("needle")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, count)
+	if !ok || status.Bounds.W-8 < width {
+		t.Fatalf("count %q has %g available, needs %g: %v", count, status.Bounds.W-8, width, tt.Texts())
 	}
 }
 
