@@ -291,8 +291,8 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 		)
 
 	if mode != layoutVertical && env.currentID != nil {
-		// Follow progress and a new failure, without undoing manual scrolling
-		// on unrelated updates to the step list.
+		// Read-only strips follow progress. Selectable strips preserve the
+		// viewing position during advancement. Both reveal a new failure.
 		const (
 			inactive = iota
 			current
@@ -307,7 +307,7 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 			}
 			return current
 		}, func(next, prev int) {
-			if next > prev {
+			if next > prev && (env.onSelect == nil || next == failed) {
 				row.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 			}
 		})
