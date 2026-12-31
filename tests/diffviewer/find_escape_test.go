@@ -1,6 +1,7 @@
 package diffviewer_test
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -163,26 +164,112 @@ func TestReopenFindReturnsToLatestPane(t *testing.T) {
 
 func TestClosingFindKeepsOtherPaneLineBar(t *testing.T) {
 	for _, origin := range []string{"Old text", "New text"} {
-		t.Run(origin, func(t *testing.T) {
-			d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true}
-			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260}) }, 920, 440)
-			tt.SetLocale("en")
-			focusNativeCode(t, tt, origin)
-			tt.Key(ui.Ctrl, ui.KeyG)
-			if !tt.Focused("Go to line") {
-				t.Fatal("line bar did not open")
-			}
+		t.Run(origin, func(t *testing.T) { closeWithLineBar(t, origin, false) })
+		t.Run(origin+"/remount", func(t *testing.T) { closeWithLineBar(t, origin, true) })
+	}
+}
+
+func closeWithLineBar(t *testing.T, origin string, remount bool) {
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 260, Controls: remount}) }, 920, 440)
+	tt.SetLocale("en")
+	focusNativeCode(t, tt, origin)
+	tt.Key(ui.Ctrl, ui.KeyG)
+	if !tt.Focused("Go to line") {
+		t.Fatal("line bar did not open")
+	}
+	if remount {
+		if origin == "Old text" {
+			focusNativeCode(t, tt, "New text")
+		} else {
 			focusNativeCode(t, tt, "Old text")
+			// Blur on the divider without changing the active side.
+			left, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			tt.ClickAt(ui.Point{X: left.Bounds.X + left.Bounds.W + 1, Y: left.Bounds.Y + 180})
+		}
+		clickEditingTool(t, tt, "Unified view")
+		clickEditingTool(t, tt, "Unified view")
+	}
+	focusNativeCode(t, tt, "Old text")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("before")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	_, find := tt.AccessNamed("Find text")
+	_, line := tt.AccessNamed("Close go to line")
+	if find || line != (origin == "New text") || !tt.Focused("Old text") {
+		t.Fatalf("find=%t line=%t old focus=%t", find, line, tt.Focused("Old text"))
+	}
+}
+
+func TestFindPaneSequence(t *testing.T) {
+	rng := rand.New(rand.NewPCG(39, 103))
+	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), Editable: true, NoCaretFind: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 300, Controls: true}) }, 920, 470)
+	tt.SetLocale("en")
+	const old, next = "Old text", "New text"
+	lineBar := func(field string) ui.Rect {
+		pane, _ := tt.AccessByRole(ui.RoleTextField, field)
+		for _, el := range tt.AccessAll() {
+			if el.Name == "Close go to line" && pane.Bounds.Contains(el.Bounds.Center()) {
+				return el.Bounds
+			}
+		}
+		return ui.Rect{}
+	}
+	for i := range 2000 {
+		action := rng.IntN(6)
+		if action == 0 {
+			clickEditingTool(t, tt, "Unified view")
+			tt.Frame()
+			continue
+		}
+		pane, other := next, old
+		if d.Layout == editor.DiffSplit && rng.IntN(2) == 0 {
+			pane, other = old, next
+		}
+		field, _ := tt.AccessByRole(ui.RoleTextField, pane)
+		tt.ClickAt(ui.Point{X: field.Bounds.X + 80, Y: field.Bounds.Y + 140})
+		// A detached old editor can keep its internal focus flag after
+		// switching layouts. There is no side-specific native command then.
+		if pane == old && tt.Focused(old) && d.ActiveSide() != editor.DiffOld {
+			continue
+		}
+		if !tt.Focused(pane) {
+			t.Fatalf("step %d did not focus %s", i, pane)
+		}
+		switch action {
+		case 1:
+			continue
+		case 2:
+			if b := lineBar(pane); b.Empty() {
+				tt.Key(ui.Ctrl, ui.KeyG)
+			} else {
+				tt.ClickAt(b.Center())
+			}
+		default:
 			tt.Key(ui.Cmd, ui.KeyF)
 			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Type("before")
-			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
-			_, find := tt.AccessNamed("Find text")
-			_, line := tt.AccessNamed("Close go to line")
-			if find || line != (origin == "New text") || !tt.Focused("Old text") {
-				t.Fatalf("find=%t line=%t old focus=%t", find, line, tt.Focused("Old text"))
+			tt.Type([]string{"missing", "before", "after"}[action-3])
+			want := pane
+			if action == 5 {
+				want = next
 			}
-		})
+			if _, open := tt.AccessNamed("Find text"); !open {
+				t.Fatalf("step %d failed to open Find on %s", i, pane)
+			}
+			peerEmpty := lineBar(other).Empty()
+			if rng.IntN(2) == 0 {
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				clickEditingTool(t, tt, "Close find")
+			}
+			tt.Frame()
+			_, open := tt.AccessNamed("Find text")
+			if open || peerEmpty != lineBar(other).Empty() || !tt.Focused(want) {
+				t.Fatalf("step %d action %d from %s layout %v: open=%v peer visible=%v -> %v, expected focus %s, active=%v", i, action, pane, d.Layout, open, !peerEmpty, !lineBar(other).Empty(), want, d.ActiveSide())
+			}
+		}
 	}
 }
