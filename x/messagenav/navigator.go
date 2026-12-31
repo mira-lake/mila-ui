@@ -492,6 +492,14 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			anchorX := min(b.X, max(float32(0), sz.Width-anchorW))
 			return w+anchorW+10 > sz.Width-24 || messagenavcore.PanelAlignStart(anchorX, anchorW, w, sz.Width)
 		})
+		// A pinned popup wider than half the window can cover the entire
+		// conversation beside the rail. Prefer the space above its trigger
+		// when the header, search, results and footer all fit there.
+		above := ui.NewMemo(func() bool {
+			sz := winSize.Get()
+			w, h := messagenavcore.PanelSize(o.Width, o.PanelHeight, sz.Width, sz.Height)
+			return readPrefBits()&1 != 0 && w*2 > sz.Width-24 && bounds.Get().Y-12 >= min(h, 280)
+		})
 		// AttachTo takes a fixed placement. Carry focus across a placement
 		// change only when one of this panel's controls held it.
 		const (
@@ -518,7 +526,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				}
 			}
 			k := 0
-			if alignStartMemo.Get() {
+			if above.Get() {
+				k |= 4
+			} else if alignStartMemo.Get() {
 				k |= 1
 			}
 			if rtlReader.Get() {
@@ -529,7 +539,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			alignStart := pk&1 != 0
 			isRTL := pk&2 != 0
 			var place ui.Placement
-			if alignStart {
+			if pk&4 != 0 {
+				place = ui.Placement{Side: ui.SideTop, Align: s.Start, EdgeMargin: 12}
+			} else if alignStart {
 				place = ui.Placement{
 					Side:       ui.SideBottom,
 					Align:      s.Start,
@@ -568,6 +580,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				panel.Style(s.Dynamic(func() s.Attr {
 					sz := winSize.Get()
 					w, h := messagenavcore.PanelSize(o.Width, o.PanelHeight, sz.Width, sz.Height)
+					if pk&4 != 0 {
+						h = min(h, max(1, bounds.Get().Y-12))
+					}
 					attrs := []s.Attr{
 						s.Width(w),
 						s.Height(h),

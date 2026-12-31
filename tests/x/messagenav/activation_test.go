@@ -126,3 +126,22 @@ func TestDirectorySpacePagesWhileEnterActivatesOnce(t *testing.T) {
 		t.Fatal("Space activated a row")
 	}
 }
+
+func TestPinnedDirectoryLeavesNarrowReadingAreaVisible(t *testing.T) {
+	var st messagenav.NavigatorState
+	st.SetOpen(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(380, 50, 0, 50)).Children(func() {
+			messagenav.Navigator(&st, []messagenav.Entry{{ID: "one", Label: "One"}}, messagenav.NavigatorOptions{
+				Prefs: ui.NewSignal(messagenav.NavigatorPrefs{Pinned: true}),
+			})
+		})
+	}, testkit.WithSize(512, 820), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	popup := h.MustAccessByRole(ui.RolePopup, "")
+	anchor := h.MustAccessByRole(ui.RoleButton, "Open turn directory")
+	if popup.Bounds.Y+popup.Bounds.H > anchor.Bounds.Y {
+		t.Fatalf("pinned directory %v covers text beside the rail starting at %v", popup.Bounds, anchor.Bounds)
+	}
+}
