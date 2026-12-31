@@ -1062,3 +1062,34 @@ func TestRoundMetricsUnavailableHoverDoesNotLatch(t *testing.T) {
 		t.Fatalf("unrevealed label stole the pointer after resize: first %v, second %v", first.Bounds(), second.Bounds())
 	}
 }
+
+func TestRoundActionFocusRingClearsLeadingEdge(t *testing.T) {
+	ref := working.MetricsRef{Round: "4", Window: "readings"}
+	snap := working.MetricsSnapshot{Ref: ref, Terminal: true, Outcome: "Completed"}
+	tt := newWindow(t, func() {
+		ui.Column().Style(st.Size(st.Fill), st.Padding(20)).Children(func() {
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{Actions: func() {
+				button.IconButton("Copy reply", icons.Copy(), button.Style{Size: button.Small, Variant: button.Quiet})
+			}})
+		})
+	}, 360, 130)
+	tt.Advance(time.Second)
+	r, ok := tt.Find("Copy reply")
+	if !ok {
+		t.Fatal("missing copy action")
+	}
+	before := tt.Image()
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.Focused("Copy reply") {
+		t.Fatal("first action did not receive focus")
+	}
+	after := tt.Image()
+	y := int(r.Center().Y)
+	for x := int(r.X) - 6; x < int(r.X); x++ {
+		if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+			return
+		}
+	}
+	t.Fatal("focus ring clipped at leading edge")
+}
