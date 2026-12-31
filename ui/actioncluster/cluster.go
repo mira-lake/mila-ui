@@ -327,7 +327,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 				if items := ctrl.items.Peek(); items.sourceRev != 0 {
 					st.focusFirst = false
 					if idx := ctrl.firstSelectableIndex(items.items); idx >= 0 {
-						ctrl.focusItemAt(idx)
+						ctrl.focusItemAt(idx, ui.FocusOptions{FocusVisible: true})
 						return
 					}
 				}
