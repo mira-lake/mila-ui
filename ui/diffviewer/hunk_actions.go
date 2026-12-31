@@ -1,6 +1,8 @@
 package diffviewer
 
 import (
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -79,6 +81,31 @@ func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
 	})
 }
 
+// An action must not appear over the text that summoned it. Leave
+// the normal trailing placement alone when the first row has room.
+func (v *viewer) actionTop(a *editor.DiffHunkActions, g *diffviewercore.HunkBarGeometry, bar, stage ui.Size) float32 {
+	d := v.d
+	if !d.Editable || a.Hunk.NewStart >= a.Hunk.NewEnd || a.Hunk.NewStart >= d.New.LineCount() || bar.Width <= 0 || stage.Width <= 0 {
+		return g.Y
+	}
+	char := v.c.ShapeText("0", codechrome.EditorFontAttr(d.Font), 0).Width
+	w := stage.Width
+	if d.Layout == editor.DiffSplit {
+		w = v.splitPanes(w, char, d.SplitPercent, v.app.Get().face.Theme.ScrollbarStyle.TrackWidth).NewW
+	}
+	// Byte length conservatively covers wide glyphs in a monospace face.
+	text := d.New.Line(a.Hunk.NewStart)
+	columns := len(text) + strings.Count(text, "\t")*(max(d.TabSize, 4)-1)
+	room := w - g.RightInset - bar.Width - v.gutterWidth(char, v.panelLineHeight())
+	if float32(columns+1)*char <= room {
+		return g.Y
+	}
+	if y := float32(d.LineTop(editor.DiffNew, a.Hunk.NewEnd) - d.ScrollY()); y+bar.Height <= float32(d.ViewportHeight()) && y >= g.Y+v.panelLineHeight()-2 {
+		return y
+	}
+	return max(0, g.Y-bar.Height-2)
+}
+
 func (v *viewer) hunkBar() {
 	dir := mount.WatchDirection(v.c, v.stage)
 	h := &v.hunk
@@ -106,9 +133,13 @@ func (v *viewer) hunkBar() {
 		if a == nil {
 			return
 		}
-		bar := ui.Row().Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4), s.Dynamic(func() s.Attr {
+		bar := ui.Row()
+		barSize, stageSize := bar.Size(), v.stage.Size()
+		bar.Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4), s.Dynamic(func() s.Attr {
 			g := h.geometry.Get()
-			y := g.Y
+			v.config.Get()
+			v.observed.Get()
+			y := v.actionTop(a, g, barSize.Get(), stageSize.Get())
 			if inset := v.panels.findInset.Get(); inset > 0 {
 				y = inset + max(0, y)
 			}

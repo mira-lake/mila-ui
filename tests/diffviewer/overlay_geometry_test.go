@@ -177,3 +177,23 @@ func TestConnectorActiveOutlines(t *testing.T) {
 		}
 	}
 }
+
+func TestHunkActionsClearNarrowEditableLine(t *testing.T) {
+	common := strings.Repeat("context\n", 4)
+	d := editor.DiffState{Old: editor.NewBuffer(common + "    Timeout: 10,"), New: editor.NewBuffer(common + "    Timeout: 30,"), Editable: true, HunkActions: true, ExpandUnchanged: true, SplitPercent: 72}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 220, HideHeader: true, HideStatus: true}) }, 760, 260)
+	tt.SetLocale("en")
+	tt.Frame()
+	pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+	y := pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 4))
+	p := ui.Point{X: pane.Bounds.X + 150, Y: y + 10}
+	tt.MoveTo(p)
+	tt.Frame()
+	tt.Frame()
+	for _, label := range []string{"Revert", "Keep"} {
+		b, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || !b.Bounds.Intersect(ui.Rect{X: pane.Bounds.X + 65, Y: y, W: 110, H: 20}).Empty() {
+			t.Fatalf("%s at %v over editable position %v", label, b.Bounds, p)
+		}
+	}
+}
