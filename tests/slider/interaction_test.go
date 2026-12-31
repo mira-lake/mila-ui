@@ -284,6 +284,24 @@ func TestGrabThumbOffCenter(t *testing.T) {
 	}
 }
 
+func TestArrowFromBetweenStops(t *testing.T) {
+	v := ui.NewSignal(23.)
+	h := testkit.New(t, func() {
+		slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5})
+	})
+	h.MustFocus("Level")
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 25 {
+		t.Errorf("right from 23 reached %v", v.Peek())
+	}
+	v.Set(22)
+	h.Frame()
+	h.Key(0, ui.KeyLeft)
+	if v.Peek() != 20 {
+		t.Errorf("left from 22 reached %v", v.Peek())
+	}
+}
+
 func TestGrabRangeThumbOffCenter(t *testing.T) {
 	low, high := ui.NewSignal(50.), ui.NewSignal(90.)
 	h := testkit.New(t, func() { slider.RangeSlider(low, high, 0, 100, slider.Options{Label: prop.Str("Level"), Step: 1}) }, testkit.WithSize(320, 100))

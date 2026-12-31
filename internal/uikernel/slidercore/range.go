@@ -170,12 +170,17 @@ func RangeApplyKey(low, high, minVal, maxVal, step float64, knob int, action Key
 		return low, high, false
 	}
 
+	// A host can change the grid without changing the value. Count the
+	// first stop in the requested direction as the first arrow step.
 	var target float64
 	switch action {
-	case KeyStepBack:
-		target = cur - keyStep
-	case KeyStepForward:
-		target = cur + keyStep
+	case KeyStepBack, KeyStepForward:
+		target = SnapValue(cur, minVal, maxVal, step)
+		if action == KeyStepBack && target >= cur {
+			target -= keyStep
+		} else if action == KeyStepForward && target <= cur {
+			target += keyStep
+		}
 	case KeyPageBack:
 		target = cur - pageStep
 	case KeyPageForward:

@@ -62,25 +62,7 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 	}
 	original := cur
 	cur = finiteRangeNow(cur, minVal, maxVal)
-	keyStep, pageStep := slidercore.StepSizes(minVal, maxVal, step)
-	var target float64
-	switch action {
-	case slidercore.KeyStepBack:
-		target = cur - keyStep
-	case slidercore.KeyStepForward:
-		target = cur + keyStep
-	case slidercore.KeyPageBack:
-		target = cur - pageStep
-	case slidercore.KeyPageForward:
-		target = cur + pageStep
-	case slidercore.KeyHome:
-		target = minVal
-	case slidercore.KeyEnd:
-		target = maxVal
-	default:
-		return cur, false
-	}
-	next := slidercore.SnapValue(target, minVal, maxVal, step)
+	next, _, _ := slidercore.RangeApplyKey(cur, maxVal, minVal, maxVal, step, 0, action)
 	if slidercore.SameFloat(next, original) {
 		return original, false
 	}
