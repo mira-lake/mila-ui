@@ -182,6 +182,9 @@ type readerViewState struct {
 	restoreFocus bool
 	taskRelease  uint64
 	extending    bool
+	touch        bool
+	frame        ui.Element
+	inside       *ui.Signal[bool]
 	tables       map[ui.Element]struct{}
 }
 
@@ -420,6 +423,7 @@ func (m *readerBodyMount) buildViewportSection() {
 		}
 		return offset
 	}))
+	m.view.frame = viewportFrame
 	viewportFrame.Children(func() {
 		mountView := func() { m.mountMarkdownView() }
 		if boundedH > 0 {

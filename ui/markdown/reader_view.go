@@ -183,6 +183,7 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
+			view.touch = ev.Pointer == ui.PointerTouch
 		}
 		view.extending = false
 		if ev.Kind == ui.InputKeyDown && ev.Mods&ui.Shift != 0 {

@@ -12,11 +12,14 @@ import (
 func (m *readerBodyMount) followSelection(root ui.Element) {
 	type ends struct {
 		first, last ui.SelectedText
-		x           float32
+		inside      bool
 	}
-	var pointerX ui.Signal[float32]
-	if m.mountedTables {
-		root.OnPointer(func(ev ui.PointerEvent) { pointerX.Set(ev.Window.X) })
+	// OnPointer makes the selectable root take finger drags away from
+	// native scrolling. Its parent still sees hover transitions during
+	// mouse capture, including a crossing within a single character.
+	if m.mountedTables && m.view.inside == nil {
+		m.view.inside = ui.NewSignal(false)
+		m.view.frame.OnHover(m.view.inside.Set)
 	}
 	var layout *findBlockEntry
 	readers.WatchAny(func() any {
@@ -24,12 +27,12 @@ func (m *readerBodyMount) followSelection(root ui.Element) {
 		if len(parts) == 0 {
 			return ends{}
 		}
-		return ends{parts[0], parts[len(parts)-1], pointerX.Get()}
+		return ends{parts[0], parts[len(parts)-1], m.view.inside != nil && m.view.inside.Get()}
 	}, func(nextRaw, prevRaw any) {
 		next := nextRaw.(ends)
 		prev, _ := prevRaw.(ends)
 		if !next.first.Element.Valid() || !m.gate.alive || !ui.Untrack(root.FocusWithin) ||
-			!ui.Untrack(root.Selecting) && !m.view.extending {
+			!m.view.extending && (m.view.touch || !ui.Untrack(root.Selecting)) {
 			layout = nil
 			return
 		}
@@ -39,13 +42,10 @@ func (m *readerBodyMount) followSelection(root ui.Element) {
 			if r.W <= 0 || el.Shown().W >= r.W {
 				return false
 			}
-			// A drag can cross the clip without changing the selected character.
+			// The native selection keeps focus on the text where the drag began.
 			table := containingBlock(m.view.tables, el)
 			if table.Valid() && !m.view.extending {
-				box := table.Bounds()
-				left := next.x < box.X && r.X < box.X
-				right := next.x >= box.X+box.W && r.X+r.W > box.X+box.W
-				if !left && !right {
+				if next.inside || next.first.Element != next.last.Element && el.Focused() {
 					return false
 				}
 			} else if el == prev.first.Element && pos == prev.first.Start || el == prev.last.Element && pos == prev.last.End {
