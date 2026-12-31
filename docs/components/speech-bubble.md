@@ -24,12 +24,9 @@ metadata and independent actions underneath. The gallery places it under
   tooltip for each state, and `IconOnly` renders a non-expanding compact icon
   button for tight `SideAction` slots while `OnToggle` handles clicks.
 
-Build a copy action with `ExpandLabel: true` and the default translation
-toggle together in `Options.Actions`. In an end-aligned bubble the icons
-anchor at the trailing edge and labels open toward the start. In a
-start-aligned bubble the direction reverses. Captions move the metadata
-and neighboring actions out of the way. Move directly onto a displaced
-icon to use it. Where a full caption cannot fit, the icon keeps its tooltip.
+Use an icon-only copy button beside the translation toggle in
+`Options.Actions`. Both show their full labels in floating tooltips
+without moving the metadata, neighboring actions or round readings.
 Bind copy to the same live text as the bubble so the clipboard matches the
 version on screen.
 

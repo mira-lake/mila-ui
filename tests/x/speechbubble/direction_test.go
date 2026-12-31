@@ -2,6 +2,7 @@ package speechbubble_test
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -23,11 +24,12 @@ func TestTranslationAncestorDirection(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.RightToLeft, ui.LeftToRight} {
 		parent.Direction(dir)
 		h.SettleFrames(3)
-		h.MoveTo(button.Bounds().Center())
-		h.SettleFrames(3)
-		r := button.Bounds()
-		if r.W < 50 || r.X < 0 || r.X+r.W > 820 {
-			t.Fatalf("%v expanded translation button outside window or collapsed: %v", dir, r)
+		rest := button.Bounds()
+		h.MoveTo(rest.Center())
+		h.Advance(time.Second)
+		r := h.MustAccessByRole(ui.RoleTooltip, "").Bounds
+		if button.Bounds() != rest || r.W < 50 || r.X < 0 || r.X+r.W > 820 {
+			t.Fatalf("%v floating label outside window or moved its anchor: %v", dir, r)
 		}
 		h.MoveTo(ui.Point{X: 410, Y: 400})
 		h.SettleFrames(2)

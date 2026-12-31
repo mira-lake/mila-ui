@@ -63,7 +63,7 @@ func TestTranslationActionTargets(t *testing.T) {
 					tt.Advance(time.Second)
 				}
 				for _, orig := range []bool{true, false} {
-					// A visible copy receipt can still occupy space on the second pass.
+					// Repeat with the copy receipt still active.
 					if row == "reply" {
 						label := i18n.TextFor(tc.locale, "translationShowOriginal", nil)
 						if !orig {
@@ -125,8 +125,7 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	// Moving across the row should not pull a displaced target back
-	// under its previous neighbor. Leaving the row releases all three.
+	// The same points must target the same actions throughout a sweep.
 	actions := func() [3]ui.Rect {
 		return [3]ui.Rect{
 			translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionCopy")),
@@ -140,14 +139,14 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 	if fork.X-copyPoint.X > h*1.5 || toggle.X-fork.X > h*1.5 {
 		t.Fatalf("resting actions leave caption-sized gaps: %v, %v, %v", copyPoint, fork, toggle)
 	}
-	for i := range rest {
-		current := actions()[i]
-		tt.MoveTo(current.Center())
+	for i, label := range []string{roundMetricsCopy("en", "ActionCopy"), roundMetricsCopy("en", "ActionFork"), "Show original"} {
+		tt.MoveTo(rest[i].Center())
 		tt.Advance(time.Second)
-		for j, box := range actions() {
-			if j <= i && box.W <= rest[j].W || j == i && box.X != current.X {
-				t.Fatalf("hovering action %d moved its anchor or dropped a label: %v", i, actions())
-			}
+		if got := actions(); got != rest {
+			t.Fatalf("hover moved targets: %v -> %v", rest, got)
+		}
+		if tip, ok := tt.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen || tip.Bounds.Empty() {
+			t.Fatalf("missing floating label %q", label)
 		}
 	}
 	tt.MoveTo(ui.Point{X: 1, Y: 1})
@@ -157,17 +156,12 @@ func TestTranslationReplyNeighbors(t *testing.T) {
 	}
 	tt.MoveTo(copyPoint)
 	tt.Frame()
-	fork = translationActionBounds(t, tt, ui.RoleButton, roundMetricsCopy("en", "ActionFork")).Center()
-	if fork.X <= toggle.X {
-		t.Fatalf("copy label did not move its neighbor: %v", fork)
-	}
 	tt.MoveTo(fork)
 	tt.Advance(time.Second)
 	tt.ClickAt(fork)
 	if d.forkCount.Peek() != 1 || tt.Clipboard() != "" {
 		t.Fatalf("copy to fork at %v: forks=%d, clipboard=%q", fork, d.forkCount.Peek(), tt.Clipboard())
 	}
-	toggle = translationActionBounds(t, tt, ui.RoleToggleButton, "Show original").Center()
 	tt.MoveTo(toggle)
 	tt.Advance(time.Second)
 	tt.ClickAt(toggle)
@@ -232,10 +226,12 @@ func TestTranslationReplyExpansionPastWindowCenter(t *testing.T) {
 			tt.MoveTo(rest.Center())
 			tt.Advance(time.Second)
 			got := toggle()
-			if got.W <= rest.W || !got.Intersect(fork).Empty() || dir == ui.LeftToRight && got.X != rest.X ||
-				dir == ui.RightToLeft && got.X+got.W != rest.X+rest.W {
-				t.Fatalf("reply label should open away from fork %v: %v -> %v", fork, rest, got)
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "Show original")
+			if got != rest || !ok || tip.Offscreen || !tip.Bounds.Intersect(fork).Empty() {
+				t.Fatalf("floating caption should clear fork %v: %v -> %v, tip %v", fork, rest, got, tip.Bounds)
 			}
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
+			tt.Advance(time.Second)
 			if err := tt.Focus("Show original"); err != nil {
 				t.Fatal(err)
 			}
@@ -316,7 +312,6 @@ func TestTranslationReplyResizeDuringFocus(t *testing.T) {
 	if !tt.Focused("Show original") {
 		t.Fatal("lost translation focus on resize")
 	}
-	// The wider action slot stays wide after the label collapses.
 	checkTranslationReadingsAfterBlur(t, tt)
 }
 

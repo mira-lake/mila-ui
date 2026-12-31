@@ -5,8 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -33,10 +31,9 @@ type TranslationToggleOptions struct {
 
 // TranslationToggle renders a compact quiet control that switches a message
 // bubble or reply between translated and original views using the shared
-// languages glyph. In Bubble and RoundMetrics action slots, the label opens
-// inward on hover or keyboard focus and moves neighboring actions when space
-// permits. Standalone toggles overlay their label without changing layout.
-// IconOnly keeps the compact icon and shows the label in a tooltip.
+// languages glyph. Hover and keyboard focus show the full label in a
+// floating tooltip without moving adjacent actions. IconOnly selects
+// the compact size for side actions.
 func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
@@ -55,48 +52,14 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		return i18n.TextFor(locale(), "translationShowOriginal", nil)
 	}
 
-	var el ui.Element
+	size := button.Small
 	if o.IconOnly {
-		el = button.Button(label, button.Options{
-			Icon: icons.Languages,
-			Style: button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Compact,
-				IconOnly: true,
-			},
-		})
-	} else if buttonface.CurrentExpansion() != nil {
-		// In a managed action row the caption participates in layout, so
-		// neighboring controls yield space without losing their hit targets.
-		el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
-		})
-	} else {
-		// Only the resting icon participates in the footer's width budget.
-		slot := ui.Row().Style(s.Size(button.Small.Height()), s.NoShrink(true), s.ZIndex(1))
-		bounds := overlay.WatchAnchorLayout(slot).Bounds()
-		towardStart := ui.NewMemo(func() bool {
-			r := bounds.Get()
-			right := r.X+r.W/2 > c.Size().Get().Width/2
-			return right != (mount.Direction(c, slot) == ui.RightToLeft)
-		})
-		slot.Children(func() {
-			el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			}).Style(s.Position(s.Absolute), s.Top(0))
-			el.Style(s.Dynamic(func() s.Attr {
-				if towardStart.Get() {
-					// Move the label's trailing space to its leading edge
-					// without moving the icon or widening the hit area.
-					return s.Of(s.InsetEnd(0), s.Reverse(true),
-						s.PaddingStart(theme.SpaceInline), s.GapX(-theme.SpaceInline))
-				}
-				return s.InsetStart(0)
-			}))
-		})
+		size = button.Compact
 	}
+	el := button.Button(label, button.Options{
+		Icon:  icons.Languages,
+		Style: button.Style{Variant: button.Quiet, Size: size, IconOnly: true},
+	})
 
 	tokens := theme.TokensOf()
 	buttonface.BindToggle(el, showingTranslated)
@@ -115,14 +78,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		)
 	}))
 	if o.OnToggle != nil {
-		btn := el
-		ui.OnCleanup(func() { btn = ui.Element{} })
-		bindProtectedClick(el, func() any { return showingTranslated() }, func() {
-			if !o.IconOnly && btn.Valid() && btn.Focused() && !btn.FocusVisible() {
-				mount.Blur(btn)
-			}
-			o.OnToggle()
-		})
+		bindProtectedClick(el, func() any { return showingTranslated() }, o.OnToggle)
 	}
 	return el
 }

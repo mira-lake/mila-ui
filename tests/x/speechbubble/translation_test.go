@@ -57,16 +57,17 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
-	// Verify TranslationToggle rests compact and expands horizontally on hover.
+	// Verify TranslationToggle shows the full label above a stationary control.
 	restBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
 	if !ok || !restBtn.Checked {
 		t.Fatal("expected a checked toggle for the translated message")
 	}
 	tt.MoveTo(ui.Point{X: restBtn.Bounds.X + restBtn.Bounds.W/2, Y: restBtn.Bounds.Y + restBtn.Bounds.H/2})
-	tt.Frame()
+	tt.Advance(time.Second)
 	hoverBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
-	if !ok || hoverBtn.Bounds.W <= restBtn.Bounds.W {
-		t.Fatalf("translation toggle did not expand on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
+	tip, shown := tt.AccessByRole(ui.RoleTooltip, "查看原文")
+	if !ok || hoverBtn.Bounds != restBtn.Bounds || !shown || tip.Offscreen {
+		t.Fatalf("translation label did not float on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
@@ -88,8 +89,8 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	settledBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看译文")
-	if !ok || settledBtn.Checked || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
-		t.Fatalf("translation toggle did not collapse after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
+	if !ok || settledBtn.Checked || settledBtn.Bounds != hoverBtn.Bounds {
+		t.Fatalf("translation toggle moved after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	clicked = speechbubble.InlineTag{}
 	if err := tt.Click(literal); err != nil {
