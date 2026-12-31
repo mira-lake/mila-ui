@@ -531,3 +531,19 @@ func TestCompareKeepsRestoreAwayFromToggle(t *testing.T) {
 		t.Fatalf("compare %v became restore %v", compare, restore)
 	}
 }
+
+func TestRepeatSelectionAfterCancel(t *testing.T) {
+	f := mountReview(t)
+	for range 2 {
+		b := f.MustFind("First paragraph")
+		f.DragBetween(b.X+3, b.Y+10, b.X+60, b.Y+10, 6)
+		for i := 0; i < 10 && f.FrameRequested(); i++ {
+			f.Frame()
+		}
+		f.MustClick("Comment")
+		f.SettleFrames(4)
+		f.Type("Draft")
+		f.MustClick("Cancel")
+		f.SettleFrames(4)
+	}
+}

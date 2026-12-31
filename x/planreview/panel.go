@@ -301,11 +301,9 @@ func (r *review) bindSelection(c *ui.Context, panel ui.Element, b *block, reader
 			if reader.Shown().H == 0 {
 				reader.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 			}
-			overlay.AfterLayout(c, func() {
-				if reader.Valid() && canEdit() && n != nil && !reader.Selecting() {
-					open.Set(true)
-				}
-			})
+			// Repeating a selection may leave the anchor unchanged, so there
+			// need not be another layout until the popover itself opens.
+			open.Set(true)
 		})
 	}
 	mount.ObserveInput(reader, func(e ui.InputEvent) {
