@@ -237,3 +237,17 @@ func TestEscapeCancelsDragBeforeBubbling(t *testing.T) {
 		t.Errorf("parent received %d escapes, want one", escapes)
 	}
 }
+
+func TestEscapeFromFlightClearsPointerReading(t *testing.T) {
+	_, tt, p, _ := topStage(t)
+	tt.ClickAt(p)
+	tt.MoveTo(ui.Point{X: p.X - 80, Y: p.Y})
+	before, ok := tt.AccessByRole(ui.RoleStatus, "")
+	if !ok || before.Name == "" || strings.Contains(before.Name, "Thu 17:00") {
+		t.Fatalf("expected another hovered hour, got %q", before.Name)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if after, ok := tt.AccessByRole(ui.RoleStatus, ""); ok && after.Name == before.Name {
+		t.Fatalf("kept stale hover %q after camera reset", after.Name)
+	}
+}

@@ -350,6 +350,9 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		}
 		switch {
 		case m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0:
+			if m.hovering {
+				m.Highlight = -1
+			}
 			m.keyboard = true
 			m.returnToWeek()
 		case m.Highlight >= 0 || s.Selected != "":
