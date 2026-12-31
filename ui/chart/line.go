@@ -479,10 +479,13 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
 					anchorX := anchorFrac * plotBounds.W
 					panelW := min(rm.readout.preferredWidth, avail.W)
-					// Relax the preferred width before covering the inspected markers.
-					side := max(anchorX-avail.X, avail.X+avail.W-anchorX) - 10
-					if side < panelW && rm.readout.fitsRows(side, t.Typography) && rm.readout.heightForWidth(side, t.Typography) <= avail.H {
-						panelW = side
+					// Keep the full label width unless the panel crosses the marker.
+					room := max(anchorX-avail.X, avail.X+avail.W-anchorX)
+					if room < panelW {
+						side := room - 10
+						if rm.readout.fitsRows(side, t.Typography) && rm.readout.heightForWidth(side, t.Typography) <= avail.H {
+							panelW = side
+						}
 					}
 					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
