@@ -485,4 +485,16 @@ func TestRangePickerRevealsKeyboardDayBetweenHeaderAndFooter(t *testing.T) {
 	check("November 30, 2026")
 	tt.Key(0, ui.KeyRight)
 	check("December 1, 2026")
+	tt.Key(0, ui.KeyLeft)
+	tt.MustClick("November 2026")
+	for range 3 {
+		tt.Key(0, ui.KeyUp)
+	}
+	unit := tt.MustAccessByRole(ui.RoleButton, "Feb")
+	heading := tt.MustAccessByRole(ui.RoleButton, "2026")
+	if !unit.Focused || unit.Bounds.Y < heading.Bounds.Y+heading.Bounds.H {
+		t.Fatalf("focused month behind heading: month=%v heading=%v", unit.Bounds, heading.Bounds)
+	}
+	tt.Key(0, ui.KeyEnter)
+	check("February 1, 2026")
 }
