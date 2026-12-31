@@ -255,3 +255,32 @@ func TestLocateSourceShowsHeadingAboveMarker(t *testing.T) {
 		t.Fatalf("title %v, marker %v, focused %v in %v", title, marker.Bounds, marker.Focused, scroll.Bounds())
 	}
 }
+
+func TestReviewExpandShowsDone(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("first", 0, 4), "comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scroll ui.Element
+	h := testkit.New(t, func() {
+		scroll = ui.ScrollView().Style(s.Size(460, 260)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				ui.Box().Style(s.Height(400))
+				annotation.Review(&st, d, annotation.ReviewOptions{})
+			})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	st.LocateNote(note.ID)
+	h.SettleFrames(3)
+	h.ClickAt(h.MustAccessByRole(ui.RoleButton, "Annotation 1").Bounds.Center())
+	h.SettleFrames(4)
+	done := h.MustAccessByRole(ui.RoleButton, "Done")
+	if done.Bounds.Y+done.Bounds.H > scroll.Bounds().Y+scroll.Bounds().H {
+		t.Fatalf("done %v outside %v", done.Bounds, scroll.Bounds())
+	}
+}

@@ -745,6 +745,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 				if st.beginEditingFor(noteID, rv.mountID) {
 					ui.Flush()
 					editorSlot.Focus()
+					revealCard()
 				}
 			})
 		})
