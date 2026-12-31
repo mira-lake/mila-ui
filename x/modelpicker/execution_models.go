@@ -317,11 +317,15 @@ func renderExecutionScopeHeader(eb *execBinding, providers []Provider, scope exe
 // The viewport reserves space from the full catalog so filtering only changes
 // its contents. Side-by-side rails reserve whole rows and can use extra height
 // supplied by the control stage, up to the existing scroll limit.
-func executionModelViewport(modelCount int, narrow func() bool) ui.Element {
+func executionModelViewport(modelCount int, searching bool, narrow func() bool) ui.Element {
 	stride := execModelRowHeight + execModelListGap
 	inset := 2*execModelListPadding - execModelListGap
 	catalogHeight := inset + float32(modelCount)*stride
 	list := ui.ScrollView().Key("exec-model-scroll").Style(style.Width(style.Fill), style.MinHeight(0), style.Overflow(style.Scroll), style.Padding(execModelListPadding), style.Gap(execModelListGap))
+	// A single search hit can wrap without needing its own scroll bar.
+	if modelCount == 1 && searching {
+		return list.Style(style.MinHeight(catalogHeight))
+	}
 	fullRows := int((execModelListMaxHeight - inset) / stride)
 	return list.Style(style.Dynamic(func() style.Attr {
 		if narrow() {
@@ -355,7 +359,7 @@ func renderExecutionModelList(
 	canStar := eb.o.OnToggleFavorite != nil && !hostDisabled
 
 	divider.Divider(divider.Options{Decorative: true})
-	executionModelViewport(len(models), narrow).
+	executionModelViewport(len(models), scope.Query != "", narrow).
 		Role(ui.RoleListBox).Label(i18n.Live(eb.ctx, "composerModelLabel")).Children(func() {
 		pendingStarFocus := *focusStarID
 		*focusStarID = ""

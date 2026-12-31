@@ -371,6 +371,25 @@ func TestExecutionSearchTruncatedModelHint(t *testing.T) {
 	f.MustAccessByRole(ui.RoleTooltip, label+" · Channel")
 }
 
+func TestExecutionSearchSingleModelFitsViewport(t *testing.T) {
+	f := newExecutionSearchTest(t, true)
+	const name = "Alpha Extended Edition"
+	f.models = []modelpicker.Model{{ID: "alpha", Label: name, Meta: "1000000 tokens"}}
+	f.settings.Set(1)
+	f.Frame()
+	viewport := func() ui.Rect { return f.MustAccessByRole(ui.RoleList, "Model").Bounds }
+	row := func() ui.Rect { return f.MustAccessByRole(ui.RoleListItem, name).Bounds }
+	idle := row()
+	padding := idle.Y - viewport().Y
+	f.MustClick("Filter models")
+	f.Type("Alpha")
+	f.Frame()
+	list, hit := viewport(), row()
+	if hit.H <= idle.H || hit.Y < list.Y+padding-.5 || hit.Y+hit.H > list.Y+list.H-padding+.5 || list.H > hit.H+2*padding+.5 {
+		t.Fatalf("wrapped result %v should fit viewport %v with padding %v (idle %v)", hit, list, padding, idle)
+	}
+}
+
 func TestExecutionSearchStacksOnlyCrowdedMetadata(t *testing.T) {
 	f := newExecutionSearchTest(t, true)
 	const long = "Beta Extended Edition"
@@ -385,6 +404,7 @@ func TestExecutionSearchStacksOnlyCrowdedMetadata(t *testing.T) {
 	first := long + " 0"
 	row := func(name string) ui.Rect { return f.MustAccessByRole(ui.RoleListItem, name).Bounds }
 	idle := row(first)
+	listHeight := f.MustAccessByRole(ui.RoleList, "Model").Bounds.H
 	f.MustClick("Filter models")
 	f.Type("Beta")
 	f.Frame()
@@ -397,6 +417,9 @@ func TestExecutionSearchStacksOnlyCrowdedMetadata(t *testing.T) {
 	}
 	f.Advance(time.Second)
 	viewport := f.MustAccessByRole(ui.RoleList, "Model").Bounds
+	if viewport.H != listHeight {
+		t.Errorf("filtering changed viewport height from %v to %v", listHeight, viewport.H)
+	}
 	if last := row(long + " 9"); last.H != search.H || last.Y < viewport.Y || last.Y+last.H > viewport.Y+viewport.H+.5 {
 		t.Fatalf("last hit not revealed: %v", last)
 	}
