@@ -316,22 +316,29 @@ func TestEditingLineSurvivesRefolding(t *testing.T) {
 }
 
 func TestEditingFarFromGapEdgeKeepsCaretOnScreen(t *testing.T) {
-	ctx := strings.Repeat("context\n", 80)
-	d := editor.DiffState{Old: editor.NewBuffer(ctx + "a\n" + ctx + "old"), New: editor.NewBuffer(ctx + "b\n" + ctx + "new"), Editable: true, Wrap: true}
-	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 240, Controls: true}) }, 920, 420)
-	tt.SetLocale("en")
-	clickEditingTool(t, tt, "Find in code")
-	pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
-	tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 80)-d.ScrollY()) + 8})
-	tt.Key(0, ui.KeyEnd)
-	tt.Key(ui.Shift, ui.KeyLeft)
-	tt.Type("a")
-	for range 3 {
-		tt.Frame()
-	}
-	top := d.LineTop(editor.DiffNew, 80)
-	y := top - d.ScrollY()
-	if d.CursorPos().Line != 80 || d.New.Line(80) != "a" || top == d.LineTop(editor.DiffNew, 81) || y < 0 || y >= d.ViewportHeight() {
-		t.Fatalf("caret %v, line %q, top %g, y %g", d.CursorPos(), d.New.Line(80), top, y)
+	for _, tc := range []struct {
+		name   string
+		render func(ui.Element, *editor.FindBar)
+	}{{"default", nil}, {"host", editor.DefaultFindBar}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := strings.Repeat("context\n", 80)
+			d := editor.DiffState{RenderFindBar: tc.render, Old: editor.NewBuffer(ctx + "a\n" + ctx + "old"), New: editor.NewBuffer(ctx + "b\n" + ctx + "new"), Editable: true, Wrap: true}
+			tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Height: 240, Controls: true}) }, 920, 420)
+			tt.SetLocale("en")
+			clickEditingTool(t, tt, "Find in code")
+			pane, _ := tt.AccessByRole(ui.RoleTextField, "New text")
+			tt.ClickAt(ui.Point{X: pane.Bounds.X + 100, Y: pane.Bounds.Y + float32(d.LineTop(editor.DiffNew, 80)-d.ScrollY()) + 8})
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(ui.Shift, ui.KeyLeft)
+			tt.Type("a")
+			for range 3 {
+				tt.Frame()
+			}
+			top := d.LineTop(editor.DiffNew, 80)
+			y := top - d.ScrollY()
+			if d.CursorPos().Line != 80 || d.New.Line(80) != "a" || top == d.LineTop(editor.DiffNew, 81) || y < 0 || y >= d.ViewportHeight() {
+				t.Fatalf("caret %v, line %q, top %g, y %g", d.CursorPos(), d.New.Line(80), top, y)
+			}
+		})
 	}
 }

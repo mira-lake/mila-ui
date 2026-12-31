@@ -2,19 +2,20 @@ package diffviewer
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
 // A diff folds unchanged runs separately from the editor's own folds.
-// A separator only exists while in view. Keep the destination, never a
-// panel or separator from a previous layout, across the scroll to it.
+// A separator only exists while in view. Keep the destination across
+// the scroll and look up its separator in the new layout.
 type lineJump struct {
 	target                          editor.Pos
 	side                            editor.DiffSide
 	paneGen, oldVersion, newVersion uint64
-	findID                          uint64
+	find                            []*editor.FindBar
 	scroll                          float64
 	fit, ignoreWS                   bool
 	expanded, retried               bool
@@ -44,7 +45,7 @@ func (v *viewer) revealLine(target editor.Pos, editing bool) {
 		target: target, side: side, paneGen: v.config.Peek().paneGen,
 		scroll: d.ScrollY(), oldVersion: d.Old.Version(), newVersion: d.New.Version(),
 		fit: d.FitContent, ignoreWS: d.IgnoreWhitespace, expanded: expanded,
-		findID: v.panels.stripID,
+		find: v.panels.find.Peek(),
 	}
 }
 
@@ -97,7 +98,8 @@ func (v *viewer) finishJump() {
 	d, j := v.d, v.panels.jump
 	v.panels.jump = nil
 	// An edit can reveal a line under an already open find strip.
-	panelChanged := v.panels.open() && (j.findID == 0 || j.findID != v.panels.stripID || len(v.panels.line.Peek()) != 0)
+	find := v.panels.find.Peek()
+	panelChanged := len(v.panels.line.Peek()) != 0 || len(find) != 0 && !slices.Equal(j.find, find)
 	if !v.canJump() || panelChanged || d.ScrollY() != j.scroll ||
 		v.config.Peek().paneGen != j.paneGen || d.FitContent != j.fit || d.IgnoreWhitespace != j.ignoreWS ||
 		d.Old.Version() != j.oldVersion || d.New.Version() != j.newVersion ||
