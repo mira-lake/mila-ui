@@ -200,10 +200,13 @@ func mountFileDetail(c *ui.Context, st *State, f File, idx, total int, style cod
 						}
 						return ""
 					})
-					// Use the gap above and padding below for the compact hit target
-					// without moving the path baseline or the diff below it.
-					button.CopyButton(func() string { return sharedText(c, "fileTreeCopyPath") }, f.Name, copyOptions()).
-						Key("approval-file-copy-path").Style(s.AlignSelf(s.Center), s.NoShrink(true), s.Margin(-theme.SpaceMicro, 0))
+					copyPath := button.CopyButton(func() string { return sharedText(c, "fileTreeCopyPath") }, f.Name, copyOptions()).
+						Key("approval-file-copy-path").Style(s.AlignSelf(s.Center), s.NoShrink(true))
+					// A patch without a source switch has a shorter toolbar.
+					// Preserve the full gap above the path button in that case.
+					if !hasDiff || f.Text != "" {
+						copyPath.Style(s.Margin(-theme.SpaceMicro, 0))
+					}
 				}
 			})
 		})

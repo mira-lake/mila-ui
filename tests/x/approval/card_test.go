@@ -1325,12 +1325,14 @@ func TestHeldEnterOpensApprovalOnce(t *testing.T) {
 }
 
 func TestApprovalFileCopyAlignment(t *testing.T) {
-	for _, name := range []string{"a.go", strings.Repeat("longname", 24) + ".go"} {
+	long := strings.Repeat("longname", 24) + ".go"
+	for _, tc := range []struct{ name, text string }{{"a.go", "b"}, {long, "b"}, {long, ""}} {
+		name := tc.name
 		var state approval.State
 		state.SetOpen(true)
 		patch := parseSinglePatch(t, "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-a\n+b\n")
 		h := testkit.New(t, func() {
-			approval.Card(&state, approval.Options{Name: prop.Str("Review"), Summary: prop.Str("Selected file"), Files: []approval.File{{Name: name, Patch: patch, Text: "b"}}})
+			approval.Card(&state, approval.Options{Name: prop.Str("Review"), Summary: prop.Str("Selected file"), Files: []approval.File{{Name: name, Patch: patch, Text: tc.text}}})
 		}, testkit.WithSize(380, 420), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
@@ -1339,6 +1341,9 @@ func TestApprovalFileCopyAlignment(t *testing.T) {
 		if copyBody.Center().Y != wrap.Center().Y || copyPath.Center().Y != path.Center().Y ||
 			copyPath.X < path.X+path.W || copyPath.X+copyPath.W > 380 || copyPath.W != wrap.W || path.H > copyPath.H {
 			t.Errorf("path=%v copy path=%v wrap=%v copy diff=%v", path, copyPath, wrap, copyBody)
+		}
+		if gap := copyPath.Y - (copyBody.Y + copyBody.H); gap < 2 {
+			t.Errorf("copy buttons only %.2f DIP apart with source=%v", gap, tc.text != "")
 		}
 		h.MustClick("Copy path")
 		if h.Clipboard() != name {
@@ -1364,6 +1369,15 @@ func TestApprovalWorkingDirectorySurface(t *testing.T) {
 			x := int(cwd.Center().X)
 			if got, want := img.RGBAAt(x, int(cwd.Center().Y)), img.RGBAAt(x, int(cmd.Center().Y)); got != want {
 				t.Errorf("%v attention=%t: directory fill %v, command fill %v", mode, attention, got, want)
+			}
+			tok := h.Tokens().Peek()
+			top := h.MustFind("Copy directory").Y - theme.SpaceTight - theme.BorderWidthBase
+			border := theme.Composite(tok.Border.Hairline, tok.Surface.Inset)
+			if got, want := img.RGBAAt(x, int(top)), testkit.ColorFromStyle(border); !testkit.RGBANear(got, want, 1) {
+				t.Errorf("%v attention=%t: directory edge %v, want %v", mode, attention, got, want)
+			}
+			if !h.AreaHasColor(cwd, tok.Text.Muted, 2) {
+				t.Errorf("%v attention=%t: directory title lacks muted ink %v", mode, attention, tok.Text.Muted)
 			}
 		}
 	}
