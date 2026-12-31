@@ -191,35 +191,14 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 }
 
 func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func()) {
-	// Only a primary press on this button can arm the following click.
-	// Dragging from the arrow and releasing on a menu item must never decide.
-	// A native keyboard activation must never reuse a previous pointer press.
-	c := ui.Current()
-	var generation uint64
-	released := false
-	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		generation++
-		at := generation
-		released = false
+	// Observe releases over the target, including a drag from the menu
+	// arrow. An assistive press activates directly without a pointer pair.
+	blocked := mount.GuardPassiveRelease(b, func() func() bool {
 		armed := g.ime.primary && g.enabled(false)
-		return func() bool {
-			released = at == generation && armed && g.ime.primary && g.enabled(false)
-			if released {
-				// Dragging off the button can leave a release without a click.
-				c.Post(func() {
-					if generation == at {
-						released = false
-					}
-				})
-			}
-			return released
-		}
+		return func() bool { return armed && g.ime.primary }
 	})
 	b.OnClick(func() {
-		isBlocked := blocked()
-		ok := released && g.ime.primary
-		released = false
-		if !isBlocked && ok && g.enabled(false) {
+		if !blocked() && g.enabled(false) {
 			run()
 		}
 	})

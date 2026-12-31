@@ -52,7 +52,7 @@ Pass the same format to `state.SetAnswer(index, value)` to prefill or replace a 
 - The card preserves the left-to-right order of `Options.Actions`. Put approval or continuation on the far right and rejection to its left.
 - Set `Action.Menu` to a short list of `approval.MenuItem` values. The main button runs `Action.OnClick`. Tab reaches the adjacent arrow next. Down opens the menu, and Escape dismisses it without a decision. Give each item a unique stable `Key`, a localized `Label`, and its own `OnClick`. Use `Danger` for destructive choices. Reserve the main button's key with a `-menu` suffix for the arrow. Existing button keys take precedence if keys collide.
 - A nil `Action.OnClick`, `Action.Disabled` returning true, or a read-only card disables both halves. A nil `MenuItem.OnClick` disables that item.
-- Activation requires a direct click or a host-approved modified Enter on a focused button or menu item via `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`). Keep `OnConfirmKey` unset (`nil`) for click-only operation. Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval regardless of `OnConfirmKey`.
+- Users can activate a decision button or menu item by clicking it or using the press action in assistive technology. To also allow a modified Enter shortcut on a focused action, supply `Options.OnConfirmKey` (`func(ui.KeyEvent) bool`). Unmodified Enter, Space, Escape, repeated key events and active composition do not grant approval regardless of `OnConfirmKey`.
 
 ## Layout
 

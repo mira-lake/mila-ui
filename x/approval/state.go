@@ -96,8 +96,8 @@ type Action struct {
 	Danger bool
 	// Disabled dynamically disables the button and its menu.
 	Disabled prop.Bool
-	// OnClick runs when the user clicks the button directly or presses a
-	// permitted single Enter modifier chord while the button is focused.
+	// OnClick handles a direct click, an assistive press, or a permitted
+	// modified Enter shortcut while the button is focused.
 	OnClick func()
 	// Menu adds a separate arrow for secondary decisions. An empty menu
 	// leaves a single button. A nil OnClick disables both halves.
@@ -112,7 +112,7 @@ type MenuItem struct {
 	Label string
 	// Danger marks a destructive decision.
 	Danger bool
-	// OnClick handles a direct click or permitted modified Enter.
+	// OnClick handles a direct click, an assistive press, or permitted modified Enter.
 	// A nil callback disables this item.
 	OnClick func()
 }
