@@ -480,6 +480,12 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	var retireMark bool
 	var queryKeys *overlay.PreeditTracker
 
+	focusReplacement := func() {
+		if alive && !winHidden.Peek() && replaceEl != nil && replaceEl.Valid() && f.Replacing().Peek() {
+			replaceEl.Element.Focus()
+			replaceEl.SetTextSelection(0, utf8.RuneCountInString(f.Replacement().Peek()))
+		}
+	}
 	if layout.strip && layout.docked == nil {
 		panel.OnKey(func(k ui.KeyEvent) bool {
 			if winHidden.Peek() {
@@ -498,7 +504,11 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				}
 			}
 			if replace && f.CanReplace() {
-				f.Replacing().Set(true)
+				if f.Replacing().Peek() {
+					focusReplacement()
+				} else {
+					f.Replacing().Set(true)
+				}
 				return true
 			}
 			if k.Key == ui.KeyF && k.Mods == ui.Cmd {
@@ -704,12 +714,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				}
 			})
 		} else if !prev && replacing {
-			c.Post(func() {
-				if alive && !winHidden.Peek() && replaceEl != nil && replaceEl.Valid() && f.Replacing().Peek() {
-					replaceEl.Element.Focus()
-					replaceEl.SetTextSelection(0, utf8.RuneCountInString(f.Replacement().Peek()))
-				}
-			})
+			c.Post(focusReplacement)
 		}
 	})
 	return queryEl
