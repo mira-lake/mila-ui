@@ -162,6 +162,14 @@ func TestDraftActionsFitNarrowColumn(t *testing.T) {
 	if !ok || send.Bounds.X+send.Bounds.W > field.Bounds.X+field.Bounds.W+1 {
 		t.Fatalf("send %v outside field %v", send.Bounds, field.Bounds)
 	}
+	tt.Resize(210, 700)
+	settleNote(tt)
+	field, ok = tt.AccessByRole(ui.RoleTextField, "Add note")
+	next := findAccessLineContaining(t, tt, "second")
+	send, visible := tt.AccessByRole(ui.RoleButton, "Send now")
+	if !ok || !visible || field.Bounds.H < next.H+18 || send.Bounds.Y+send.Bounds.H > next.Y {
+		t.Fatalf("draft %v or actions %v clipped before %v", field.Bounds, send.Bounds, next)
+	}
 }
 
 func TestWrappedOffscreenFileFitsBeforeNextHeader(t *testing.T) {
