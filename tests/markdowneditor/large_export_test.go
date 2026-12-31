@@ -47,9 +47,6 @@ func TestLargeMarkdownRandomEdits(t *testing.T) {
 			check := func(op string) {
 				t.Helper()
 				got, want := s.Markdown(), d.Text().Markdown()
-				if tc.trailing && want != "" && !strings.HasSuffix(want, "\n") {
-					want += "\n"
-				}
 				if got != want {
 					i := 0
 					for i < min(len(got), len(want)) && got[i] == want[i] {

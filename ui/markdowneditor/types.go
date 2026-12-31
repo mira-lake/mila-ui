@@ -200,10 +200,9 @@ type State struct {
 
 // documentModel excludes mounted views, preferences and save confirmations.
 type documentModel struct {
-	mode               Mode
-	raw                string
-	frontmatter        string
-	hadTrailingNewline bool
+	mode        Mode
+	raw         string
+	frontmatter string
 
 	doc              *richtext.Document
 	richLoaded       bool
@@ -214,6 +213,8 @@ type documentModel struct {
 	richEnding       string
 	richSnapshotText richtext.Text
 	original         []sourceBlock
+	checkWhole       bool
+	preferCRLF       bool
 	syncedRichVer    uint64
 	cachedRichVer    uint64
 	cachedRichMD     string

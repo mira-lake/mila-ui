@@ -69,7 +69,7 @@ func TestShiftedRepeatedLineEndings(t *testing.T) {
 		{"append", "one\nsame\r\nend\n", "same\nsame\r\nend\n\nnew\n", []edit{{0, 3, "same"}, {13, 13, "\nnew"}}},
 		{"delete", "top\none\nsame\r\nend\n", "same\nsame\r\nEND\n", []edit{{0, 4, ""}, {0, 3, "same"}, {10, 13, "END"}}},
 		{"insert", "dup\nmid\ndup\r\nend\n", "dup\n\ndup\nmid\ndup\r\nEND\n", []edit{{12, 15, "END"}, {0, 0, "dup\n"}}},
-		{"insert-blank", "a\r\n\r\nb\r\n\r\nc\n", "a\r\n\r\nx\r\n\r\nb\r\n\r\nC\r\n", []edit{{4, 5, "C"}, {1, 1, "\nx"}}},
+		{"insert-blank", "a\r\n\r\nb\r\n\r\nc\n", "a\r\n\r\nx\r\n\r\nb\r\n\r\nC\n", []edit{{4, 5, "C"}, {1, 1, "\nx"}}},
 		{"blank", "a\n\nb\r\n\r\nc\n", "a\n\nx\n\nb\r\n\r\nC\n", []edit{{4, 5, "C"}, {1, 1, "\nx"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

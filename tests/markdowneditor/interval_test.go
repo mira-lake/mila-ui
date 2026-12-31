@@ -109,7 +109,7 @@ func TestRichStructuralEditSequence(t *testing.T) {
 	}
 }
 
-func TestRichEditExpandsAcrossJoinedParagraphs(t *testing.T) {
+func TestRichEditUsesFullExportWhenAdjacentParagraphsWouldJoin(t *testing.T) {
 	const raw = "# Notes ###\n\n_one_\n\nAlpha\n# Beta\nGamma\n\n_tail_"
 	var s markdowneditor.State
 	s.SetMarkdown(raw)
@@ -117,7 +117,7 @@ func TestRichEditExpandsAcrossJoinedParagraphs(t *testing.T) {
 	at := strings.Index(d.Text().String(), "Beta")
 	d.SetSelection(at, at)
 	d.SetHeading(0)
-	want := strings.Replace(raw, "\n# Beta\n", "\n\nBeta\n\n", 1)
+	want := d.Text().Markdown()
 	if got := s.Markdown(); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

@@ -40,7 +40,7 @@ func TestRichEditBoundaries(t *testing.T) {
 				d.InsertText(tc.after[len(tc.before):])
 			}
 			got := s.Markdown()
-			if tc.name != "code" && got != tc.after+tail {
+			if !strings.HasSuffix(got, tail) || tc.name != "code" && got != tc.after+tail {
 				t.Errorf("unexpected source %.80q", got)
 			}
 			if !reflect.DeepEqual(visibleParagraphs(richtext.ParseMarkdown(got)), visibleParagraphs(richtext.ParseMarkdown(tc.after+tail))) {
@@ -99,5 +99,47 @@ func TestRichTypingPastParagraphEnd(t *testing.T) {
 		if got := s.Markdown(); got != part.want+rest {
 			t.Fatalf("after %q got %q, want %q", part.keys, got, part.want+rest)
 		}
+	}
+}
+
+func TestRichEditKeepsDefinitionsAndGaps(t *testing.T) {
+	for _, tc := range []struct{ name, before, after, tail string }{
+		{"note", "First paragraph.", "First! paragraph.", "\n\nSecond paragraph with a footnote[^1].\n\nThird paragraph.\n\nFourth paragraph.\n\n[^1]: Important citation."},
+		{"link", "First paragraph.", "First! paragraph.", "\n\nClick [here][ref] with _italic_.\n\nMiddle1.\n\nMiddle2.\n\n[ref]: https://example.com"},
+		{"heading", "Title\n=====", "# Title\\!", "\n\n[ref]: /url\n\n[x][ref]"},
+		{"quote", "> Quote\n>", "> Quote\\!", "\n\n[ref]: /url\n\n[x][ref]"},
+		{"blank", "First", "First\\!", "\n   \n_keep_\n\n* one"},
+		{"list", "First", "First\\!", "\n   \n* one\n* two"},
+		{"decimal", "One&#10;Two\n\nAlpha", "One&#10;Two\n\nAlpha\\!", "\n\n_keep_"},
+		{"hex", "One&#x0a;Two\n\nAlpha", "One&#x0a;Two\n\nAlpha\\!", "\n\n_keep_"},
+		{"named", "One&NewLine;Two\n\nAlpha", "One&NewLine;Two\n\nAlpha\\!", "\n\n_keep_"},
+		{"task", "* [ ]", "- [ ] todo", "\n\n_keep_"},
+		{"consecutive", "Alpha", "Alpha\n\n\n\n", "\n\n_keep_\n\n* one"},
+		{"delete", "Alpha\n\nBeta", "Alpha", "\n   \n_keep_"},
+		{"adjacent", "Alpha\n\nBeta", "Alpha\n\n\n\nBeta\n\n", "\n\n_keep_\n\n* one"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s markdowneditor.State
+			s.SetMarkdown(tc.before + tc.tail)
+			d := s.Document()
+			insert := func(i int, str string) { d.SetSelection(i, i); d.InsertText(str) }
+			switch tc.name {
+			case "task":
+				insert(0, "todo")
+			case "consecutive":
+				insert(5, "\n\n")
+			case "delete":
+				d.SetSelection(6, 11)
+				d.InsertText("")
+			case "adjacent":
+				insert(10, "\n")
+				insert(5, "\n")
+			default:
+				insert(max(0, strings.Index(d.Text().String(), "Alpha"))+5, "!")
+			}
+			if got := s.Markdown(); got != tc.after+tc.tail {
+				t.Errorf("got %q, want %q", got, tc.after+tc.tail)
+			}
+		})
 	}
 }

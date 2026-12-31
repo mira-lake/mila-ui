@@ -1,8 +1,6 @@
 package markdowneditor
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
@@ -45,7 +43,6 @@ func (s *State) loadMarkdown(saved, raw string) {
 	s.raw = raw
 	fm, body := mdroundtrip.SplitFrontmatter(raw)
 	s.frontmatter = fm
-	s.hadTrailingNewline = strings.HasSuffix(raw, "\n")
 	s.reportValid = false
 	s.reportBuf, s.countsBuf = nil, nil
 	s.lossyNoticeDismissed = false

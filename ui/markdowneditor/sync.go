@@ -1,7 +1,6 @@
 package markdowneditor
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -47,7 +46,6 @@ func (s *State) ensureRichLoaded() bool {
 	}
 	fm, body := mdroundtrip.SplitFrontmatter(s.raw)
 	s.frontmatter = fm
-	s.hadTrailingNewline = strings.HasSuffix(s.raw, "\n")
 	return s.loadRichBody(body, s.raw)
 }
 
@@ -231,12 +229,6 @@ func (s *State) exportRichMarkdown() string {
 	out := s.richSnapshotRaw
 	if !t.Same(s.richSnapshotText) {
 		out = mdroundtrip.JoinFrontmatter(s.frontmatter, s.exportBlocks(t))
-		if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
-			out += "\n"
-		}
-		if s.richEnding == "" {
-			out = richLineEndings(s.richSnapshotRaw, out)
-		}
 	}
 	if s.richEnding != "" {
 		out = convertLineEndings(out, s.richEnding)
@@ -259,17 +251,14 @@ func convertLineEndings(raw, ending string) string {
 	return lineConverters[ending].Replace(raw)
 }
 
-// Rich text serializes breaks as LF. Retain the snapshot's line endings,
-// including when edits shift unchanged paragraphs up or down.
-func richLineEndings(raw, out string) string {
-	crlf := strings.Count(raw, "\r\n")
-	if crlf == 0 {
+// Apply the document's preferred ending to new lines within the replacement.
+// Keep the original terminators of matching rows in mixed-ending blocks.
+func richLineEndings(raw, out string, preferCRLF bool) string {
+	if !strings.Contains(out, "\n") || !preferCRLF && !strings.Contains(raw, "\r\n") {
 		return out
 	}
-	// Joined frontmatter can already contain CRLF.
 	out = strings.ReplaceAll(out, "\r\n", "\n")
-	total := strings.Count(raw, "\n")
-	if total == crlf {
+	if preferCRLF && strings.Count(raw, "\n") == strings.Count(raw, "\r\n") {
 		return strings.ReplaceAll(out, "\n", "\r\n")
 	}
 	original := strings.Split(raw, "\n")
@@ -284,39 +273,10 @@ func richLineEndings(raw, out string) string {
 		next[len(next)-1] = old[len(old)-1]
 		old, next = old[:len(old)-1], next[:len(next)-1]
 	}
-	// Inserting and deleting the same number of lines can move an
-	// untouched paragraph without changing the line count.
-	var matches []int
-	if len(old) > 0 && len(next) > 0 {
-		diff := editor.DiffState{
-			Old: editor.NewBuffer(strings.Join(old, "\n") + "\n"),
-			New: editor.NewBuffer(strings.Join(next, "\n") + "\n"),
-		}
-		// One-based indices distinguish an unmatched row from a blank one.
-		matches = make([]int, len(next))
-		i, j := 0, 0
-		for _, h := range ui.Untrack(diff.Hunks) {
-			// After deletions, two copies of a run can match equally well.
-			// Prefer the copy still at its original distance from the end.
-			at := i + len(next) - len(old)
-			n := h.NewStart - j
-			if len(old) >= len(next) && at > j && at+n <= h.NewEnd && slices.Equal(next[j:h.NewStart], next[at:at+n]) {
-				j = at
-			}
-			for k := range n {
-				matches[j+k] = i + k + 1
-			}
-			i, j = h.OldEnd, h.NewEnd
-		}
-	}
 	for i, line := range next {
-		pos := i
-		if matches != nil {
-			pos = matches[i] - 1
-		}
-		if pos >= 0 && pos < len(old) && strings.TrimSuffix(old[pos], "\r") == line {
-			next[i] = old[pos]
-		} else if crlf > total-crlf {
+		if i < len(old) && strings.TrimSuffix(old[i], "\r") == line {
+			next[i] = old[i]
+		} else if preferCRLF {
 			next[i] += "\r"
 		}
 	}

@@ -104,10 +104,7 @@ func TestEditMarkdownRoundTrip(t *testing.T) {
 					}
 					if !reflect.DeepEqual(visibleParagraphs(richtext.ParseMarkdown(got)), want) {
 						full := d.Text().Markdown()
-						if ending != "none" && full != "" && !strings.HasSuffix(full, "\n") {
-							full += "\n"
-						}
-						if strings.ReplaceAll(got, "\r\n", "\n") != full {
+						if got != full {
 							t.Errorf("read back %q, expected %q or full export %q", got, d.Text().String(), full)
 						} else {
 							t.Logf("full export cannot reproduce rich text: %q", full)
