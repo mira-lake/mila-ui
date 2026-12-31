@@ -474,16 +474,22 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						paint.readout = lineReadoutMotion{}
 						return lineReadoutBox{}
 					}
-					panelW := min(rm.readout.preferredWidth, avail.W)
-					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					now := c.Now()
 					q := effectiveProgress(now)
 					anchorFrac, _ := paint.core.SelectedX(rm.selected, q)
+					anchorX := anchorFrac * plotBounds.W
+					panelW := min(rm.readout.preferredWidth, avail.W)
+					// Relax the preferred width before covering the inspected markers.
+					side := max(anchorX-avail.X, avail.X+avail.W-anchorX) - 10
+					if side < panelW && rm.readout.fitsRows(side, t.Typography) && rm.readout.heightForWidth(side, t.Typography) <= avail.H {
+						panelW = side
+					}
+					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
 					paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
 					// Without marks a data replacement snaps to its new layout.
 					// A shifted index may still refer to the same inspected point.
 					reindexed := !d.marks && paint.layout != s.layoutRevision()
-					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorFrac*plotBounds.W, paint.sampledAnchors, reindexed || q < 1 || guard.paused || guard.still())
+					pos := paint.readout.place(now, rm.selected, avail, panelW, panelH, anchorX, paint.sampledAnchors, reindexed || q < 1 || guard.paused || guard.still())
 					animatingReadout = !paint.readout.started.IsZero() || q < 1 && paint.core.AnimatesSelected(rm.selected)
 					return lineReadoutBox{visible: true, pos: pos, maxHeight: avail.H}
 				})
