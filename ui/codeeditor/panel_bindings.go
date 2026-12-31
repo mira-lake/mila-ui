@@ -197,6 +197,7 @@ type codeViewport struct {
 	*view
 	slot          ui.Element
 	height, inset float32
+	lastSelection editor.Selection
 }
 
 // ContentSize reports the combined height of the strip and the code.
@@ -238,23 +239,30 @@ func (p *codeViewport) Place(w, _ float32) {
 	}
 	p.input.Place(0, strip, w, body)
 
-	// Rewrapping moves the anchor. An explicit reveal moves away from it
-	// and takes precedence over compensating for the strip.
+	// Find and GoTo from the host move the selection before layout. Opening
+	// the strip seeds its match during layout, without requesting a jump.
+	match := p.st.Selection()
+	seed := delta > 0 && sel == p.lastSelection && !match.Empty()
 	scroll := p.st.ScrollY()
-	if !anchored || scroll != p.st.LineTop(first)+offset {
+	anchor := p.st.LineTop(first) + offset
+	if !anchored || scroll != anchor && !seed {
 		return
 	}
-	target := scroll
-	if scroll > 0 {
-		target = max(0, scroll+float64(delta))
+	target := anchor
+	if target > 0 {
+		target = max(0, target+float64(delta))
 	}
-	if visible && p.st.Selection() == sel {
+	if seed || visible && match == sel {
 		// A match may span wrapped rows. Move only as far as the nearer
 		// edge requires, preferring its start if it no longer fits.
-		start, startOK := p.st.Rect(sel.Start())
-		end, endOK := p.st.Rect(sel.End())
-		if startOK && endOK {
-			target = min(scroll+float64(start.Y), max(target, scroll+float64(end.Y+end.H-body)))
+		start, startOK := p.st.Rect(match.Start())
+		end, endOK := p.st.Rect(match.End())
+		top, bottom := scroll+float64(start.Y), scroll+float64(end.Y+end.H)
+		if match != sel {
+			visible = top >= anchor && bottom <= anchor+float64(oldBody)
+		}
+		if visible && startOK && endOK {
+			target = min(top, max(target, bottom-float64(body)))
 		}
 	}
 	if target != scroll {

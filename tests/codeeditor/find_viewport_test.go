@@ -53,7 +53,7 @@ func TestFindKeepsLastVisibleMatch(t *testing.T) {
 		height float32
 		line   int
 	}{
-		{"expand", 320, 13}, {"short", 100, 2}, {"wrap", 320, 13}, {"selected", 320, 15},
+		{"expand", 320, 13}, {"short", 100, 2}, {"wrap", 320, 13}, {"selected", 320, 15}, {"caret", 320, 15},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := strings.Repeat("row\n", tc.line) + "needle\n" + strings.Repeat("row\n", 12)
@@ -61,10 +61,15 @@ func TestFindKeepsLastVisibleMatch(t *testing.T) {
 			h := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("Source"), Height: tc.height}) }, testkit.WithSize(720, 500))
 			h.SetLocale("en")
 			focusNativeCode(t, h.Tester, "Source")
-			if tc.name == "selected" {
+			if tc.name == "selected" || tc.name == "caret" {
 				body := h.MustAccessByRole(ui.RoleTextField, "Source").Bounds
 				r, _ := st.Rect(strings.Index(text, "needle"))
-				h.ClickCount(ui.Point{X: body.X + r.X + 4, Y: body.Y + r.Y + r.H/2}, 2)
+				at := ui.Point{X: body.X + r.X + 4, Y: body.Y + r.Y + r.H/2}
+				if tc.name == "caret" {
+					h.ClickAt(at)
+				} else {
+					h.ClickCount(at, 2)
+				}
 				h.Key(ui.Cmd, ui.KeyF)
 			} else {
 				h.Key(ui.Cmd, ui.KeyF)
@@ -160,17 +165,67 @@ func TestFindPreservesNativeScroll(t *testing.T) {
 	}
 }
 
-func TestFindRevealsSeededMatch(t *testing.T) {
-	// The native finder also treats a run of spaces under the caret as a query.
-	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("   \n", 100))}
-	h := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) })
-	h.SetLocale("en")
-	st.ScrollTo(30)
-	h.Frame()
-	h.MustClick("Find in code")
-	r, ok := st.Rect(st.Selection().Start())
-	if !ok || st.SelectedText() != "   " || r.Y < 0 || float64(r.Y+r.H) > st.ViewportHeight() {
-		t.Fatalf("seeded match %q at %v in viewport %g", st.SelectedText(), r, st.ViewportHeight())
+func TestFindKeepsReadingPositionUntilNavigation(t *testing.T) {
+	for _, action := range []string{"next", "previous", "enter", "shortcut", "replace", "query"} {
+		t.Run(action, func(t *testing.T) {
+			text := "export\n" + strings.Repeat("row\n", 80) + "export\nother\n"
+			st := editor.State{Buffer: editor.NewBuffer(text)}
+			h := testkit.New(t, func() {
+				codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("Source"), Controls: true})
+			})
+			h.SetLocale("en")
+			focusNativeCode(t, h.Tester, "Source")
+			h.Key(0, ui.KeyHome)
+			code := func() ui.Rect { return h.MustAccessByRole(ui.RoleTextField, "Source").Bounds }
+			h.Scroll(code().Center(), 0, 600)
+			h.Frame()
+			if st.ScrollY() != 600 || st.CursorPos().Line != 0 {
+				t.Fatalf("wheel left scroll %g and caret %v", st.ScrollY(), st.CursorPos())
+			}
+			y := func() float64 { return float64(code().Y) + st.LineTop(36) - st.ScrollY() }
+			start := y()
+			if action == "enter" || action == "shortcut" {
+				h.Key(ui.Cmd, ui.KeyF)
+			} else {
+				h.MustClick("Find in code")
+			}
+			h.Frame()
+			q := h.MustAccessByRole(ui.RoleTextField, "Find text")
+			if n, _ := st.FindMatches(); q.Value != "export" || n != 2 || y() != start {
+				t.Fatalf("opening %q with %d matches moved line from %g to %g", q.Value, n, start, y())
+			}
+			want := "export"
+			switch action {
+			case "next":
+				h.MustClick("Next match")
+			case "previous":
+				h.MustClick("Previous match")
+			case "enter":
+				h.Key(0, ui.KeyEnter)
+			case "shortcut":
+				nextMatchShortcut(h.Tester)
+			case "replace":
+				h.MustClick("Find and replace")
+				if y() != start {
+					t.Fatalf("expanding replacement moved line from %g to %g", start, y())
+				}
+				h.MustFocus("Replacement text")
+				h.Type("changed")
+				h.MustClick("Replace current")
+				if !strings.HasPrefix(st.Buffer.String(), "changed") {
+					t.Fatal("the seeded match was not replaced")
+				}
+			case "query":
+				want = "other"
+				h.Key(ui.Cmd, ui.KeyA)
+				h.Type(want)
+			}
+			h.Frame()
+			row, ok := st.Rect(st.Selection().Start())
+			if !ok || st.CursorPos().Line < 81 || st.SelectedText() != want || row.Y < 0 || row.Y+row.H > code().H {
+				t.Fatalf("match %q at %v, row %v outside %v", st.SelectedText(), st.CursorPos(), row, code())
+			}
+		})
 	}
 }
 

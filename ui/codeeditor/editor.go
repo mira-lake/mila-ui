@@ -278,7 +278,10 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		v.installRenderers(slot)
 		readers.Untrack(func() { v.input = editor.View(st) })
 		v.input.Direction(ui.LeftToRight).Label(func() string { return v.label() }).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
-		body.Placer(&codeViewport{view: v, slot: slot, height: height, inset: -1})
+		viewport := &codeViewport{view: v, slot: slot, height: height, inset: -1}
+		body.Placer(viewport)
+		// The native input can move its selection without laying out its parent.
+		ui.AfterFrame(func() { viewport.lastSelection = st.Selection() })
 		v.bindAvailability(frame, slot)
 	})
 

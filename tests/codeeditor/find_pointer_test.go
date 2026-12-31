@@ -158,20 +158,26 @@ func checkFindAnchor(t *testing.T, st *editor.State, code func() ui.Rect, step i
 	sel := st.Selection()
 	row, ok := st.Rect(sel.Start())
 	visible := ok && !sel.Empty() && row.Y >= 0 && row.Y+row.H <= old.H
-	atStart := st.ScrollY() == 0
+	before := st.ScrollY()
 	return func() {
 		t.Helper()
 		r, _ := st.Rect(st.Selection().Start())
 		c := code()
-		if visible || st.Selection() != sel && !st.Selection().Empty() {
+		// Opening can select a match outside the old viewport. Only
+		// previously visible matches must follow the edge of the strip.
+		if st.Selection() != sel {
+			y := r.Y + float32(st.ScrollY()-before)
+			visible = !st.Selection().Empty() && y >= 0 && y+r.H <= old.H
+		}
+		if visible {
 			if r.Y < 0 || r.Y+r.H > c.H {
 				t.Fatalf("step %d: match %v outside %v after %v", step, r, c, old)
 			}
-			if r.Y == 0 || r.Y+r.H == c.H || st.Selection() != sel {
+			if r.Y == 0 || r.Y+r.H == c.H {
 				return
 			}
 		}
-		if st.ScrollY() == 0 && (atStart || start >= float64(c.Y)+st.LineTop(first)) {
+		if st.ScrollY() == 0 && (before == 0 || start >= float64(c.Y)+st.LineTop(first)) {
 			return
 		}
 		if got := screen(); got != start {
@@ -203,7 +209,7 @@ func testFindResizing(t *testing.T) {
 	width := float32(720)
 	for i := range 700 {
 		check := checkFindAnchor(t, &st, code, i)
-		switch rng.IntN(7) {
+		switch rng.IntN(8) {
 		case 0, 1:
 			h.MustClick("Find and replace")
 		case 2:
@@ -249,6 +255,17 @@ func testFindResizing(t *testing.T) {
 			st.ScrollTo(rng.IntN(55))
 			h.Frame()
 			continue
+		case 7:
+			h.MustClick("Close find")
+			st.Select(0, len("needle"))
+			h.Frame()
+			h.Scroll(code().Center(), 0, float32(450+rng.IntN(500)))
+			h.Frame()
+			if r, _ := st.Rect(0); r.Y+r.H > 0 {
+				t.Fatalf("step %d: wheel left selection in view at %v", i, r)
+			}
+			check = checkFindAnchor(t, &st, code, i)
+			h.Key(ui.Cmd, ui.KeyF)
 		}
 		h.Frame()
 		h.Frame()
