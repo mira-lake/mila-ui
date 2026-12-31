@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // A dynamic mount can take over a State before the old mount cleans up.
@@ -110,12 +111,13 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 			}
 			return keyGen
 		}, func(uint64) {
-			query = panels.EditorFindBar(bar, f, width, func() { v.findRequested = true })
+			var panel ui.Element
+			query, panel = panels.EditorFindBar(bar, f, width, func() { v.findRequested = true })
 			if restore {
 				query.SetTextSelection(start, end)
 				v.restoreLostFocus(query.Element)
 			}
-			v.revealFindMatch(bar, f, dock)
+			v.revealFindMatch(bar, panel, f, dock)
 		})
 	}
 	st.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
@@ -199,7 +201,7 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 
 // Check the selection after native reveal and layout. Manual scrolling and
 // pointer activity in a field must not bring a previous match back into view.
-func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
+func (v *view) revealFindMatch(bar, surface ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
 	reset := func() {
 		if dock.Peek().inset > 0 {
 			dock.Set(findDock{})
@@ -208,7 +210,6 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 	}
 	ui.OnCleanup(func() {
 		v.findRequested = false
-		v.findHold = ui.Element{}
 		reset()
 	})
 	type placement struct {
@@ -217,21 +218,35 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		query, status string
 	}
 	var last placement
-	var pointer bool
-	mount.ObserveInput(bar, func(ev ui.InputEvent) {
-		pointer = ev.Kind == ui.InputPointerUp
+	// A release outside the editor still ends a press. Touch clears hover
+	// on release, so keep the cause of this frame separate from hover.
+	var pressed, pointer, inside bool
+	hover := func(in bool) {
+		inside = in
+		if !in {
+			v.findScroll = -1
+			v.input.Relayout()
+		}
+	}
+	surface.OnHover(hover)
+	window := v.c.Root()
+	mount.ObserveInput(window, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			pressed = true
+		case ui.InputPointerUp:
+			pressed = false
+			x, y := window.LocalToWindow(ev.X, ev.Y)
+			pointer = surface.Bounds().Contains(ui.Point{X: x, Y: y})
+			hover(pointer)
+		}
 	})
 	ui.AfterFrame(func() {
 		if mounted[v.st] != v || !bar.Valid() || !v.input.Valid() {
 			return
 		}
-		requested := v.findRequested
-		if requested {
-			v.findHold = ui.Element{}
-		}
-		clicked := requested && pointer
-		pointer = false
-		v.findRequested = false
+		requested, clicked := v.findRequested, pointer
+		v.findRequested, pointer = false, false
 		if v.st.FitContent {
 			reset()
 			last = placement{}
@@ -247,27 +262,21 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		}
 		next := placement{panel, view.H, f.Query().Peek(), f.Status().Peek()}
 		resized := panel != last.panel || view.H != last.height
-		if docked && next.query != last.query && !requested {
+		// Keyboard navigation can try the top again. A pointer action
+		// must keep the entire row under the pointer.
+		if docked && !clicked && (next.query != last.query && !requested || requested && !resized) {
 			reset()
 			docked = false
 			space = findDock{}
 		}
-		if !requested && next == last || docked && !resized {
+		manual := !requested && next == last
+		if manual && (pressed || inside || v.findScroll == v.st.ScrollY()) || docked && !resized {
 			return
 		}
-		if !docked && !requested && !bar.FocusWithin() {
+		if !docked && !requested && !manual && !bar.FocusWithin() && !clicked {
 			return
 		}
-		last = next
-		if !docked {
-			if next.query == "" {
-				return
-			}
-			n, _ := f.Matches()
-			if n == 0 {
-				return
-			}
-		}
+		last, v.findScroll = next, v.st.ScrollY()
 		sel := v.st.Selection()
 		start, ok := v.st.Rect(sel.Start())
 		reserve := panel.H + 2*panel.Y
@@ -276,23 +285,24 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 			return
 		}
 		if !docked {
-			if !matchUnderPanel(v.st, sel, start, panel) {
+			if n, _ := f.Matches(); n == 0 || !matchUnderPanel(v.st, sel, start, panel) {
 				return
 			}
-			if y := v.st.ScrollY() - float64(reserve-start.Y); y >= 0 {
+			// Never undo a user's scroll to reveal a stationary match.
+			if y := v.findScroll - float64(reserve-start.Y); y >= 0 && !manual {
 				v.st.SetScrollY(y)
 				return
 			}
-		}
-
-		// A pointer step can wrap to a hit under the button itself.
-		// Let another click land on the same button until the pointer leaves.
-		if clicked {
-			v.findHold = bar
-			return
-		}
-		if !docked {
+			if clicked {
+				return
+			}
 			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
+		}
+		// A docked panel expands downward. Keep its controls at the same
+		// height when the replacement row opens or closes.
+		full := reserve + theme.ControlHeightSmall + theme.ControlHeightCompact + 2*theme.SpaceMicro
+		if f.CanReplace() && !f.Replacing().Peek() && full+start.H < view.H {
+			reserve = full
 		}
 		changed := space.inset != reserve
 		space.inset, space.row = reserve, start.H
@@ -376,30 +386,15 @@ func (v *view) bindInput(root ui.Element) {
 			v.clearMarkSnapshot()
 		}
 	})
-	// A move and a press can arrive in the same frame. Wait for
-	// release before moving a panel out from under an active gesture.
-	leavePanel := func(x, y float32) {
-		if v.findHold.Valid() {
-			wx, wy := root.LocalToWindow(x, y)
-			if !v.findHold.Bounds().Contains(ui.Point{X: wx, Y: wy}) {
-				v.findRequested = true
-				v.input.Relayout()
-			}
+	// The first mouse move after a tap enters the editor without a panel leave.
+	root.OnHover(func(in bool) {
+		if in && v.find != nil {
+			v.findScroll = -1
+			v.input.Relayout()
 		}
-	}
-	root.OnPointerMove(leavePanel)
+	})
 	var pending bool
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputKeyDown, ui.InputText:
-			v.findHold = ui.Element{}
-		case ui.InputPointerDown:
-			if v.findHold.Valid() {
-				v.findRequested = false
-			}
-		case ui.InputPointerUp:
-			leavePanel(ev.X, ev.Y)
-		}
 		if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.st.ReadOnly && !v.st.Composing() {
 			v.beforeBuffer = v.st.Buffer
 			v.beforeMark = v.st.Buffer.Snapshot()
