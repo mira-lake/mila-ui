@@ -352,3 +352,20 @@ func TestDrawerReadingScrollAfterLayoutChange(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 	}
 }
+
+func TestDrawerOutlineKeyboardReturnShowsNote(t *testing.T) {
+	d := drawerDemo{}
+	tt := newGalleryTester(t, func() { renderDrawer(1, &d) }, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, galleryText("en", "drawerOpen"))
+	tt.Advance(time.Second)
+	mustClick(t, tt, "04 · "+galleryText("en", drawerOutlineChapters[3].titleKey))
+	for range 4 {
+		tt.Key(ui.Shift, ui.KeyTab)
+	}
+	tt.Advance(time.Second)
+	note, ok := tt.AccessByRole(ui.RoleTextField, galleryText("en", "drawerOutlineNote"))
+	if !ok || !note.Focused || note.Bounds.H < note.UnclippedBounds.H {
+		t.Fatalf("note clipped on return: %+v", note)
+	}
+}

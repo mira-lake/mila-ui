@@ -74,6 +74,11 @@ func drawerSceneStrings(index int, locale string) (title, description, saveLabel
 func renderDrawerDraftField(d *drawerDemo, label func() string) {
 	input.SettingRow(input.FieldOptions{Label: label, Stacked: true}, func() ui.Element {
 		field := input.Input(d.Draft, input.Options{Label: label})
+		field.OnFocus(func(focused bool) {
+			if focused && field.FocusVisible() {
+				d.Scroll.ScrollTo(0, 0)
+			}
+		})
 		if ui.Untrack(d.Scroll.Y) == 0 {
 			field.AutoFocus()
 		}
