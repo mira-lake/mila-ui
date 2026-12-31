@@ -426,6 +426,9 @@ func renderCollabRowTrailing(
 					},
 				}).Key("stop").Tooltip(target)
 				actionBtns = append(actionBtns, btn)
+			} else if sk.showToggle && o.OnStop != nil && threadcore.IsCollabDispatchedRelation(peekLive().entry.Relation) {
+				// Unsubscribing hides Stop. Keep the subscription action in place.
+				ui.Box().Style(s.Width(button.Compact.Height()), s.NoShrink(true)).Hidden(func() bool { return !readLive().entry.Meta.CanStop }).AccessHidden(true)
 			}
 		})
 

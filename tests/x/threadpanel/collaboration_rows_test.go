@@ -822,3 +822,42 @@ func TestCollaborationStopAfterMountedReset(t *testing.T) {
 		t.Fatalf("stop calls after reset = %d", calls)
 	}
 }
+
+func TestCollaborationSubscriptionKeepsActionPosition(t *testing.T) {
+	var state threadpanel.CollaborationState
+	data := sampleCollabData()
+	source := ui.NewSignal(&data)
+	prefs := threadpanel.CollaborationPrefs{Filter: threadpanel.CollabFilterAll}
+	tt := panelTester(t, func() {
+		threadpanel.CollaborationPanel(&state, source, threadpanel.CollaborationOptions{
+			Prefs:       &prefs,
+			OnOpenInTab: func(string) {},
+			OnStop:      func(string) {},
+			OnToggleSubscription: func(id string, sub bool) {
+				next := sampleCollabData()
+				for i := range next.Members {
+					if next.Members[i].ID == id {
+						next.Members[i].Subscription = session.CollabSubscriptionUnwatched
+					}
+				}
+				source.Set(&next)
+			},
+		})
+	}, 580, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "API contract worker")
+	if !ok {
+		t.Fatal("missing worker")
+	}
+	tt.MoveTo(row.Bounds.Center())
+	before, ok := tt.Find("Unsubscribe: API contract worker")
+	if !ok {
+		t.Fatal("missing unsubscribe action")
+	}
+	tt.ClickAt(before.Center())
+	tt.Advance(time.Second)
+	after, ok := tt.Find("Subscribe: API contract worker")
+	if !ok || before.Center() != after.Center() {
+		t.Fatalf("subscription action moved from %v to %v", before, after)
+	}
+}
