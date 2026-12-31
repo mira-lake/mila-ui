@@ -368,7 +368,7 @@ func mountToolHeaderChevron(
 }
 
 func (l *toolHeaderLayout) mountCallSummary(
-	colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
+	head ui.Element, colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
 	actions *toolHeaderActions, env toolCallActivityEnv,
 ) {
 	tokens := env.tokens
@@ -382,7 +382,6 @@ func (l *toolHeaderLayout) mountCallSummary(
 	if l.split {
 		summaryRow.HitTest(paintutil.NoHit)
 	}
-	summaryRow.TooltipTruncated()
 
 	summaryRow.Children(func() {
 		ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
@@ -403,7 +402,17 @@ func (l *toolHeaderLayout) mountCallSummary(
 					).IgnoreInput(l.split)
 				},
 			)
-			wrap.IgnoreInput(l.split).Hidden(func() bool { return headerStateOf(l.state).Summary == "" })
+			summary := func() string { return headerStateOf(l.state).Summary }
+			wrap.IgnoreInput(l.split).Hidden(func() bool { return summary() == "" })
+			size := wrap.Size()
+			width := ui.NewMemo(func() float32 {
+				t := tokens.Get().Typography
+				return textmeasure.WidthIn(env.ctx(), nil, summary(), t.UIFont, t.Caption, 0, "")
+			})
+			l.compactTooltip(head, wrap, func() bool {
+				w := size.Get().Width
+				return w > 0 && width.Get() > w+0.5
+			}, summary)
 		})
 
 		// DiffStats inline addition / deletion counts.

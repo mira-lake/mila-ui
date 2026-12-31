@@ -170,3 +170,31 @@ func TestToolCallTrailingActionRemovalAndLiveSwap(t *testing.T) {
 		t.Fatalf("copy after remount: clipboard=%q open=%t", got, open.Peek())
 	}
 }
+
+func TestToolCallTruncatedSummary(t *testing.T) {
+	const summary = "Write a very long path with a file name at the end of the summary"
+	for _, kind := range []string{"static", "disclosure"} {
+		t.Run(kind, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				o := toolcall.Options{Name: prop.Str("Edit"), Summary: prop.Str(summary)}
+				var open *ui.Signal[bool]
+				if kind == "disclosure" {
+					open = ui.NewSignal(false)
+					o.Detail = func() { ui.Text("Details") }
+				}
+				toolcall.ToolCall(open, o)
+			}, testkit.WithSize(280, 160), testkit.WithReduceMotion(true))
+			h.Frame()
+			h.Frame()
+			r, ok := h.Find(summary)
+			if !ok {
+				t.Fatal("missing summary")
+			}
+			h.MoveTo(ui.Point{X: r.X + 10, Y: r.Center().Y})
+			h.Advance(time.Second)
+			if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok || !h.HasExactText(summary) {
+				t.Fatalf("hover did not reveal the full summary at %v: %v", r, h.Texts())
+			}
+		})
+	}
+}
