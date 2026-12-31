@@ -346,8 +346,9 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			d.stepAutoScroll(st)
 		}
 
-	case ui.PointerRelease:
-		if ev.Button != 0 {
+	case ui.PointerRelease, ui.PointerCancel:
+		released := ev.Kind == ui.PointerRelease
+		if released && ev.Button != 0 {
 			return
 		}
 		if d.core.PressID() != id {
@@ -357,9 +358,11 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			d.autoScrollCancel()
 			d.autoScrollCancel = nil
 		}
-		ui.Flush()
-		if !st.alive || d.core.PressID() != id {
-			return
+		if released {
+			ui.Flush()
+			if !st.alive || d.core.PressID() != id {
+				return
+			}
 		}
 		d.activeTick = 0
 		d.needsLayout = false
@@ -369,7 +372,8 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		reduced := !d.isMotionAllowed(st)
 
-		if d.core.IsLifted() && cur >= 0 && st.listEl.Valid() {
+		wasLifted := d.core.IsLifted()
+		if released && wasLifted && cur >= 0 && st.listEl.Valid() {
 			// Refresh slot bounds before evaluating drop position in case a neighbor
 			// resized while the pointer was stationary before release.
 			lb := toCoreRect(st.listEl.LayoutBounds())
@@ -378,11 +382,12 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			}
 		}
 
-		ptrX, releasedInside := d.releasePointerX(st, ev.Window)
-		if st.isDisabledPeek() || st.c.WindowHidden().Peek() || len(items) < 2 {
-			releasedInside = false
+		var ptrX float32
+		var releasedInside bool
+		if released && !st.isDisabledPeek() && !st.c.WindowHidden().Peek() && len(items) >= 2 {
+			ptrX, releasedInside = d.releasePointerX(st, ev.Window)
 		}
-		commitID, shouldCommit := d.core.FinishRelease(cur, true, releasedInside, false, ptrX, rtl, reduced)
+		commitID, shouldCommit := d.core.FinishRelease(cur, released, releasedInside, !released, ptrX, rtl, reduced)
 		d.setActiveDragID("")
 		d.activeIdx = -1
 		d.targetIdx = -1
@@ -408,33 +413,9 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 			st.listEl.Repaint()
 		}
 		st.plucked.markDirty(st)
-
-	case ui.PointerCancel:
-		if d.core.PressID() != id {
-			return
+		if wasLifted && !releasedInside {
+			st.revealCanceledTab(id)
 		}
-		if d.autoScrollCancel != nil {
-			d.autoScrollCancel()
-			d.autoScrollCancel = nil
-		}
-		d.activeTick = 0
-		d.needsLayout = false
-		d.hasLastWin = false
-		items := st.liveItemsPeek()
-		cur := tabscore.IndexByID(tabItemList(items), id)
-		rtl := st.dirReader.Peek() == ui.RightToLeft
-		reduced := !d.isMotionAllowed(st)
-		_, _ = d.core.FinishRelease(cur, false, false, true, 0, rtl, reduced)
-		d.setActiveDragID("")
-		d.activeIdx = -1
-		d.targetIdx = -1
-		d.activeSlots = nil
-		d.scheduleClearSuppression(st)
-		d.applyIdleSettle(st, reduced)
-		if st.listEl.Valid() {
-			st.listEl.Repaint()
-		}
-		st.plucked.markDirty(st)
 	}
 }
 
@@ -463,9 +444,13 @@ func (d *tabDragHost) onEscape(st *tabsState) bool {
 	}
 	id := d.core.PressID()
 	d.cancelDrag(st, true, false)
+	st.revealCanceledTab(id)
+	return true
+}
+
+func (st *tabsState) revealCanceledTab(id string) {
 	st.stripState.MarkRevealForID(id, true)
 	st.runRevealOnly()
-	return true
 }
 
 func (d *tabDragHost) onItemsChanged(st *tabsState, items []Item) {
