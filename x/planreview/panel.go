@@ -371,7 +371,7 @@ func (r *review) editor(c *ui.Context, panel ui.Element, d *draft, l language, c
 			d.input = ui.Element{}
 		}
 	})
-	overlay.AfterLayout(c, func() { focus(input.Element) })
+
 	ui.Show(failed, func() {
 		ui.Text(l.t("Close the unfinished block before saving.", "请先补全未闭合的内容。")).Role(ui.RoleAlert).Style(muted())
 	})
@@ -413,9 +413,13 @@ func (r *review) editor(c *ui.Context, panel ui.Element, d *draft, l language, c
 		}
 		return true
 	})
-	button.ActionGroup().Children(func() {
+	actions := button.ActionGroup().Children(func() {
 		action(l.t("Cancel", "取消"), button.Quiet, cancel)
 		action(l.t("Done", "完成"), button.Primary, save).Key("plan-done")
+	})
+	overlay.AfterLayout(c, func() {
+		focus(input.Element)
+		actions.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
 	})
 }
 

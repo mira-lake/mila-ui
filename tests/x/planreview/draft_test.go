@@ -547,3 +547,17 @@ func TestRepeatSelectionAfterCancel(t *testing.T) {
 		f.SettleFrames(4)
 	}
 }
+
+func TestLastCommentShowsActions(t *testing.T) {
+	f := mountReview(t)
+	f.Resize(800, 300)
+	f.SettleFrames(4)
+	b := f.MustFind("Third paragraph")
+	f.ClickAt(b.Center())
+	f.Key(ui.Ctrl, ui.KeyK)
+	f.SettleFrames(6)
+	done := f.MustAccessNamed("Done").Bounds
+	if done.H == 0 || done.Y+done.H > f.MustFind("Select text to edit or comment").Y {
+		t.Fatalf("last draft actions outside viewport: %v", done)
+	}
+}
