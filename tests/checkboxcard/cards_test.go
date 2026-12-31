@@ -1035,8 +1035,53 @@ func TestDisabledCardsKeepTabPosition(t *testing.T) {
 	}, testkit.WithSize(360, 280))
 	h.MustFocus("Settings")
 	click(t, h, "Mail")
+	if !h.Focused("Settings") {
+		t.Fatal("disabled card cleared focus")
+	}
+	r := access(t, h, "Mail").Bounds
+	h.ClickAt(ui.Point{X: r.X + 0.5, Y: r.Y + r.H/2})
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("After") {
 		t.Fatal("clicking a disabled card broke Tab traversal")
+	}
+}
+
+func TestUnavailableCardKeepsFocus(t *testing.T) {
+	active := ui.NewSignal(false)
+	locked := ui.NewSignal(false)
+	readOnly := ui.NewMemo(locked.Get)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "active", Label: "Active", Checked: active},
+				{ID: "disabled", Label: "Disabled", Checked: locked, Disabled: true},
+				{ID: "reason", Label: "Restricted", Checked: locked, DisabledReason: "Requires access"},
+				{ID: "readonly", Label: "Read only", Checked: readOnly},
+				{ID: "missing", Label: "Missing"},
+			}, checkboxcard.Options{Label: prop.Str("Channels"), Layout: checkboxcard.List})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(360, 450), testkit.WithReduceMotion(true))
+	h.MustFind("Requires access")
+	for _, label := range []string{"Disabled", "Restricted", "Read only", "Missing"} {
+		h.MustFocus("Active")
+		card := access(t, h, label)
+		p := card.Bounds.Center()
+		before := testkit.CropRGBA(h.Image(), card.Bounds)
+		h.MoveTo(p)
+		hover := testkit.CropRGBA(h.Image(), card.Bounds)
+		h.Press(p, 0)
+		pressed := testkit.CropRGBA(h.Image(), card.Bounds)
+		if !testkit.ImagesEqual(before, hover) || !testkit.ImagesEqual(before, pressed) {
+			t.Errorf("%s showed hover or press feedback", label)
+		}
+		h.Release(p)
+		if !h.Focused("Active") || active.Peek() || locked.Peek() || !card.Disabled || card.Focusable {
+			t.Errorf("%s disturbed the active card or accepted input", label)
+		}
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("Tab did not skip all unavailable cards")
 	}
 }

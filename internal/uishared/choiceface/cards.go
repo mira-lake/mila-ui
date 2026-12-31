@@ -383,21 +383,14 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 		el.Label(o.Label).Description(o.description())
 	}
 	if c.live || g.DisabledFunc != nil {
-		unavail := func() bool { return c.unavailable() }
-		el.Disabled(unavail)
-		if !g.Radio {
-			el.IgnoreInput(unavail)
-		}
+		el.Disabled(c.unavailable)
 	} else if c.unavailable() {
 		el.Disabled(true)
-		if !g.Radio {
-			el.IgnoreInput(true)
-		}
 	}
 
 	attrs := []s.Attr{
 		s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(g.gap),
-		s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.BorderWidth(1), s.NoShrink(false), s.Shrink(1),
+		s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.BorderWidth(theme.BorderWidthBase), s.NoShrink(false), s.Shrink(1),
 	}
 	if g.Compact {
 		attrs = append(attrs, s.PaddingY(10), s.PaddingX(12))
@@ -415,7 +408,7 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 	// A disabled input has no press target, which would clear keyboard focus.
 	// Keep the current Tab position only while this card is unavailable.
 	el.Children(func() {
-		ui.Box().Style(paintutil.OverlayStyle, s.Invisible(true), s.Disabled(s.Invisible(false))).
+		ui.Box().Style(paintutil.OverlayStyle, s.Insets(-theme.BorderWidthBase), s.Invisible(true), s.Disabled(s.Invisible(false))).
 			AccessHidden(true).KeepFocus()
 	})
 
