@@ -205,7 +205,7 @@ func panelEdgeBorder(edge motion.PanelRevealEdge) style.Attr {
 	}
 }
 
-func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge, horizontal bool) {
+func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge, horizontal bool, toggle ui.Element) {
 	surface := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	surface.Style(panelEdgeBorder(edge), theme.Style(func(tok *theme.Tokens) style.Attr { return panelRevealSurface(tok, mode, edge) }))
 	surface.Children(func() {
@@ -217,10 +217,12 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 					return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				}))
 
-			button.IconButton(liveText(panelRevealCopy, "ClosePanel"), icons.X(), button.Style{
+			closeButton := button.IconButton(liveText(panelRevealCopy, "ClosePanel"), icons.X(), button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
-			}).Style(style.Width(24), style.Height(24)).OnClick(func() {
+			}).Style(style.Width(24), style.Height(24))
+			closeButton.OnClick(func() {
+				toggle.Focus(ui.FocusOptions{FocusVisible: closeButton.FocusVisible()})
 				d.Open.Set(false)
 			})
 		})
@@ -377,6 +379,7 @@ func renderPanelReveal(d *panelRevealDemo) {
 			}
 			return style.Of(style.Width(style.Fill), style.Height(height), style.MinWidth(0), style.BorderWidth(1), style.BorderColor(tok.Border.Base), style.Radius(tok.Radius.Panel), style.Overflow(style.Clip), style.Background(tok.Surface.Canvas))
 		})).Children(func() {
+			var toggle ui.Element
 			// Workbench header bar with persistent toggle button.
 			ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.Width(style.Fill), style.Height(42), style.NoShrink(true), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderColor(tok.Border.Hairline), style.Background(tok.Surface.Canvas), style.BorderWidth(0, 0, 1, 0))
@@ -401,7 +404,7 @@ func renderPanelReveal(d *panelRevealDemo) {
 					})
 				})
 
-				button.Button(liveText(panelRevealCopy, "TogglePanel"), button.Options{
+				toggle = button.Button(liveText(panelRevealCopy, "TogglePanel"), button.Options{
 					Icon: func() *ui.SVG {
 						edge, _ := panelRevealEdge(d.Edge.Get())
 						return panelRevealToggleIcon(edge)
@@ -416,7 +419,7 @@ func renderPanelReveal(d *panelRevealDemo) {
 					ui.DynamicOn(func() [2]string { return [2]string{d.Mode.Get(), d.Edge.Get()} }, func(layout [2]string) {
 						mode, _ := panelRevealMode(layout[0])
 						edge, _ := panelRevealEdge(layout[1])
-						renderPanelLayout(d, mode, edge)
+						renderPanelLayout(d, mode, edge, toggle)
 					})
 				}, style.Width(style.Fill), style.Height(style.Fill))
 			})
@@ -433,7 +436,7 @@ func panelToggleStyle(open *ui.Signal[bool]) style.Attr {
 	})
 }
 
-func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge) {
+func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge motion.PanelRevealEdge, toggle ui.Element) {
 	horizontal := edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeRight
 	size := float32(272)
 	if !horizontal {
@@ -441,7 +444,7 @@ func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge mot
 	}
 	reveal := func() {
 		motion.PanelReveal(d.Open, motion.PanelRevealOptions{Mode: mode, Edge: edge, Size: size}, func() {
-			renderPanelRevealInspector(d, mode, edge, horizontal)
+			renderPanelRevealInspector(d, mode, edge, horizontal, toggle)
 		})
 	}
 	main := func() { renderPanelRevealMain(d, mode) }

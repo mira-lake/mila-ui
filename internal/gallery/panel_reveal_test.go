@@ -242,3 +242,16 @@ func TestMotionPanelFilterKeepsFocusAndDraft(t *testing.T) {
 		t.Fatal("reopening reset the draft")
 	}
 }
+
+func TestPanelInspectorCloseReturnsFocus(t *testing.T) {
+	d := newPanelRevealDemo(3)
+	tt := newGalleryTester(t, func() { renderPanelReveal(&d) }, 900, 650)
+	if err := tt.Focus(panelRevealCopy("zh-Hans", "ClosePanel")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if d.Open.Peek() || !tt.Focused(panelRevealCopy("zh-Hans", "TogglePanel")) {
+		t.Fatal("closing inspector lost keyboard position")
+	}
+}
