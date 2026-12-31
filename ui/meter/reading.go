@@ -360,7 +360,7 @@ func mountCapacityBar(
 			if !readState().known {
 				return s.Transparent
 			}
-			return metertrack.EmptyColor(*tokens.Get(), false)
+			return themerecipe.ReadingTrack(tokens.Get(), extHighlight != nil && extHighlight.Get())
 		}).Style(
 			s.Position(s.Absolute),
 			s.Left(0),

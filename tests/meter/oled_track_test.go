@@ -43,3 +43,23 @@ func TestMeterOLEDEmptyTracksUseSubduedCharcoal(t *testing.T) {
 		t.Fatalf("OLED CapacityBar unfilled track did not paint subdued charcoal %v in column x=%d (bar=%+v)", wantRGBA, probeX, barRect)
 	}
 }
+
+func TestReadingRowEmptyTrackRemainsVisibleOnHover(t *testing.T) {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(460)).Children(func() {
+			meter.ReadingRow(0.0, 100.0, meter.ReadingRowOptions{Label: prop.Str("Archive"), ValueText: prop.Str("0%")})
+		})
+	}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	label, ok := h.Find("Archive")
+	if !ok {
+		t.Fatal(h.Texts())
+	}
+	y := int(label.Center().Y)
+	h.MoveTo(ui.Point{X: 230, Y: float32(y)})
+	h.Frame()
+	img := h.Image()
+	track, bg := img.RGBAAt(230, y), img.RGBAAt(230, y-10)
+	if int(track.R)-int(bg.R) < 20 {
+		t.Fatalf("hovered empty rail %v blends into %v", track, bg)
+	}
+}
