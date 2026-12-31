@@ -152,13 +152,6 @@ type pendingConflictUI struct {
 	hadFocusBeforeReplace bool
 }
 
-func (p *pendingConflictUI) registerBanner(ctx *ui.Context, el ui.Element) {
-	if p == nil || ctx == nil || !el.Valid() {
-		return
-	}
-	p.banners = append(p.banners, bannerRegistration{ctx: ctx, el: el})
-}
-
 func (p *pendingConflictUI) unregisterBanner(ctx *ui.Context, el ui.Element) {
 	if p == nil {
 		return
@@ -677,8 +670,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		).
 		Role(ui.RoleAlert)
 
-	if mountedPUI != nil {
-		mountedPUI.registerBanner(c, banner)
+	if mountedPUI != nil && banner.Valid() {
+		mountedPUI.banners = append(mountedPUI.banners, bannerRegistration{ctx: c, el: banner})
 		if mountedPUI.ownerCtx == c {
 			// Reveal the decision before visibility checks retire a clipped banner.
 			banner.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})

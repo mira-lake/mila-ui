@@ -544,7 +544,11 @@ func TestReviewPointerTargets(t *testing.T) {
 				h.MustAccessNamed("Show edits")
 				h.ClickAt(at)
 			} else {
-				h.ClickAt(ui.Point{X: 15, Y: 12})
+				body, ok := h.Find(doc)
+				if !ok {
+					t.Fatal("missing deletion passage")
+				}
+				h.ClickAt(body.Center())
 			}
 			h.SettleFrames(4)
 			if s.Phase() != inlineedit.Review || !h.HasText("Read revision") {
