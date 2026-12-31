@@ -103,10 +103,15 @@ func (r editRange) changes(blocks []sourceBlock, current []richtext.Paragraph) [
 func equivalent(md string, want []richtext.Paragraph) bool {
 	got := richtext.ParseMarkdown(md)
 	if len(want) > got.ParagraphCount() {
-		want = slices.DeleteFunc(slices.Clone(want), func(p richtext.Paragraph) bool {
-			p.Style.ID = ""
-			return len(p.Runs) == 0 && p.Style == (richtext.ParagraphStyle{})
-		})
+		body := make([]richtext.Paragraph, 0, len(want))
+		for _, p := range want {
+			style := p.Style
+			style.ID = ""
+			if len(p.Runs) != 0 || style != (richtext.ParagraphStyle{}) {
+				body = append(body, p)
+			}
+		}
+		want = body
 	}
 	if len(want) == 0 {
 		return got.Equal(richtext.Text{})

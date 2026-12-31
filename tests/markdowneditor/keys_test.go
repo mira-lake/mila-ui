@@ -32,13 +32,13 @@ func BenchmarkRichExportKeys(b *testing.B) {
 					for _, group := range []struct{ name, keys string }{{"words", " a quick brown fox jumps"}, {"spaces", "   "}, {"enter", "\n"}} {
 						for _, ch := range group.keys {
 							d.InsertText(string(ch))
-							start := time.Now()
+							start := b.Elapsed()
 							if mode == "full" {
 								_ = d.Text().Markdown()
 							} else {
 								_ = s.Markdown()
 							}
-							durations[group.name] = append(durations[group.name], time.Since(start))
+							durations[group.name] = append(durations[group.name], b.Elapsed()-start)
 						}
 					}
 				}
