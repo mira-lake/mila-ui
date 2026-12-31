@@ -596,13 +596,8 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 					if id == "large-data" {
 						headerTitle, ok := tt.Find(longTitle)
 						if width >= int(threadpanel.WideSplitThreshold) {
-							// Both panes expose the same title as text. Inspect the rightmost one.
-							ok = false
-							for _, acc := range tt.AccessAll() {
-								if acc.Role == ui.RoleText && acc.Name == longTitle && (!ok || acc.Bounds.X > headerTitle.X) {
-									headerTitle, ok = acc.Bounds, true
-								}
-							}
+							acc, found := tt.AccessByRole(ui.RoleText, longTitle)
+							headerTitle, ok = acc.Bounds, found
 						}
 						if !ok || headerTitle.W < 80 {
 							t.Fatalf("expected sticky header title width floor >= 80 DIP in %s-%d, found=%v bounds=%+v", mode, width, ok, headerTitle)

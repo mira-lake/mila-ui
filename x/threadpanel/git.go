@@ -592,14 +592,15 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 					defer state.Refresh()
 					changed := state.SelectedSHA != sha
 					state.SelectedSHA = sha
-					if activate {
+					if activate && !wide {
 						state.DetailOpen = true
 					}
 					if changed && onSelectCommit != nil {
 						onSelectCommit(sha)
 					}
 				}
-				opts := list.Options{
+				var ignoreRepeat func() bool
+				listEl := list.List(&state.List, items, list.Options{
 					Label:      commitsTitle,
 					SelectedID: selected.Get,
 					Timeline:   true,
@@ -616,12 +617,18 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 					ActionsWidth:  actionsWidth,
 					RevealActions: true,
 					OnSelect:      func(id string) { selectCommit(id, false) },
+					OnActivate: func(id string) {
+						if ignoreRepeat != nil && ignoreRepeat() {
+							return
+						}
+						selectCommit(id, true)
+					},
 					OnExpandedChange: func(expanded bool) {
 						state.CommitsExpanded = expanded
 						state.Refresh()
 					},
-				}
-				detailList(&state.List, items, opts, wide, func(id string) { selectCommit(id, true) }).Key("commits")
+				}).Key("commits")
+				ignoreRepeat = trackInheritedEnterRepeat(listEl)
 			})
 		})
 }

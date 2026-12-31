@@ -84,6 +84,10 @@ func TestEmbeddedNavigation(t *testing.T) {
 					t.Fatalf("key %v want %d selected=%s activated=%s scroll=%v row=%v", k, i, selected.Peek(), activated, scroll.Y(), row.Bounds)
 				}
 			}
+			h.Key(0, ui.KeyTab)
+			if !h.MustAccessByRole(ui.RoleButton, items[0].Title).Focused {
+				t.Fatal("Tab did not focus the title")
+			}
 			check(ui.KeyEnd, n-1)
 			check(ui.KeyUp, n-2)
 			check(ui.KeyHome, 0)

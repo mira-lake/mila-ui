@@ -659,3 +659,40 @@ func TestArtifactsWideEnterFollowsArrowSelection(t *testing.T) {
 		t.Fatalf("Enter changed selection from %q to %q", next, state.SelectedID)
 	}
 }
+
+func TestNarrowTitleNavigationOpensSelectedDetail(t *testing.T) {
+	check := func(t *testing.T, tt *ui.Tester, title string, selected, detail func() bool) {
+		t.Helper()
+		for range len(tt.AccessAll()) {
+			tt.Key(0, ui.KeyTab)
+			if b, ok := tt.AccessByRole(ui.RoleButton, title); ok && b.Focused {
+				break
+			}
+		}
+		if b, ok := tt.AccessByRole(ui.RoleButton, title); !ok || !b.Focused {
+			t.Fatalf("Tab did not focus %q", title)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !selected() || detail() {
+			t.Fatal("Down did not select the second row in the list")
+		}
+		tt.Key(0, ui.KeyEnter)
+		if !detail() || !selected() {
+			t.Fatal("Enter did not open the second row")
+		}
+	}
+	t.Run("artifacts", func(t *testing.T) {
+		state := &threadpanel.ArtifactsState{SelectedID: "doc-1"}
+		data := sampleArtifactsData()
+		tt := newArtifactsTester(t, state, &data, &threadpanel.ArtifactsOptions{Width: 360}, theme.AppearanceDark, 360, 680, "en")
+		check(t, tt, "Verification report", func() bool { return state.SelectedID == "data-1" }, func() bool { return state.DetailOpen })
+	})
+	t.Run("commits", func(t *testing.T) {
+		data := sampleGitData()
+		state := &threadpanel.GitState{SelectedSHA: data.Commits[0].SHA}
+		tt := newGitPanelTester(t, theme.AppearanceDark, "en", 360, 680, func() {
+			threadpanel.GitPanel(state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 360})
+		})
+		check(t, tt, data.Commits[0].Subject, func() bool { return state.SelectedSHA == data.Commits[1].SHA }, func() bool { return state.DetailOpen })
+	})
+}

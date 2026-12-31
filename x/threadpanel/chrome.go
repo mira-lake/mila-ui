@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -84,23 +83,6 @@ func scheduleDrillFocus(c *ui.Context, ready func() bool, focus func()) {
 			}
 		})
 	})
-}
-
-// In a split view selection already shows the preview. An independent
-// title button would keep activating the old row after arrow navigation.
-func detailList[V ui.ListValue[list.Item]](state *list.State, items V, opts list.Options, wide bool, activate func(string)) ui.Element {
-	if wide {
-		return list.List(state, items, opts)
-	}
-	var ignoreRepeat func() bool
-	opts.OnActivate = func(id string) {
-		if ignoreRepeat == nil || !ignoreRepeat() {
-			activate(id)
-		}
-	}
-	el := list.List(state, items, opts)
-	ignoreRepeat = trackInheritedEnterRepeat(el)
-	return el
 }
 
 // trackInheritedEnterRepeat reports whether the current list activation came

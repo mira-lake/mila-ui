@@ -64,3 +64,37 @@ func TestDeferredFocusAppliesWhenListBecomesVisible(t *testing.T) {
 		t.Fatalf("deferred focus did not land on revealed list: %+v", node)
 	}
 }
+
+func TestTitleNavigationActivatesSelectedRow(t *testing.T) {
+	items := numberedItems(32)
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp, ui.KeyHome, ui.KeyEnd, ui.KeyPageDown, ui.KeyPageUp} {
+		var state list.State
+		selected := ui.NewSignal(items[1].ID)
+		var activated []string
+		h := testkit.New(t, func() {
+			list.List(&state, items, list.Options{
+				SelectedID: selected.Get,
+				OnSelect:   selected.Set,
+				OnActivate: func(id string) { activated = append(activated, id) },
+			}).Style(s.Size(320, 140))
+		}, testkit.WithSize(340, 160))
+		state.Focus()
+		h.Frame()
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+		if !h.MustAccessByRole(ui.RoleButton, items[1].Title).Focused {
+			t.Fatal("Tab did not reach the second title")
+		}
+		h.Key(0, key)
+		h.SettleFrames(3)
+		id := selected.Peek()
+		row := h.MustAccessByRole(ui.RoleListItem, "Record "+id)
+		if id == items[1].ID || !row.Selected || row.Offscreen || len(activated) != 0 {
+			t.Fatalf("key %v did not navigate independently: selection=%q calls=%v", key, id, activated)
+		}
+		h.Key(0, ui.KeyEnter)
+		if len(activated) != 1 || activated[0] != id {
+			t.Errorf("key %v selected %q but Enter activated %v", key, id, activated)
+		}
+	}
+}

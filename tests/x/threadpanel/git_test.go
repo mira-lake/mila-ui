@@ -127,11 +127,7 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 				if _, ok := tt.AccessByRole(ui.RoleButton, "Changed files (3)"); !ok {
 					t.Fatal("missing changed files bridge row")
 				}
-				commitRole := ui.RoleButton
-				if w.wide {
-					commitRole = ui.RoleListItem
-				}
-				if _, ok := tt.AccessByRole(commitRole, "Add Git inspector summary rows"); !ok {
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Add Git inspector summary rows"); !ok {
 					t.Fatal("missing first commit row")
 				}
 

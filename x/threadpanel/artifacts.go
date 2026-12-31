@@ -373,7 +373,8 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro)).Children(func() {
 				mount.KeyedInt(trailingWidth, func(tw int) {
-					opts := list.Options{
+					var ignoreRepeat func() bool
+					listEl := list.List(&state.List, func() []list.Item { return listSnap.Get().items }, list.Options{
 						Label: i18n.Live(c, "threadPanelArtifactsTitle"),
 						SelectedID: func() string {
 							if _, ok := snapshot.Get().byID[state.SelectedID]; ok {
@@ -390,11 +391,15 @@ func renderArtifactsListPane(state *ArtifactsState, snapshot *ui.Memo[*artifacts
 							defer state.Refresh()
 							selectArtifact(id, false)
 						},
-					}
-					detailList(&state.List, func() []list.Item { return listSnap.Get().items }, opts, wide, func(id string) {
-						defer state.Refresh()
-						selectArtifact(id, true)
+						OnActivate: func(id string) {
+							if ignoreRepeat != nil && ignoreRepeat() {
+								return
+							}
+							defer state.Refresh()
+							selectArtifact(id, !wide)
+						},
 					}).Key("artifacts-list")
+					ignoreRepeat = trackInheritedEnterRepeat(listEl)
 				})
 			})
 		})
