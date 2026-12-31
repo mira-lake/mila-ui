@@ -1094,3 +1094,28 @@ func TestHiddenOrNilReaderKeepsReviewSourceChangeNotice(t *testing.T) {
 		t.Fatal("nil-document Reader suppressed visible Review source-change notice")
 	}
 }
+
+func TestFloatingDraftTabReachesActions(t *testing.T) {
+	d := document(t, "v1")
+	var st annotation.State
+	st.Reset(d)
+	if err := st.Select(d, selected("first", 0, 4)); err != nil {
+		t.Fatal(err)
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Button("Outside")
+			annotation.Reader(&st, d, annotation.ReaderOptions{})
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.Type("comment")
+	for _, name := range []string{"Cancel", "Add annotation"} {
+		h.Key(0, ui.KeyTab)
+		h.SettleFrames(2)
+		if !h.Focused(name) {
+			t.Fatalf("expected Tab to focus %q", name)
+		}
+	}
+}

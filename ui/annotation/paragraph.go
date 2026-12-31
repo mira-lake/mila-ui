@@ -480,16 +480,16 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 
 			if !r.embedded {
 				placer = &draftAnchorPlacer{c: c, state: paraMemo}
+				// Pass pointer hits through both boxes. Ignoring input here
+				// would also skip the anchored popover in the Tab order.
 				anchorOverlay = ui.Box().
 					Style(paintutil.CanvasStyle).
 					PassThrough(true).
-					IgnoreInput(true).
 					AccessHidden(true).
 					Placer(placer)
 				anchorOverlay.Children(func() {
 					draftAnchorEl = ui.Box().
 						PassThrough(true).
-						IgnoreInput(true).
 						AccessHidden(true)
 					draftInView = draftAnchorEl.InView(ui.InViewOptions{})
 					placer.anchorEl = draftAnchorEl
