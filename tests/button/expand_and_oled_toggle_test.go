@@ -104,6 +104,37 @@ func TestToggleButtonOLEDActiveUsesSelectionSurfaceAndCrispBorder(t *testing.T) 
 	checkEdges()
 }
 
+func TestToggleButtonOLEDPressedEdge(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		on, busy := ui.NewSignal(true), ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(24)).Children(func() {
+				button.ToggleButton(on, "Pinned", button.Options{Style: button.Style{Busy: busy.Get}})
+			})
+		}, testkit.WithSize(220, 100), testkit.WithMode(theme.AppearanceBlack), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
+		tok := h.Tokens().Peek()
+		r := h.MustAccessByRole(ui.RoleToggleButton, "Pinned").Bounds
+		check := func(state string) {
+			t.Helper()
+			h.Frame()
+			if got, want := h.Image().RGBAAt(int(r.Center().X), int(r.Y)), testkit.ColorFromStyle(tok.Text.Primary); got != want {
+				t.Errorf("high contrast=%v busy=%v %s edge=%v, want %v", hc, busy.Peek(), state, got, want)
+			}
+		}
+		for _, pending := range []bool{false, true} {
+			busy.Set(pending)
+			on.Set(true)
+			h.MoveTo(ui.Point{})
+			check("rest")
+			h.MoveTo(r.Center())
+			check("hover")
+			h.Press(r.Center(), 0)
+			check("press")
+			h.Release(r.Center())
+		}
+	}
+}
+
 func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T) {
 	bold := ui.NewSignal(true)
 	italic := ui.NewSignal(true)

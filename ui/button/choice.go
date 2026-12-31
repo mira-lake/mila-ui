@@ -88,10 +88,10 @@ func toggleCheckedFaceAttr(tok *theme.Tokens, variant buttonface.Variant, iconOn
 			disabledState,
 		)
 	}
-	pressAttr := s.Pressed(s.Background(face.Pressed), s.BorderColor(tok.Selection.Border))
+	pressAttr := s.Pressed(s.Background(face.Pressed), s.BorderColor(face.Edge))
 	var animAttr s.Attr
 	if !reduced {
-		pressAttr = s.Pressed(s.Background(face.Pressed), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
+		pressAttr = s.Pressed(s.Background(face.Pressed), s.BorderColor(face.Edge), s.Scale(0.975))
 		animAttr = ui.Animate(buttonface.PressTransition())
 	}
 	return s.Of(
