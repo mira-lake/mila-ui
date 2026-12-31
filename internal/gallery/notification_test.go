@@ -518,3 +518,28 @@ func TestNotificationCollapsibleControlsStayInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestCenterClearsReadWhileStackIsLive(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-07")
+	tt := newGalleryTester(t, s.View, 1080, 740, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	mustClick(t, tt, noticeCopy("en", "FoldedOpenBatch"))
+	s.RestoreBrowserLocation("#components/NotificationCenter-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Notification center, 3 Unread")
+	d := s.notificationCenterOwner()
+	before := len(*d.items.Peek())
+	mustClick(t, tt, "Clear read")
+	if len(*d.items.Peek()) == before {
+		t.Fatal("live notices blocked clearing the inbox")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if !tt.HasText(noticeCopy("en", "FoldedBillingTitle")) {
+		t.Fatal("opening the inbox discarded an active notice")
+	}
+}
