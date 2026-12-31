@@ -337,3 +337,31 @@ func TestNumberedMarkerFits(t *testing.T) {
 		}
 	}
 }
+
+func TestStepperRevealsCurrentFailureWithoutFocus(t *testing.T) {
+	current := ui.NewSignal("a")
+	state := ui.NewSignal(status.Pending)
+	h := testkit.New(t, func() {
+		stepper.Stepper(func() []stepper.StepItem {
+			return []stepper.StepItem{
+				{ID: "a", Title: "Start"}, {ID: "b", Title: "Process"},
+				{ID: "c", Title: "Finish", State: state.Get(), Detail: "Check delivery"},
+			}
+		}, stepper.Options{Current: current.Get, Style: stepper.Dots})
+	}, testkit.WithSize(260, 220), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	current.Set("c")
+	h.SettleFrames(3)
+	check := func() {
+		t.Helper()
+		if r := h.MustFind("Check delivery"); r.X < 0 || r.X+r.W > 260 {
+			t.Errorf("current step detail outside viewport: %v", r)
+		}
+	}
+	check()
+	h.SendScroll(ui.Point{X: 100, Y: 20}, ui.ScrollEvent{DX: -500})
+	h.SettleFrames(3)
+	state.Set(status.Failed)
+	h.SettleFrames(3)
+	check()
+}
