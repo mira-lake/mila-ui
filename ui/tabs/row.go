@@ -684,8 +684,8 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 				// under the pointer, with no indication of what would close.
 				layout := row.layout.Peek()
 				width := closeBtn.LayoutBounds().W
-				return ui.Untrack(closeDisFn) || closeBtn.Shown().W < width ||
-					row.tab.Shown().W <= width+layout.ClosePad+layout.Gap
+				return ui.Untrack(closeDisFn) || closeBtn.Shown().W+0.5 < width ||
+					row.tab.Shown().W <= width+layout.ClosePad+layout.Gap+0.5
 			}, func() {
 				st.closeByID(row.id)
 			})
