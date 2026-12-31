@@ -316,29 +316,31 @@ func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Dir
 		return state.canInteract != nil && state.canInteract()
 	}, func() {
 		pos := state.tray.dockScroll
-		if pos.MaxX() <= 0 {
-			return
-		}
-		if pos.X() >= pos.MaxX()-4 {
+		if pos.X() >= pos.MaxX() {
 			pos.ScrollTo(0, 0)
 			return
 		}
-		// Keep some overlap for wide chips, but advance to the next
-		// chip boundary when a page of complete chips fits.
+		// Align the first clipped chip with the leading edge. Only a chip
+		// wider than the viewport needs to be read in multiple steps.
 		view := scroll.Bounds()
-		step := view.W * 0.75
+		rtl := dir.Peek() == ui.RightToLeft
 		for _, chip := range chips {
 			r := chip.Bounds()
 			start := r.X - view.X
-			if dir.Peek() == ui.RightToLeft {
+			if rtl {
 				start = view.X + view.W - r.X - r.W
 			}
-			if start+r.W > view.W {
-				step = max(step, min(start, view.W))
-				break
+			if start+r.W <= view.W {
+				continue
 			}
+			step := start
+			if step <= 0 || r.W > view.W {
+				step = max(float32(1), view.W)
+			}
+			pos.ScrollTo(pos.X()+step, 0)
+			return
 		}
-		pos.ScrollTo(pos.X()+step, 0)
+		pos.ScrollTo(0, 0)
 	})
 }
 

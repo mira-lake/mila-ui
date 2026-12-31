@@ -357,3 +357,31 @@ func TestDockImagePage(t *testing.T) {
 		})
 	}
 }
+
+func TestDockFilePages(t *testing.T) {
+	for name, dir := range map[string]ui.Direction{"LTR": ui.LeftToRight, "RTL": ui.RightToLeft} {
+		t.Run(name, func(t *testing.T) {
+			f, h := setupAttachments(t, 350, 460, nil)
+			h.SetDirection(dir)
+			var names []string
+			for i := range 4 {
+				file := fmt.Sprintf("long-attachment-%d-report.json", i)
+				names = append(names, file)
+				f.files.AddCandidates([]dropzone.Candidate{{Name: file, Size: 1024}})
+			}
+			h.SettleFrames(4)
+			first := h.MustFind("Remove " + names[0])
+			for i, file := range names {
+				label := h.MustAccessByRole(ui.RoleText, file)
+				remove := h.MustAccessByRole(ui.RoleButton, "Remove "+file)
+				if label.Bounds.W != label.UnclippedBounds.W || remove.Bounds.W != remove.UnclippedBounds.W || label.Offscreen || remove.Offscreen {
+					t.Fatalf("page %d clipped %s: label=%v/%v remove=%v/%v", i, file, label.Bounds, label.UnclippedBounds, remove.Bounds, remove.UnclippedBounds)
+				}
+				click(t, h, "Show 2 more attachments")
+			}
+			if got := h.MustFind("Remove " + names[0]); got != first {
+				t.Fatalf("extra stop after final file: %v vs %v", got, first)
+			}
+		})
+	}
+}
