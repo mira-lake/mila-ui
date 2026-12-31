@@ -494,7 +494,7 @@ func mountCalendarMonths(
 						)
 					}
 					head.Children(func() {
-						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
+						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, stickyHeader, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
 						ui.Show(isDayGrid, func() {
 							ui.Row().KeepFocus().Children(func() {
 								for j := range 7 {

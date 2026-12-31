@@ -377,6 +377,8 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
+			paintutil.InsetFocusRing(copyBtn, tokens)
+
 			var (
 				copyTargetGen     uint64
 				prevTargetDate    string

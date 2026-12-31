@@ -533,3 +533,22 @@ func TestUnknownEventCopyHasNoHoverFeedback(t *testing.T) {
 		t.Fatal("unavailable copy action still responds to hover")
 	}
 }
+
+func TestRelativeTimeKeyboardRingsSurviveScrollClipping(t *testing.T) {
+	event := constTime(time.Unix(1, 0))
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(event, event, timer.RelativeTimeOptions{Label: prop.Str("Event")})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.MustClick("Event")
+	tt.Key(0, ui.KeyTab)
+	r := tt.MustAccessByRole(ui.RoleButton, "Copy full date").Bounds
+	for _, edge := range []ui.Rect{
+		{X: r.X - 6, Y: r.Y + r.H/2, W: 10, H: 2},
+		{X: r.X + r.W/2, Y: r.Y + r.H - 4, W: 2, H: 10},
+	} {
+		if !tt.AreaHasColor(edge, tt.Tokens().Peek().Focus.Ring, 1) {
+			t.Errorf("copy button missing keyboard ring at %v", edge)
+		}
+	}
+}

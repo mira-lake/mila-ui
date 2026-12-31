@@ -92,3 +92,11 @@ func BindFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens], invalid prop.
 		next.tok.ConfigureFocusRing(el, next.invalid)
 	})
 }
+
+// InsetFocusRing keeps a button's native ring inside its bounds at the
+// clipped edge of a scroll view. Bind it after the button's own styling.
+func InsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
+	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+		el.FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong))
+	})
+}

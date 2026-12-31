@@ -753,6 +753,7 @@ func mountDateRangePresets(
 							}
 							return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(p.Range)
 						})
+						paintutil.InsetFocusRing(presetBtn, theme.TokensOf())
 						presetBlocked := mount.GuardTargetRelease(presetBtn, func() func() bool {
 							if !edit() {
 								return func() bool { return false }

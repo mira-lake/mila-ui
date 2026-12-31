@@ -626,3 +626,30 @@ func TestCalendarDrawPreservesHighContrastUnderNativeTheme(t *testing.T) {
 		}
 	})
 }
+
+func TestDatePopupKeyboardRingsSurviveScrollClipping(t *testing.T) {
+	var state calendar.DateFieldState
+	today := calDay(2026, 11, 12)
+	value := ui.NewSignal(calendar.DateRange{Start: today, End: today})
+	tt := testkit.New(t, func() {
+		calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
+			Label: prop.Str("Period"), Today: constTime(today),
+			Presets: constRangePresets([]calendar.DateRangePreset{{ID: "later", Label: "Later", Range: calendar.DateRange{Start: calDay(2026, 11, 13), End: calDay(2026, 11, 14)}}}),
+		})
+	}, testkit.WithSize(900, 660), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	clickDateField(t, tt.Tester, "Period")
+	for _, label := range []string{"November 2026", "Later"} {
+		tt.MustFocus(label)
+		tt.Frame()
+		r := tt.MustAccessByRole(ui.RoleButton, label).Bounds
+		for _, edge := range []ui.Rect{
+			{X: r.X + r.W/2, Y: r.Y - 6, W: 2, H: 10},
+			{X: r.X - 6, Y: r.Y + r.H/2, W: 10, H: 2},
+		} {
+			if !rectHasColor(tt.Image(), edge, tt.Tokens().Peek().Focus.Ring) {
+				t.Errorf("%s missing keyboard ring at %v", label, edge)
+			}
+		}
+	}
+}
