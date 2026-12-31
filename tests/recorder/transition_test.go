@@ -236,3 +236,25 @@ func TestRecorderDoubleClickDoesNotFinishRecording(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderWaveformPreservesEscape(t *testing.T) {
+	phase := ui.NewSignal(recorder.Idle)
+	h := testkit.New(t, func() {
+		recorder.Recorder(recorder.Options{
+			Phase:     phase.Get,
+			OnStart:   func() { phase.Set(recorder.Recording) },
+			OnCancel:  func() { phase.Set(recorder.Idle) },
+			OnConfirm: func() {},
+		})
+	}, testkit.WithSize(480, 120))
+	h.SetLocale("en")
+	if err := h.Click("Start recording"); err != nil {
+		t.Fatal(err)
+	}
+	h.Advance(time.Second)
+	h.ClickAt(h.MustAccessByRole(ui.RoleGroup, "Voice recorder").Bounds.Center())
+	h.Key(0, ui.KeyEscape)
+	if phase.Peek() != recorder.Idle {
+		t.Fatal("clicking the waveform disabled Escape")
+	}
+}

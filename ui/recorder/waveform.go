@@ -48,7 +48,7 @@ func waveform(
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	root := ui.Box().Style(
+	root := ui.Box().KeepFocus().Style(
 		s.Grow(1),
 		s.MinWidth(0),
 		s.Height(coreMetrics.WaveformHeight),
