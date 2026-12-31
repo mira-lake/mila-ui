@@ -246,3 +246,85 @@ func TestToolCallQuestionExternalFocus(t *testing.T) {
 	d.qQueued.open.Set(false)
 	check()
 }
+
+func TestToolCallQuestionSkipKeepsFocus(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	var d toolCallQuestionStoryDemo
+	tt := interactiveQuestions(t, &d)
+	mustClick(t, tt, questionLabel("callQuestionStorySkipOpt1"))
+	for range 3 {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused(questionLabel("callAskSkip")) {
+		t.Fatal("missing skip button focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyTab)
+	if d.qParkSkip.phase != questionSkipped || !questionHeader(t, tt, "callQuestionStoryQueueTopic").Focused {
+		t.Fatal("Tab after skipping did not reach the next question")
+	}
+}
+
+func TestToolCallQuestionDoubleClick(t *testing.T) {
+	if !withGalleryTypeface(t) {
+		return
+	}
+	for _, action := range []string{"callAskSend", "callAskLater"} {
+		t.Run(action, func(t *testing.T) {
+			var d toolCallQuestionStoryDemo
+			tt := interactiveQuestions(t, &d)
+			mustClick(t, tt, questionLabel("callQuestionStorySkipOpt1"))
+			if action == "callAskSend" {
+				mustClick(t, tt, questionLabel("callAskFree"))
+				tt.Type("a\nb\nc\nd")
+			}
+			p := questionStoryBounds(t, tt, questionLabel(action)).Center()
+			tt.ClickAt(p)
+			tt.Advance(120 * time.Millisecond)
+			if d.qInTurn.phase == questionPending {
+				t.Fatal("first click missed")
+			}
+			tt.ClickCount(p, 2)
+			if !questionHeader(t, tt, "callQuestionStoryInTurnTopic").Focused {
+				t.Error("second click cleared focus from the answered question")
+			}
+			first, ok := tt.AccessNamed(questionLabel("callQuestionStorySkipOpt1"))
+			if d.qParkSkip.phase != questionPending || !ok || !first.Checked {
+				t.Fatalf("second click reached next question at %v, phase=%v, first checked=%v", p, d.qParkSkip.phase, first.Checked)
+			}
+			mustClick(t, tt, questionLabel("callAskSend"))
+			if d.qParkSkip.phase != questionDelivered {
+				t.Fatal("fresh click missed next question")
+			}
+		})
+	}
+}
+
+func TestToolCallQuestionSkipSeriesFocus(t *testing.T) {
+	m := questionStorySkipMaterial("en")
+	first := m.question.steps()[0]
+	second := first
+	second.id, second.text = "second", "Second prompt?"
+	m.question.prompts = []questionPrompt{first, second}
+	r := questionReplay{phase: questionPending, step: 1, open: ui.NewSignal(true)}
+	tt := newGalleryTester(t, func() {
+		r.render(80, &m, nil, new(toolReplayClock).toolFrame(true))
+	}, 780, 600)
+	tt.SetLocale("en")
+	if err := tt.Focus(galleryText("en", "callAskSkip")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused(first.text) {
+		t.Error("skip did not return to the first prompt")
+	}
+	tt.Key(0, ui.KeyTab)
+	for _, prompt := range []string{first.text, second.text} {
+		tt.ClickAt(questionStoryBounds(t, tt, prompt).Center())
+		if tt.Focused(prompt) {
+			t.Errorf("click focused read-only prompt %q", prompt)
+		}
+	}
+}

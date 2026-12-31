@@ -129,37 +129,16 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 	var escape mount.EscapePress
 	escape.Bind(parts.Trigger)
 	mount.IgnoreInheritedRepeat(parts.Trigger)
-	// The native arrow opens on press. Capture composition before focus
-	// moves from the editor and clears the preedit.
-	c := ui.Current()
-	var blockedPress bool
-	mount.ObserveInput(parts.Trigger, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			blockedPress = !g.ime.primary
-		}
-	})
-	// A canceled touch never opens the popup. Keep the veto through the
-	// release click, then discard it before an accessibility activation.
-	parts.Trigger.OnPress(func(down bool) {
-		if !down && blockedPress {
-			c.Post(func() { blockedPress = false })
-		}
-	})
 	parts.Trigger.OnKey(func(ev ui.KeyEvent) bool {
 		switch ev.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyEnter, ui.KeySpace:
-			return ev.Mods == 0 && (ev.Repeat || !g.enabled(true))
+			return ev.Mods == 0 && ev.Repeat
 		case ui.KeyEscape:
 			return ev.Mods == 0 && g.expanded()
 		}
 		return false
 	})
 	parts.Popup(func(panel ui.Element) {
-		if blockedPress || !g.enabled(false) {
-			blockedPress = false
-			parts.Close()
-			return
-		}
 		*active = panel
 		ui.OnCleanup(func() { *active = ui.Element{} })
 		escape.Panel(panel)
@@ -167,8 +146,7 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 			// A pointer opens on the panel, before any row has focus.
 			return ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) && panel.Focused()
 		})
-		// The popup lives outside the card's input subtree.
-		mount.ObserveInput(panel, g.ime.observe)
+		bindItem := g.menuBinder(parts, panel)
 
 		for i, choice := range items {
 			row := menu.StyleMenuItem(parts.Item().KeepOpen()).Key(keys[i]).Label(choice.Label)
@@ -182,44 +160,49 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 				row.Disabled(true)
 				continue
 			}
-			g.bind(row, nil, func() {
-				parts.Close()
-				choice.OnClick()
-			})
+			bindItem(row, choice.OnClick)
 		}
 	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: theme.SpaceTight})
 }
 
-func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func()) {
-	// Only a primary press on this button can arm the following click.
-	// Dragging from the arrow and releasing on a menu item must never decide.
-	// A native keyboard activation must never reuse a previous pointer press.
+func (g decisionGuard) menuBinder(parts *ui.MenuParts, panel ui.Element) func(ui.Element, func()) {
+	// A release over an item can choose it even when the press started
+	// on the arrow. Direct activation has no pointer release to reject.
 	c := ui.Current()
-	var generation uint64
-	released := false
-	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		generation++
-		at := generation
-		released = false
-		armed := g.ime.primary && g.enabled(false)
-		return func() bool {
-			released = at == generation && armed && g.ime.primary && g.enabled(false)
-			if released {
-				// Dragging off the button can leave a release without a click.
-				c.Post(func() {
-					if generation == at {
-						released = false
-					}
-				})
+	var reject bool
+	ui.OnCleanup(func() { g.ime.menuPressed = false })
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			g.ime.observe(ev)
+			g.ime.menuPressed = g.ime.primary
+			reject = false
+		case ui.InputPointerUp:
+			reject = !g.ime.menuPressed || ev.Button != 0 || ev.Canceled
+			g.ime.observe(ev)
+			if reject {
+				c.Post(func() { reject = false })
 			}
-			return released
 		}
 	})
+	return func(row ui.Element, run func()) {
+		g.bind(row, nil, func() {
+			if reject || g.ime.blocked(true) {
+				return
+			}
+			parts.Close()
+			run()
+		})
+	}
+}
+
+func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func()) {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		armed := g.ime.pressing && g.enabled(false)
+		return func() bool { return armed && g.ime.primary }
+	})
 	b.OnClick(func() {
-		isBlocked := blocked()
-		ok := released && g.ime.primary
-		released = false
-		if !isBlocked && ok && g.enabled(false) {
+		if !blocked() && g.enabled(false) {
 			run()
 		}
 	})

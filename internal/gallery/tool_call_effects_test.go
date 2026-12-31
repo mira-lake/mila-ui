@@ -499,3 +499,26 @@ func TestExecutionEffectsReplayButtonScopedInsideTransitionsGroup(t *testing.T) 
 }
 
 func (s *toolCallIconSettings) busyIconAccentEnabled() bool { return ui.Untrack(s.readBusyAccent) }
+
+func TestExecutionEffectsFailedReplayGroup(t *testing.T) {
+	var d executionEffectsDemo
+	var mark s.Color
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		mark = theme.TokensOf().Peek().Status.Danger.Mark
+		d.render(nil, true)
+	}, 780, 1800)
+	tt.SetLocale("en")
+	text := func(k string) string { return galleryText("en", k) }
+	mustClick(t, tt, galleryText("en", "callEffectReplayRow", map[string]any{"name": text("callCommand") + " handoff-failed"}))
+	tt.Advance(1700 * time.Millisecond)
+	head, ok := tt.AccessByRole(ui.RoleDisclosure, text("callEffectTransitionGroup"))
+	if !ok {
+		t.Fatal("missing transition group")
+	}
+	b := head.Bounds
+	pixels := galleryRegionPixels(tt, int(b.X+b.W)-60, int(b.Y), int(b.X+b.W), int(b.Y+b.H))
+	if !bytes.Contains(pixels, bytes.Repeat([]byte{mark.R, mark.G, mark.B, mark.A}, 3)) {
+		t.Fatal("missing failure marker after replay")
+	}
+}

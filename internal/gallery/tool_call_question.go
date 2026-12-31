@@ -493,7 +493,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 					resume()
 				}
 			})
-			if r.phase == questionParked {
+			if r.phase == questionParked || r.phase == questionPending && q.canDecline {
 				entry.WatchWithin(footer)
 			}
 		})

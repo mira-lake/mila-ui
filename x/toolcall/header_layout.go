@@ -368,7 +368,7 @@ func mountToolHeaderChevron(
 }
 
 func (l *toolHeaderLayout) mountCallSummary(
-	colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
+	head ui.Element, colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
 	actions *toolHeaderActions, env toolCallActivityEnv,
 ) {
 	tokens := env.tokens
@@ -382,12 +382,13 @@ func (l *toolHeaderLayout) mountCallSummary(
 	if l.split {
 		summaryRow.HitTest(paintutil.NoHit)
 	}
-	summaryRow.TooltipTruncated()
 
 	summaryRow.Children(func() {
-		ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
-			actions.mountSummaryLink(l.state, summarySwap, env)
-		}, func() {
+		if actions.openSummary != nil {
+			ui.Show(func() bool { return headerStateOf(l.state).InteractiveSummary }, func() {
+				actions.mountSummaryLink(l.state, summarySwap, env)
+			})
+		} else {
 			wrap := renderToolCallRollText(
 				summarySwap,
 				func() s.Color { return headerColorsOf(colorsMemo).summaryInk },
@@ -403,8 +404,21 @@ func (l *toolHeaderLayout) mountCallSummary(
 					).IgnoreInput(l.split)
 				},
 			)
-			wrap.IgnoreInput(l.split).Hidden(func() bool { return headerStateOf(l.state).Summary == "" })
-		})
+			summary := func() string { return headerStateOf(l.state).Summary }
+			wrap.IgnoreInput(l.split).Hidden(func() bool { return summary() == "" })
+			size := wrap.Size()
+			var measure textmeasure.Single
+			l.compactTooltip(head, wrap, func() bool {
+				if rowPlanOf(l.row).HideSummary || summary() == "" {
+					return false
+				}
+				w := size.Get().Width
+				t := tokens.Get().Typography
+				return w > 0 && measure.MeasureIn(env.ctx(), textmeasure.Key{
+					Text: summary(), Font: t.UIFont, Size: t.Caption,
+				}) > w+0.5
+			}, summary)
+		}
 
 		// DiffStats inline addition / deletion counts.
 		diffRow := ui.Row().Style(

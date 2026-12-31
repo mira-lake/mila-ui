@@ -138,7 +138,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 	frame := d.clock.frameWhen(active, c.WindowActive())
 	playing := ui.NewSignal("")
 	clock := ui.NewSignal(time.Time{})
-	handoffs := ui.NewSignal(0)
+	handoffs := ui.NewSignal(groupCounts{})
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
 		if d.active != "" && d.until.IsZero() {
 			d.until = now.Add(6 * time.Second)
@@ -163,17 +163,16 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 			scheduleWake(d.until.Sub(now))
 		}
 
-		handoffRunningCount := 0
+		var counts groupCounts
 		for i, sc := range handoffScenarios {
-			if d.handoffStarts[i].IsZero() {
-				continue
-			}
 			elapsed := now.Sub(d.handoffStarts[i])
-			if elapsed < sc.duration {
-				handoffRunningCount++
+			if !d.handoffStarts[i].IsZero() && elapsed < sc.duration {
+				counts.running++
 				rem := sc.duration - elapsed
 				tick := 100*time.Millisecond - elapsed%(100*time.Millisecond)
 				scheduleWake(min(rem, tick))
+			} else if sc.outcome == "failed" {
+				counts.failures++
 			}
 		}
 		if on {
@@ -181,7 +180,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 		} else {
 			playing.Set("")
 		}
-		handoffs.Set(handoffRunningCount)
+		handoffs.Set(counts)
 		clock.Set(now)
 		return nextWake
 	})
@@ -263,8 +262,8 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				Header: toolcall.Options{
 					Name:           liveGallery("callEffectTransitionGroup"),
 					Icon:           icons.CheckCheck(),
-					Busy:           func() bool { return handoffs.Get() > 0 },
-					Succeeded:      func() bool { return handoffs.Get() == 0 },
+					Busy:           func() bool { return handoffs.Get().running > 0 },
+					Failed:         func() bool { return handoffs.Get().failures > 0 },
 					HideStatusText: prop.True,
 				},
 				Rows: func() {

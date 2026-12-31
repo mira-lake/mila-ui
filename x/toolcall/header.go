@@ -131,7 +131,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, iconHovered, env)
 		layout.mountName(o.Name, o.NameWidth, colors, env)
 		if singleCall {
-			layout.mountCallSummary(colors, anim.summary, actions, env)
+			layout.mountCallSummary(head, colors, anim.summary, actions, env)
 		} else {
 			layout.mountGroupSummary(head, p.failureText, env.tokens)
 			if p.filters != nil {
