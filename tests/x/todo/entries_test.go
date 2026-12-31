@@ -332,10 +332,61 @@ func TestEntryExitContent(t *testing.T) {
 	}
 }
 
+func TestEntryTeardownDuringFrame(t *testing.T) {
+	for i, name := range entryNames {
+		for _, when := range []string{"first", "close", "exit"} {
+			t.Run(name+"/"+when, func(t *testing.T) {
+				e := entries{mask: ui.NewSignal(1 << i)}
+				show := ui.NewSignal(when != "close")
+				var h *testkit.Harness
+				var disposed bool
+				h = testkit.New(t, func() {
+					// Leave from an earlier hook in the same frame as the entry's.
+					ui.AfterFrame(func() {
+						if !show.Peek() || when == "exit" && e.mask.Peek() != 0 {
+							return
+						}
+						if when == "close" {
+							h.Close()
+							return
+						}
+						show.Set(false)
+						ui.Flush()
+					})
+					ui.Show(show, func() {
+						e.mount(i)
+						ui.OnCleanup(func() { disposed = true })
+					})
+				})
+				switch when {
+				case "close":
+					// The tester must exist before the entry's first frame can close it.
+					show.Set(true)
+					h.Frame()
+				case "exit":
+					e.mask.Set(0)
+					h.Frame()
+				}
+				if !disposed {
+					t.Fatal("entry was not disposed during the frame")
+				}
+			})
+		}
+	}
+}
+
 func TestEntryLifecycleChurn(t *testing.T) {
 	owner := ui.NewSignal(0)
 	mask := ui.NewSignal(7)
+	var replaceAfterFrame bool
 	h := testkit.New(t, func() {
+		ui.AfterFrame(func() {
+			if replaceAfterFrame {
+				replaceAfterFrame = false
+				owner.Set(owner.Peek() + 1)
+				ui.Flush()
+			}
+		})
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button("Before")
 			ui.DynamicOn(owner.Get, func(int) {
@@ -354,6 +405,7 @@ func TestEntryLifecycleChurn(t *testing.T) {
 		switch rng.IntN(6) {
 		case 0:
 			owner.Set(owner.Peek() + 1)
+			replaceAfterFrame = true
 		case 1:
 			hidden = !hidden
 			h.SetWindowHidden(hidden)

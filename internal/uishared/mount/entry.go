@@ -23,7 +23,13 @@ func StatusEntry[T comparable](slot ui.Element, read func() T, empty T, build fu
 	// Transitioning reports the previous frame. Keep the content through
 	// the first closing layout, before the transition has started.
 	shown := ui.NewSignal(false).OwnedWrite()
-	ui.AfterFrame(func() { shown.Set(!gone.Peek() && !slot.Bounds().Empty()) })
+	alive := Alive()
+	ui.AfterFrame(func() {
+		// An earlier hook in this frame may have disposed the entry.
+		if *alive {
+			shown.Set(!gone.Peek() && !slot.Bounds().Empty())
+		}
+	})
 	slot.Children(func() {
 		last := empty
 		ui.Show(func() bool {
