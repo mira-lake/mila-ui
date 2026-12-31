@@ -58,6 +58,10 @@ func (s *State) syncRich(cur string) bool {
 		if !s.ensureRichLoaded() {
 			return false
 		}
+	} else if cur == s.richSnapshotRaw {
+		// A source edit followed by Undo keeps the parsed bytes but
+		// advances the version of their history.
+		s.richSource = sourceIdentity(s.sourceState.Buffer)
 	}
 	s.recordSync()
 	return true

@@ -269,3 +269,42 @@ func TestSourceHistoryAfterPreviewingRichEdit(t *testing.T) {
 		t.Fatalf("redo after preview %q", got)
 	}
 }
+
+func TestPreviewKeepsHistoryAfterSourceUndo(t *testing.T) {
+	for _, startRich := range []bool{false, true} {
+		var s markdowneditor.State
+		s.SetMarkdown("- [ ] task")
+		if startRich {
+			s.Document()
+		}
+		s.SetMode(markdowneditor.ModeSource)
+		src := s.SourceState()
+		if !startRich {
+			src.Select(10, 10)
+			src.Insert(" draft")
+			s.SetMode(markdowneditor.ModeRich)
+			s.SetMode(markdowneditor.ModeSource)
+		}
+		src.Select(0, 0)
+		src.Insert("x")
+		s.Undo()
+		before := s.Markdown()
+		s.SetMode(markdowneditor.ModeRich)
+		s.Document().ToggleChecked(0)
+		s.SetMode(markdowneditor.ModeSource)
+		s.SetMode(markdowneditor.ModeRich)
+		s.Undo()
+		s.SetMode(markdowneditor.ModeSource)
+		s.Redo()
+		if got := s.Markdown(); got != "x"+before {
+			t.Errorf("start rich %v: redo gave %q", startRich, got)
+		}
+		if !startRich {
+			s.Undo()
+			s.Undo()
+			if got := s.Markdown(); got != "- [ ] task" {
+				t.Errorf("source undo gave %q", got)
+			}
+		}
+	}
+}
