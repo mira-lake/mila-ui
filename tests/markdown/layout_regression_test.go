@@ -157,15 +157,16 @@ func TestReaderRevealsHorizontalSelection(t *testing.T) {
 		last := first
 		src := "~~~\n" + first + "\n~~~"
 		if table {
-			first, last = "First column", "Another column"
-			src = "| First column | Another column | Third column | Last column |\n|---|---|---|---|\n| a | b | c | d |"
+			// Keep the selected end on a single line beyond the clip.
+			first, last = "First column", "WWWWWW"
+			src = "| First column | WWWWWW | Third column | Last column |\n|---|---|---|---|\n| a | b | c | d |"
 		}
 		h := testkit.New(t, func() {
 			markdownui.Reader(&st, src, markdownui.ReaderOptions{Height: 230, HideHeader: true})
-		}, testkit.WithSize(250, 260), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(220, 260), testkit.WithReduceMotion(true))
 		h.SettleFrames(4)
 		from, to := h.MustFind(first), h.MustFind(last)
-		if to.X+to.W < 250 {
+		if to.X+to.W < 220 {
 			t.Fatalf("expected overflowing text %v", to)
 		}
 		h.Press(ui.Point{X: from.X + 2, Y: from.Center().Y}, 0)
@@ -173,7 +174,7 @@ func TestReaderRevealsHorizontalSelection(t *testing.T) {
 		h.MoveTo(end)
 		h.Release(end)
 		h.SettleFrames(3)
-		if r := h.MustFind(last); r.X+r.W > 250 {
+		if r := h.MustFind(last); r.X+r.W > 220 {
 			t.Errorf("table %v: end remains outside reader %v", table, r)
 		}
 		if table {
@@ -185,7 +186,7 @@ func TestReaderRevealsHorizontalSelection(t *testing.T) {
 				}
 			}
 			h.SettleFrames(2)
-			if r := h.MustFind("Last column"); r.X+r.W > 250 {
+			if r := h.MustFind("Last column"); r.X+r.W > 220 {
 				t.Errorf("keyboard selection left final column outside reader %v", r)
 			}
 		}
@@ -297,5 +298,46 @@ func TestUnboundedProseSelectionKeepsParentPosition(t *testing.T) {
 	h.SettleFrames(3)
 	if len(st.View().SelectedTexts()) != 2 || scroll.Y() != before {
 		t.Fatalf("extending into prose selected %d blocks, parent scrolled %v to %v", len(st.View().SelectedTexts()), before, scroll.Y())
+	}
+}
+
+func TestTableSelectionWaitsForCaretToLeaveViewport(t *testing.T) {
+	for _, action := range []string{"same", "next", "beyond"} {
+		t.Run(action, func(t *testing.T) {
+			var st markdownui.State
+			src := "| First | MMMMMMM | WWWWWW | Last column |\n|---|---|---|---|\n| a | b | c | d |"
+			h := testkit.New(t, func() {
+				markdownui.Reader(&st, src, markdownui.ReaderOptions{Height: 220, HideHeader: true})
+			}, testkit.WithSize(200, 240), testkit.WithReduceMotion(true))
+			h.SettleFrames(4)
+			from := h.MustFind("MMMMMMM")
+			h.Scroll(from.Center(), from.X+20, 0)
+			h.SettleFrames(3)
+			from, to := h.MustFind("MMMMMMM"), h.MustFind("WWWWWW")
+			if from.X >= 0 || from.X+from.W < 45 || to.X >= 180 || to.X+to.W <= 200 {
+				t.Fatalf("expected two clipped cells, got %v and %v", from, to)
+			}
+			p := ui.Point{X: from.X + 51, Y: from.Center().Y}
+			h.Press(p, 0)
+			switch action {
+			case "same":
+				p.X += 21
+			case "next":
+				p.X = to.X + 24
+			case "beyond":
+				p.X = to.X + to.W - 1
+			}
+			h.MoveTo(p)
+			h.Release(p)
+			h.SettleFrames(3)
+			parts := st.View().SelectedTexts()
+			if len(parts) == 0 || action != "same" && parts[len(parts)-1].Text != "WWWWWW" {
+				t.Fatalf("wrong selection %v", parts)
+			}
+			got := h.MustFind("WWWWWW")
+			if action == "beyond" && got.X+got.W > 200 || action != "beyond" && got.X != to.X {
+				t.Errorf("column moved from %v to %v", to, got)
+			}
+		})
 	}
 }
