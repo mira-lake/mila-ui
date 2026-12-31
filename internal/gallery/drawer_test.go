@@ -369,3 +369,21 @@ func TestDrawerOutlineKeyboardReturnShowsNote(t *testing.T) {
 		t.Fatalf("note clipped on return: %+v", note)
 	}
 }
+
+func TestDrawerNewDraftClearsSavedReceipt(t *testing.T) {
+	d := drawerDemo{}
+	tt := newGalleryTester(t, func() { renderDrawer(0, &d) }, 1440, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Open panel")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Save preferences")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Open panel")
+	tt.Advance(time.Second)
+	tt.Type("Revised draft")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if d.Draft.Peek() != "Revised draft" || tt.HasExactText("Preferences saved") {
+		t.Fatal("saved receipt no longer matches draft")
+	}
+}

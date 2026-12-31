@@ -308,7 +308,10 @@ func renderDrawer(index int, d *drawerDemo) {
 	saveLabel := func() string { _, _, save, _ := drawerSceneStrings(index, c.Locale()); return save }
 	savedReceipt := func() string { _, _, _, saved := drawerSceneStrings(index, c.Locale()); return saved }
 	launcher := func() {
-		button.StyleButton(ui.Button(liveGallery("drawerOpen")), button.Style{}).OnClick(setFlag(d.Open, true))
+		button.StyleButton(ui.Button(liveGallery("drawerOpen")), button.Style{}).OnClick(func() {
+			d.Saved.Set(false)
+			d.Open.Set(true)
+		})
 		ui.Show(d.Saved, func() {
 			ui.Text(savedReceipt).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
 		})
