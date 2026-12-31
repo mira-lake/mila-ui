@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1066,5 +1067,32 @@ func TestRemovalClickAfterPostedChange(t *testing.T) {
 	tt.Frame()
 	if f.changes != 1 || len(f.values) != 1 {
 		t.Fatalf("requests=%d remaining=%v", f.changes, f.values)
+	}
+}
+
+func TestDisabledKeyKeepsEllipsis(t *testing.T) {
+	var state enveditor.State
+	rows := ui.NewSignalFunc([]enveditor.Variable{{ID: "a", Key: "ABCDEFWWWWWW"}}, nil)
+	h := testkit.New(t, func() {
+		enveditor.Editor(&state, rows, enveditor.Options{Environment: true}).Disabled(true)
+	}, testkit.WithSize(342, 340), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	r := h.MustAccessByRole(ui.RoleTextField, "Variable name 1").Bounds
+	capture := func() []color.RGBA {
+		img := h.Image()
+		var pixels []color.RGBA
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				pixels = append(pixels, img.RGBAAt(x, y))
+			}
+		}
+		return pixels
+	}
+	before := capture()
+	rows.Set([]enveditor.Variable{{ID: "a", Key: "ABCDEFMMMMMM"}})
+	h.SettleFrames(3)
+	if !slices.Equal(before, capture()) {
+		t.Fatal("disabled editor painted the hidden suffix through its ellipsis")
 	}
 }
