@@ -63,6 +63,7 @@ type panels struct {
 	separators      map[*editor.DiffSeparator]ui.Element
 	placedOrigin    float64
 	jump            *lineJump
+	afterExpansion  func()
 	editAnchor      editAnchor
 }
 
@@ -399,6 +400,11 @@ func (v *viewer) bindPanels(input ui.Element, size ui.Reader[ui.Size]) {
 			// preview or scroll can move the model before the next one.
 			r := input.LayoutBounds()
 			p.placedOrigin = float64(r.Y+r.H) - v.d.ViewportHeight() - v.d.ScrollY()
+		}
+		if p.afterExpansion != nil {
+			restore := p.afterExpansion
+			p.afterExpansion = nil
+			restore()
 		}
 		if p.jump != nil {
 			v.finishJump()

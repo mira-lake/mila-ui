@@ -1,6 +1,8 @@
 package diffviewer
 
 import (
+	"sort"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -11,6 +13,43 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Keep the first row below an upward expansion, or the visible caret
+// when expanding the entire comparison. LineTop changes on the next layout.
+func (v *viewer) keepContext(gap *editor.DiffSeparator) {
+	d := v.d
+	if d.FitContent || d.Comparing() {
+		return
+	}
+	scroll := d.ScrollY()
+	side, line := d.ActiveSide(), d.CursorPos().Line
+	y := d.LineTop(side, line)
+	if gap != nil || y < scroll || y >= scroll+d.ViewportHeight() || d.LineTop(side, line+1) == y {
+		top := scroll
+		if gap != nil {
+			sep := v.panels.separators[gap].LayoutBounds()
+			top = float64(sep.Y+sep.H) - v.panels.placedOrigin - 1
+		}
+		side = editor.DiffNew
+		n := d.New.LineCount()
+		line = sort.Search(n, func(i int) bool { return d.LineTop(side, i) >= top })
+		if line == n {
+			return
+		}
+		y = d.LineTop(side, line)
+	}
+	if y >= scroll+d.ViewportHeight() {
+		return
+	}
+	gen, oldVer, newVer := v.config.Peek().paneGen, d.Old.Version(), d.New.Version()
+	v.panels.afterExpansion = func() {
+		if v.live() && !d.FitContent && gen == v.config.Peek().paneGen && d.Old.Version() == oldVer && d.New.Version() == newVer && d.ScrollY() == scroll {
+			if delta := d.LineTop(side, line) - y; delta > 0 {
+				d.SetScrollY(scroll + delta)
+			}
+		}
+	}
+}
 
 func (v *viewer) noteExpansion(ds *editor.DiffSeparator) {
 	if !ds.First && !ds.Last {
@@ -51,6 +90,7 @@ func renderSeparator(v *viewer, sep ui.Element, ds *editor.DiffSeparator) {
 				v.noteExpansion(ds)
 				switch diffviewercore.ResolveSeparatorAction(action, v.c.Modifiers()&ui.Shift != 0) {
 				case diffviewercore.SeparatorExpandUp:
+					v.keepContext(ds)
 					ds.ExpandUp()
 				case diffviewercore.SeparatorExpandDown:
 					ds.ExpandDown()

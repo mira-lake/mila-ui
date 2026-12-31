@@ -199,7 +199,12 @@ func (v *viewer) toolbar() {
 			}).Disabled(o.Layout != nil && o.OnLayoutChange == nil)
 			tool("codeBlockWrap", icons.WrapText(), func() bool { return v.config.Get().wrap }, func() { d.Wrap = !d.Wrap; v.publish() })
 			tool("codeBlockNumbers", icons.ListOrdered(), func() bool { return !v.config.Get().noNumbers }, func() { d.NoLineNumbers = !d.NoLineNumbers; v.publish() })
-			tool("diffExpand", icons.UnfoldVertical(), func() bool { return v.config.Get().expanded }, func() { v.toggleExpansion() })
+			tool("diffExpand", icons.UnfoldVertical(), func() bool { return v.config.Get().expanded }, func() {
+				if !d.ExpandUnchanged {
+					v.keepContext(nil)
+				}
+				v.toggleExpansion()
+			})
 			find := func() bool { return len(v.panels.find.Get()) > 0 }
 			line := func() bool { return len(v.panels.line.Get()) > 0 }
 			tool("codeBlockFind", icons.Search(), find, func() { v.togglePanel(editor.Find) }).Expanded(find)
