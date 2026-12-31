@@ -790,3 +790,53 @@ func TestAutoSaveCheckBaseline(t *testing.T) {
 		t.Fatalf("checks=%d state=%v version=%d detail=%q retry=%t", checks, f.State, f.Version, f.Detail, retry)
 	}
 }
+
+func TestAutoSaveSwitchReceiptFocus(t *testing.T) {
+	for _, tc := range []struct {
+		state status.SaveState
+		next  string
+	}{
+		{status.Confirmed, "After"},
+		{status.SaveFailed, "Retry save"},
+		{status.SaveUnknown, "Check save result"},
+	} {
+		t.Run(tc.next, func(t *testing.T) {
+			field := settings.PreferenceField[bool]{Known: true, ID: "notify"}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					ui.Button("Before")
+					settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
+						Title:   prop.Str("Notify"),
+						OnSave:  func(settings.PreferenceChange) {},
+						OnCheck: func(settings.PreferenceRequest) {},
+					})
+					ui.Button("After")
+				})
+			}, testkit.WithSize(360, 300))
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeySpace)
+			if !field.Receive(field.PendingRequest(), tc.state, "", "") {
+				t.Fatalf("receipt rejected, state %v", field.State)
+			}
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused(tc.next) {
+				t.Fatalf("Tab after receipt missed %q", tc.next)
+			}
+			if tc.state == status.Confirmed {
+				h.Key(ui.Shift, ui.KeyTab)
+				h.Key(0, ui.KeySpace)
+				h.Key(0, ui.KeyTab)
+				if !field.Receive(field.PendingRequest(), status.Confirmed, "", "") {
+					t.Fatal("second receipt rejected")
+				}
+				h.Frame()
+				if !h.Focused("After") {
+					t.Fatal("receipt moved focus back after Tab left the switch")
+				}
+			}
+		})
+	}
+}

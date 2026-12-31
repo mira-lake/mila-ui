@@ -93,7 +93,15 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 	canEdit := func() bool {
 		return field.Known && !fieldLocked() && !saving() && field.State != status.SaveUnknown
 	}
+	// The busy switch releases focus and recovery buttons can disappear.
+	// Keep the group's place in the Tab order until the row is editable again.
+	holdFocus := func() {
+		if root.FocusWithin() {
+			root.TabStop(false).FocusRing(false).Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
 	send := func() {
+		holdFocus()
 		// A new request must not display a prior attempt's error or success detail.
 		field.Detail = ""
 		change := field.Begin("save")
@@ -136,13 +144,6 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 
 		ui.Show(fieldKnown, func() {
 			boundSig := ui.NewSignal(field.Value).OwnedWrite()
-			readers.WatchUint64(func() uint64 {
-				return field.Revision()
-			}, func(_, _ uint64) {
-				if boundSig.Peek() != field.Value {
-					boundSig.Set(field.Value)
-				}
-			})
 
 			isUnknown := ui.NewMemo(func() bool {
 				_ = field.Revision()
@@ -176,6 +177,14 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 				},
 			)
 			rowSwitch.Disabled(rowDisabled.Get)
+			readers.WatchUint64(field.Revision, func(_, _ uint64) {
+				if boundSig.Peek() != field.Value {
+					boundSig.Set(field.Value)
+				}
+				if root.Focused() && canEdit() {
+					rowSwitch.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			})
 			rowSwitch.OnChange(func() {
 				if !alive || isRootDisabledSync() || !canEdit() {
 					if alive && boundSig.Peek() != field.Value {
@@ -237,6 +246,7 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 					bindRecoveryAction(checkBtn, func() bool {
 						return !field.Closed() && field.State == status.SaveUnknown
 					}, func() {
+						holdFocus()
 						o.OnCheck(field.PendingRequest())
 						field.Refresh()
 					})
