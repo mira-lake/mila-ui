@@ -2,11 +2,13 @@ package meter
 
 import (
 	"fmt"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -14,6 +16,7 @@ import (
 )
 
 type usageHeadlineSnap struct {
+	val     float64
 	numText string
 	caption string
 }
@@ -46,7 +49,7 @@ func mountUsageInspectionHeadline(
 				"percent": fmt.Sprintf("%.1f%%", val/limit*100),
 			})
 		}
-		return updateReading(&headline, usageHeadlineSnap{numText: metercore.FormatUsageNumber(val), caption: capStr})
+		return updateReading(&headline, usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr})
 	})
 	readHeadline := func() usageHeadlineSnap { version.Get(); return headline }
 
@@ -56,9 +59,17 @@ func mountUsageInspectionHeadline(
 		s.Align(s.Baseline),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		// Switch the quantity, caption and warning in the same frame.
-		ui.Text(func() string { return readHeadline().numText }).Style(
-			s.FontFeatures("tnum"),
+		metertrack.MetricText(
+			func() string { return readHeadline().numText },
+			func() float64 {
+				// Clear the rolling baseline across changes of category and
+				// the return to the total. Only total updates should roll.
+				if activeIdx.Get() >= 0 {
+					return math.NaN()
+				}
+				return readHeadline().val
+			},
+		).Style(
 			s.FontWeight(s.Semibold),
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(60)),

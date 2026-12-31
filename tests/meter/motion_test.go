@@ -335,7 +335,7 @@ func TestUsageMeterTrackAnimationRefreshZeroAllocs(t *testing.T) {
 	}
 }
 
-func TestUsageHeadlinePaintsWithOverage(t *testing.T) {
+func TestUsageHeadlineRollsOnDataUpdates(t *testing.T) {
 	used := ui.NewSignal(12.4)
 	h := testkit.New(t, func() { meterui.UsageMeter(used, 20.0, meterui.UsageMeterOptions{Label: prop.Str("Storage")}) }, testkit.WithSize(460, 220))
 	h.Advance(time.Second)
@@ -345,14 +345,43 @@ func TestUsageHeadlinePaintsWithOverage(t *testing.T) {
 	if !ok {
 		t.Fatal(h.Texts())
 	}
-	first := h.Image()
+	digits := func() []byte { return testkit.CropRGBA(h.Image(), r).Pix }
+	first := digits()
+	h.Advance(60 * time.Millisecond)
+	middle := digits()
 	h.Advance(time.Second)
-	last := h.Image()
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			if first.RGBAAt(x, y) != last.RGBAAt(x, y) {
-				t.Fatal("headline still rolling after the overage appeared")
-			}
+	if bytes.Equal(first, middle) || bytes.Equal(middle, digits()) {
+		t.Fatal("updated total did not roll through an intermediate frame")
+	}
+}
+
+func TestUsageHeadlineSwitchesImmediatelyDuringInspection(t *testing.T) {
+	h := testkit.New(t, func() { meterui.UsageMeter(6.0, 10.0, usageMotionOptions()) }, testkit.WithSize(460, 220))
+	h.Advance(time.Second)
+	check := func(text string) {
+		t.Helper()
+		r, ok := h.Find(text)
+		if !ok {
+			t.Fatal(h.Texts())
+		}
+		first := testkit.CropRGBA(h.Image(), r)
+		h.Advance(time.Second)
+		if !testkit.ImagesEqual(first, testkit.CropRGBA(h.Image(), r)) {
+			t.Errorf("headline still rolling after switching to %s", text)
 		}
 	}
+	legend, ok := h.Find("Documents, 4.0 GB")
+	if !ok {
+		t.Fatal(h.Texts())
+	}
+	h.MoveTo(legend.Center())
+	check("4.0")
+	h.MoveTo(ui.Point{X: 459, Y: 219})
+	check("6.0")
+	h.Key(0, ui.KeyTab)
+	check("4.0")
+	h.Key(0, ui.KeyRight)
+	check("2.0")
+	h.Key(0, ui.KeyEscape)
+	check("6.0")
 }
