@@ -1,9 +1,9 @@
 package markdown
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // The native selection belongs to the whole article. Its drag scrolling
@@ -30,50 +30,54 @@ func (m *readerBodyMount) followSelection(root ui.Element) {
 		if !m.gate.alive || !ui.Untrack(root.FocusWithin) || !ui.Untrack(root.Selecting) && !m.view.extending {
 			return
 		}
-		part, pos := next.last, next.last.End
-		endFixed := prev.last.Element == next.last.Element && prev.last.End == next.last.End
-		if endFixed || !prev.first.Element.Valid() && m.view.backwards {
-			part, pos = next.first, next.first.Start
-		}
-		el := part.Element
-		r, shown := el.LayoutBounds(), el.Shown()
-		if shown.W >= r.W || r.W <= 0 {
-			return
-		}
-		if body := m.view.codeBody(el); body.Valid() {
-			if m.d.st.wrapSignal().Peek() {
-				return
+		// The native range is sorted. Its anchor is the endpoint shared
+		// by successive ranges, even after the caret crosses it. On the
+		// first drag the press is visible, so only a clipped end moves.
+		reveal := func(part ui.SelectedText, pos int) bool {
+			if part.Element == prev.first.Element && pos == prev.first.Start ||
+				part.Element == prev.last.Element && pos == prev.last.End {
+				return false
+			}
+			el := part.Element
+			r := el.LayoutBounds()
+			if r.W <= 0 || el.Shown().W >= r.W {
+				return false
+			}
+			if containingBlock(m.view.tables, el).Valid() {
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: s.Center})
+				return true
+			}
+			body := containingBlock(m.view.codeBodies, el)
+			if !body.Valid() || m.d.st.wrapSignal().Peek() {
+				return false
 			}
 			if layout == nil {
 				layout = &findBlockEntry{kind: findBlockCode}
 			}
 			layout.plain = part.Text
-			lay := layout.ensureLayout(r.W, m.presMemo.Peek().theme, false, false)
-			if lay != nil {
-				x, y, h := lay.Caret(pos)
-				if x < shown.X || x >= shown.X+shown.W {
-					el.Reveal(ui.Rect{X: x, Y: y, W: 1, H: h})
+			th := m.presMemo.Peek().theme
+			if lay := layout.ensureLayout(r.W, th, false, false); lay != nil {
+				x, _, _ := lay.Caret(pos)
+				box := body.LayoutBounds()
+				if r.X+x < box.X {
+					body.ScrollTo(x, 0)
+					return true
+				} else if r.X+x >= box.X+box.W {
+					body.ScrollTo(x+2*thCodeBlockPad(th)-box.W, 0)
+					return true
 				}
 			}
-			return
+			return false
 		}
-		// A table cell wraps to its column. Show the whole cell's text
-		// inside its own horizontal viewport without moving the page.
-		if viewport := m.d.st.outline.viewportEl; viewport.Valid() {
-			bounds := viewport.LayoutBounds()
-			if r.Y+r.H <= bounds.Y || r.Y >= bounds.Y+bounds.H {
-				return
-			}
+		if !reveal(next.first, next.first.Start) {
+			reveal(next.last, next.last.End)
 		}
-		th := m.presMemo.Peek().theme
-		padding := th.TableCellPadding[0]*thFontSize(th) + theme.BorderWidthBase
-		el.Reveal(ui.Rect{X: -padding, Y: r.H / 2, W: r.W + 2*padding, H: 1})
 	})
 }
 
-func (v *readerViewState) codeBody(text ui.Element) ui.Element {
+func containingBlock(blocks map[ui.Element]struct{}, text ui.Element) ui.Element {
 	y := text.LayoutBounds().Center().Y
-	for el := range v.codeBodies {
+	for el := range blocks {
 		if r := el.LayoutBounds(); y >= r.Y && y < r.Y+r.H {
 			return el
 		}

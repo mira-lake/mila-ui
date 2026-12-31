@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
@@ -188,5 +189,113 @@ func TestReaderRevealsHorizontalSelection(t *testing.T) {
 				t.Errorf("keyboard selection left final column outside reader %v", r)
 			}
 		}
+	}
+}
+
+func TestHorizontalSelectionScrollOwnership(t *testing.T) {
+	for _, action := range []string{"custom", "backwards", "home", "selectAll"} {
+		t.Run(action, func(t *testing.T) {
+			var st markdownui.State
+			if action == "custom" {
+				st.Native.CodeBlock = func(b *nativemd.CodeBlockView) { nativemd.DefaultCodeBlock(b) }
+			}
+			line := strings.Repeat("abcdef", 24)
+			h := testkit.New(t, func() {
+				markdownui.Reader(&st, "~~~\n"+line+"\n~~~", markdownui.ReaderOptions{Height: 200, HideHeader: true})
+			}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
+			h.SettleFrames(4)
+			y := h.MustFind(line).Center().Y
+			if action != "selectAll" {
+				h.Scroll(ui.Point{X: 150, Y: y}, 2000, 0)
+				h.SettleFrames(3)
+			}
+			before := h.MustFind(line)
+			if action != "selectAll" && before.X > -200 {
+				t.Fatalf("line did not scroll: %v", before)
+			}
+			h.Press(ui.Point{X: 120, Y: y}, 0)
+			end := ui.Point{X: 174, Y: y}
+			if action == "backwards" {
+				end.X = before.X
+			}
+			h.MoveTo(end)
+			h.Release(end)
+			h.SettleFrames(2)
+			switch action {
+			case "home":
+				h.Key(ui.Shift, ui.KeyHome)
+			case "selectAll":
+				h.Key(ui.Shift, ui.KeyRight)
+				if !h.Command("selectAll") {
+					t.Fatal("select all failed")
+				}
+			}
+			h.SettleFrames(3)
+			got := h.MustFind(line)
+			if len(st.View().SelectedTexts()) == 0 {
+				t.Fatal("no selection")
+			}
+			if action == "custom" || action == "selectAll" {
+				if got.X != before.X {
+					t.Errorf("unwanted scroll %v to %v", before, got)
+				}
+			} else if got.X < 0 {
+				t.Errorf("start remains hidden: %v", got)
+			}
+		})
+	}
+}
+
+func TestTableSelectionKeepsVerticalPosition(t *testing.T) {
+	var st markdownui.State
+	cell := strings.Repeat("wide text ", 40)
+	src := strings.Repeat("Text\n\n", 10) + "| First | Second | Third | Fourth |\n|---|---|---|---|\n| start | intermediate | " + cell + "| y |"
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, src, markdownui.ReaderOptions{Height: 200, HideHeader: true})
+	}, testkit.WithSize(250, 250), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	// Stay outside the native vertical drag-scroll band.
+	st.Scroll().ScrollTo(0, h.MustFind("start").Y-140)
+	h.SettleFrames(3)
+	from := h.MustFind("start")
+	before := st.Scroll().Y()
+	h.Press(ui.Point{X: from.X + 12, Y: from.Y + 18}, 0)
+	end := ui.Point{X: h.MustFind(strings.TrimSpace(cell)).X + 98, Y: from.Y + 18}
+	h.MoveTo(end)
+	h.Release(end)
+	h.SettleFrames(3)
+	if got := st.Scroll().Y(); got != before {
+		t.Errorf("horizontal drag scrolled vertically from %v to %v", before, got)
+	}
+	if len(st.View().SelectedTexts()) < 3 {
+		t.Fatal("selection did not enter tall cell")
+	}
+}
+
+func TestUnboundedProseSelectionKeepsParentPosition(t *testing.T) {
+	var st markdownui.State
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(scroll).Style(s.Size(320, 200)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				ui.Box().Style(s.Height(180))
+				markdownui.Reader(&st, "start here\n\n"+strings.Repeat("paragraph ", 160), markdownui.ReaderOptions{HideHeader: true})
+			})
+		})
+	}, testkit.WithSize(340, 230), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	p := h.MustFind("start here").Center()
+	h.Press(p, 0)
+	p.X += 22
+	h.MoveTo(p)
+	h.Release(p)
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 0)
+	h.SettleFrames(2)
+	before := scroll.Y()
+	h.Key(ui.Shift, ui.KeyDown)
+	h.SettleFrames(3)
+	if len(st.View().SelectedTexts()) != 2 || scroll.Y() != before {
+		t.Fatalf("extending into prose selected %d blocks, parent scrolled %v to %v", len(st.View().SelectedTexts()), before, scroll.Y())
 	}
 }

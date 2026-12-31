@@ -181,13 +181,15 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 	tasks := m.d.st.Native.OnTask != nil
 	var pointer, space uint64
 	mount.ObserveInput(root, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
+		if ev.Kind == ui.InputPointerDown {
 			view.selection = ""
-			view.extending, view.backwards = false, false
-		case ui.InputKeyDown:
-			view.extending = ev.Mods&ui.Shift != 0
-			view.backwards = ev.Key == ui.KeyLeft || ev.Key == ui.KeyUp || ev.Key == ui.KeyHome
+		}
+		view.extending = false
+		if ev.Kind == ui.InputKeyDown && ev.Mods&ui.Shift != 0 {
+			switch ev.Key {
+			case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+				view.extending = true
+			}
 		}
 		if !tasks {
 			return
@@ -386,7 +388,8 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 
 	canTrackRail := m.d.retained || o.FocusRail
 	trackTargets := !m.d.inline && m.d.boundedH > 0
-	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets
+	trackTables := !m.d.inline && !st.Native.ShareSelection
+	needBlock := canTrackRail || o.TrackHeadings || o.Find || trackTargets || trackTables
 	if !needBlock {
 		return
 	}
@@ -420,6 +423,14 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		}
 		if !handled && (o.TrackHeadings || trackTargets && doc.Block(i).Parent == 0) {
 			tracker.registerHeading(doc, i)
+		}
+		if !handled && trackTables && doc.Block(i).Kind == parser.Table {
+			if m.view.tables == nil {
+				m.view.tables = make(map[ui.Element]struct{})
+			}
+			table := readerCanvas()
+			m.view.tables[table] = struct{}{}
+			ui.OnCleanup(func() { delete(m.view.tables, table) })
 		}
 		if !handled && o.Find {
 			b := doc.Block(i)
