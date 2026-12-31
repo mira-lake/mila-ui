@@ -222,6 +222,12 @@ func buildSteps(env *stepperEnv, mode stepperLayoutMode) {
 		group = ui.Row().Style(
 			s.Align(s.Start),
 			s.Width(func() s.Length { return s.Px(widthMemo.Get()) }),
+			s.PaddingBottom(func() float32 {
+				if host := env.hostWidth.Get(); host > 0 && widthMemo.Get() > host {
+					return (ui.ScrollbarStyle{}).Resolve(env.tokens.Get().Native).TrackWidth
+				}
+				return 0
+			}),
 		)
 	}
 

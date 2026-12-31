@@ -386,3 +386,31 @@ func TestSelectableStepperPreservesViewUntilFailure(t *testing.T) {
 		t.Fatalf("failure detail outside viewport: %v", r)
 	}
 }
+
+func TestStepperStatusClearsHorizontalScrollbar(t *testing.T) {
+	var root ui.Element
+	var track float32
+	h := testkit.New(t, func() {
+		track = (ui.ScrollbarStyle{}).Resolve(ui.Untrack(ui.Current().Theme)).TrackWidth
+		root = stepper.Stepper([]stepper.StepItem{
+			{ID: "a", Title: "First", Detail: "Check status"}, {ID: "b", Title: "Last"},
+		}, stepper.Options{Style: stepper.Dots})
+	}, testkit.WithSize(480, 200), testkit.WithAlwaysShowScrollbars())
+	h.SettleFrames(3)
+	wide := root.Bounds()
+	top := h.MustFind("First").Y
+	h.Resize(260, 200)
+	h.SettleFrames(3)
+	r := h.MustFind("Check status")
+	if bottom := root.Bounds().Y + root.Bounds().H; r.Y+r.H > bottom-track+.5 {
+		t.Errorf("status bottom %v overlaps track starting at %v", r.Y+r.H, bottom-track)
+	}
+	if root.Bounds().H <= wide.H || h.MustFind("First").Y != top {
+		t.Error("extra space must appear below the steps only on overflow")
+	}
+	h.Resize(480, 200)
+	h.SettleFrames(3)
+	if root.Bounds().H != wide.H {
+		t.Fatal("scrollbar gutter remained after widening")
+	}
+}
