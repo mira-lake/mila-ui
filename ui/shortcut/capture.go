@@ -86,6 +86,11 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 	}
 	if state.recordingPeek() {
 		if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
+			// A posted lookup owns the chord. Tab in the same input batch
+			// must not cancel it and put the following Enter on Clear.
+			if !state.core.CanCompleteCapture() {
+				return true
+			}
 			// Focus can wrap to this trigger when it is the only tab stop.
 			state.Cancel()
 			return false
