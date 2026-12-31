@@ -279,6 +279,11 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 					switch itemKind(kind) {
 					case itemKindCurrent:
 						breadcrumbText(readEntry, true, tokens)
+						// Keep the traversal position when navigation turns this
+						// link into the non-interactive current page.
+						if link.Valid() && ui.Untrack(link.Focused) && !isRootDisabledSync() && !winHidden.Peek() {
+							slotRow.TabStop(false).Focus(ui.FocusOptions{FocusVisible: ui.Untrack(link.FocusVisible)})
+						}
 					case itemKindMenu:
 						breadcrumbMenuSlot(
 							c,

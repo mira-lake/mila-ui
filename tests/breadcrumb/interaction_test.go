@@ -208,3 +208,26 @@ func TestBreadcrumbAncestorAndDisabledContrastSeparation(t *testing.T) {
 		})
 	}
 }
+
+func TestBreadcrumbKeyboardContinuesFromNewCurrentPage(t *testing.T) {
+	parent := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				items := []breadcrumb.Item{{ID: "home", Label: "Home", URL: "/"}, {ID: "folder", Label: "Folder", URL: "/folder"}}
+				if parent.Get() {
+					return items
+				}
+				return append(items, breadcrumb.Item{ID: "file", Label: "File"})
+			}, breadcrumb.Options{})
+			ui.Button("After")
+		})
+	})
+	h.MustFocus("Folder")
+	parent.Set(true)
+	h.Frame()
+	h.Key(ui.Shift, ui.KeyTab)
+	if !h.Focused("Home") {
+		t.Fatal("reverse traversal lost the remaining parent")
+	}
+}
