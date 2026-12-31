@@ -20,15 +20,15 @@ MyGo 是一套用 Go 写桌面应用的工具集，负责窗口、布局和原�
 
 ## 先跑起来看看
 
-克隆仓库，直接运行自带的 AI 工作台示例（回复和工具调用都在本地模拟，不需要 API Key 或联网）：
+Linux 上运行原生窗口需要 **GTK 4.14 及以上**（Debian/Ubuntu 装 `libgtk-4-1`，Fedora/Arch Linux 装 `gtk4`）。
+
+首次构建需要下载 Go 依赖。工作台启动后，脚本模拟的回复和工具调用可离线运行，无需 API Key。
 
 ```sh
 git clone https://github.com/mira-lake/mila-ui.git
 cd mila-ui
 CGO_ENABLED=0 go run ./examples/apps/workbench
 ```
-
-Linux 上运行原生窗口需要 **GTK 4.14 及以上**（Debian/Ubuntu 装 `libgtk-4-1`，Fedora/Arch Linux 装 `gtk4`）。
 
 ## 装进自己的项目
 
@@ -38,13 +38,13 @@ Linux 上运行原生窗口需要 **GTK 4.14 及以上**（Debian/Ubuntu 装 `li
 go get github.com/mira-lake/mila-ui@latest
 ```
 
-在你的项目目录里可以直接检查本机环境：
+在项目目录运行 `doctor` 检查环境（可选）。
 
 ```sh
 go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.17 doctor
 ```
 
-Linux 上只用原生界面时，只需 `go` 和 `gtk` 通过即可，不需要 WebKitGTK，可忽略 `webkit` 提示。最小可运行示例代码见英文首页的 [Quick Start](README.md#quick-start)。
+Linux 原生界面只需 `go` 和 `gtk`，不用 Web 视图就可忽略 `webkit`。GTK 装在非系统路径时，`doctor` 可能误报缺失，以工作台示例能否打开窗口为准。最小可运行示例代码见英文首页的 [Quick Start](README.md#quick-start)。
 
 ## 适合谁，暂不适合谁
 
@@ -72,7 +72,8 @@ Mila UI 随 Mila Code 一起成长，那是我们正在用它做的编码工作�
 
 - [AI Agent Skill 与本地 MCP](README.md#ai-agents-skill--local-mcp)：把 Skill 装进外部项目，或从本地克隆启动只读 MCP。
 - [数据边界](README.md#data-boundaries)：组件会触碰哪些本机能力（拖入文件、剪贴板、打开链接），哪些完全归应用。
-- [组件包列表](README.md#public-component-packages-ui)：`ui/*` 与 `x/*` 全部公开包与能力速览。
+- [组件包列表](README.md#public-component-packages-ui)：91 个 `ui/*` 包和 25 个实验性 `x/*` 包，含[计划评审](docs/components/plan-review.md)。
+- [任务清单](docs/components/task-checklist.md)的状态只读。要让用户勾选任务，用 [Checkbox](docs/components/checkbox.md)。
 - [体积与规模](docs/overview.md)：包数量、Wasm 与原生二进制体积、测试与基准。
 - [完整文档索引](docs/README.md) 与 [更新日志](CHANGELOG.md)。
 

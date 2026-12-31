@@ -80,7 +80,8 @@ renders an unchecked, disabled control outside the Tab order. Within
 boolean readers display live-synced disabled leaves outside the Tab order.
 
 Click the label or mark to toggle an editable value. Tab focuses the control
-and Space toggles it. `OnChange` observes the updated value. Do not invert it again.
+and Space toggles it. `OnChange` takes `func()`. Read the updated signal
+with `Peek()` without toggling it again.
 Chaining `.Disabled(...)` preserves the current value and removes it from keyboard interaction;
 `Invalid` exposes invalidity but performs no required-field validation.
 Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or the system

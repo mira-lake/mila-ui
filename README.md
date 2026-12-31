@@ -22,15 +22,15 @@ Browse the live component gallery in your browser with nothing to install: [http
 
 ### Try the workbench example
 
-Clone the repository and run the standalone AI workbench app. All replies and tool calls are scripted locally, so no API keys or network access are needed.
+On Linux, native desktop windows require **GTK 4.14 or later** (`libgtk-4-1` on Debian/Ubuntu, `gtk4` on Fedora/Arch Linux). WebKitGTK is not needed for native UI.
+
+The first build downloads Go dependencies. Once started, the workbench runs scripted replies and tool calls offline without API keys.
 
 ```sh
 git clone https://github.com/mira-lake/mila-ui.git
 cd mila-ui
 CGO_ENABLED=0 go run ./examples/apps/workbench
 ```
-
-On Linux, native desktop windows require **GTK 4.14 or later** (`libgtk-4-1` on Debian/Ubuntu, `gtk4` on Fedora/Arch Linux). WebKitGTK is not needed for native UI.
 
 ### Install in your project
 
@@ -40,13 +40,13 @@ Add the library with Go 1.27.3 or later:
 go get github.com/mira-lake/mila-ui@latest
 ```
 
-Check your local setup from your project directory:
+Optionally run `doctor` from your project directory to check your setup.
 
 ```sh
 go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.17 doctor
 ```
 
-On Linux, native Mila UI apps only need `go` and `gtk` (you can ignore a `webkit` check unless your app also opens web views).
+Native Linux apps need only `go` and `gtk`. Ignore `webkit` unless you use web views. `doctor` may miss GTK outside system paths. If the workbench window opens, GTK works.
 
 ### Minimal example
 
@@ -294,7 +294,7 @@ Open a layer below to browse its packages. From a checkout, run `go doc -all ./u
 | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
 | [ui/descriptions](ui/descriptions) | Standalone statistics, responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
-| [ui/checklist](ui/checklist) | Finite task checklists with status markers, explicit completion summaries, and per-row actions |
+| [ui/checklist](ui/checklist) | [Read-only task status](docs/components/task-checklist.md) with summaries and row actions. Use [Checkbox](docs/components/checkbox.md) for editable tasks. |
 | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
 | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
@@ -340,7 +340,7 @@ Open a layer below to browse its packages. From a checkout, run `go doc -all ./u
 </details>
 
 <details>
-<summary><strong>Experimental Domain &amp; Shells (<code>x/*</code>)</strong> (24 packages)</summary>
+<summary><strong>Experimental Domain &amp; Shells (<code>x/*</code>)</strong> (25 packages)</summary>
 
 See [x/README.md](x/README.md) for experimental package scope and stability.
 
@@ -357,6 +357,7 @@ See [x/README.md](x/README.md) for experimental package scope and stability.
 | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
 | [x/todo](x/todo) | External three-state AI plan popovers, inline lists, and segmented status rails |
+| [x/planreview](x/planreview) | [Markdown plan reviews](docs/components/plan-review.md) with editing, quoted comments and version-bound decisions |
 | [x/toolcall](x/toolcall) | Tool invocation rows, chronological execution groups with priority-ranked filters, reasoning cards, and conversation recap cards |
 | [x/turnchanges](x/turnchanges) | Read-only end-of-turn file change summary cards with aggregated stats, kind badges, overflow folding, and inline read-only diff previews |
 | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |

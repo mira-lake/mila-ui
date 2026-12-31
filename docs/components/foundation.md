@@ -241,9 +241,27 @@ Find `DesignFoundation-01` in **Foundations & Motion → Design Foundations**.
 
 ## One adopted appearance per window
 
-Use `theme.AdoptOptions(opts)` with a reader of `theme.AppearanceOptions`
-to bind mode, typography, tint and panel material and follow native high
-contrast and reduced transparency. For a precomputed appearance, pass
+`theme.AdoptOptions` takes a `ui.Reader[theme.AppearanceOptions]` and follows
+native high contrast and reduced transparency. Pass a signal directly or
+wrap derived options in `ui.NewMemo` at the start of the view.
+
+```go
+package example
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func View(mode *ui.Signal[theme.AppearanceMode]) {
+	theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
+		return theme.AppearanceOptions{Mode: mode.Get()}
+	}))
+	ui.Text("Workspace")
+}
+```
+
+For a precomputed appearance, pass
 `theme.NewAppearance(options)` or a signal holding it to `theme.AdoptAppearance`.
 Use `theme.WithAppearance(appearance, build)` for a local preview; both
 `AdoptAppearance` and `WithAppearance` merge live window `HighContrast` and

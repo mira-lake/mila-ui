@@ -26,7 +26,7 @@ Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside 
 - Retain one `*calendar.State` per inline `calendar.Calendar`, and one `*calendar.DateFieldState` per `calendar.DatePicker` or `calendar.DateRangePicker` in the window; never share a state across objects or windows. Use a stable `.Key(...)` on the returned element when rendering multiple or dynamically switched calendars/pickers.
 - Passing `nil` `state` or `nil` `value` to `Calendar`, `DatePicker`, or `DateRangePicker` returns a zero `ui.Element{}`; swap owners cleanly with `ui.DynamicOn`. Construct `Calendar`'s `*ui.Signal[CalendarValue]` with `ui.NewSignalFunc(CalendarValue{}, nil)` because `CalendarValue` contains a `Days` slice.
 - No public `Close()` method exists on `ui/calendar`; popover dismissal, unavailability, unmount, or owner swaps automatically discard pending drafts.
-- Caller owns the bound signal (`*ui.Signal[CalendarValue]`, `*ui.Signal[time.Time]`, `*ui.Signal[DateRange]`) and `OnChange` side effects (`Calendar`, `DatePicker`, and `DateRangePicker` write the bound signal before calling `OnChange` on explicit adoption); `State` retains only local browsed month and focus, never clearing host selections on appearance changes.
+- On explicit adoption, controls write the caller’s signal before calling `OnChange`. Use `func(calendar.CalendarValue)` for `Calendar`, `func(time.Time)` for `DatePicker` and `func(calendar.DateRange)` for `DateRangePicker`. `State` tracks the browsed month and focus. Appearance changes preserve selections.
 
 ## Key Contracts & Pitfalls
 

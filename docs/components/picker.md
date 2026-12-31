@@ -81,9 +81,9 @@ options remain readable and skip confirmation; disabling the field prevents
 editing and actions. `Loading` or `Error` shows local availability instead of
 candidates without discarding selections. The host supplies the actual loading,
 error, retry and authoritative catalog. Library placeholder/status/action copy
-is bilingual; business labels and errors are host-localized. `OnChange` is an
-explicit selection callback, not a report of search typing or a persistence
-receipt. These components perform no service I/O, remote paging or free tag
+is bilingual; business labels and errors are host-localized. `OnChange` takes
+`func()` and runs after a user changes the selection. Typing a query does not
+trigger it. These components perform no service I/O, remote paging or free tag
 creation.
 
 Single and searchable controls share a 12-DIP value/placeholder inset. When a
@@ -102,8 +102,8 @@ independently of the active row. Field validation keeps its danger edge.
 
 `SearchSelect(query, selectedID, options, searchOptions)` returns a
 `*ui.TextInputElement`. Pass a query signal and adopt the confirmed ID in
-`SearchOptions.OnSelect`. A nil query disables the control. The host owns
-the selected ID and its display label. The query is a separate binding and remains
+`SearchOptions.OnSelect` (`func(id string)`). A nil query disables the control.
+The host owns the selected ID and its display label. The query is a separate binding and remains
 after the popup closes, including on Escape or blur, until the host clears it.
 
 `SearchOptions.RetainOptions` keeps supplied candidates available during loading
