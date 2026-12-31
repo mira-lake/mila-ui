@@ -129,12 +129,17 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 	if !v.Embedded {
 		// While reviewing, the prose and its attached panel form one target.
 		dismissOutside := func(review bool) {
-			if active != nil && (active.target.phase == Review) == review {
+			if active == nil {
+				return
+			}
+			phase := active.target.phase
+			if (phase == Review || phase == Failed) == review {
 				active.orphan, active.repeated = false, false
 				active.dismiss(true)
 			}
 		}
 		v.scope.OnPressOutside(func() { dismissOutside(true) })
+		ui.OnCleanup(func() { v.scope.OnPressOutside(nil) })
 		panel.OnPressOutside(func() { dismissOutside(false) }).OverlayShortcut(0, ui.KeyEscape, func() {
 			if active != nil && !c.ShortcutRepeated() && !active.composing() {
 				active.orphan, active.repeated = false, false

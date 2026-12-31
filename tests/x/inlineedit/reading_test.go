@@ -626,3 +626,26 @@ func TestDeletionReviewKeepsActionRow(t *testing.T) {
 		})
 	}
 }
+
+func TestFailedRetryKeepsProposalOnProseClick(t *testing.T) {
+	var f actionFixture
+	selectText(t, &f.state, actionDocument, 0, 5)
+	resolve(t, &f.state, begin(t, &f.state), "Changed")
+	tt := f.tester(t, false)
+	f.state.SetInstruction("Shorten")
+	if err := tt.Click("Try again"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.state.Fail(f.requests[0], "Failed") {
+		t.Fatal("retry failed to start")
+	}
+	tt.Frame()
+	deletion, ok := tt.AccessByRole(ui.RoleDeletion, "First")
+	if !ok {
+		t.Fatal("missing original text")
+	}
+	tt.ClickAt(deletion.Bounds.Center())
+	if f.state.Phase() != inlineedit.Failed || f.state.Proposal() == nil || f.state.Instruction() != "Shorten" {
+		t.Fatal("clicking the original text discarded the retry")
+	}
+}
