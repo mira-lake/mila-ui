@@ -650,3 +650,14 @@ func TestResizableModuleDividerRetainsKeyboardControl(t *testing.T) {
 		t.Fatalf("divider stopped responding at %v, initial bounds %v", limit, rail.Bounds)
 	}
 }
+
+func TestShellCompactNavigationToggleReturnsToConversation(t *testing.T) {
+	d := newCodeLayoutDemo()
+	tt := newGalleryTester(t, func() { renderWindowShell(shellPlatformWindows, &d) }, 338, 600)
+	for range 2 {
+		mustClick(t, tt, layoutCopy("zh-Hans", "ToggleA"))
+	}
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneConversation {
+		t.Fatal("second toggle left navigation open")
+	}
+}

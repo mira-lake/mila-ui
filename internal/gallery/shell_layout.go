@@ -104,7 +104,11 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	renderNavToggle := func(btnStyle uibutton.Style) {
 		uibutton.IconButton(func() string { return layoutCopy(c.Locale(), "ToggleA") }, icons.PanelLeft(), btnStyle).OnClick(func() {
 			if compact() {
-				d.NarrowPane.Set(uint8(shell.PaneNavigation))
+				if shell.Pane(d.NarrowPane.Peek()) == shell.PaneNavigation {
+					d.NarrowPane.Set(uint8(shell.PaneConversation))
+				} else {
+					d.NarrowPane.Set(uint8(shell.PaneNavigation))
+				}
 			} else {
 				d.NavigationClosed.Set(!d.NavigationClosed.Peek())
 			}
