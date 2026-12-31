@@ -172,7 +172,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 			if !pop && TaskStatus(raw) == TaskFailed {
 				// Count only failures the panel actually shows. The watch owns
 				// its contribution until the row scrolls out or changes state.
-				visible := row.InView(ui.InViewOptions{Amount: .5})
+				visible := row.InView(ui.InViewOptions{Amount: .75})
 				ui.Watch(visible.Get, func(shown, _ bool) {
 					if shown {
 						n := m.visibleFailures
