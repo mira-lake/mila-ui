@@ -248,7 +248,7 @@ func calendarView(
 		}, nil)
 	}
 
-	root := ui.Column().Role(ui.RoleTable).BaseStyle(calendarRootBase)
+	root := ui.Column().Role(ui.RoleTable).KeepFocus().BaseStyle(calendarRootBase)
 	if o.Mode == Multiple {
 		root.Multiselectable(true)
 	}
@@ -496,7 +496,7 @@ func mountCalendarMonths(
 					head.Children(func() {
 						buildCalendarHeader(ctx, tokens, gridMemo, calMemo, monthIdx, stickyHeader, sampleLiveToday, constraintsFn, fixedFirst, readOnlyProp, pick, anchorPointer)
 						ui.Show(isDayGrid, func() {
-							ui.Row().KeepFocus().Children(func() {
+							ui.Row().Children(func() {
 								for j := range 7 {
 									colIdx := j
 									ui.Text(func() string {
@@ -522,6 +522,16 @@ func mountCalendarMonths(
 				})
 			})
 		})
+	})
+}
+
+// The table keeps focus on inert presses. Only enabled targets receive
+// pointer events and take focus, without scrolling under the pointer.
+func focusOnPrimaryPress(el ui.Element) {
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 {
+			el.Focus(ui.FocusOptions{NoRing: true, PreventScroll: true})
+		}
 	})
 }
 
@@ -574,9 +584,7 @@ func mountCalendarDayGrid(
 		}
 	})
 
-	// Inert hits in the grid must not clear keyboard focus. Only a day
-	// that actually receives the primary press takes it.
-	ui.Column().KeepFocus().BaseStyle(calendarWeeksColBase).Children(func() {
+	ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
 		for row := range calendarcore.DayRows {
 			ui.Row().Role(ui.RoleRow).Children(func() {
 				for col := range 7 {
@@ -693,11 +701,7 @@ func mountCalendarDayGrid(
 						},
 					)
 					bindCalendarReveal(cell, sticky)
-					cell.OnPointer(func(ev ui.PointerEvent) {
-						if ev.Kind == ui.PointerPress && ev.Button == 0 {
-							cell.Focus(ui.FocusOptions{NoRing: true, PreventScroll: true})
-						}
-					})
+					focusOnPrimaryPress(cell)
 					cell.OnFocus(func(focused bool) {
 						if focused {
 							focusedDaySlotSig.Set(slot)

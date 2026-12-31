@@ -74,8 +74,12 @@ func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
 	if !ok || previous.Bounds.X-heading.Bounds.X-heading.Bounds.W < 24 {
 		t.Fatal("month heading still consumes the header whitespace", heading.Bounds, previous.Bounds)
 	}
+	tt.MustFocus("November 12, 2026")
 	x := (heading.Bounds.X + heading.Bounds.W + previous.Bounds.X) / 2
 	tt.ClickAt(ui.Point{X: x, Y: heading.Bounds.Y + heading.Bounds.H/2})
+	if !tt.Focused("November 12, 2026") {
+		t.Error("header whitespace cleared the focused date")
+	}
 	if !tt.HasText("November 2026") || tt.HasText("Jan") {
 		t.Fatal("header whitespace opened month navigation")
 	}

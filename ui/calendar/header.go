@@ -168,6 +168,7 @@ func (g *calendarGridSnap) pageFallback() *handlepool.Slot {
 }
 
 func (h *calendarHeaderSlots) bindNavigation(el ui.Element, slot *handlepool.Slot, disabled func() bool, view ui.Reader[calendarViewSnap]) {
+	focusOnPrimaryPress(el)
 	h.bindAction(el, slot)
 	// Hand off before native disabling clears focus and its input modality.
 	readers.WatchBool(disabled, func(off, _ bool) {
@@ -276,6 +277,7 @@ func buildCalendarHeader(
 				},
 			}).Disabled(headingDisabled).OnKey(mount.RepeatActivation)
 			bindRing(heading)
+			focusOnPrimaryPress(heading)
 			// Keep the original hit area when the shorter year replaces the title.
 			header := gridMemo.Peek().header
 			heading.Style(s.Dynamic(func() s.Attr {

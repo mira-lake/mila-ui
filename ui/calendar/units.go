@@ -145,6 +145,7 @@ func buildCalendarUnits(
 						}, func(a, b calendarUnitSnap) bool { return a == b })
 
 						b := mountCalendarUnitButton(tokens, tokenStamp, selectedDisabled, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
+						focusOnPrimaryPress(b)
 						bindCalendarReveal(b, sticky)
 						unitSlots[idx].Bind(b)
 					}
