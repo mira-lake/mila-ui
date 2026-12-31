@@ -957,6 +957,27 @@ func TestSlideConfirmActivationKeysDuringDrag(t *testing.T) {
 	}
 }
 
+func TestSlideConfirmFollowsShallowArc(t *testing.T) {
+	done := ui.NewSignal(false)
+	calls := 0
+	h := testkit.New(t, func() {
+		slideconfirm.Confirm(done, "Delete", slideconfirm.Options{
+			OnConfirm: func() { calls++ },
+		})
+	}, testkit.WithSize(420, 240))
+	r := h.MustAccessByRole(ui.RoleSlider, "Delete").Bounds
+	h.Press(slideHandleCenter(r, false), 0)
+	h.MoveTo(ui.Point{X: r.Center().X, Y: r.Y + 1.5*r.H})
+	end := slideHandleCenter(r, true)
+	end.Y = r.Y + 1.25*r.H
+	h.MoveTo(end)
+	h.Release(end)
+	h.Frame()
+	if !done.Peek() || calls != 1 {
+		t.Fatalf("curved drag confirmed=%v calls=%d", done.Peek(), calls)
+	}
+}
+
 func TestSlideConfirmLeavingTrackCancelsDrag(t *testing.T) {
 	for _, path := range []string{"detour", "release", "shift"} {
 		t.Run(path, func(t *testing.T) {
@@ -976,14 +997,14 @@ func TestSlideConfirmLeavingTrackCancelsDrag(t *testing.T) {
 			h.Press(start, 0)
 			switch path {
 			case "detour":
-				h.MoveTo(ui.Point{X: start.X, Y: r.Y - 40})
+				h.MoveTo(ui.Point{X: start.X, Y: r.Y - 1.25*r.H})
 				h.MoveTo(end)
 				if h.HasText("Release") {
 					t.Error("returning to the track rearmed a canceled drag")
 				}
 			case "release":
 				h.MoveTo(end)
-				end.Y += r.H
+				end.Y = r.Y + 2.25*r.H
 			case "shift":
 				h.MoveTo(end)
 				top.Set(0)
