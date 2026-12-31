@@ -534,11 +534,11 @@ func TestCompareKeepsRestoreAwayFromToggle(t *testing.T) {
 
 func TestRepeatSelectionAfterCancel(t *testing.T) {
 	f := mountReview(t)
-	for range 2 {
+	for i := range 2 {
 		b := f.MustFind("First paragraph")
 		f.DragBetween(b.X+3, b.Y+10, b.X+60, b.Y+10, 6)
-		for i := 0; i < 10 && f.FrameRequested(); i++ {
-			f.Frame()
+		if i == 0 {
+			f.SettleFrames(4)
 		}
 		f.MustClick("Comment")
 		f.SettleFrames(4)
