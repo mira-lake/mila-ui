@@ -271,3 +271,42 @@ func TestMultiSelectPointerReentryAndCanceledPress(t *testing.T) {
 	f.SetFocused(true)
 	f.check(t, "", false, "alpha")
 }
+
+func TestMultiSelectRepeatAfterQueryExpansion(t *testing.T) {
+	for _, mode := range multiTestModes {
+		for _, next := range []string{"double", "independent", "type", "confirm"} {
+			t.Run(mode.name+"/"+next, func(t *testing.T) {
+				choices := ui.NewSignalFunc(emptyMultiSelectChoices(5), nil)
+				h, ids, query := mountMultiWindow(t, choices, []string{"0", "1"}, mode, 520, 440, picker.MultiSelectOptions{})
+				pickerClickRole(t, h.Tester, mode.role, "Items")
+				h.Type("3")
+				point := h.MustAccessByRole(ui.RoleListItem, "Option 3").Bounds.Center()
+				h.ClickAt(point)
+				if query.Peek() != "" || !slices.Equal(ids.Peek(), []string{"0", "1", "3"}) {
+					t.Fatalf("first click: query %q selection %v", query.Peek(), ids.Peek())
+				}
+				count := 1
+				want := []string{"1", "3"}
+				switch next {
+				case "double":
+					h.ClickCount(point, 2)
+					if !slices.Equal(ids.Peek(), []string{"0", "1", "3"}) {
+						t.Fatalf("repeat toggled another option: %v", ids.Peek())
+					}
+				case "type":
+					h.Type("0")
+					count = 2
+				case "confirm":
+					h.Key(0, ui.KeyDown)
+					h.Key(0, ui.KeyEnter)
+					count = 2
+					want = append(want, "4")
+				}
+				h.ClickCount(point, count)
+				if !slices.Equal(ids.Peek(), want) {
+					t.Fatalf("click on Option 0: got %v, want %v", ids.Peek(), want)
+				}
+			})
+		}
+	}
+}

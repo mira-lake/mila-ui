@@ -103,6 +103,8 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		selectModel(id)
 	}
 	buttons := map[string]ui.Element{}
+	keyboard := ui.NewSignal(false).OwnedWrite()
+	rail.OnPointerMove(func(_, _ float32) { keyboard.Set(false) })
 	var highlight *ui.Signal[string]
 	var focusStarID string
 	step := func(delta int) {
@@ -117,6 +119,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 			state.lastQuery = state.Query
 		}
 		if id, ok := stepExecutionRow(rows, models, state.highlightID, delta); ok {
+			keyboard.Set(true)
 			state.highlightID = id
 			highlight.Set(id)
 			if btn := buttons[id]; btn.Valid() {
@@ -168,11 +171,19 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		scope := state.executionScope(provs, models, eb.providerID(), modelID, eb.o.OnToggleFavorite != nil)
 		return &modelList{slices.Clone(models), slices.Clone(provs), modelID, scope, eb.o.OnToggleFavorite != nil}
 	}, sameModelList)
+	var scroll *ui.ScrollState
+	var previous executionScope
 	opening := eb.picker
 	ui.Dynamic(func() {
 		v := list.Get()
 		clear(buttons)
 		scope := v.scope
+		// Search spans providers, so selecting a result can change the
+		// provider without changing the list under the pointer.
+		if scroll == nil || scope.Query != previous.Query || scope.Query == "" && scope.ProviderID != previous.ProviderID {
+			scroll = ui.NewScrollState()
+		}
+		previous = scope
 		rows := projectExecutionCatalog(catalog, v.models, scope)
 		queryChanged := state.Query != state.lastQuery
 		state.highlightID = highlightExecutionRow(rows, v.models, state.highlightID, v.selected, queryChanged)
@@ -184,7 +195,13 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		}
 		opening = false
 		highlight = ui.NewSignal(state.highlightID).OwnedWrite()
-		renderExecutionModelList(eb, panel, highlight, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
+		candidate := ui.NewMemo(func() string {
+			if rail.FocusWithin() || panel.Focused() {
+				return highlight.Get()
+			}
+			return ""
+		})
+		renderExecutionModelList(eb, panel, scroll, highlight, candidate.Get, keyboard.Get, v, catalog, rows, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
 }
 
@@ -339,13 +356,13 @@ func executionModelViewport(modelCount int, searching bool, narrow func() bool) 
 func renderExecutionModelList(
 	eb *execBinding,
 	panel ui.Element,
+	scroll *ui.ScrollState,
 	highlight *ui.Signal[string],
-	models []Model,
-	providers []Provider,
-	selectedModelID string,
+	candidate func() string,
+	keyboard func() bool,
+	v *modelList,
 	catalog *executionCatalog,
 	rows executionRows,
-	scope executionScope,
 	modelEnabled func(string) bool,
 	selectModel func(string),
 	narrow func() bool,
@@ -353,13 +370,14 @@ func renderExecutionModelList(
 	focusStarID *string,
 ) {
 	state := eb.state
+	models, providers, scope := v.models, v.providers, v.scope
 	tokens := eb.gate.Tokens
 	amber := func() style.Color { return tokens.Get().Accent.Amber.Mark }
 	hostDisabled := eb.disabled()
 	canStar := eb.o.OnToggleFavorite != nil && !hostDisabled
 
 	divider.Divider(divider.Options{Decorative: true})
-	executionModelViewport(len(models), scope.Query != "", narrow).
+	executionModelViewport(len(models), scope.Query != "", narrow).TrackScroll(scroll).
 		Role(ui.RoleListBox).Label(i18n.Live(eb.ctx, "composerModelLabel")).Children(func() {
 		pendingStarFocus := *focusStarID
 		*focusStarID = ""
@@ -376,7 +394,7 @@ func renderExecutionModelList(
 		for pos := range rows.Count() {
 			model := &models[rows.ModelIndex(pos)]
 			id := model.ID
-			selected := id != "" && id == selectedModelID
+			selected := id != "" && id == v.selected
 			disabled := hostDisabled || id == "" || model.Disabled
 
 			rowWrap := ui.Row().Key("model-"+keyutil.KeyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.ControlRadius(tokens), style.Align(style.Center))
@@ -400,7 +418,7 @@ func renderExecutionModelList(
 					return tok.RestingSurface(style.Color{})
 				case pressed:
 					return tok.RestingSurface(tok.Surface.Pressed)
-				case hovered || highlight.Get() == id:
+				case hovered || candidate() == id:
 					return tok.RestingSurface(tok.Surface.Hover)
 				default:
 					return tok.RestingSurface(style.Color{})
@@ -422,7 +440,7 @@ func renderExecutionModelList(
 			}))
 			if !disabled || selected {
 				rowWrap.Style(style.Dynamic(func() style.Attr {
-					return tokens.Get().CompactControlStyle(false, selected || highlight.Get() == id)
+					return tokens.Get().CompactControlStyle(false, selected || candidate() == id)
 				}))
 			}
 			showFavDot := model.Favorite && !scope.Favorites() && !disabled
@@ -536,9 +554,11 @@ func renderExecutionModelList(
 							grow = 0
 						}
 						ui.Row().Style(style.Grow(grow), style.MinWidth(minW), style.Align(style.Center), style.Gap(5)).Children(func() {
+							// Keep the measured text mounted while keyboard navigation
+							// removes it from hover hit testing.
 							name := ui.Text(model.Label).
 								Style(style.MinWidth(0), style.Shrink(1), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
-								AccessHidden(true)
+								AccessHidden(true).IgnoreInput(func() bool { return hot.Get() && keyboard() })
 							cut := name.Truncated()
 							name.Tooltip(func() string {
 								if !cut.Get() {
@@ -603,6 +623,18 @@ func renderExecutionModelList(
 						Variant:  button.Quiet,
 						Selected: prop.Flag(model.Favorite),
 					}).Style(style.MarginEnd(3), style.NoShrink(true)).KeepFocus()
+					// Only the hover anchor can ignore input. Keep the button
+					// available for clicks, Tab focus and the focused tooltip.
+					starBtn.Tooltip(func() string {
+						if starBtn.FocusVisible() {
+							return favLabel
+						}
+						return ""
+					})
+					starBtn.Children(func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Insets(0)).
+							AccessHidden(true).IgnoreInput(keyboard).Tooltip(favLabel)
+					})
 					if model.Favorite {
 						starBtn.Style(style.TextColor(amber))
 					}

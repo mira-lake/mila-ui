@@ -195,6 +195,9 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 				env.closeMenu(false, true)
 			})
 
+			var click overlay.RowClick
+			click.Watch(panel)
+
 			// Track active stage + field + projected rows reactively.
 			ui.DynamicOn(func() uint64 {
 				_ = env.menuVer.Get()
@@ -627,7 +630,12 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							})
 						}
 
-						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool { return env.captureConditions() })
+						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool {
+							if !click.Allows(stageField) {
+								return readers.False
+							}
+							return env.captureConditions()
+						})
 						rowEl.OnPointerMove(func(x, y float32) {
 							b := rowEl.Bounds()
 							if !it.data.Disabled && env.s.core.TrackPointer(b.X+x, b.Y+y, true) {
@@ -649,6 +657,9 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 							}
 							syncActive(idx, false)
 							chooseIndex(idx)
+							if stageField == "" && env.s.core.Field != "" {
+								click.Displace(stageField)
+							}
 						})
 					})
 				})

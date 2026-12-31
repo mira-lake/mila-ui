@@ -646,6 +646,10 @@ func selectCombo(
 					},
 				}
 
+				if multi && ro.query != nil {
+					rowHost.click.Watch(panel, frame)
+				}
+
 				var sess multiPopupSession
 				ui.DynamicOn(func() uint8 {
 					return sess.contentKind(ro, filteredMemo.Get, nav.activeID.Peek(), nav.rowEls)

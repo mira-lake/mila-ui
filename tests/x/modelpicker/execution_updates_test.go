@@ -511,3 +511,30 @@ func TestExecutionReopenRevealsSelectedModel(t *testing.T) {
 		t.Error("a live selection update interrupted browsing")
 	}
 }
+
+func TestExecutionSelectionKeepsScrolledRow(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	models := make([]modelpicker.Model, 24)
+	for i := range models {
+		models[i] = modelpicker.Model{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %02d", i)}
+	}
+	selected := ui.NewSignal("0")
+	h := testkit.NewToolbar(t, 780, 740, false, func() {
+		testkit.WithReducedMotion(func() {
+			modelpicker.Panel(&state, modelpicker.Options{
+				Models: testkit.Fixed(models), ModelID: selected.Get, OnModelChange: selected.Set,
+			}, 520)
+		})
+	})
+	h.Scroll(h.MustAccessByRole(ui.RoleListItem, "Choice 02").Bounds.Center(), 0, 1200)
+	point := h.MustAccessByRole(ui.RoleListItem, "Choice 23").Bounds.Center()
+	h.ClickAt(point)
+	if selected.Peek() != "23" {
+		t.Fatalf("first click selected %q", selected.Peek())
+	}
+	h.ClickAt(point)
+	if selected.Peek() != "23" {
+		t.Fatalf("second click selected %q", selected.Peek())
+	}
+}
