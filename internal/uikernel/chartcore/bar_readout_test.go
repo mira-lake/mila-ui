@@ -539,3 +539,18 @@ func TestReadoutOrderingFormattingAndPlacement(t *testing.T) {
 		t.Fatalf("horizontal bar readout should float below top band: %+v", fitH)
 	}
 }
+
+func TestBarReadoutGridFitsMiddleBandWithCompactMargins(t *testing.T) {
+	rows := make([]ReadoutRowMetrics, 6)
+	for i := range rows {
+		rows[i].LabelHeight = 16
+	}
+	rows[0].LabelHeight = 17
+	style := ReadoutStyleMetrics{PadX: 7, PadY: 6, Gap: 3, FontSize: 12, EmphPadY: 1}
+	plot := Rect{W: 562, H: 236}
+	band := Span{Lo: .45, Hi: .55}
+	at := PlaceBarReadoutGrid(plot, band, 174, 16, 16, rows, style, true)
+	if !at.Fits || !at.TwoColumns {
+		t.Fatal("a 98 DIP grid fits beside the selected bar with four DIP clearance")
+	}
+}

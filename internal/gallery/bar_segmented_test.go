@@ -357,3 +357,24 @@ func TestSegmentedLastLegendStaysInPlace(t *testing.T) {
 		t.Fatalf("last legend shifted from %v to %v", before, after)
 	}
 }
+
+func TestSegmentedMiddleReadingKeepsLegendStill(t *testing.T) {
+	var d barSegmentedDemo
+	tt := newGalleryTester(t, func() { renderBarSegmented(1, &d, false) }, 760, 880, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	before, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedSeeds[1].label)
+	if !ok {
+		t.Fatal(tt.Texts())
+	}
+	mark, ok := tt.AccessNamed("周四, " + barSegmentedSeeds[1].label + ": 118K")
+	if !ok {
+		t.Fatal("missing middle bar")
+	}
+	tt.MoveTo(mark.Bounds.Center())
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleToggleButton, barSegmentedSeeds[1].label)
+	if !ok || before.Bounds.Y != after.Bounds.Y {
+		t.Fatalf("inspecting middle category moved legend from %v to %v", before, after)
+	}
+}
