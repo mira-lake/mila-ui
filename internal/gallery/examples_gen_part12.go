@@ -4,19 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
-	case "ShortcutRecorder-01":
-		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
-// on the owning model, and call model.RecorderState.Reset() to detach active capture.
-shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
-	BindingID:      prop.Str("command.palette"),
-	Label:          prop.Str("Command Palette: Toggle"),
-	Platform:       shortcut.PlatformAuto,
-	Clearable:      true,
-	HasReset:       prop.True,
-	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
-	AllowSingleKey: false,
-	OnChange:       host.ApplyShortcutChange,
-})`, "examples/shortcut/shortcut.go", true
 	case "ShortcutRecorder-02":
 		return `// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
 // Call Reset() on each retained *shortcut.RecorderState (or host.Close()) to detach active capture.
@@ -878,6 +865,26 @@ sidebar.SessionHoverCardContent(sessionCardOpts)
 sidebar.WorktreeHoverCardContent(worktreeCardOpts)`, "examples/sidebar/project_navigation_workspace.go", true
 	case "Skeleton-01":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-02":
+		return `look := skeleton.Style{Animation: skeleton.Static}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+			skeleton.Circle(48, look)
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
+		})
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-03":
+		return `look := skeleton.Style{Animation: skeleton.Shimmer}
 skeleton.Group("Loading content", func() {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))

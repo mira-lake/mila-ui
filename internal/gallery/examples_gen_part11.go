@@ -685,26 +685,15 @@ options := selectionbar.Options{
 // Embedded selection bar: place after the table; takes no space while nothing is selected.
 selectionbar.Bar(selectedCount, actions, options)
 
-// Floating selection bar inside a bounded scrollable container.
+// Keep the scrolling table above the floating actions so a second
+// click on a row cannot land on a newly visible action.
 floatingOptions := options
 floatingOptions.Floating = true
-barHeight := ui.NewSignal(float32(0))
-bottomInset := func() float32 {
-	h := barHeight.Get()
-	if model.Selection.Len() > 0 || h > 0 {
-		return 12 + max(h, 40) + 16
-	}
-	return 12
-}
-ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
-	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
+ui.Column().Style(style.Width(style.Fill), style.MinHeight(296), style.Padding(12), style.Gap(12)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(216)).Children(renderTable)
+	ui.Column().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+		selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar")
 	})
-	ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
-		Children(func() {
-			size := selectionbar.Bar(selectedCount, actions, floatingOptions).Key("floating-selection-bar").Size()
-			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
-		})
 })`, "examples/selectiontoolbar/selectiontoolbar.go", true
 	case "SendButton-01":
 		return `// Interactive send and stop button; retain model signals on the owning host.
@@ -885,6 +874,19 @@ ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		LivePressed: true,
 		Muted:       prop.False,
 	})
+})`, "examples/shortcut/shortcut.go", true
+	case "ShortcutRecorder-01":
+		return `// Retain model.Chord (ui.NewSignal(shortcut.MustParseChord("Ctrl+K"))) and model.RecorderState
+// on the owning model, and call model.RecorderState.Reset() to detach active capture.
+shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+	BindingID:      prop.Str("command.palette"),
+	Label:          prop.Str("Command Palette: Toggle"),
+	Platform:       shortcut.PlatformAuto,
+	Clearable:      true,
+	HasReset:       prop.True,
+	ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
+	AllowSingleKey: false,
+	OnChange:       host.ApplyShortcutChange,
 })`, "examples/shortcut/shortcut.go", true
 	}
 	return "", "", false
