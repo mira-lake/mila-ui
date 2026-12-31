@@ -389,6 +389,13 @@ func renderQuestionWriteIn(draft *questionDraft, answer string) *ui.TextAreaElem
 		value = draft.text
 	}
 	editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: prop.Flag(locked)})
+	if !locked {
+		editor.OnFocus(func(on bool) {
+			if on {
+				editor.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
+	}
 	editor.Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body))
 	return editor
 }

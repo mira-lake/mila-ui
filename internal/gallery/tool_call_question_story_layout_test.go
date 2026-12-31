@@ -360,3 +360,22 @@ func TestToolCallQuestionStoryDisclosureLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallQuestionWriteInVisibleOnFocus(t *testing.T) {
+	m := questionStoryInTurnMaterial("en")
+	r := questionReplay{phase: questionPending, open: ui.NewSignal(true)}
+	tt := newGalleryTester(t, func() {
+		ui.ScrollView().Style(style.Size(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(160, 0, 0, 0)).Children(func() {
+				r.render(80, &m, nil, new(toolReplayClock).toolFrame(true))
+			})
+		})
+	}, 740, 300)
+	tt.SetLocale("en")
+	mustClick(t, tt, galleryText("en", "callAskFree"))
+	tt.Frame()
+	field, ok := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAskDraft"))
+	if !ok || !field.Focused || field.UnclippedBounds.Y+field.UnclippedBounds.H > 300 {
+		t.Fatalf("focused editor not fully visible: %v", field.UnclippedBounds)
+	}
+}
