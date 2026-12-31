@@ -521,6 +521,7 @@ func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Sl
 		},
 	}).Key(key).Style(
 		s.NoShrink(true),
+		s.FocusVisible(s.ZIndex(1)),
 		s.Dynamic(func() s.Attr {
 			if !selectedFn() {
 				return s.Attr{}

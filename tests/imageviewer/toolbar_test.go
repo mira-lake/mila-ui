@@ -483,3 +483,27 @@ func TestScaleReadoutShieldsStage(t *testing.T) {
 		t.Fatal("clicking the scale reached the stage")
 	}
 }
+
+func TestFitRingClearsActualSize(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(1200, 800)})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(960, 620), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for range 3 {
+		h.Key(0, ui.KeyTab)
+	}
+	h.Key(0, ui.KeyEnter)
+	fit := h.MustAccessByRole(ui.RoleButton, "Fit to window")
+	if !fit.Focused {
+		t.Fatal("fit did not receive focus")
+	}
+	img := h.Image()
+	r := fit.Bounds
+	y := int(r.Center().Y)
+	left, right := img.RGBAAt(int(r.X)-3, y), img.RGBAAt(int(r.X+r.W)+2, y)
+	if left != right {
+		t.Fatalf("uneven focus outline: left=%v right=%v", left, right)
+	}
+}
