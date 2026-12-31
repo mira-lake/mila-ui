@@ -126,6 +126,21 @@ func TestBrowserNavigationAndRoundTrip(t *testing.T) {
 	}
 }
 
+func TestBrowserDetailBeforeFirstWindowSize(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-13")
+	// A web deep link can mount before the window reports its size.
+	tt := newGalleryTester(t, s.View, 0, 0)
+	tt.Resize(1440, 900)
+	for _, text := range []string{"README.md", "上下文压缩指南"} {
+		if r, ok := tt.Find(text); !ok || r.Empty() {
+			t.Errorf("%q missing after the first resize: %+v", text, r)
+		}
+	}
+}
+
 func TestBrowserResizeRetainsCatalogAndDraft(t *testing.T) {
 	s := New()
 	defer s.Close()

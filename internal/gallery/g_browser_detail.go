@@ -21,6 +21,12 @@ func (s *State) browserDetailSurface() {
 		if r.code == "" {
 			return nil
 		}
+		// A deep link can arrive before the web window has a size.
+		// Give previews a usable initial width without dropping an
+		// existing editor when its window is temporarily hidden.
+		if !b.DetailBuilt && w.ctx.Size().Get().Width == 0 {
+			return nil
+		}
 		if r.mode == "" || b.DetailBuilt && (b.detailRetained && b.detailRetainedCode == r.code || s.detailRetainsInFlight(catalogEntry(r.code))) {
 			return []string{catalogEntry(r.code).Code}
 		}
