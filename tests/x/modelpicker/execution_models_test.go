@@ -1280,3 +1280,29 @@ func TestClippedModelHintIdentifiesProvider(t *testing.T) {
 	providers.Set([]modelpicker.Provider{{ID: "b", Badge: "BB"}, {ID: "a", Badge: "AA"}})
 	check("AA")
 }
+
+func TestModelCandidateClearsWhenFocusLeaves(t *testing.T) {
+	var state modelpicker.State
+	t.Cleanup(state.Dismiss)
+	models := []modelpicker.Model{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}
+	h := testkit.NewToolbar(t, 700, 520, true, func() {
+		testkit.WithReducedMotion(func() {
+			modelpicker.Panel(&state, modelpicker.Options{Models: testkit.Fixed(models), ModelID: prop.Str("a")}, 520)
+			ui.Button("Next")
+		})
+	})
+	h.MoveTo(ui.Point{})
+	row := h.MustAccessByRole(ui.RoleListItem, "Second").Bounds
+	fill := func() color.RGBA { return h.Image().RGBAAt(int(row.X+6), int(row.Center().Y)) }
+	idle := fill()
+	h.ClickAt(h.MustAccessByRole(ui.RoleListItem, "First").Bounds.Center())
+	h.MoveTo(ui.Point{})
+	h.Key(0, ui.KeyTab)
+	if !h.MustAccessByRole(ui.RoleListItem, "Second").Focused || fill() == idle {
+		t.Fatal("second row was not highlighted")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") || fill() != idle {
+		t.Fatalf("focus outside=%t, row fill %v, want %v", h.Focused("Next"), fill(), idle)
+	}
+}

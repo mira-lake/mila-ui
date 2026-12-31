@@ -192,7 +192,13 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		}
 		opening = false
 		highlight = ui.NewSignal(state.highlightID).OwnedWrite()
-		renderExecutionModelList(eb, panel, scroll, highlight, v.models, v.providers, v.selected, catalog, rows, scope, modelEnabled, selectModel, narrow, buttons, &focusStarID)
+		candidate := ui.NewMemo(func() string {
+			if rail.FocusWithin() || panel.Focused() {
+				return highlight.Get()
+			}
+			return ""
+		})
+		renderExecutionModelList(eb, panel, scroll, highlight, candidate.Get, v, catalog, rows, modelEnabled, selectModel, narrow, buttons, &focusStarID)
 	})
 }
 
@@ -349,12 +355,10 @@ func renderExecutionModelList(
 	panel ui.Element,
 	scroll *ui.ScrollState,
 	highlight *ui.Signal[string],
-	models []Model,
-	providers []Provider,
-	selectedModelID string,
+	candidate func() string,
+	v *modelList,
 	catalog *executionCatalog,
 	rows executionRows,
-	scope executionScope,
 	modelEnabled func(string) bool,
 	selectModel func(string),
 	narrow func() bool,
@@ -362,6 +366,7 @@ func renderExecutionModelList(
 	focusStarID *string,
 ) {
 	state := eb.state
+	models, providers, scope := v.models, v.providers, v.scope
 	tokens := eb.gate.Tokens
 	amber := func() style.Color { return tokens.Get().Accent.Amber.Mark }
 	hostDisabled := eb.disabled()
@@ -385,7 +390,7 @@ func renderExecutionModelList(
 		for pos := range rows.Count() {
 			model := &models[rows.ModelIndex(pos)]
 			id := model.ID
-			selected := id != "" && id == selectedModelID
+			selected := id != "" && id == v.selected
 			disabled := hostDisabled || id == "" || model.Disabled
 
 			rowWrap := ui.Row().Key("model-"+keyutil.KeyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.ControlRadius(tokens), style.Align(style.Center))
@@ -409,7 +414,7 @@ func renderExecutionModelList(
 					return tok.RestingSurface(style.Color{})
 				case pressed:
 					return tok.RestingSurface(tok.Surface.Pressed)
-				case hovered || highlight.Get() == id:
+				case hovered || candidate() == id:
 					return tok.RestingSurface(tok.Surface.Hover)
 				default:
 					return tok.RestingSurface(style.Color{})
@@ -431,7 +436,7 @@ func renderExecutionModelList(
 			}))
 			if !disabled || selected {
 				rowWrap.Style(style.Dynamic(func() style.Attr {
-					return tokens.Get().CompactControlStyle(false, selected || highlight.Get() == id)
+					return tokens.Get().CompactControlStyle(false, selected || candidate() == id)
 				}))
 			}
 			showFavDot := model.Favorite && !scope.Favorites() && !disabled
