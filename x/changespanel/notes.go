@@ -546,7 +546,7 @@ func renderInlineDraftCard(state *State, o Options) {
 				d.focusPending = false
 			}
 
-			ui.Row().Key("draft-footer").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Row().Key("draft-footer").Style(s.Width(s.Fill), s.Wrap(true), s.Justify(s.End), s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Text(rangeLabel).Key("draft-range").Style(panelchrome.MonoFont(tokens), panelchrome.MutedMicro(tokens), s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true))
 				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 

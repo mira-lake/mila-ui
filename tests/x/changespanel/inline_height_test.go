@@ -140,3 +140,25 @@ func TestInlineNoteVirtualResizeAndTypography(t *testing.T) {
 		t.Fatalf("restored height = %v, want %v", restored, wide)
 	}
 }
+
+func TestDraftActionsFitNarrowColumn(t *testing.T) {
+	data := editData()
+	data.Notes = nil
+	var state changespanel.State
+	state.ExpandAll(data.Files)
+	tt, _ := reviewPanel(t, &state, &data, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnAddNote: func(changespanel.ReviewNote) {}, OnSendNoteNow: func(changespanel.ReviewNote) {}})
+	tt.Resize(290, 700)
+	settleNote(tt)
+	tt.ClickAt(gutterPoint(t, tt, "first"))
+	tt.Frame()
+	clickCenter(t, tt, ui.RoleButton, "Add note")
+	settleNote(tt)
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Add note")
+	if !ok {
+		t.Fatal("missing editor")
+	}
+	send, ok := tt.AccessByRole(ui.RoleButton, "Send now")
+	if !ok || send.Bounds.X+send.Bounds.W > field.Bounds.X+field.Bounds.W+1 {
+		t.Fatalf("send %v outside field %v", send.Bounds, field.Bounds)
+	}
+}
