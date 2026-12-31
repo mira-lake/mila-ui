@@ -72,6 +72,39 @@ type taskClick struct {
 	task   taskFingerprint
 }
 
+type taskClicks struct {
+	mount.RowClicks[taskClick]
+	pointer bool
+	stopped *taskActionTarget
+	at      ui.Point
+}
+
+// A stop can reorder the list and scroll the next button under a stationary
+// pointer. Keep keyboard activation and fresh pointer gestures independent.
+func (g *taskClicks) watch(list ui.Element) {
+	move := func(x, y float32) {
+		x, y = list.LocalToWindow(x, y)
+		p := ui.Point{X: x, Y: y}
+		if p != g.at {
+			g.at, g.stopped = p, nil
+		}
+	}
+	list.OnPointerMove(move).OnHover(func(in bool) {
+		if !in {
+			g.stopped = nil
+		}
+	})
+	mount.ObserveInput(list, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown, ui.InputPointerUp:
+			move(ev.X, ev.Y)
+			g.pointer = true
+		case ui.InputKeyDown:
+			g.pointer = false
+		}
+	})
+}
+
 type rowData struct {
 	task   Task
 	target taskActionTarget
@@ -130,7 +163,8 @@ func (m *monitor) list(pop bool, available func() bool) {
 	}
 	list.Children(func() {
 		var data taskList
-		var clicks mount.RowClicks[taskClick]
+		var clicks taskClicks
+		clicks.watch(list)
 		version := readers.VersionMemo(func() bool { return data.update(m.tasks()) })
 		order := readers.MemoFunc(func() []string { version.Get(); return data.order }, slices.Equal[[]string])
 		ui.Show(func() bool { return len(order.Get()) == 0 }, func() {
@@ -149,7 +183,7 @@ func (m *monitor) list(pop bool, available func() bool) {
 	})
 }
 
-func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool, clicks *mount.RowClicks[taskClick]) {
+func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool, clicks *taskClicks) {
 	task := func() Task { return data.Get().task }
 	label := func() string {
 		t := task()
@@ -244,7 +278,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool,
 	})
 }
 
-func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, clicks *mount.RowClicks[taskClick]) {
+func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element, clicks *taskClicks) {
 	const fadeW = rowActionFade
 	rtl := rightToLeft(row)
 	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -283,6 +317,12 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 					fn := a.callback(current, m.Options)
 					if fn == nil {
 						return false
+					}
+					if a == stopTask && clicks.pointer {
+						if clicks.stopped != nil && *clicks.stopped != target {
+							return false
+						}
+						clicks.stopped = &target
 					}
 					fn(current.ID)
 					return true

@@ -583,6 +583,37 @@ func TestTaskActionAfterPostedChange(t *testing.T) {
 	}
 }
 
+func TestStopReplacementRequiresPointerMovement(t *testing.T) {
+	h := taskActionHost{rawTasks: []taskmonitor.Task{
+		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
+		{ID: "b", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true},
+	}}
+	var calls []string
+	h.OnStop = func(id string) {
+		calls = append(calls, id)
+		h.tasks.Set(h.rawTasks[1:])
+	}
+	tt := h.mount(t, taskSurfaces[0])
+	b, ok := tt.AccessByRole(ui.RoleButton, "Stop task: Build")
+	if !ok {
+		t.Fatal("missing stop")
+	}
+	p := b.Bounds.Center()
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	tt.Advance(time.Second)
+	tt.ClickAt(p)
+	if !slices.Equal(calls, []string{"a"}) {
+		t.Fatalf("stopped %v", calls)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	if !slices.Equal(calls, []string{"a", "b"}) {
+		t.Fatalf("fresh click stopped %v", calls)
+	}
+}
+
 func TestPopoverClearKeepsFooter(t *testing.T) {
 	h := taskActionHost{rawTasks: []taskmonitor.Task{
 		{ID: "a", Title: "Build", Status: taskmonitor.TaskRunning, CanStop: true},
