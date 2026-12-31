@@ -270,3 +270,62 @@ func menuFooter(
 		})
 	})
 }
+
+func menuHeader(
+	tokens ui.Reader[*theme.Tokens],
+	readTitle func() string,
+	readDetail func() string,
+	readIcon func() *ui.SVG,
+) {
+	iconMemo := memoIcon(readIcon)
+	ui.Show(func() bool {
+		return readTitle() != "" || readDetail() != ""
+	}, func() {
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			s.Position(s.Sticky),
+			s.Top(0),
+			s.Padding(6, 0, 0, 0),
+			menuStickyHeaderStyle(tokens),
+		).Children(func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Padding(8, 10),
+				s.Align(s.Center),
+				s.Gap(menucore.ItemGap),
+			).Children(func() {
+				ui.Show(func() bool { return iconMemo.Get() != nil }, func() {
+					ui.Dynamic(func() {
+						svg := iconMemo.Get()
+						if svg == nil {
+							return
+						}
+						ui.Icon(svg).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
+					})
+				})
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Show(func() bool { return readTitle() != "" }, func() {
+						// Keep both ends of the target name, including file extensions.
+						ui.Text(readTitle).TruncateMiddle().Style(
+							s.FontWeight(s.Semibold),
+							s.SingleLine(true),
+							s.MinWidth(0),
+							paintutil.BodySize(tokens),
+						)
+					})
+					hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
+					ui.Show(hasDetail, func() {
+						ui.Text(readDetail).Style(
+							s.LineHeight(1.5),
+							paintutil.Caption(tokens),
+						)
+					})
+				})
+			})
+			menuSeparator()
+		})
+	})
+}
