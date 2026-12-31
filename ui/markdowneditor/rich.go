@@ -106,7 +106,7 @@ func (v *view) richCanvas() {
 			v.commitBeforeRebuild(next.doc)
 		}
 		first = 0
-		if next.doc == prev.doc && next.readOnly != prev.readOnly {
+		if next.doc == prev.doc {
 			if rows := next.doc.VisibleParagraphs(); len(rows) != 0 {
 				first = rows[0].Index
 			}

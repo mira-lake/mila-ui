@@ -446,8 +446,9 @@ func TestSlashOpensUnderStationaryPointer(t *testing.T) {
 func TestReadOnlyKeepsReadingPosition(t *testing.T) {
 	var s markdowneditor.State
 	s.SetMarkdown(strings.Repeat("line\n\n", 40))
+	placeholder := ui.NewSignal("empty")
 	readOnly := ui.NewSignal(false)
-	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: readOnly.Get}, 940, 500)
+	tt := mountEditor(t, theme.AppearanceLight, &s, markdowneditor.Options{Label: prop.Str("Draft"), ReadOnly: readOnly.Get, Placeholder: placeholder.Get}, 940, 500)
 	tt.Scroll(access(t, tt, "Draft").Bounds.Center(), 0, 350)
 	settleFrames(tt, 8)
 	doc := s.Document()
@@ -459,5 +460,10 @@ func TestReadOnlyKeepsReadingPosition(t *testing.T) {
 	settleFrames(tt, 8)
 	if got := doc.VisibleParagraphs()[0].Index; got < first-1 || got > first+1 {
 		t.Fatalf("first paragraph changed from %d to %d", first, got)
+	}
+	placeholder.Set("new placeholder")
+	settleFrames(tt, 8)
+	if got := doc.VisibleParagraphs()[0].Index; got < first-1 || got > first+1 {
+		t.Fatalf("placeholder change scrolled from %d to %d", first, got)
 	}
 }
