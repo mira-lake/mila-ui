@@ -479,3 +479,19 @@ func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
 		t.Fatal("automatic style did not follow preset")
 	}
 }
+
+func TestSearchKeepsSyntaxReadable(t *testing.T) {
+	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceDark, themeui.AppearanceLight, themeui.AppearanceBlack} {
+		ct := codeblock.CodeTheme(themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode}).Theme)
+		current := themeui.Composite(ct.InactiveSelection, themeui.Composite(ct.Occurrence, themeui.Composite(ct.CurrentMatch, ct.Background)))
+		for kind, tok := range ct.Tokens {
+			if tok.Color.A == 0 {
+				continue
+			}
+			if ratio := themeui.ContrastRatio(tok.Color, current); ratio < themeui.ContrastNormalText {
+				t.Errorf("%v token %v contrast %.2f", mode, kind, ratio)
+				break
+			}
+		}
+	}
+}

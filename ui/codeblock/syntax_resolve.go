@@ -185,6 +185,7 @@ func editorPaletteHasWide(t *editor.Theme) bool {
 func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	code := editor.DefaultTheme(face)
 	code.Background = face.Background
+	defer fitSearchPalette(code, face)
 	flatResting := theme.TraitsFor(theme.ModeOf(face), false).FlatRestingSurfaces
 	if !editorPaletteHasWide(code) && !isWideColor(face.Text) && !isWideColor(face.TextMuted) && !isWideColor(face.Focus) {
 		coreSyntax := syntaxToCore(code)
@@ -234,6 +235,29 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		}
 	}
 	return code
+}
+
+// The editor paints occurrence and inactive selection fills over the
+// current match while the query has focus. Syntax ink stays unchanged.
+func fitSearchPalette(code *editor.Theme, face *ui.Theme) {
+	tok := theme.TokensPtrFor(face)
+	code.Match = theme.Composite(tok.Surface.Hover, code.Background)
+	code.CurrentMatch = theme.Composite(tok.Selection.Surface, code.Background)
+	selected := theme.Composite(code.InactiveSelection, theme.Composite(code.Occurrence, code.CurrentMatch))
+	fit := func(ink s.Color) s.Color {
+		// Allow for rounding in the two translucent layers.
+		const floor = theme.ContrastNormalText + 0.1
+		if theme.ContrastRatio(ink, selected) >= floor {
+			return ink
+		}
+		return fitCodeInkDual(ink, code.Background, selected, floor, face.Text)
+	}
+	code.Text = fit(code.Text)
+	for kind, token := range code.Tokens {
+		if token.Color.A != 0 {
+			code.Tokens[kind].Color = fit(token.Color)
+		}
+	}
 }
 
 func dualCodeContrast(ink, bg1, bg2 s.Color) float64 {
