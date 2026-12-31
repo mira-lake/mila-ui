@@ -297,9 +297,11 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 		})
 	}
 
+	var handoff *mount.HandoffOnRemoval
 	var rowActive func() bool
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
+		handoff = &mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}
 	}
 
 	return root.Children(func() {
@@ -330,6 +332,7 @@ func renderRow(surface SectionSurface, nested bool, tone func() Tone, o RowOptio
 					modified:     o.Modified,
 					resetLabel:   o.ResetLabel,
 					onReset:      o.OnReset,
+					handoff:      handoff,
 					rowActive:    rowActive,
 					nested:       nested,
 				})
@@ -411,6 +414,9 @@ func renderStackedRowWithControl(
 	var rowActive func() bool
 	if o.Modified != nil && o.OnReset != nil {
 		rowActive = rowActivity(root, hostDisabled)
+		if handoff == nil {
+			handoff = &mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}
+		}
 	}
 
 	var hasValue *ui.Memo[bool]

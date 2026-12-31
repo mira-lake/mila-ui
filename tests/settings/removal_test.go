@@ -146,3 +146,30 @@ func TestResetRespectsDeferredFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestTabAfterResetStaysInSection(t *testing.T) {
+	for _, target := range []string{"Restore", "Save · Reset"} {
+		t.Run(target, func(t *testing.T) {
+			modified := ui.NewSignal(true)
+			reset := func() { modified.Set(false) }
+			h := testkit.New(t, func() {
+				ui.Button("Before")
+				settings.Section(settings.SectionOptions{Title: prop.Str("General"), ModifiedCount: func() int {
+					if modified.Get() {
+						return 1
+					}
+					return 0
+				}, ResetLabel: prop.Str("Restore"), OnReset: reset}, func(sc *settings.Scope) {
+					sc.Row(settings.RowOptions{Title: prop.Str("Save"), Modified: modified.Get, ResetLabel: prop.Str("Reset"), OnReset: reset}, func() { ui.Button("Control") })
+				})
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+			h.MustFocus(target)
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(3)
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Control") {
+				t.Fatal("Tab left the section after reset")
+			}
+		})
+	}
+}

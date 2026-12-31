@@ -714,3 +714,20 @@ func TestSettings01ContextScopeAndSimulatedDangerCopy(t *testing.T) {
 		})
 	}
 }
+
+func TestResetAllKeepsKeyboardInSettings(t *testing.T) {
+	var d settingsPrimitivesDemo
+	tt := newGalleryTester(t, d.renderSectionsShowcase, 860, 1080)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Apply preset edits")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Reset all") {
+		t.Fatal("Tab missed Reset all")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Auto-save setting changes") {
+		t.Fatal("Tab left settings after Reset all")
+	}
+}

@@ -288,7 +288,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 		})
 
 		ui.DynamicOn(surface, func(surf settings.SectionSurface) {
-			settings.PageHeader(settings.PageHeaderOptions{
+			var header ui.Element
+			header = settings.PageHeader(settings.PageHeaderOptions{
 				Title:       browserLabel("settingsDemoPageTitle"),
 				Context:     browserLabel("settingsDemoPageContext"),
 				Description: browserLabel("settingsDemoPageDesc"),
@@ -302,11 +303,14 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						},
 					}).Disabled(func() bool { return d.generalModifiedCount()+d.advancedModifiedCount() == 0 }).Key("reset-all")
 					settingsAction(btn, func() {
+						if ui.Untrack(btn.Focused) {
+							header.Focus(ui.FocusOptions{PreventScroll: true})
+						}
 						d.resetGeneral()
 						d.resetAdvanced()
 					})
 				},
-			}).Key("page-head")
+			}).TabStop(false).Key("page-head")
 
 			// Section 1: Standard Row + Segmented Row + StackedRow slider.
 			settings.Section(settings.SectionOptions{

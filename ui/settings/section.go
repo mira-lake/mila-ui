@@ -113,7 +113,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 	hostDisabled := observeHostDisabled(root)
 
 	return root.Children(func() {
-		renderSectionHeader(cWeak, tokens, hostDisabled, o)
+		renderSectionHeader(cWeak, tokens, hostDisabled, o, root)
 		renderSectionFrame(tokens, o, body)
 	})
 }
@@ -123,6 +123,7 @@ func renderSectionHeader(
 	tokens ui.Reader[*theme.Tokens],
 	hostDisabled *settingsDisabled,
 	o SectionOptions,
+	root ui.Element,
 ) {
 	// Reserve the reset slot only when a count can make it visible.
 	hasReset := o.OnReset != nil && o.ModifiedCount != nil
@@ -189,7 +190,8 @@ func renderSectionHeader(
 									}
 									if hasReset {
 										ui.Show(showReset, func() {
-											renderSectionReset(cWeak, tokens, o)
+											btn := renderSectionReset(cWeak, tokens, o)
+											(&mount.HandoffOnRemoval{Target: root.TabStop(false), PreventScroll: true}).Watch(btn)
 										})
 									}
 								})
@@ -335,7 +337,7 @@ func renderSectionReset(
 	cWeak weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	o SectionOptions,
-) {
+) ui.Element {
 	labelFn := func() string {
 		if l := prop.ReadText(o.ResetLabel); l != "" {
 			return l
@@ -366,6 +368,7 @@ func renderSectionReset(
 		}
 		o.OnReset()
 	})
+	return btn
 }
 
 func statusTone(tok *theme.Tokens, tone Tone) theme.Tone {
