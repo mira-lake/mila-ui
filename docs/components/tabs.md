@@ -122,7 +122,7 @@ returning focus to the search trigger. Supply
 or file path): it matches case-insensitive search queries and appears in the
 popover row and tab tooltip without affecting horizontal tab strip width.
 
-Supply optional `Options.OnSelect(id)` when the host needs explicit user
+Supply `Options.OnSelect` (`func(id string)`) when the host needs explicit user
 activation events (pointer click, tab-strip arrow/Home/End navigation, or
 choosing an open tab in the search popover—including re-clicking the
 already-selected tab). `OnSelect` does not fire on updates to page metadata,
@@ -131,8 +131,8 @@ reconciliation after a tab is removed or disabled.
 
 ## Same-strip drag and keyboard reordering
 
-Supply `OnReorder` when the host allows reordering within the same horizontal
-tab strip (`Deck`, `Card`, `Line`, or `Plucked`):
+Supply `OnReorder` (`func(id string, toIndex int)`) for reordering within one
+horizontal tab strip (`Deck`, `Card`, `Line`, or `Plucked`):
 
 ```go
 package docsexample
@@ -244,8 +244,8 @@ options := tabs.Options{
 tabs.Tabs(model.SelectedID, model.Pages, options)
 ```
 
-This fragment assumes the host adds `RequestClose` and `AddPage` methods to
-the model above. Publish a new `model.Pages` slice after approving a change.
+Use `func(id string)` for `OnClose` and `func()` for `OnAdd`.
+Publish a new `model.Pages` slice after approving a change.
 The component sends the original ID and does not delete a page, save a file,
 discard drafts, confirm a dialog or invent an operation outcome. The host may
 remove the approved page, request saving or decline. Changes run on its original

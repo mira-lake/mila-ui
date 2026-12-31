@@ -64,11 +64,11 @@ func main() {
 - Keep one state per logical color field and window. Its zero value starts
   closed in Hex. `colorpicker.NewState(open, format)` sets initial values.
   Read `Open()` and `Format()` in bindings and use `SetOpen` and `SetFormat`
-  for host updates. `OnOpenChange` observes open and close transitions.
-  `OnFormatChange` runs when the user cycles the format. `State.Dismiss()`
+  for host updates. `OnOpenChange` (`func(bool)`) observes open and close transitions.
+  `OnFormatChange` (`func(colorpicker.Format)`) runs when the user cycles the format. `State.Dismiss()`
   closes the popover and clears clamped feedback while keeping the state reusable.
 - Spectrum, rail, text and swatch edits write the signal before calling
-  `OnChange`. Only changes to the resolved 8-bit sRGB value trigger a write
+  `OnChange` (`func(s.Color)`). Only changes to the resolved 8-bit sRGB value trigger a write
   and callback. An equivalent edit preserves the original wide-gamut value.
   Calling `accent.Set(color)` from the host updates the picker without firing
   `OnChange`. To discard a draft when the color is unchanged, call

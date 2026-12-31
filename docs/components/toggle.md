@@ -3,8 +3,8 @@
 `Switch` supports clicking, dragging and pressing Space. It uses MyGo
 `SwitchBase` for native activation, focus and `RoleSwitch` semantics.
 Pass a writable `*ui.Signal[bool]` to enable edits; a nil signal displays an
-unavailable, non-focusable Off switch. Attach `OnChange` to the returned element
-to observe the updated value. The switch already writes the signal.
+unavailable, non-focusable Off switch. The switch writes the signal before
+calling the returned element’s `OnChange` handler (`func()`).
 
 The host supplies localized labels in `messages`. Use these imports for
 the window view examples.

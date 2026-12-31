@@ -61,6 +61,7 @@ that reads signals and returns the current slice. `SelectedID` (`prop.Text`)
 binds the selection to the host signal (or pass `prop.Str(...)` for a fixed value).
 `State.Focus()` requests native list focus, even if the list is hidden or empty.
 
+`OnSelect` and `OnActivate` in `list.Options` take `func(id string)`.
 Native row clicks and arrow/Home/End/type-ahead navigation request inspection
 selection. With a nil `OnActivate`, the title is plain text. Otherwise it is
 a separate native button. A single click activates without changing selection
@@ -198,7 +199,7 @@ five is this example's choice. The expansion button is outside the native
 selection list and never selects or activates an object. It follows the same
 leading and name columns as the data rows. Lists with any icon or a disclosure
 reserve one leading column for all items, including items without icons. Omit
-`OnExpandedChange` to make that button unavailable.
+`OnExpandedChange` (`func(bool)`) to make that button unavailable.
 
 By default the collapsed control shows the actual number of supplied hidden
 items (for example, “3 more” or “还有 3 项”); expanded it shows “Show less” or

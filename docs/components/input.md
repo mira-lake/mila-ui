@@ -52,11 +52,11 @@ field := input.Input(name, input.Options{
 field.OnChange(updateLocalValidation)
 ```
 
-`Input` returns the native `*ui.TextInputElement`. Selection, `OnChange`,
-`OnSubmit`, `LabelledBy` and `DescribedBy` target the editor. The surrounding
-frame reflects focus, disabled and invalid state. The editor stays valid while
-mounted. Read `name.Peek()` in the callback and use `name.Get` in reactive
-bindings. A host call to `name.Set` updates the display without firing
+`Input` returns the native `*ui.TextInputElement`. Its `OnChange` and `OnSubmit`
+both take `func()`. Selection, `LabelledBy` and `DescribedBy` target the editor.
+The surrounding frame reflects focus, disabled and invalid state. The editor
+stays valid while mounted. Read `name.Peek()` in callbacks and use `name.Get`
+in reactive bindings. A host call to `name.Set` updates the display without firing
 `OnChange`. Wrap the input in `ui.DynamicOn` to switch the bound signal owner.
 
 `Icon`/`EndIcon` and `Prefix`/`Suffix` are decorative content, not text prepended

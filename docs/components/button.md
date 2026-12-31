@@ -52,8 +52,8 @@ import (
 All use the same palette, sizes, spacing, native focus and input foundations.
 Build each control once in the view. Its element remains valid while mounted.
 Keep signals with the object and window they describe. In a changing list, key
-`ui.For` by the original object ID. Supply callbacks such as `addProject` from
-the host. Bind changing labels directly to a string signal or a `func() string`.
+`ui.For` by the original object ID. `OnClick` and `OnConfirm` both take `func()`.
+Bind changing labels directly to a string signal or a `func() string`.
 Reactive boolean states such as `Style.Busy` and `Style.Selected` take `prop.Bool`
 (`prop.True`, `prop.Flag`, or a `func() bool`); disable buttons using native
 `.Disabled(...)` on the returned element or an ancestor.

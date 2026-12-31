@@ -255,7 +255,8 @@ settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
 })
 ```
 
-Keep the original `settings.PreferenceRequest` from `OnSave`. Deliver the
+`OnSave` takes `func(settings.PreferenceChange)`. Keep the embedded
+`PreferenceRequest`. `OnCheck` takes `func(settings.PreferenceRequest)`. Deliver the
 receipt on the original window’s UI thread via `Window.Update` or
 `Context.Post`. `PreferenceField` notifies mounted views automatically when
 its state updates, including after a late receipt (call `model.Preference.Refresh()`

@@ -37,7 +37,7 @@ calendar arithmetic and its own DST/zone policy.
 
 ## Inline calendar
 
-Pass a retained `*calendar.State` and `*ui.Signal[calendar.CalendarValue]` (constructed with `ui.NewSignalFunc(calendar.CalendarValue{}, nil)` because `CalendarValue` contains a `Days` slice) to `calendar.Calendar(state, value, o)`. Optional `Options.OnChange` observes edits after the signal updates. Modes are `Day`,
+Pass a retained `*calendar.State` and `*ui.Signal[calendar.CalendarValue]` (constructed with `ui.NewSignalFunc(calendar.CalendarValue{}, nil)` because `CalendarValue` contains a `Days` slice) to `calendar.Calendar(state, value, o)`. `Options.OnChange` (`func(calendar.CalendarValue)`) runs after the signal updates. Modes are `Day`,
 `Multiple`, `Range`, `Week`, `Month`,
 `Quarter` and `Year`. `CalendarValue.Start/End` are inclusive;
 `Days` is the multiple-date selection, cloned before changes. Range mode emits

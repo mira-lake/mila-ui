@@ -69,7 +69,7 @@ the page signal moves the indicator without rebuilding the host view.
 ## Ownership, Accessibility and Unknown Totals
 
 - **Caller-owned state**: `Page` and `PageCount` are caller-supplied 1-based facts. `PageCount <= 0` renders an empty `RoleNavigation` landmark without inventing page `1`. Out-of-range `Page` values clamp visually into `1..PageCount` during rendering without mutating caller state or invoking `OnPageChange`.
-- **Explicit user intent**: `OnPageChange` fires once per user activation (clicking a non-current page number or an enabled previous/next arrow) with a target in `1..PageCount`. Clicking the already active page, activating while `Disabled` or `Busy`, or supplying a `nil` `OnPageChange` never emits.
+- **Explicit user intent**: `OnPageChange` (`func(page int)`) fires once per user activation (clicking a non-current page number or an enabled previous/next arrow) with a target in `1..PageCount`. Clicking the already active page, activating while `Disabled` or `Busy`, or supplying a `nil` `OnPageChange` never emits.
 - **Native keyboard and screen-reader semantics**: The root carries `ui.RoleNavigation` (default localized label `"分页导航"` / `"Pagination"`). Each page button is a `button.Button` keyed by its page number, so keyboard focus stays on the logical page button while that page remains an interactive button in the five-page window. In both directions, Tab visits the available previous button, page buttons in ascending page order, and the available next button. The active page button carries `Current(ui.CurrentPage)` (`aria-current="page"`), boundary arrows disable at `Page <= 1` and `Page >= PageCount`, and outgoing numerals and fully faded incoming buttons skip pointer and keyboard input. The host’s current page remains available to assistive technology during entry.
 - **Busy and disabled appearance**. In `table.PageNav`, `Busy` marks the group busy, blocks navigation and dims the group to 72% opacity while enabled. Chaining `.Disabled(...)` uses the theme's disabled text, surface and border for the current page, removes its shadow, and dims the other page numbers to 55% and the arrows to 60%. In `table.Pagination`, chaining `.Disabled(...)` disables the root and navigation buttons. `Busy` marks the root and actions busy, displays a localized `RoleStatus` hint beside the counts and shows progress on the Next or Load more button. Both states suppress navigation callbacks.
 - **Footer composition (`table.Pagination`)**: Tabular status figures (and the inline `RoleStatus` loading hint when busy) sit at the leading edge; previous/next actions remain grouped at the trailing edge. When space is insufficient, the action group wraps below the status.
@@ -84,7 +84,7 @@ table.Pagination(table.PageOptions{
 	HasMore:  hasNextCursor.Get,
 	More:     true,
 	Busy:     loadingMore.Get,
-	OnNext:   requestMoreEvents,
+	OnNext:   requestMoreEvents, // OnNext and OnPrevious both take func().
 })
 ```
 
