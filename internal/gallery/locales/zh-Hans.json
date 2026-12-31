@@ -3897,6 +3897,7 @@
   "aiTodoTaskkeyboard": "验证键盘交互",
   "aiTodoTasklayout": "调整布局与间距",
   "aiTodoTaskverify": "运行回归检查",
+  "aiTodoUtilities": "目标和后台任务",
   "aiTodoWorkspace": "界面更新",
   "aiTodoWorkspaceBody": "布局、键盘交互与交付检查",
   "annotationCollected": "上次提交含 {count} 条批注。提交时保留了意见，未发送给模型。",

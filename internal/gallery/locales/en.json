@@ -1331,6 +1331,7 @@
   "aiTodoTaskkeyboard": "Verify keyboard interactions",
   "aiTodoTasklayout": "Adjust layout and spacing",
   "aiTodoTaskverify": "Run regression checks",
+  "aiTodoUtilities": "Goal and background tasks",
   "aiTodoWorkspace": "Interface update",
   "aiTodoWorkspaceBody": "Layout, keyboard interaction and delivery checks",
   "annotationCollected": "Annotations in last submission: {count}. Submitting didn’t clear your feedback or send it to a model.",
