@@ -648,3 +648,23 @@ func TestPopoverKeyboardCannotStopScrolledOutTask(t *testing.T) {
 		t.Fatalf("stopped %v after scrolling", calls)
 	}
 }
+
+func TestStopButtonEdgeClearsPanelScrollbar(t *testing.T) {
+	h := taskActionHost{}
+	for _, id := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+		h.rawTasks = append(h.rawTasks, taskmonitor.Task{ID: id, Title: id, Status: taskmonitor.TaskRunning, CanStop: true})
+	}
+	var stopped string
+	h.OnStop = func(id string) { stopped = id }
+	tt := h.mount(t, taskSurfaces[0])
+	b, ok := tt.AccessByRole(ui.RoleButton, "Stop task: B")
+	if !ok {
+		t.Fatal("missing second stop")
+	}
+	p := ui.Point{X: b.Bounds.X + b.Bounds.W - 1, Y: b.Bounds.Center().Y}
+	tt.MoveTo(p)
+	tt.ClickAt(p)
+	if stopped != "B" {
+		t.Fatalf("button edge stopped %q", stopped)
+	}
+}

@@ -160,6 +160,14 @@ func (m *monitor) list(pop bool, available func() bool) {
 	list := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.NoShrink(true)).Role(ui.RoleList).Label(m.title.Get)
 	if pop {
 		list.Style(s.Padding(6, 8, 8, 8))
+	} else {
+		// The scrollbar hit area extends beyond its painted thumb.
+		list.Style(s.Dynamic(func() s.Attr {
+			if m.state.panelScroll.MaxY() > 0 {
+				return s.PaddingEnd(theme.SpaceTight)
+			}
+			return s.Attr{}
+		}))
 	}
 	list.Children(func() {
 		var data taskList
