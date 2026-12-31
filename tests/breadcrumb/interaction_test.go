@@ -231,3 +231,52 @@ func TestBreadcrumbKeyboardContinuesFromNewCurrentPage(t *testing.T) {
 		t.Fatal("reverse traversal lost the remaining parent")
 	}
 }
+
+func TestBreadcrumbFocusFollowsCurrentPageAndBackToLink(t *testing.T) {
+	router := ui.NewRouter("/start")
+	parent := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(10)).Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+				items := []breadcrumb.Item{{ID: "home", Label: "Home", URL: "/"}, {ID: "folder", Label: "Folder", URL: "/folder"}}
+				if parent.Get() {
+					return items
+				}
+				return append(items, breadcrumb.Item{ID: "file", Label: "File"})
+			}, breadcrumb.Options{Router: router})
+			ui.Button("After")
+		})
+	}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(400, 120))
+	h.ClickAt(h.MustFind("File").Center())
+	if h.MustAccessByRole(ui.RoleGroup, "File").Focused {
+		t.Fatal("static current page took pointer focus")
+	}
+	h.MustFocus("Folder")
+	parent.Set(true)
+	h.Frame()
+	page := h.MustAccessByRole(ui.RoleGroup, "Folder")
+	if !page.Focused || page.Current != ui.CurrentPage {
+		t.Errorf("focus did not follow Folder to the current page")
+	}
+	img := h.Image()
+	for x := int(page.Bounds.X); x < int(page.Bounds.X+page.Bounds.W); x++ {
+		p := img.RGBAAt(x, int(page.Bounds.Y)-2)
+		if int(p.B)-int(p.R) > 30 {
+			t.Error("current page painted a focus ring")
+			break
+		}
+	}
+	parent.Set(false)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if router.Path() != "/folder" {
+		t.Fatal("restored link did not receive Enter")
+	}
+	parent.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	h.ClickAt(h.MustFind("Folder").Center())
+	if h.MustAccessByRole(ui.RoleGroup, "Folder").Focused {
+		t.Fatal("current page took back focus on click")
+	}
+}
