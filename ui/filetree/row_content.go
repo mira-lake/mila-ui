@@ -54,16 +54,15 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			// Collapsing near the end can move a different row under
-			// the second press of the same double click.
-			rt.rejectNextTreeChange = rt.toggledRow != "" && rt.toggledRow != key
-			rt.toggledRow = ""
-			if rt.rejectNextTreeChange {
+			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
+			rt.rejectNextTreeChange = false
+			if rt.collapsedRow != "" && rt.collapsedRow != key {
 				rowPrimaryPressed = false
 				m.dirPress = nil
+				// Inner buttons do not trigger a native selection change.
+				rt.rejectNextTreeChange = !fromInner
 				return
 			}
-			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
 			if !fromInner && ev.Mods == 0 && rt.canActFor(st, m) {
 				rowPrimaryPressed = true
 				rowPressModel = m.instanceID
@@ -125,10 +124,9 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			rt.multiHeldArmed = false
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
-			if armed && !heldOK {
-				// Reject any deferred SDK multi-select release when capture was
-				// stolen by button 1/2, ancestor disabled at 0 frames, or Ref
-				// swapped mid-press.
+			if rt.rejectNextTreeChange || armed && !heldOK {
+				// Native selection can be deferred to release. Clear the
+				// rejection even if the list makes no selection change.
 				rt.rejectNextTreeChange = true
 				rt.c.Post(func() {
 					rt.rejectNextTreeChange = false
@@ -163,8 +161,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			if !rt.canActFor(st, m) || rt.o.FolderClick == FileTreeFolderClickSelectOnly || !inBounds {
 				return
 			}
-			rt.toggledRow = key
-			rt.toggleDirectory(st, m, key)
+			rt.clickDirectory(st, m, key, false)
 		}
 	})
 }
@@ -201,7 +198,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 			m.dirPress = nil
 		}
 		arrowDownSeq = rt.pointerDownSeq
-		arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+		arrowPressed = (rt.collapsedRow == "" || rt.collapsedRow == key) && rt.canActFor(rt.st, rt.boundModel)
 		if arrowPressed {
 			arrowPressModel = rt.boundModel.instanceID
 		} else {
@@ -275,7 +272,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 			return
 		}
 		all := rt.c.Modifiers()&fileTreeAllMod() != 0
-		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), all)
+		rt.clickDirectory(st, m, key, all)
 	})
 }
 

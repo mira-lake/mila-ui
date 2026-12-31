@@ -201,7 +201,8 @@ type treeRuntime struct {
 	hoverOverlays         map[string]*hoverPlacementCell
 
 	pointerDownSeq       uint64
-	toggledRow           string
+	pressPoint           ui.Point
+	collapsedRow         string
 	lastDownButton       int
 	stolenArrowUp        bool
 	stolenArrowGen       uint64
@@ -575,6 +576,7 @@ func FileTree(st *State, o Options) ui.Element {
 		swapped := rt.boundModel != nil && rt.boundModel != m
 		if swapped {
 			rt.boundModel.detachView(rt)
+			rt.collapsedRow = ""
 			rt.multiHeldModel = nil
 			rt.pendingScrollKey = ""
 			rt.pendingLocateSeq = 0

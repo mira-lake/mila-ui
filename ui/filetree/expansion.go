@@ -25,8 +25,14 @@ func (rt *treeRuntime) syncExpansion(s *State, m *fileTreeModel) {
 	rt.dispatchReads(s, m, reads)
 }
 
-func (rt *treeRuntime) toggleDirectory(s *State, m *fileTreeModel, key string) {
-	rt.setDirectoryOpen(s, m, key, !m.open.Has(key), false)
+// A collapse at the bottom can move an unrelated row under the pointer.
+// Only protect a completed pointer collapse, never a keyboard toggle.
+func (rt *treeRuntime) clickDirectory(st *State, m *fileTreeModel, key string, all bool) {
+	open := !m.open.Has(key)
+	rt.setDirectoryOpen(st, m, key, open, all)
+	if !open && !m.open.Has(key) {
+		rt.collapsedRow = key
+	}
 }
 
 func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, open, all bool) {
