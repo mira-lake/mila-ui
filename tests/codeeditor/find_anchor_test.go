@@ -307,17 +307,40 @@ func TestFindNavigationKeepsPointerTarget(t *testing.T) {
 	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
 	tt.SetLocale("en")
 	tt.MustClick("Find in code")
+	top := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
 	tt.Type("hit")
 	tt.Frame()
 	b := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds
+	if b != top {
+		t.Errorf("uncovered match moved Next from %v to %v", top, b)
+	}
 	p := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-	for range 2 {
+	for _, offset := range []int{strings.LastIndex(source, "hit"), 0} {
 		tt.Press(p, 0)
 		tt.Release(p)
 		tt.Frame()
+		if got := tt.MustAccessByRole(ui.RoleButton, "Next match").Bounds; !got.Contains(p) || st.Selection().Start() != offset || st.SelectedText() != "hit" {
+			t.Fatalf("navigation moved button to %v or lost the match %v", got, st.Selection())
+		}
 	}
 	tt.Type("X")
 	if st.Buffer.String() != source {
 		t.Fatalf("navigation sent typing into code: %q", st.Buffer.String())
+	}
+}
+
+func TestFindKeepsUncoveredHitsFloating(t *testing.T) {
+	rows := strings.Repeat("row\n", 24)
+	st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("/", 80) + "\n" + rows + "hit\n" + rows + "hit")}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	st.ScrollTo(24)
+	tt.MustClick("Find and replace")
+	panel := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds
+	height := st.ViewportHeight()
+	tt.Type("hit")
+	tt.Frame()
+	if got := tt.MustAccessByRole(ui.RoleGroup, "Find").Bounds; got != panel || st.ViewportHeight() != height || st.SelectedText() != "hit" {
+		t.Fatalf("unrelated first line moved Find from %v to %v, height %g to %g, query %v selection %v", panel, got, height, st.ViewportHeight(), st.FindQuery(), st.Selection())
 	}
 }

@@ -32,9 +32,12 @@ func (v *view) resetFindScope() {
 	}
 }
 
-type findDock struct{ inset, row *ui.Signal[float32] }
+type findDock struct {
+	inset, row float32
+	above      bool
+}
 
-func (v *view) installRenderers(frame ui.Element, dock findDock) {
+func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
@@ -197,11 +200,11 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 
 // Check the selection after native reveal and layout. Manual scrolling and
 // pointer activity in a field must not bring a previous match back into view.
-func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock) {
+func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
 	reset := func() {
-		if dock.inset.Peek() > 0 {
-			dock.inset.Set(0)
-			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd))
+		if dock.Peek().inset > 0 {
+			dock.Set(findDock{})
+			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd), s.Bottom(0))
 		}
 	}
 	ui.OnCleanup(func() {
@@ -228,12 +231,18 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 		view, panel := v.input.LayoutBounds(), bar.LayoutBounds()
 		panel.X -= view.X
 		panel.Y -= view.Y
-		docked := dock.inset.Peek() > 0
-		if docked {
+		space := dock.Peek()
+		docked := space.inset > 0
+		if docked && !space.above {
 			panel.Y -= float32(v.st.ViewportHeight())
 		}
 		next := placement{panel, view.H, f.Query().Peek(), f.Status().Peek()}
 		resized := panel != last.panel || view.H != last.height
+		if docked && next.query != last.query && !requested {
+			reset()
+			docked = false
+			space = findDock{}
+		}
 		if !requested && next == last || docked && !resized {
 			return
 		}
@@ -241,7 +250,6 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			return
 		}
 		last = next
-		multiple := false
 		if !docked {
 			if next.query == "" {
 				return
@@ -250,7 +258,6 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			if n == 0 {
 				return
 			}
-			multiple = n > 1
 		}
 		sel := v.st.Selection()
 		start, ok := v.st.Rect(sel.Start())
@@ -259,10 +266,7 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			reset()
 			return
 		}
-		// The next hit may be under the buttons even when this one is
-		// clear. Reserve space before navigation starts so a second click
-		// at the same point can never land in the document.
-		if !docked && !(multiple && textUnderFindPanel(v.st, panel, reserve)) {
+		if !docked {
 			if !matchUnderPanel(v.st, sel, start, panel) {
 				return
 			}
@@ -272,14 +276,21 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			}
 		}
 
-		// The native bar's parent spans the text viewport. Attaching to its
-		// bottom moves the panel together with the inset in the same layout.
+		// A step may wrap to a hit under the controls. Keep the buttons
+		// under the pointer by moving the viewport down instead. A typed
+		// query can still move the panel below the viewport as usual.
 		if !docked {
-			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
+			space.above = requested
+			if !requested {
+				bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
+			}
 		}
-		changed := dock.inset.Peek() != reserve
-		dock.row.Set(start.H)
-		dock.inset.Set(reserve)
+		if space.above {
+			bar.Style(s.Bottom(reserve))
+		}
+		changed := space.inset != reserve
+		space.inset, space.row = reserve, start.H
+		dock.Set(space)
 		if delta := start.Y + start.H - (view.H - reserve); delta > 0 && (requested || bar.FocusWithin()) {
 			if changed {
 				// The shorter viewport has new scroll limits after layout.
@@ -290,19 +301,6 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 			}
 		}
 	})
-}
-
-// Only rows at the start of the document can be impossible to scroll
-// below the panel. A wrapped line may extend past its last row's end.
-func textUnderFindPanel(st *editor.State, panel ui.Rect, reserve float32) bool {
-	text := st.Buffer.Snapshot()
-	for i := 0; i < text.LineCount() && st.LineTop(i) < float64(reserve); i++ {
-		end, ok := st.Rect(text.LineEnd(i))
-		if ok && (end.X > panel.X || float64(end.Y)+st.ScrollY() > st.LineTop(i)+1) {
-			return true
-		}
-	}
-	return false
 }
 
 // Use only the first selected row. A wrapped row may stop well short of
