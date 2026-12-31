@@ -214,9 +214,16 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock)
 		query, status string
 	}
 	var last placement
+	var lastQuery string
 	ui.AfterFrame(func() {
 		if mounted[v.st] != v || !bar.Valid() || !v.input.Valid() {
 			return
+		}
+		// A typed query moves the selection during layout, after the
+		// editor's change notification has run.
+		if q := f.Query().Peek(); q != lastQuery {
+			lastQuery = q
+			v.refreshTools()
 		}
 		requested := v.findRequested
 		v.findRequested = false

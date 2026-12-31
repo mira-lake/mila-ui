@@ -247,6 +247,7 @@ func renderStatus(v *view) {
 			ui.Spacer()
 			ui.Text(func() string {
 				v.revision()
+				v.changed.Get()
 				pos := v.st.CursorPos()
 				col := column.count(v.st.Buffer, pos)
 				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": col + 1})

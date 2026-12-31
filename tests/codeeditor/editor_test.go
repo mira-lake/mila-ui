@@ -732,3 +732,17 @@ func TestFindStatusFollowsLocale(t *testing.T) {
 		t.Fatalf("stale empty status: %v", tt.Texts())
 	}
 }
+
+func TestPositionTracksNewFindQuery(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("message\nreturn")}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}) }, testkit.WithSize(720, 480))
+	tt.SetLocale("en")
+	tt.MustClick("Find in code")
+	tt.Type("message")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("return")
+	tt.Frame()
+	if !tt.HasText("Ln 2 · Col 7") {
+		t.Fatalf("cursor %v, status %v", st.CursorPos(), tt.Texts())
+	}
+}
