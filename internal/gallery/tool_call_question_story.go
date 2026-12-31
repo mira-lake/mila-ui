@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -624,7 +625,7 @@ func renderQuestionStorySimpleGroup(locale string, d *toolCallQuestionStoryDemo,
 // count before it restarts on the new target, preserving double-clicks
 // inside the same card (including word selection in an editor).
 type questionClicks struct {
-	first ui.Element
+	first, shield ui.Element
 }
 
 func (clicks *questionClicks) bind(card ui.Element) {
@@ -636,9 +637,9 @@ func (clicks *questionClicks) bind(card ui.Element) {
 		if ev.Clicks <= 1 {
 			clicks.first = card
 		} else if clicks.first != card {
-			// Exclude only this press from hit testing.
-			card.IgnoreInput(true)
-			c.Post(func() { card.IgnoreInput(false) })
+			// Absorb this press without blurring the first card's disclosure.
+			clicks.shield.PassThrough(false)
+			c.Post(func() { clicks.shield.PassThrough(true) })
 		}
 	})
 }
@@ -792,6 +793,8 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			m4 := questionStoryQueueMaterial(locale)
 			nameWidth := d.measureNameWidth(locale)
 			var clicks questionClicks
+			clicks.shield = ui.Box().Style(paintutil.OverlayStyle).AccessHidden(true).
+				KeepFocus().PassThrough(true).OnPointer(func(ui.PointerEvent) {})
 			reset := func() { run.Set(generation + 1) }
 			frame := d.clock.toolFrame(active)
 			d.lastTick = time.Time{}

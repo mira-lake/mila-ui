@@ -287,6 +287,9 @@ func TestToolCallQuestionDoubleClick(t *testing.T) {
 				t.Fatal("first click missed")
 			}
 			tt.ClickCount(p, 2)
+			if !questionHeader(t, tt, "callQuestionStoryInTurnTopic").Focused {
+				t.Error("second click cleared focus from the answered question")
+			}
 			first, ok := tt.AccessNamed(questionLabel("callQuestionStorySkipOpt1"))
 			if d.qParkSkip.phase != questionPending || !ok || !first.Checked {
 				t.Fatalf("second click reached next question at %v, phase=%v, first checked=%v", p, d.qParkSkip.phase, first.Checked)
