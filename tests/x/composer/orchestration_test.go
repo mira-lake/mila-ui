@@ -14,15 +14,16 @@ import (
 )
 
 type orchFixture struct {
-	builds    int
-	update    func()
-	state     *composer.State
-	placement composer.OrchestrationPlacement
-	dark      bool
-	submits   []composer.SubmitEvent
-	steers    []composer.TurnBlock
-	changes   int
-	rejects   []string
+	builds      int
+	update      func()
+	state       *composer.State
+	placement   composer.OrchestrationPlacement
+	dark        bool
+	submits     []composer.SubmitEvent
+	steers      []composer.TurnBlock
+	steerReason func(composer.TurnBlock) string
+	changes     int
+	rejects     []string
 }
 
 func setupOrchestration(t testing.TB, width, height int, configure func(*orchFixture)) (*orchFixture, *testkit.Harness) {
@@ -57,8 +58,9 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 					ui.Text("Working · 12s").Style(s.FontSize(11))
 				},
 				Orchestration: composer.OrchestrationOptions{
-					Enabled:   true,
-					Placement: k.placement,
+					Enabled:             true,
+					Placement:           k.placement,
+					SteerDisabledReason: f.steerReason,
 					OnSteer: func(blk composer.TurnBlock) {
 						f.steers = append(f.steers, blk)
 					},

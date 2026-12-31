@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -138,13 +139,16 @@ func (m *UtilityRailModel) Close() {
 
 // OrchestrationModel holds host-owned queue orchestration state for Composer06.
 type OrchestrationModel struct {
-	Composer    composer.State
-	QueuePaused *ui.Signal[bool]
-	Context     *contextmeter.ContextCapacityState
-	Status      func() composer.Status
-	IsRunning   func() bool
-	TopTray     func()
-	Execution   modelpicker.Options
+	SendLabel           prop.Text
+	SendHint            prop.Text
+	SteerDisabledReason func(composer.TurnBlock) string
+	Composer            composer.State
+	QueuePaused         *ui.Signal[bool]
+	Context             *contextmeter.ContextCapacityState
+	Status              func() composer.Status
+	IsRunning           func() bool
+	TopTray             func()
+	Execution           modelpicker.Options
 }
 
 // Close releases host-owned resources held by m.

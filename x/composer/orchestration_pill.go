@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -149,7 +150,10 @@ func renderOrchBlockPill(
 			}
 			pill.OnKey(func(k ui.KeyEvent) bool {
 				if pill.Focused() && gate.Peek().CanAct() && state.canInteract != nil && state.canInteract() && !readers.PeekBool(o.ReadOnly) && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
-					checkout()
+					// A held key can repeat here after focus leaves a disabled action.
+					if !k.Repeat {
+						checkout()
+					}
 					return true
 				}
 				return false
@@ -281,12 +285,12 @@ func renderOrchBlockPill(
 					Key("actions").
 					Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
 				tray.Children(func() {
-					action := func(key string, icon *ui.SVG, labelKey string, tone theme.Tone, onClick func()) {
-						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, composerText(labelKey, nil), tone, activeHint, onClick)
+					action := func(key string, icon *ui.SVG, labelKey string, tone theme.Tone, disabledReason prop.Text, onClick func()) {
+						renderOrchMicroAction(state, pill, blk.ID, tok, key+keyPart(blk.ID), icon, composerText(labelKey, nil), tone, activeHint, disabledReason, onClick)
 					}
 					if access.checkedOut {
 						action("cancel-", icons.CornerUpLeft(),
-							"composerOrchCancelCheckout", tok.Status.Info, func() {
+							"composerOrchCancelCheckout", tok.Status.Info, nil, func() {
 								if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
@@ -301,8 +305,12 @@ func renderOrchBlockPill(
 							steerLabel = "composerOrchSteerBatch"
 							_, steerTone, _ = batchPillTone(tok, batchProg)
 						}
+						var disabledReason prop.Text
+						if reason := o.Orchestration.SteerDisabledReason; reason != nil {
+							disabledReason = func() string { return reason(snapshotTurnBlock(blk)) }
+						}
 						action("steer-", icons.Zap(),
-							steerLabel, steerTone, func() {
+							steerLabel, steerTone, disabledReason, func() {
 								if popped, ok := state.SteerBlock(blk.ID); ok {
 									if o.Orchestration.OnSteer != nil {
 										o.Orchestration.OnSteer(popped)
@@ -318,14 +326,14 @@ func renderOrchBlockPill(
 						neutralAction.SurfaceHover = tok.Surface.Pressed
 						neutralAction.Text = tok.Text.Primary
 						action("edit-", icons.Checkout(),
-							"composerOrchCheckout", neutralAction, func() {
+							"composerOrchCheckout", neutralAction, nil, func() {
 								if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
 							})
 						if isMerged {
 							action("split-", icons.Ungroup(),
-								"composerOrchSplit", neutralAction, func() {
+								"composerOrchSplit", neutralAction, nil, func() {
 									if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
 										o.Orchestration.OnChange()
 									}
@@ -334,7 +342,7 @@ func renderOrchBlockPill(
 					}
 					if !isSystem {
 						action("rm-", icons.X(),
-							"composerOrchRemove", tok.Status.Danger, func() {
+							"composerOrchRemove", tok.Status.Danger, nil, func() {
 								if _, ok := state.RemoveBlock(blk.ID); !ok {
 									return
 								}
@@ -506,6 +514,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 
 func renderOrchMicroAction(
 	state *State,
+	pill ui.Element,
 	blockID string,
 	tok theme.Tokens,
 	key string,
@@ -513,6 +522,7 @@ func renderOrchMicroAction(
 	label func() string,
 	tone theme.Tone,
 	activeHint *ui.Signal[*orchActionHint],
+	disabledReason prop.Text,
 	onClick func(),
 ) {
 	b := button.IconButton(label, icon, button.Style{
@@ -529,9 +539,43 @@ func renderOrchMicroAction(
 			activeHint.Set(&orchActionHint{})
 		}
 	}
-	b.OnHover(update).OnFocus(update)
 	hot := s.Of(s.Background(neutralFace(tok, tone.SurfaceHover)), s.TextColor(tone.Text))
 	b.Style(s.TextColor(tok.Text.Muted), s.Hover(hot), s.Focused(hot), s.Pressed(hot))
+	if disabledReason != nil {
+		reason := ui.NewMemo(disabledReason)
+		b.Description(reason.Get)
+		ui.Watch(func() bool { return reason.Get() != "" }, func(disabled, _ bool) {
+			// Move focus before disabling the button clears FocusWithin
+			// and unmounts the pill's keyboard actions.
+			if disabled && b.Focused() {
+				pill.Focus()
+			}
+			b.Disabled(disabled)
+		})
+		hint.label = func() string {
+			if why := reason.Get(); why != "" {
+				return why
+			}
+			return label()
+		}
+
+		// Disabling clears native hover styling and focus even if the
+		// pointer stays put. Keep the hint and restore the face in place.
+		over := ui.NewSignal(false).OwnedWrite()
+		b.OnHover(func(in bool) {
+			over.Set(in)
+			update(in)
+		}).OnFocus(func(focused bool) {
+			if focused || !over.Peek() {
+				update(focused)
+			}
+		})
+		edge := themerecipe.DividerFrame(&tok, tok.Border.Strong)
+		b.Style(s.When(func() bool { return over.Get() && reason.Get() == "" },
+			hot, theme.InsideStrokeStyle(edge.Width, edge.Color)))
+	} else {
+		b.OnHover(update).OnFocus(update)
+	}
 	oledControl(tok, b, false, false)
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		var qVer uint64
@@ -551,7 +595,7 @@ func renderOrchMicroAction(
 		}
 	})
 	b.OnClick(func() {
-		if !blocked() && state.canInteract != nil && state.canInteract() {
+		if !blocked() && state.canInteract != nil && state.canInteract() && prop.ReadText(disabledReason) == "" {
 			onClick()
 		}
 	})

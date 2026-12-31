@@ -790,3 +790,139 @@ func TestShortcutGuideOutsideWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestSendLabelFollowsAction(t *testing.T) {
+	for _, width := range []float32{360, 760} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			st := composer.NewState()
+			t.Cleanup(st.Close)
+			label, hint := ui.NewSignal(""), ui.NewSignal("")
+			status := ui.NewSignal(composer.StatusIdle)
+			blocked := ui.NewSignal(false)
+			st.ReplaceDraft("notes")
+			h := testkit.NewDeferred(t, func() {
+				composer.Composer(st, composer.Options{
+					Status:             status.Get,
+					SendLabel:          label.Get,
+					SendHint:           hint.Get,
+					SubmitDisabled:     blocked.Get,
+					SubmitShortcut:     composer.SubmitEnter,
+					SendModeVisibility: composer.SendModeHidden,
+					Orchestration:      composer.OrchestrationOptions{Enabled: true},
+					OnSubmit:           func(composer.SubmitEvent) {},
+					OnStop:             func() {},
+				})
+			}, width, 480, testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			start := h.MustAccessByRole(ui.RoleButton, "Send").Bounds
+			check := func(name, hint string) {
+				t.Helper()
+				h.Frame()
+				b := h.MustAccessByRole(ui.RoleButton, name)
+				if b.Description != name+" (Enter)" || b.Bounds != start {
+					t.Errorf("send %q: got %q at %v, expected shortcut and bounds %v", name, b.Description, b.Bounds, start)
+				}
+				for _, text := range []string{"Queue", "排队", "Decline"} {
+					if slices.Contains(h.Texts(), text) != (text == hint && width == 760) {
+						t.Fatalf("queue hint %q, want %q at width %g: %v", text, hint, width, h.Texts())
+					}
+				}
+			}
+			check("Send", "")
+			label.Set("Send the current draft to the review team")
+			st.ClearDraft()
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleButton, label.Peek()); !ok {
+				t.Error("empty draft lost its send label")
+			}
+			st.ReplaceDraft("notes")
+			check(label.Peek(), "")
+			status.Set(composer.StatusStreaming)
+			check(label.Peek(), "")
+			label.Set("")
+			check("Queue message", "Queue")
+			h.SetLocale("zh-Hans")
+			check("排队发送", "排队")
+			label.Set("发送到当前会话")
+			check(label.Peek(), "")
+			h.SetLocale("en")
+			blocked.Set(true)
+			h.Frame()
+			if b, ok := h.AccessByRole(ui.RoleButton, label.Peek()); !ok || !b.Disabled {
+				t.Error("blocked follow-up lost its send label or became enabled")
+			}
+			blocked.Set(false)
+			hint.Set("Decline")
+			check(label.Peek(), "Decline")
+			label.Set("")
+			check("Queue message", "Decline")
+			label.Set("Send to review")
+			status.Set(composer.StatusSubmitting)
+			h.Frame()
+			h.MustAccessByRole(ui.RoleButton, "Sending")
+			if h.HasText("Decline") {
+				t.Fatal("send hint visible while submitting")
+			}
+			status.Set(composer.StatusStreaming)
+			st.ClearDraft()
+			h.Frame()
+			h.MustAccessByRole(ui.RoleButton, "Stop")
+			if h.HasText("Decline") {
+				t.Fatal("send hint visible during Stop")
+			}
+			if !st.CheckoutBlock(st.EnqueueBlock("edit", nil, nil).ID) {
+				t.Fatal("checkout failed")
+			}
+			h.Frame()
+			h.MustAccessByRole(ui.RoleButton, "Enter · Save")
+			if _, ok := h.AccessByRole(ui.RoleButton, label.Peek()); ok || h.HasText("Decline") {
+				t.Fatal("send label or hint leaked into checkout")
+			}
+		})
+	}
+}
+
+func TestSendHintWithoutQueue(t *testing.T) {
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	hint := ui.NewSignal("Go")
+	blocked := ui.NewSignal(false)
+	h := testkit.NewDeferred(t, func() {
+		composer.Composer(st, composer.Options{
+			SendHint:         hint.Get,
+			SubmitDisabled:   blocked.Get,
+			AllowEmptySubmit: prop.True,
+			OnSubmit:         func(composer.SubmitEvent) {},
+		})
+	}, 480, 320)
+	h.SetLocale("en")
+	h.Frame()
+	button := h.MustFind("Send")
+	if h.HasText("Go") {
+		t.Fatal("empty draft showed a hint")
+	}
+	st.ReplaceDraft("notes")
+	h.Frame()
+	short := h.MustFind("Go")
+	hint.Set("Decline")
+	h.Frame()
+	long := h.MustFind("Decline")
+	if long.X >= short.X || long.X+long.W != short.X+short.W || long.X+long.W > button.X || h.MustFind("Send") != button {
+		t.Fatalf("hint should expand left: %v -> %v beside %v", short, long, button)
+	}
+	if _, ok := h.AccessNamed("Decline"); ok {
+		t.Fatal("screen reader would repeat the visual hint")
+	}
+	blocked.Set(true)
+	h.Frame()
+	if h.HasText("Decline") {
+		t.Fatal("blocked send showed a hint")
+	}
+	blocked.Set(false)
+	hint.Set("A very long hint that needs to be truncated before it can crowd out the composer controls or shift the send button")
+	h.Frame()
+	if box := h.MustFind(hint.Peek()); box.X < 0 || box.X+box.W > button.X || h.MustFind("Send") != button {
+		t.Fatalf("oversized hint %v moved or obscured the send button at %v", box, button)
+	}
+}

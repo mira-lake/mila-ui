@@ -21,6 +21,8 @@ type composerOrchestrationDemo struct {
 	Context               *contextmeter.ContextCapacityState
 	PlacementKey          *ui.Signal[string] // "above" (default above TopTray) or "card" (inside top edge)
 	QueuePaused           *ui.Signal[bool]
+	AllowSteer            *ui.Signal[bool]
+	CustomSendLabel       *ui.Signal[bool]
 	suppressQueueFeedback bool
 	BatchBlockID          string
 	BatchStage            int // 0=silent 5/8, 1=attention 7/8 (1 failed), 2=ready 8/8
@@ -60,10 +62,14 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	if d.PlacementKey == nil {
 		d.PlacementKey = ui.NewSignal("above")
 		d.QueuePaused = ui.NewSignal(false)
+		d.AllowSteer = ui.NewSignal(true)
+		d.CustomSendLabel = ui.NewSignal(false)
 		d.seedQueue()
 	} else {
 		d.PlacementKey.Set("above")
 		d.QueuePaused.Set(false)
+		d.AllowSteer.Set(true)
+		d.CustomSendLabel.Set(false)
 		d.resetQueueDefaults()
 	}
 	d.BatchStage = 0
@@ -247,6 +253,14 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 				hideBatchCards: !d.ShowBatchCards.Get(),
 			}
 		}, func(cfg orchCfg) {
+			sendText := func(key string) func() string {
+				return func() string {
+					if d.CustomSendLabel.Get() {
+						return composerOrchCopy(c.Locale(), key)
+					}
+					return ""
+				}
+			}
 			composer.Composer(&d.Composer, composer.Options{
 				Status: func() composer.Status {
 					phase.Get()
@@ -255,6 +269,8 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					}
 					return composer.StatusIdle
 				},
+				SendLabel:          sendText("SendToChat"),
+				SendHint:           sendText("SendHint"),
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
 				Placeholder:        liveText(composerOrchCopy, "Placeholder"),
@@ -285,6 +301,12 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 							d.LastAction = "resume-queue"
 							d.LastDetail = composerOrchCopy(locale, "FeedbackQueueResumed")
 						}
+					},
+					SteerDisabledReason: func(composer.TurnBlock) string {
+						if !d.AllowSteer.Get() {
+							return composerOrchCopy(c.Locale(), "SteerDisabled")
+						}
+						return ""
 					},
 					OnSteer: func(blk composer.TurnBlock) {
 						defer d.changed.Notify()
@@ -415,6 +437,13 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				Label: liveText(composerOrchCopy, "PlacementLabel"),
 				Size:  button.Small,
 			}).Key("placement-seg")
+			button.ToggleButton(d.AllowSteer, liveText(composerOrchCopy, "AllowSteer"), button.Options{
+				Icon:  icons.Zap,
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Key("allow-steer")
+			button.ToggleButton(d.CustomSendLabel, liveText(composerOrchCopy, "CustomSendLabel"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Key("custom-send-label")
 
 			ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				composerAction(button.Button(liveText(composerOrchCopy, "BtnDispatch"), button.Options{

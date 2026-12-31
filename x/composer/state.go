@@ -802,6 +802,14 @@ type Options struct {
 	HasAttachments prop.Bool
 	// SubmitShortcut selects whether Enter or Ctrl/Cmd+Enter submits the draft.
 	SubmitShortcut SubmitShortcut
+	// SendLabel overrides the send button name and tooltip, including when
+	// the draft is empty or sending is disabled. Nil or empty uses the
+	// localized action name. Stop, progress, preparation and Save are unchanged.
+	SendLabel prop.Text
+	// SendHint shows a short visual caption beside Send for a nonempty,
+	// submittable draft on wider layouts. Nil or empty keeps the default
+	// queue caption unless SendLabel supplies a custom name.
+	SendHint prop.Text
 	// AllowEmptySubmit allows the configured submit shortcut and send button to
 	// invoke OnSubmit even when the draft has no text or attachments. A nil
 	// or false value preserves the default behavior of blocking empty submits.

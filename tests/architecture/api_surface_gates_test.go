@@ -213,6 +213,7 @@ var allowedHookFieldNames = map[string]bool{
 	"Read":                  true,
 	"ScopesOverlap":         true,
 	"SessionTailActive":     true,
+	"SteerDisabledReason":   true,
 	"ValidateCommitMessage": true,
 }
 

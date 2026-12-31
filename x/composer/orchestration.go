@@ -203,6 +203,11 @@ type OrchestrationOptions struct {
 	// directly from a queued block's inline action button. SteerBlock has already
 	// removed the supplied block from the queue.
 	OnSteer func(TurnBlock)
+	// SteerDisabledReason returns a reason to disable the inline OnSteer action
+	// for a block. The action hint and accessible description show the reason.
+	// The callback may read signals but must not modify state. A nil
+	// callback or empty reason leaves the action enabled.
+	SteerDisabledReason func(TurnBlock) string
 	// OnChange is called after user-driven queue mutations (reorder, merge,
 	// split, remove, checkout commit/cancel, or clear).
 	OnChange func()

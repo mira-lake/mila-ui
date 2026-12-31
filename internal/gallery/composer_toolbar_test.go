@@ -304,6 +304,28 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	if !ok || !hasUsage || controls.Y >= usage.Y {
 		t.Fatal("Composer-06 controls must appear before the Go code footer")
 	}
+	for _, label := range []string{"Send to this chat", "Queue message"} {
+		if err := tt.Click("Custom send label"); err != nil {
+			t.Fatal(err)
+		}
+		if b, ok := tt.AccessByRole(ui.RoleButton, label); !ok || b.Description != label+" (Enter)" {
+			t.Fatalf("send label after toggle = %q, want %q with shortcut", b.Description, label)
+		}
+		if tt.HasExactText("Send") != (label == "Send to this chat") {
+			t.Fatalf("send caption did not follow toggle for %q", label)
+		}
+	}
+	pill := originalSizeBounds(t, tt, composerOrchCopy("en", "SeedTurn1"))
+	for _, disabled := range []bool{true, false} {
+		if err := tt.Click("Allow immediate send"); err != nil {
+			t.Fatal(err)
+		}
+		tt.MoveTo(pill.Center())
+		b, ok := tt.AccessByRole(ui.RoleButton, "Send immediately")
+		if !ok || b.Disabled != disabled || disabled && b.Description != "Immediate send is turned off" {
+			t.Fatalf("immediate send after toggle = %+v, want disabled=%v", b, disabled)
+		}
+	}
 	clickOriginalSize(t, tt, "Details")
 	if !tt.HasText("Token breakdown") {
 		t.Fatal("Composer-06 should use the same full WorkingBar details as Composer-05")

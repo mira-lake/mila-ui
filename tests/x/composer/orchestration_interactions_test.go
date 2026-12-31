@@ -1087,3 +1087,231 @@ func TestOrchestrationRevealTargetsSubmittedBlockAcrossSameFrameAppendsAndUserFi
 		}
 	})
 }
+
+func TestQueueSteerDisabledReason(t *testing.T) {
+	for _, tc := range []struct {
+		pill, action string
+		width        int
+	}{
+		{"#1 first", "Send immediately", 420},
+		{"/compact · Hard barrier", "Compact now", 760},
+		{"Review · 1/1", "Dispatch batch now", 760},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			reason := ui.NewSignal("Waiting for approval")
+			var target composer.TurnBlock
+			f, tt := setupOrchestration(t, tc.width, 480, func(f *orchFixture) {
+				switch tc.action {
+				case "Compact now":
+					target = f.state.EnqueueBarrier("/compact")
+				case "Dispatch batch now":
+					target = f.state.EnqueueBatch("Review", composer.BatchProgress{Completed: 1, Total: 1, Status: composer.BatchReady})
+				default:
+					target = f.state.EnqueueBlock("first", nil, nil)
+					f.state.MergeBlocks(f.state.EnqueueBlock("second", nil, nil).ID, target.ID)
+				}
+				f.steerReason = func(b composer.TurnBlock) string {
+					if b.ID != target.ID || b.Kind != target.Kind {
+						t.Fatalf("unexpected block %+v", b)
+					}
+					return reason.Get()
+				}
+			})
+			t.Cleanup(f.state.Close)
+			tt.MoveTo(queuePillBounds(t, tt, tc.pill).Center())
+			tt.Advance(200 * time.Millisecond)
+			button := tt.MustAccessByRole(ui.RoleButton, tc.action)
+			at := button.Bounds.Center()
+			tt.MoveTo(at)
+			check := func(want string) {
+				t.Helper()
+				tt.Frame()
+				b := tt.MustAccessByRole(ui.RoleButton, tc.action)
+				if b.ID != button.ID || b.Disabled != (want != "") || b.Description != want {
+					t.Fatalf("button = %+v, want same button with reason %q", b, want)
+				}
+				if want == "" {
+					want = tc.action
+				}
+				if tip := tt.MustAccessByRole(ui.RoleTooltip, ""); !strings.HasSuffix(tip.Name, want) || !tt.HasText(want) {
+					t.Fatalf("action hint = %q, want %q", tip.Name, want)
+				}
+			}
+			check(reason.Peek())
+			tt.ClickAt(at)
+			if len(f.steers) != 0 || f.changes != 0 || len(f.state.OrchestrationBlocks()) != 1 {
+				t.Fatal("disabled action removed or dispatched the block")
+			}
+			reason.Set("Waiting for a connection")
+			check(reason.Peek())
+			reason.Set("")
+			check("")
+			x, y := int(button.Bounds.X+2), int(at.Y)
+			enabled := tt.Image().RGBAAt(x, y)
+			tt.MoveTo(ui.Point{X: button.Bounds.X - 2, Y: at.Y})
+			tt.MoveTo(at)
+			if hovered := tt.Image().RGBAAt(x, y); enabled != hovered {
+				t.Errorf("re-enabled hover face = %v, after pointer re-entry = %v", enabled, hovered)
+			}
+			tt.ClickAt(at)
+			if len(f.steers) != 1 || f.steers[0].ID != target.ID || len(f.state.OrchestrationBlocks()) != 0 {
+				t.Fatal("re-enabled action did not dispatch its block")
+			}
+		})
+	}
+}
+
+func TestQueueSteerDisabledDuringPress(t *testing.T) {
+	for _, input := range []string{"pointer", "space"} {
+		t.Run(input, func(t *testing.T) {
+			reason := ui.NewSignal("")
+			f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+				f.state.EnqueueBlock("first", nil, nil)
+				f.steerReason = func(composer.TurnBlock) string { return reason.Get() }
+			})
+			t.Cleanup(f.state.Close)
+			tt.MoveTo(queuePillBounds(t, tt, "#1 first").Center())
+			const action = "Send immediately"
+			at := tt.MustAccessByRole(ui.RoleButton, action).Bounds.Center()
+			tt.MoveTo(at)
+			if input == "pointer" {
+				tt.Press(at, 0)
+			} else {
+				tt.MustFocus("#1 first")
+				tt.Key(0, ui.KeyTab)
+				if !tt.MustAccessByRole(ui.RoleButton, action).Focused {
+					t.Fatal("Tab did not reach steer")
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			}
+			reason.Set("Busy")
+			if input == "pointer" {
+				tt.Release(at)
+			} else {
+				tt.KeyRelease(0, ui.KeySpace)
+			}
+			if len(f.steers) != 0 || f.changes != 0 || len(f.state.OrchestrationBlocks()) != 1 {
+				t.Fatal("late disable did not cancel activation")
+			}
+			tt.Advance(200 * time.Millisecond)
+			if !tt.HasText("Busy") {
+				t.Fatal("losing keyboard focus cleared the hovered reason")
+			}
+			tt.MustClick("Withdraw to edit")
+			if !f.state.HasActiveCheckout() {
+				t.Fatal("disabled steer blocked checkout")
+			}
+		})
+	}
+}
+
+func TestQueueSteerKeyboardFocusOnDisable(t *testing.T) {
+	const pill, action = "#1 first", "Send immediately"
+	reason := ui.NewSignal("")
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("first", nil, nil)
+		f.steerReason = func(composer.TurnBlock) string { return reason.Get() }
+	})
+	t.Cleanup(f.state.Close)
+	tt.MustFocus(pill)
+	tt.Key(0, ui.KeyTab)
+	if !tt.MustAccessByRole(ui.RoleButton, action).Focused {
+		t.Fatal("Tab did not reach steer")
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	reason.Set("Busy")
+	tt.Frame()
+	tt.KeyRepeat(0, ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
+	if !tt.Focused(pill) || f.state.HasActiveCheckout() || len(f.steers) != 0 || f.changes != 0 {
+		t.Fatal("disabling steer during Space must leave the unchanged pill focused")
+	}
+	if !tt.MustAccessByRole(ui.RoleButton, action).Disabled {
+		t.Fatal("steer should remain visible and disabled")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.MustAccessByRole(ui.RoleButton, "Withdraw to edit").Focused {
+		t.Fatal("Tab did not skip disabled steer")
+	}
+}
+
+func TestQueueSteerRechecksAtActivation(t *testing.T) {
+	for _, input := range []string{"pointer", "enter"} {
+		t.Run(input, func(t *testing.T) {
+			// A host policy can change without invalidating the rendered button.
+			reason := ""
+			f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+				f.state.EnqueueBlock("first", nil, nil)
+				f.steerReason = func(composer.TurnBlock) string { return reason }
+			})
+			t.Cleanup(f.state.Close)
+			tt.MustFocus("#1 first")
+			tt.Key(0, ui.KeyTab)
+			b := tt.MustAccessByRole(ui.RoleButton, "Send immediately")
+			if !b.Focused || b.Disabled {
+				t.Fatal("expected a focused, available action")
+			}
+			if input == "pointer" {
+				tt.Press(b.Bounds.Center(), 0)
+				reason = "Busy"
+				tt.Release(b.Bounds.Center())
+			} else {
+				reason = "Busy"
+				tt.Key(0, ui.KeyEnter)
+			}
+			if len(f.steers) != 0 || f.changes != 0 || f.state.OrchestrationTurnCount() != 1 {
+				t.Fatal("activation ignored current host policy")
+			}
+		})
+	}
+}
+
+func TestQueueSteerBatchRefreshAndBlackHover(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	progress := composer.BatchProgress{Completed: 1, Total: 1, Status: composer.BatchReady}
+	batch := state.EnqueueBatch("Review", progress)
+	reason := ui.NewSignal("")
+	calls := 0
+	tt := testkit.New(t, func() {
+		composer.Composer(state, composer.Options{Orchestration: composer.OrchestrationOptions{
+			Enabled: true,
+			OnSteer: func(composer.TurnBlock) { t.Fatal("unexpected dispatch") },
+			SteerDisabledReason: func(b composer.TurnBlock) string {
+				calls++
+				return b.Batch.Summary + reason.Get()
+			},
+		}})
+	}, testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	if calls != 0 {
+		t.Fatalf("resting queue queried the steer policy %d times", calls)
+	}
+	const action = "Dispatch batch now"
+	tt.MoveTo(queuePillBounds(t, tt, "Review · 1/1").Center())
+	b := tt.MustAccessByRole(ui.RoleButton, action)
+	at := b.Bounds.Center()
+	tt.MoveTo(at)
+	checkStroke := func(want bool) {
+		t.Helper()
+		tt.Frame()
+		edge := tt.Tokens().Peek().Border.Strong
+		if tt.AreaHasColor(b.Bounds, edge, 2) != want {
+			t.Fatalf("hover stroke at %v, want visible=%v, edge=%v", b.Bounds, want, edge)
+		}
+	}
+	checkStroke(true)
+	reason.Set("Busy")
+	checkStroke(false)
+	reason.Set("")
+	checkStroke(true)
+	progress.Summary = "Awaiting confirmation"
+	if _, ok := state.UpdateBatch(batch.ID, progress); !ok {
+		t.Fatal("failed to update the hovered batch")
+	}
+	tt.Frame()
+	if got := tt.MustAccessByRole(ui.RoleButton, action); !got.Disabled || got.Description != progress.Summary {
+		t.Fatalf("steer policy missed updated batch, description = %q", got.Description)
+	}
+}

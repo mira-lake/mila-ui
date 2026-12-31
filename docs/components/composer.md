@@ -242,6 +242,21 @@ preferences on each mount.
 Outside checkout, `Composer` uses [`sendbutton.Button`](send-button.md)
 for the primary action. During checkout, Save commits the edited turn.
 
+Bind `Options.SendLabel` (`prop.Text`) to name the send button, including
+streaming follow-ups. The name stays in place with an empty draft or when
+sending is disabled. The tooltip appends the current shortcut. Nil or empty
+restores the localized action name.
+
+Use `Options.SendHint` (`prop.Text`) for a short visual caption beside the
+button. It works independently of `SendLabel` and the queue. It appears
+only for a nonempty draft that can be sent on a wide layout. Longer text
+extends to the left and truncates when space runs out. Screen readers use
+the button name. With no hint or an empty hint, the usual Queue caption
+appears only when the button uses its default name.
+
+Neither option changes delivery mode. Stop, submission progress, attachment
+preparation and Save keep their own labels and show no send caption.
+
 Bind `SubmitDisabled` to a permission or queue check when users may still
 edit text or stop a running turn. It suppresses both the send button and
 the submit shortcut. Bind `StopDisabled` to temporarily block the Stop button
@@ -710,8 +725,18 @@ func (m *Model) View() {
 
 ## Input orchestration, master pause toggle, and batch progress cards
 
-The Steer action calls `SteerBlock` before `OnSteer(popped)`. Dispatch the supplied
-block directly inside the callback. With orchestration enabled and no checkout
+Set `OrchestrationOptions.OnSteer` to show the lightning button on eligible
+queue blocks. It calls `SteerBlock` before `OnSteer(popped)`. Dispatch the
+supplied block directly inside the callback.
+
+Use `SteerDisabledReason func(TurnBlock) string` to keep the button visible
+while immediate dispatch is unavailable. Return a short reason for the action
+hint and screen reader description. Read signals with `Get()` to update the
+button during hover. A nil callback or an empty string leaves the action
+enabled. If the action becomes unavailable before release, the block stays in
+the queue and `OnSteer` is skipped. This rule applies only to the inline button.
+
+With orchestration enabled and no checkout
 active, the opposite-mode shortcut submits once with Steer when Queue is
 selected, or Queue when Steer or Interrupt is selected. Use Ctrl/Cmd+Enter
 with `SubmitEnter` or Alt+Enter with `SubmitModEnter`.

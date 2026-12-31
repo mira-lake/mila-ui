@@ -137,13 +137,20 @@ func toolbar(b *composerBinding) {
 	row := ui.Row().Key("toolbar")
 	compact := b.narrow
 	leadingSize, trailingSize := s.MinWidth(0), s.NoShrink(true)
-	var queueWidth *ui.Memo[float32]
-	if o.Orchestration.Enabled && o.SendModeVisibility == SendModeHidden && o.OnSubmit != nil {
-		queueWidth = ui.NewMemo(func() float32 {
+	queueCaption := o.Orchestration.Enabled && o.SendModeVisibility == SendModeHidden
+	face := b.sendFace(queueCaption)
+	var hintWidth *ui.Memo[float32]
+	if (queueCaption || o.SendHint != nil) && o.OnSubmit != nil {
+		hintWidth = ui.NewMemo(func() float32 {
 			if b.narrow.Get() {
 				return 0
 			}
-			return b.ctx.ShapeText(sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue), queueHintStyle(b.gate.Tokens.Get()), 0).Width
+			text := face.Get().sendHint
+			if text == "" && queueCaption {
+				// Preserve the default slot when the draft clears or Save replaces Send.
+				text = sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue)
+			}
+			return b.ctx.ShapeText(text, sendHintStyle(b.gate.Tokens.Get()), 0).Width
 		})
 		// Use compact controls when the hint leaves a narrow toolbar.
 		// Let longer model names ellipsize before they displace pinned actions.
@@ -151,7 +158,7 @@ func toolbar(b *composerBinding) {
 			if b.narrow.Get() {
 				return true
 			}
-			available := row.Size().Get().Width - gap() - queueWidth.Get()
+			available := row.Size().Get().Width - gap() - hintWidth.Get()
 			return available <= composerNarrowThreshold
 		})
 		leadingSize = s.MinWidth(s.MaxContent)
@@ -216,7 +223,7 @@ func toolbar(b *composerBinding) {
 					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale, k.actions.items)
 				}
 			})
-			if queueWidth != nil {
+			if hintWidth != nil {
 				// Keep room for the fold button and a scrollable chip even when
 				// a submission clears the last attachment.
 				ui.Row().Style(s.Width(2*toolbarControlHeight), s.MinWidth(0), s.Grow(1), s.Align(s.Center)).Children(func() { b.dock() })
@@ -247,9 +254,8 @@ func toolbar(b *composerBinding) {
 			if o.Voice.Enabled {
 				renderVoiceButton(b)
 			}
-			face := b.sendFace()
-			if queueWidth != nil {
-				b.queueHint(queueWidth, face)
+			if hintWidth != nil {
+				b.sendHint(hintWidth, face)
 			}
 			ui.Show(func() bool { return view().checkout }, func() {
 				label := ui.NewMemo(func() string {
@@ -511,7 +517,7 @@ type sendFace struct {
 	status                  sendbutton.Status
 	empty, disabled, queued bool
 	mode                    SendMode
-	sendLabel               string
+	sendLabel, sendHint     string
 }
 
 func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
@@ -569,11 +575,11 @@ func (b *composerBinding) captureSend() func() bool {
 	}
 }
 
-func queueHintStyle(tok *theme.Tokens) s.Attr {
+func sendHintStyle(tok *theme.Tokens) s.Attr {
 	return s.Of(tok.Typography.Attr(theme.TextCaption), s.LetterSpacing(0))
 }
 
-func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
+func (b *composerBinding) sendFace(queueCaption bool) ui.Reader[*sendFace] {
 	c := ui.Current()
 	return readers.MemoFunc(func() *sendFace {
 		f := b.frame.Get()
@@ -594,28 +600,36 @@ func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 			out.empty = f.empty && !o.allowEmptySubmit || o.OnSubmit == nil
 			if f.preparing {
 				out.sendLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerAttachmentPreparing", nil)
-			} else if o.status == StatusStreaming && !f.empty {
+				break
+			}
+			out.sendLabel = prop.ReadText(o.SendLabel)
+			if f.empty {
+				break
+			}
+			canSend := !out.disabled && o.OnSubmit != nil
+			out.queued = canSend && o.status == StatusStreaming
+			if canSend && !f.narrow {
+				out.sendHint = prop.ReadText(o.SendHint)
+				if out.sendHint == "" && out.sendLabel == "" && queueCaption && out.queued && mode == SendModeQueue {
+					out.sendHint = sendModeLabelFor(i18n.ResolveLocaleIn(c), mode)
+				}
+			}
+			if out.sendLabel == "" && o.status == StatusStreaming {
 				out.sendLabel = sendActionLabel(i18n.ResolveLocaleIn(c), mode)
-				out.queued = !out.disabled && o.OnSubmit != nil
 			}
 		}
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
 }
 
-// The slot stays in place even when Save replaces Send during checkout.
-// The action button owns the spoken label.
-func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sendFace]) {
+// The button owns the spoken label. Let the caption shrink before Send moves.
+func (b *composerBinding) sendHint(width *ui.Memo[float32], face ui.Reader[*sendFace]) {
 	ui.Show(func() bool { return !b.narrow.Get() }, func() {
-		ui.Text(func() string {
-			if v := face.Get(); v.queued && v.mode == SendModeQueue {
-				return sendModeLabel(SendModeQueue)
-			}
-			return ""
-		}).AccessHidden(true).IgnoreInput(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-			tok := b.gate.Tokens.Get()
-			return s.Of(queueHintStyle(tok), s.NoShrink(true), s.Width(width.Get()), s.TextColor(tok.Text.Muted))
-		}))
+		ui.Text(func() string { return face.Get().sendHint }).AccessHidden(true).IgnoreInput(true).
+			Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1), s.TextAlign(s.End), s.Dynamic(func() s.Attr {
+				tok := b.gate.Tokens.Get()
+				return s.Of(sendHintStyle(tok), s.Width(width.Get()), s.TextColor(tok.Text.Muted))
+			}))
 	})
 }
 
@@ -726,10 +740,6 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 			}, func(a, b sendTipSnap) bool { return a == b })
 		})
 	}).Style(s.NoShrink(true))
-}
-
-func sendModeLabel(mode SendMode) string {
-	return sendModeLabelFor(i18n.ResolveLocale(), mode)
 }
 
 func sendModeLabelFor(locale string, mode SendMode) string {

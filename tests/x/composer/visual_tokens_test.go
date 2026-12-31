@@ -484,6 +484,9 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
+					SendLabel: func() string { return "Deliver" },
+					SendHint:  func() string { return "Go" },
+					OnSubmit:  func(composer.SubmitEvent) {},
 					Attachments: composer.AttachmentOptions{
 						Enabled: prop.True,
 						Files:   files,
@@ -501,6 +504,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		state.Refresh()
 		tt.Frame()
 
+		tt.MustAccessByRole(ui.RoleButton, "Preparing attachments…")
+		if tt.HasText("Go") {
+			t.Fatal("send hint visible while preparing attachments")
+		}
 		chip, ok := tt.AccessByRole(ui.RoleStatus, "Preparing attachments…")
 		if !ok {
 			t.Fatal("missing preparing attachments chip while preparation is blocked")

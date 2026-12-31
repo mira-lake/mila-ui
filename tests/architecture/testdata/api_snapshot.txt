@@ -7999,6 +7999,8 @@ pkg x/composer
     field Status func() Status
     field HasAttachments prop.Bool
     field SubmitShortcut SubmitShortcut
+    field SendLabel prop.Text
+    field SendHint prop.Text
     field AllowEmptySubmit prop.Bool
     field SubmitDisabled prop.Bool
     field StopDisabled prop.Bool
@@ -8046,6 +8048,7 @@ pkg x/composer
     field HideBatchCards bool
     field OnPausedChange func(paused bool)
     field OnSteer func(TurnBlock)
+    field SteerDisabledReason func(TurnBlock) string
     field OnChange func()
     field OnReject func(reason string)
   type OrchestrationPlacement uint8
