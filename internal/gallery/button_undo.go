@@ -201,6 +201,9 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 					message := "undoReady"
 					switch d.Undo.Phase() {
 					case undobutton.Pending:
+						if d.Disabled.Get() {
+							return ""
+						}
 						message = "undoWaiting"
 					case undobutton.Committing:
 						message = "undoWorking"

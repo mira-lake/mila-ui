@@ -4,34 +4,6 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
-	case "Skeleton-06":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
-		for row := range 4 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
-				for col, weight := range []float32{3, 2, 1} {
-					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
-						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
-					})
-				}
-			})
-			if row == 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
-			}
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-07":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
-	})
-})`, "examples/skeleton/skeleton.go", true
 	case "Skeleton-08":
 		return `// Initialize model.Loaded with ui.NewSignal(false) on the owning model.
 look := skeleton.Style{Animation: skeleton.Pulse}

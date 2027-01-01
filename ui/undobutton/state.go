@@ -114,6 +114,17 @@ func (st *State) stopTimer() {
 	st.timer = weak.Pointer[undoTimerHandle]{}
 }
 
+func (st *State) after(c *ui.Context, d time.Duration, fn func()) {
+	h := &undoTimerHandle{}
+	h.schedule(c, d, func() {
+		if st.timer.Value() == h {
+			st.timer = weak.Pointer[undoTimerHandle]{}
+		}
+		fn()
+	})
+	st.timer = weak.Make(h)
+}
+
 func (st *State) startCountdown(c *ui.Context, dur, fbDur time.Duration, onCommit func(uint64)) {
 	st.stopTimer()
 	st.settled = false
@@ -123,32 +134,10 @@ func (st *State) startCountdown(c *ui.Context, dur, fbDur time.Duration, onCommi
 	st.duration = dur
 	st.feedbackDur = fbDur
 	st.ctx = weak.Make(c)
-	st.scheduleDeadline(onCommit)
-	st.publish()
-}
-
-func (st *State) scheduleDeadline(onCommit func(uint64)) {
-	if st.phase != Pending {
-		return
-	}
-	c := st.ctx.Value()
-	if c == nil {
-		return
-	}
 	ticket := st.ticket
-	remaining := st.duration - c.Now().Sub(st.start)
-	if remaining <= 0 {
-		st.commit(ticket, onCommit)
-		return
-	}
-	h := &undoTimerHandle{}
-	h.schedule(c, remaining, func() {
-		if st.timer.Value() == h {
-			st.timer = weak.Pointer[undoTimerHandle]{}
-		}
-		st.commit(ticket, onCommit)
-	})
-	st.timer = weak.Make(h)
+	// Even a very short window must publish Pending before the host commits.
+	st.after(c, dur, func() { st.commit(ticket, onCommit) })
+	st.publish()
 }
 
 func (st *State) commit(ticket uint64, onCommit func(uint64)) {
@@ -166,30 +155,18 @@ func (st *State) commit(ticket uint64, onCommit func(uint64)) {
 }
 
 func (st *State) scheduleFeedback() {
-	if st.phase != Succeeded || st.settled {
-		return
-	}
-	if st.feedbackDur <= 0 {
-		st.settled = true
-		return
-	}
 	c := st.ctx.Value()
 	if c == nil {
 		return
 	}
 	ticket := st.ticket
-	h := &undoTimerHandle{}
-	h.schedule(c, st.feedbackDur, func() {
-		if st.timer.Value() == h {
-			st.timer = weak.Pointer[undoTimerHandle]{}
-		}
+	st.after(c, st.feedbackDur, func() {
 		if st.phase != Succeeded || st.settled || st.ticket != ticket {
 			return
 		}
 		st.settled = true
 		st.publish()
 	})
-	st.timer = weak.Make(h)
 }
 
 // Phase returns the current phase reactively. A nil state is idle.

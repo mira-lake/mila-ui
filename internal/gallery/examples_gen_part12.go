@@ -438,11 +438,10 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
 // and selectedID (*ui.Signal[string]) on the owning window, and call
 // model.WatchArchives() once at the window root so settled archives still
 // prune rows while this view is unmounted.
-// Call model.Invalidate() after same-source edits (read receipts, adding or
-// removing sessions). Call model.ReplaceSource(nextNodes) when switching to
-// a new source, and model.Close() on permanent window close.
-sample := model.Nodes == nil
-if sample {
+// Use a fresh ID for a replacement session. Publish edits with
+// model.Invalidate(), change sources with model.ReplaceSource(nextNodes),
+// and call model.Close() on permanent window close.
+if model.Nodes == nil {
 	model.Nodes = []sidebar.SidebarNode{
 		{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
 			{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
@@ -468,72 +467,41 @@ if sample {
 		"conversation-performance": {Tone: session.Running, Unread: false},
 	}
 }
-if sample {
-	model.Labels = make(map[string]string)
-	for _, project := range model.Nodes {
-		model.Labels[project.ID] = project.Label
-		for _, child := range project.Children {
-			model.Labels[child.ID] = child.Label
-		}
-	}
+if model.Archives == nil {
+	model.Invalidate()
 }
-
 if model.RowMenus == nil {
 	model.RowMenus = make(map[string]*menu.ActionMenuState)
-}
-if model.Archives == nil {
-	model.Archives = make(map[string]*undobutton.State)
-}
-if model.Archived == nil {
-	model.Archived = make(map[string]bool)
 }
 if model.ShowAll == nil {
 	model.ShowAll = make(map[string]bool)
 }
-if model.Changed == nil {
-	model.Changed = ui.NewSignal(false)
-}
-if model.Pending == nil {
-	model.Pending = make(map[string]uint64)
-}
 if model.Scroll == nil {
 	model.Scroll = ui.NewScrollState()
 }
-changed := model.Changed
-model.WatchArchives()
+changed := &model.Changed
 c := ui.Current()
-pending := model.Pending
-// Deliver the receipt on the UI thread. Only the latest request for the
-// current source may apply; switching sources via ReplaceSource invalidates
-// pending countdowns, in-flight receipts, and removal markers together.
-submitArchive := func(id string, ticket uint64, state *undobutton.State) {
-	epoch := model.SourceEpoch
-	if model.Archives[id] != state || !model.ContainsSession(id) {
-		state.Reset()
-		return
-	}
-	label := model.NodeLabel(id)
-	pending[id] = ticket
+// Deliver receipts on the UI thread. Completion and selection can both
+// notify host code that switches the source or retires the window.
+submitArchive := func(id string, ticket uint64) {
+	op := model.Archives[id]
 	requestArchive(id, ticket, func(err error) {
-		if pending[id] != ticket || model.SourceEpoch != epoch {
-			return
-		}
-		delete(pending, id)
-		if model.Archives[id] == state && !state.Complete(ticket, err) {
+		if model.Archives[id] != op || !op.Complete(ticket, err) {
 			return
 		}
 		if err != nil {
-			if !model.RowVisible(id) {
-				c.Announce("Archive failed · " + label)
+			if model.Archives[id] == op && (c.WindowHidden().Peek() || op.InView == nil || !op.InView.Peek()) {
+				c.Announce("Archive failed · " + model.Labels[id])
 			}
 			return
 		}
-		model.Archived[id] = true
-		if selectedID.Peek() == id {
-			selectedID.Set("")
-			requestHome()
-		}
 		changed.Notify()
+		if model.Archives[id] == op && selectedID.Peek() == id {
+			selectedID.Set("")
+			if model.Archives[id] == op {
+				requestHome()
+			}
+		}
 	})
 }
 tokens := theme.TokensOf()
@@ -564,22 +532,8 @@ window := ui.NewMemo(func() *projection {
 			count = 5
 		}
 		project.Children = slices.Clone(children[:count])
-		applyUnreadColors := func() {
-			for j := range project.Children {
-				n := &project.Children[j]
-				n.IconColor = style.Transparent
-				observation := model.Observations[n.ID]
-				if session.HasUnread(observation.Tone, observation.Unread) {
-					n.IconColor = session.UnreadColor(tok)
-				}
-			}
-		}
-		if len(children) <= 5 {
-			applyUnreadColors()
-			continue
-		}
 		label, icon := "Show less", icons.ChevronUp()
-		if !all {
+		if !all && len(children) > 5 {
 			activeID := selectedID.Get()
 			for _, n := range children[5:] {
 				if n.ID == activeID {
@@ -589,7 +543,17 @@ window := ui.NewMemo(func() *projection {
 			}
 			label, icon = "Show more · "+strconv.Itoa(len(children)-5), icons.ChevronDown()
 		}
-		applyUnreadColors()
+		for j := range project.Children {
+			n := &project.Children[j]
+			n.IconColor = style.Transparent
+			observation := model.Observations[n.ID]
+			if session.HasUnread(observation.Tone, observation.Unread) {
+				n.IconColor = session.UnreadColor(tok)
+			}
+		}
+		if len(children) <= 5 {
+			continue
+		}
 		unread := 0
 		if !all {
 			for _, n := range children {
@@ -692,8 +656,11 @@ buildTrailing := func(id string, row ui.Element) {
 		})
 		return
 	}
-	label := func() string { changed.Get(); return model.NodeLabel(id) }
-	archived := func() bool { changed.Get(); return model.Archived[id] }
+	label := func() string { changed.Get(); return model.Labels[id] }
+	archived := func() bool {
+		changed.Get()
+		return model.ArchiveState(id).Phase() == undobutton.Succeeded
+	}
 	conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
 	primary := "New conversation"
 	observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
@@ -710,18 +677,14 @@ buildTrailing := func(id string, row ui.Element) {
 			confirmOriginalRead(id)
 			changed.Notify()
 		})
-		rowLabel := ui.NewSignal("").OwnedWrite()
-		ui.Watch(func() string {
+		row.Group().Label(func() string {
 			o := observation()
 			name := label() + " · " + session.StatusText(o.Tone)
 			if session.HasUnread(o.Tone, o.Unread) {
 				name += " · Unread replies"
 			}
 			return name
-		}, func(next, _ string) {
-			rowLabel.Set(next)
-		})
-		row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
+		}).IgnoreInput(archived).AccessDisabled(archived)
 	}
 	tail := ui.Box().Style(slot)
 	tail.Children(func() {
@@ -734,11 +697,10 @@ buildTrailing := func(id string, row ui.Element) {
 			})
 			return
 		}
-		if model.Archives[id] == nil {
-			model.Archives[id] = new(undobutton.State)
+		state := model.ArchiveState(id)
+		if state == nil {
+			state = new(undobutton.State)
 		}
-		state := model.Archives[id]
-		ui.OnCleanup(model.BindRowVisible(id, row.InView(ui.InViewOptions{})))
 		hover := ui.NewSignal(false)
 		tail.OnHover(hover.Set)
 		active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
@@ -761,8 +723,9 @@ buildTrailing := func(id string, row ui.Element) {
 			Icon:         icons.Archive,
 			UndoLabel:    func() string { return "Undo archive · " + label() },
 			SuccessLabel: func() string { return "Archived · " + label() },
-			OnCommit:     func(ticket uint64) { submitArchive(id, ticket, state) },
+			OnCommit:     func(ticket uint64) { submitArchive(id, ticket) },
 		})
+		model.BindArchive(id, state, archive)
 		action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
 	})
 	if model.RowMenus[id] == nil {
@@ -887,6 +850,34 @@ skeleton.Group("Loading content", func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
 		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-06":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
+		for row := range 4 {
+			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
+				for col, weight := range []float32{3, 2, 1} {
+					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
+						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
+					})
+				}
+			})
+			if row == 0 {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
+			}
+		}
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-07":
+		return `look := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
 	})
 })`, "examples/skeleton/skeleton.go", true
 	}

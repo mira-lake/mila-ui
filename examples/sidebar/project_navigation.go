@@ -19,165 +19,135 @@ import (
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
 
-// ProjectNavModel holds caller-owned tree data, session status observations,
-// context menu states, undo-archive states, and display flags for Sidebar-10.
+// ProjectNavModel belongs to the window. Keep session IDs stable for an
+// object's lifetime and use a new ID when replacing it within a source.
 type ProjectNavModel struct {
 	Nodes        []sidebar.SidebarNode
 	Observations map[string]sidebar.SessionStatus
 	RowMenus     map[string]*menu.ActionMenuState
-	Archives     map[string]*undobutton.State
-	Archived     map[string]bool
+	Archives     map[string]*Archive
 	ShowAll      map[string]bool
 	Labels       map[string]string
 	Scroll       *ui.ScrollState
-	Pending      map[string]uint64
-	Changed      *ui.Signal[bool]
-	SourceEpoch  uint64
-
-	rowVisible      map[string]ui.Reader[bool]
-	archiveWatchers int
+	Changed      ui.Signal[bool]
 }
 
-// Invalidate refreshes the mounted rows after same-source host edits such as a
-// read receipt or adding and removing sessions within the current source.
+// Archive tracks a single attempt and its current presentation, if any.
+type Archive struct {
+	*undobutton.State
+	InView ui.Reader[bool]
+}
+
+// Invalidate publishes edits to the current tree and retires removed objects.
 func (m *ProjectNavModel) Invalidate() {
-	if m.Changed != nil {
-		m.Changed.Notify()
-	}
+	m.publish(false)
 }
 
-// ReplaceSource switches the model to a new project tree and cancels active
-// undo windows, in-flight archive receipts, pending removal markers, and row
-// menus in one place. Same-source additions and removals update Nodes directly
-// and call Invalidate instead.
+// ReplaceSource retires the previous tree even when the next one reuses IDs.
 func (m *ProjectNavModel) ReplaceSource(nodes []sidebar.SidebarNode) {
 	m.Nodes = nodes
-	clear(m.Labels)
-	m.resetTransient()
-	m.Invalidate()
+	m.publish(true)
 }
 
-// WatchArchives binds archive settlement and row removal to the current owner
-// if not already bound. Call once at the owning window root so settled archives
-// still remove rows while the sidebar view is unmounted.
+func (m *ProjectNavModel) publish(replace bool) {
+	if m.Archives == nil {
+		m.Archives = make(map[string]*Archive)
+	}
+	m.Labels = make(map[string]string)
+	for _, project := range m.Nodes {
+		m.Labels[project.ID] = project.Label
+		for _, child := range project.Children {
+			m.Labels[child.ID] = child.Label
+		}
+	}
+	m.retire(m.Labels, replace)
+	m.Changed.OwnedWrite().Notify()
+}
+
+func (m *ProjectNavModel) retire(live map[string]string, replace bool) {
+	for id, op := range m.Archives {
+		_, keep := live[id]
+		if !keep || replace {
+			delete(m.Archives, id)
+			op.Reset()
+			if keep && op.InView != nil {
+				// A keyed row can keep its button across source changes.
+				m.Archives[id] = &Archive{op.State, op.InView}
+			}
+		}
+	}
+	for id, menu := range m.RowMenus {
+		_, keep := live[id]
+		if !keep || replace {
+			menu.Dismiss()
+		}
+		if !keep {
+			delete(m.RowMenus, id)
+		}
+	}
+}
+
+// Close releases the window's actions and menus.
+func (m *ProjectNavModel) Close() {
+	m.retire(nil, true)
+}
+
+// ArchiveState returns the current action, if any.
+func (m *ProjectNavModel) ArchiveState(id string) *undobutton.State {
+	if op := m.Archives[id]; op != nil {
+		return op.State
+	}
+	return nil
+}
+
+// WatchArchives runs once at the window root, outside any switchable page.
 func (m *ProjectNavModel) WatchArchives() {
-	if m.archiveWatchers > 0 {
-		return
-	}
-	if m.Changed == nil {
-		m.Changed = ui.NewSignal(false)
-	}
-	m.archiveWatchers++
-	ui.OnCleanup(func() { m.archiveWatchers-- })
 	ui.Watch(func() bool {
 		m.Changed.Get()
-		for id := range m.Archived {
-			if st := m.Archives[id]; st == nil || st.Phase() != undobutton.Succeeded || st.Settled() {
+		for _, op := range m.Archives {
+			if op.Settled() {
 				return true
 			}
 		}
 		return false
 	}, func(ready, _ bool) {
-		if ready {
-			m.pruneSettled()
+		if !ready {
+			return
 		}
+		for i := range m.Nodes {
+			p := &m.Nodes[i]
+			p.Children = slices.DeleteFunc(p.Children, func(n sidebar.SidebarNode) bool {
+				return m.ArchiveState(n.ID).Settled()
+			})
+		}
+		m.Invalidate()
 	})
 }
 
-func (m *ProjectNavModel) pruneSettled() {
-	removed := false
-	for i := range m.Nodes {
-		project := &m.Nodes[i]
-		project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
-			if !m.Archived[n.ID] {
-				return false
-			}
-			st := m.Archives[n.ID]
-			if st != nil && st.Phase() == undobutton.Succeeded && !st.Settled() {
-				return false
-			}
-			delete(m.Archived, n.ID)
-			if st != nil {
-				st.Reset()
-				delete(m.Archives, n.ID)
-			}
-			removed = true
-			return true
-		})
+// BindArchive reconnects a remounted button and records each fresh activation.
+func (m *ProjectNavModel) BindArchive(id string, state *undobutton.State, button ui.Element) {
+	visible := button.InView(ui.InViewOptions{})
+	if op := m.Archives[id]; op != nil {
+		op.InView = visible
+	} else {
+		m.Archives[id] = &Archive{state, visible}
 	}
-	for id := range m.Archived {
-		if !m.ContainsSession(id) {
-			delete(m.Archived, id)
+	ui.Watch(func() bool {
+		p := state.Phase()
+		return p == undobutton.Idle || p == undobutton.Failed
+	}, func(ready, wasReady bool) {
+		if wasReady && !ready {
+			m.Archives[id] = &Archive{state, visible}
 		}
-	}
-	if removed {
-		m.Invalidate()
-	}
-}
-
-// ContainsSession reports whether id is currently present as a child session in Nodes.
-func (m *ProjectNavModel) ContainsSession(id string) bool {
-	for i := range m.Nodes {
-		if slices.ContainsFunc(m.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
-			return true
-		}
-	}
-	return false
-}
-
-// NodeLabel returns the display name for a project or session id from Labels or Nodes.
-func (m *ProjectNavModel) NodeLabel(id string) string {
-	if label := m.Labels[id]; label != "" {
-		return label
-	}
-	for i := range m.Nodes {
-		if m.Nodes[i].ID == id && m.Nodes[i].Label != "" {
-			return m.Nodes[i].Label
-		}
-		for _, child := range m.Nodes[i].Children {
-			if child.ID == id && child.Label != "" {
-				return child.Label
+	})
+	ui.OnCleanup(func() {
+		if op := m.Archives[id]; op != nil && op.InView == visible {
+			op.InView = nil
+			if state.Phase() == undobutton.Idle {
+				delete(m.Archives, id)
 			}
 		}
-	}
-	return id
-}
-
-// BindRowVisible tracks whether a mounted row is in view so hidden failures
-// announce once on the window without duplicating visible-row announcements.
-func (m *ProjectNavModel) BindRowVisible(id string, inView ui.Reader[bool]) func() {
-	if m.rowVisible == nil {
-		m.rowVisible = make(map[string]ui.Reader[bool])
-	}
-	m.rowVisible[id] = inView
-	return func() {
-		if m.rowVisible[id] == inView {
-			delete(m.rowVisible, id)
-		}
-	}
-}
-
-// RowVisible reports whether the row for id is currently mounted and in view.
-func (m *ProjectNavModel) RowVisible(id string) bool {
-	inView := m.rowVisible[id]
-	return inView != nil && inView.Peek()
-}
-
-func (m *ProjectNavModel) resetTransient() {
-	m.SourceEpoch++
-	clear(m.Pending)
-	clear(m.Archived)
-	for _, st := range m.Archives {
-		st.Reset()
-	}
-	for _, st := range m.RowMenus {
-		st.Dismiss()
-	}
-}
-
-// Close releases retained undo and context menu states held by the model.
-func (m *ProjectNavModel) Close() {
-	m.resetTransient()
+	})
 }
 
 // ProjectNavigation01 demonstrates composing sidebar.Sidebar for project and session
@@ -198,11 +168,10 @@ func ProjectNavigation01(
 	// and selectedID (*ui.Signal[string]) on the owning window, and call
 	// model.WatchArchives() once at the window root so settled archives still
 	// prune rows while this view is unmounted.
-	// Call model.Invalidate() after same-source edits (read receipts, adding or
-	// removing sessions). Call model.ReplaceSource(nextNodes) when switching to
-	// a new source, and model.Close() on permanent window close.
-	sample := model.Nodes == nil
-	if sample {
+	// Use a fresh ID for a replacement session. Publish edits with
+	// model.Invalidate(), change sources with model.ReplaceSource(nextNodes),
+	// and call model.Close() on permanent window close.
+	if model.Nodes == nil {
 		model.Nodes = []sidebar.SidebarNode{
 			{ID: "project-studio", Label: "studio-app", Expanded: true, Children: []sidebar.SidebarNode{
 				{ID: "conversation-spacing", Label: "Sidebar spacing and hierarchy", Icon: brands.Must("openai")},
@@ -228,72 +197,41 @@ func ProjectNavigation01(
 			"conversation-performance": {Tone: session.Running, Unread: false},
 		}
 	}
-	if sample {
-		model.Labels = make(map[string]string)
-		for _, project := range model.Nodes {
-			model.Labels[project.ID] = project.Label
-			for _, child := range project.Children {
-				model.Labels[child.ID] = child.Label
-			}
-		}
+	if model.Archives == nil {
+		model.Invalidate()
 	}
-
 	if model.RowMenus == nil {
 		model.RowMenus = make(map[string]*menu.ActionMenuState)
-	}
-	if model.Archives == nil {
-		model.Archives = make(map[string]*undobutton.State)
-	}
-	if model.Archived == nil {
-		model.Archived = make(map[string]bool)
 	}
 	if model.ShowAll == nil {
 		model.ShowAll = make(map[string]bool)
 	}
-	if model.Changed == nil {
-		model.Changed = ui.NewSignal(false)
-	}
-	if model.Pending == nil {
-		model.Pending = make(map[string]uint64)
-	}
 	if model.Scroll == nil {
 		model.Scroll = ui.NewScrollState()
 	}
-	changed := model.Changed
-	model.WatchArchives()
+	changed := &model.Changed
 	c := ui.Current()
-	pending := model.Pending
-	// Deliver the receipt on the UI thread. Only the latest request for the
-	// current source may apply; switching sources via ReplaceSource invalidates
-	// pending countdowns, in-flight receipts, and removal markers together.
-	submitArchive := func(id string, ticket uint64, state *undobutton.State) {
-		epoch := model.SourceEpoch
-		if model.Archives[id] != state || !model.ContainsSession(id) {
-			state.Reset()
-			return
-		}
-		label := model.NodeLabel(id)
-		pending[id] = ticket
+	// Deliver receipts on the UI thread. Completion and selection can both
+	// notify host code that switches the source or retires the window.
+	submitArchive := func(id string, ticket uint64) {
+		op := model.Archives[id]
 		requestArchive(id, ticket, func(err error) {
-			if pending[id] != ticket || model.SourceEpoch != epoch {
-				return
-			}
-			delete(pending, id)
-			if model.Archives[id] == state && !state.Complete(ticket, err) {
+			if model.Archives[id] != op || !op.Complete(ticket, err) {
 				return
 			}
 			if err != nil {
-				if !model.RowVisible(id) {
-					c.Announce("Archive failed · " + label)
+				if model.Archives[id] == op && (c.WindowHidden().Peek() || op.InView == nil || !op.InView.Peek()) {
+					c.Announce("Archive failed · " + model.Labels[id])
 				}
 				return
 			}
-			model.Archived[id] = true
-			if selectedID.Peek() == id {
-				selectedID.Set("")
-				requestHome()
-			}
 			changed.Notify()
+			if model.Archives[id] == op && selectedID.Peek() == id {
+				selectedID.Set("")
+				if model.Archives[id] == op {
+					requestHome()
+				}
+			}
 		})
 	}
 	tokens := theme.TokensOf()
@@ -324,22 +262,8 @@ func ProjectNavigation01(
 				count = 5
 			}
 			project.Children = slices.Clone(children[:count])
-			applyUnreadColors := func() {
-				for j := range project.Children {
-					n := &project.Children[j]
-					n.IconColor = style.Transparent
-					observation := model.Observations[n.ID]
-					if session.HasUnread(observation.Tone, observation.Unread) {
-						n.IconColor = session.UnreadColor(tok)
-					}
-				}
-			}
-			if len(children) <= 5 {
-				applyUnreadColors()
-				continue
-			}
 			label, icon := "Show less", icons.ChevronUp()
-			if !all {
+			if !all && len(children) > 5 {
 				activeID := selectedID.Get()
 				for _, n := range children[5:] {
 					if n.ID == activeID {
@@ -349,7 +273,17 @@ func ProjectNavigation01(
 				}
 				label, icon = "Show more · "+strconv.Itoa(len(children)-5), icons.ChevronDown()
 			}
-			applyUnreadColors()
+			for j := range project.Children {
+				n := &project.Children[j]
+				n.IconColor = style.Transparent
+				observation := model.Observations[n.ID]
+				if session.HasUnread(observation.Tone, observation.Unread) {
+					n.IconColor = session.UnreadColor(tok)
+				}
+			}
+			if len(children) <= 5 {
+				continue
+			}
 			unread := 0
 			if !all {
 				for _, n := range children {
@@ -452,8 +386,11 @@ func ProjectNavigation01(
 			})
 			return
 		}
-		label := func() string { changed.Get(); return model.NodeLabel(id) }
-		archived := func() bool { changed.Get(); return model.Archived[id] }
+		label := func() string { changed.Get(); return model.Labels[id] }
+		archived := func() bool {
+			changed.Get()
+			return model.ArchiveState(id).Phase() == undobutton.Succeeded
+		}
 		conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
 		primary := "New conversation"
 		observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
@@ -470,18 +407,14 @@ func ProjectNavigation01(
 				confirmOriginalRead(id)
 				changed.Notify()
 			})
-			rowLabel := ui.NewSignal("").OwnedWrite()
-			ui.Watch(func() string {
+			row.Group().Label(func() string {
 				o := observation()
 				name := label() + " · " + session.StatusText(o.Tone)
 				if session.HasUnread(o.Tone, o.Unread) {
 					name += " · Unread replies"
 				}
 				return name
-			}, func(next, _ string) {
-				rowLabel.Set(next)
-			})
-			row.Group().Label(rowLabel.Get).IgnoreInput(archived).AccessDisabled(archived)
+			}).IgnoreInput(archived).AccessDisabled(archived)
 		}
 		tail := ui.Box().Style(slot)
 		tail.Children(func() {
@@ -494,11 +427,10 @@ func ProjectNavigation01(
 				})
 				return
 			}
-			if model.Archives[id] == nil {
-				model.Archives[id] = new(undobutton.State)
+			state := model.ArchiveState(id)
+			if state == nil {
+				state = new(undobutton.State)
 			}
-			state := model.Archives[id]
-			ui.OnCleanup(model.BindRowVisible(id, row.InView(ui.InViewOptions{})))
 			hover := ui.NewSignal(false)
 			tail.OnHover(hover.Set)
 			active := func() bool { return state.Phase() != undobutton.Idle || hover.Get() }
@@ -521,8 +453,9 @@ func ProjectNavigation01(
 				Icon:         icons.Archive,
 				UndoLabel:    func() string { return "Undo archive · " + label() },
 				SuccessLabel: func() string { return "Archived · " + label() },
-				OnCommit:     func(ticket uint64) { submitArchive(id, ticket, state) },
+				OnCommit:     func(ticket uint64) { submitArchive(id, ticket) },
 			})
+			model.BindArchive(id, state, archive)
 			action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
 		})
 		if model.RowMenus[id] == nil {

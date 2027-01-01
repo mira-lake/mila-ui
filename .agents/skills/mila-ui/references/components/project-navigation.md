@@ -25,12 +25,12 @@ Experimental navigation for projects, Git worktrees and sessions.
 
 ## State, Identity & Host Ownership
 
-- Keep project IDs unique and selectable IDs distinct within the raw `SelectedID` scope (optionally narrowed by `SelectedProjectID`). Remount via `ui.DynamicOn` when switching workspaces or `ShowWorktrees`/`HideWorkerBadges`/`RuntimeTagMode`.
+- Use unique project IDs and distinct IDs within `SelectedID` scope (narrow with `SelectedProjectID`). Remount via `ui.DynamicOn` when switching workspaces or `ShowWorktrees`/`HideWorkerBadges`/`RuntimeTagMode`.
 - Pass a reactive `projects` getter/signal to `WorkspaceTree`, call `WorkspaceFilterState.Track()` before `FilterProjects`, and call `Invalidate()` after direct `WorkspaceFilterState` or `ArchivedSessionsState` edits.
 - Row/tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once; bind overlays to `row ui.Element` with reactive getters by ID.
 - Share one `*hovercard.Scope` per tree (`Dismiss()` closes previews). Keep `sidebar.ArchivedSessionsState` per source or call `DismissTransient()` before switching; retire with `ArchivedSessionsState.Close()`.
-- In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread for the whole request (nil only on full success) and publish updated lists for partial results.
-- Host owns tree data, `session.HasUnread`, per-session `undobutton.State` (`Reset()`, `Settled`; retain per stable ID across row unmount so folded/scrolled/filtered rows still commit and settle), per-row `menu.ActionMenuState` (`Dismiss()`), `WorkspacePrefs` (`OnPrefsChange`), `WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
+- Use new IDs for revisions. Off-page, the original `OnRestore(ids, complete)` must validate captured IDs against their source. Call `complete(err)` once on the UI thread (nil on full success) and publish partial results.
+- Host owns data, `session.HasUnread`, `undobutton.State` per ID (`Reset()`, `Settled`, keep across unmount), per-row `menu.ActionMenuState` (`Dismiss()`), `WorkspacePrefs` (`OnPrefsChange`), `WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
 
 ## Key Contracts & Pitfalls
 

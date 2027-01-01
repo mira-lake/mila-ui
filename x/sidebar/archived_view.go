@@ -29,7 +29,8 @@ import (
 // ArchivedSession describes one host-owned archived session record rendered in
 // ArchivedSessionsView.
 type ArchivedSession struct {
-	// ID uniquely identifies the archived session record.
+	// ID uniquely identifies this version of the record. Assign a new ID
+	// when replacing or revising a record.
 	ID string
 	// Title is the session title shown in the archived list row.
 	Title string
@@ -88,6 +89,9 @@ type ArchivedSessionsOptions struct {
 	// the UI thread, passing nil only if all IDs succeeded and an error for
 	// rejection, cancellation or partial failure. Publish updated entries
 	// even for partial results. Row and group buttons wait for the receipt.
+	// A pending restore keeps the callback and IDs from activation even if
+	// the view unmounts. Validate those IDs against the original source
+	// before restoring them. An absent view cannot check for changed entries.
 	OnRestore func(ids []string, complete func(error))
 	// OnDelete requests permanent deletion or, in ArchivedSessionsMoveToRecycleBin
 	// mode, a move to the recycle bin after a row hold or bulk confirmation.
@@ -98,8 +102,8 @@ type ArchivedSessionsOptions struct {
 }
 
 // ArchivedSessionsState retains search, batch-selection, tree disclosure,
-// restore attempts, and bulk confirmation state for one mounted
-// ArchivedSessionsView. Always call Close when retiring the state.
+// restore attempts, and bulk confirmation across mounts of one view.
+// Always call Close when retiring the state.
 // Hosts that reuse session IDs across distinct data sources should own a
 // separate ArchivedSessionsState per source or call DismissTransient when
 // switching sources.
@@ -371,18 +375,17 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) bool {
 			return true
 		}
 		for id, restore := range s.restores {
-			if restore.undo.Phase() == undobutton.Idle {
-				// Preserve press-without-release protection when visible targets
-				// under an idle button change before pointer release.
-				if !sameTargets(s.rows[id].SessionIDs, proj.Rows[id].SessionIDs) {
-					s.invalidateRestore(id, restore)
-				}
+			phase := restore.undo.Phase()
+			// A retry is a fresh press, just like the first activation.
+			if (phase == undobutton.Idle || phase == undobutton.Failed) &&
+				!sameTargets(s.rows[id].SessionIDs, proj.Rows[id].SessionIDs) {
+				s.invalidateRestore(id, restore)
 				continue
 			}
 			// Once active, keep the click-time member snapshot across search
 			// narrowing, empty filter results, reordering, and newly added
 			// siblings; invalidate only if a captured member was deleted or edited.
-			if !matchesProjectionEntries(entries, proj.LiveIndices, restore.targets) {
+			if phase != undobutton.Idle && !matchesProjectionEntries(entries, proj.LiveIndices, restore.targets) {
 				s.invalidateRestore(id, restore)
 			}
 		}
@@ -559,6 +562,9 @@ func (v *archiveView) mount() {
 		}
 	})
 	ui.Watch(func() bool {
+		if !v.ownsState() {
+			return false
+		}
 		s.restoreRev.Get()
 		for _, restore := range s.restores {
 			if restore.undo.Phase() == undobutton.Succeeded && restore.undo.Settled() {
@@ -942,8 +948,6 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 				restore.targets = s.snapshotSessionIDs(s.rows[id].SessionIDs)
 				restore.epoch = s.restoreEpoch
 			}
-		case undobutton.Succeeded:
-			bumpRev(s.restoreRev)
 		case undobutton.Idle:
 			restore.targets = nil
 		}

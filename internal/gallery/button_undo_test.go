@@ -670,3 +670,20 @@ func TestUndoButtonItemRowAndResetDistinction(t *testing.T) {
 		})
 	}
 }
+
+func TestUndoButtonGalleryHidesDisabledHint(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/UndoButton-02")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	mustClick(t, tt, galleryText("zh-Hans", "undoArchive"))
+	d := s.buttonExample("button-undo-text")
+	for _, disabled := range []bool{true, false} {
+		d.Disabled.Set(disabled)
+		tt.Frame()
+		if tt.HasText(galleryText("zh-Hans", "undoWaiting")) == disabled || d.Undo.Phase() != undobutton.Pending {
+			t.Fatalf("disabled=%v: wrong undo hint or countdown interrupted", disabled)
+		}
+	}
+}

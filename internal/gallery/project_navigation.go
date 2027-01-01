@@ -105,11 +105,12 @@ func (e *projectNavigationExamples) watchArchives() {
 	}
 	e.windowWatched = true
 	ui.OnCleanup(func() { e.windowWatched = false })
+	rev := e.rev
 	c := ui.Current()
 	reduced := motion.Reduced()
 	forms := func() [3]*projectNavigationForm { return [3]*projectNavigationForm{e.detail, e.module, e.preview} }
 	ui.Watch(func() bool {
-		e.rev.Get()
+		rev.Get()
 		ready := false
 		for _, d := range forms() {
 			ready = d != nil && d.hasSettledArchive() || ready

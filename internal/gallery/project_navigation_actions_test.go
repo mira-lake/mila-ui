@@ -529,12 +529,21 @@ func TestCopiedProjectActions(t *testing.T) {
 				receipts = append(receipts, complete)
 			}
 			tt := ui.NewTesterWith(func() {
+				model.WatchArchives()
 ` + compiledExample("Sidebar-10") + `
 			}, 390, 720, ui.TesterOptions{ReduceMotion: true})
 			defer check(t, tt)
 			click := func(label string) {
 				t.Helper()
 				if err := tt.Click(label); err != nil { t.Fatal(err) }
+			}
+			contains := func(id string) bool {
+				for _, p := range model.Nodes {
+					for _, n := range p.Children {
+						if n.ID == id { return true }
+					}
+				}
+				return false
 			}
 			title := model.Labels[id]
 			if scenario == "cancel" {
@@ -592,13 +601,13 @@ func TestCopiedProjectActions(t *testing.T) {
 				model.ReplaceSource(nextNodes)
 				tt.Frame()
 				receipts[0](nil)
-				if model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Archives[id].Phase() != undobutton.Idle {
-					t.Fatalf("replacement inherited an earlier request: archived=%v phase=%v", model.Archived[id], model.Archives[id].Phase())
+				if selectedID.Peek() != id || home != 0 || model.ArchiveState(id).Phase() != undobutton.Idle {
+					t.Fatalf("replacement inherited an earlier request: phase=%v", model.ArchiveState(id).Phase())
 				}
 				send(2)
 				receipts[1](nil)
 				tt.Advance(600 * time.Millisecond)
-				if model.ContainsSession(id) || model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
+				if contains(id) || model.Archives[id] != nil || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
 					t.Fatal("fresh request did not archive and clean up the replacement")
 				}
 				return
@@ -608,12 +617,12 @@ func TestCopiedProjectActions(t *testing.T) {
 				send(2)
 			}
 			click("studio-app")
-			if tt.HasText(title) || model.Archives[id].Phase() != undobutton.Committing { t.Fatal("folded row lost its committing state") }
+			if tt.HasText(title) || model.ArchiveState(id).Phase() != undobutton.Committing { t.Fatal("folded row lost its committing state") }
 			switch scenario {
 			case "siblings":
 				receipts[1](nil)
 				tt.Advance(650 * time.Millisecond)
-				if model.ContainsSession(target) || model.Archived[target] || model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Nodes[0].Children[0].ID != id {
+				if contains(target) || model.Archives[target] != nil || model.ArchiveState(id).Phase() != undobutton.Committing || selectedID.Peek() != id || home != 0 || model.Nodes[0].Children[0].ID != id {
 					t.Fatal("first receipt did not compact the original list independently")
 				}
 				receipts[0](nil)
@@ -626,8 +635,8 @@ func TestCopiedProjectActions(t *testing.T) {
 				tt.Frame()
 				receipts[0](nil)
 				click("studio-app")
-				if model.Archived[id] || selectedID.Peek() != id || home != 0 || !tt.HasText(title) || model.Archives[id].Phase() != undobutton.Idle {
-					t.Fatalf("replacement with same ID changed: archived=%v selection=%q home=%d visible=%v phase=%v", model.Archived[id], selectedID.Peek(), home, tt.HasText(title), model.Archives[id].Phase())
+				if selectedID.Peek() != id || home != 0 || !tt.HasText(title) || model.ArchiveState(id).Phase() != undobutton.Idle {
+					t.Fatalf("replacement with same ID changed: selection=%q home=%d visible=%v phase=%v", selectedID.Peek(), home, tt.HasText(title), model.ArchiveState(id).Phase())
 				}
 				return
 			case "retry":
@@ -638,7 +647,7 @@ func TestCopiedProjectActions(t *testing.T) {
 				tt.Advance(2500 * time.Millisecond)
 				if len(receipts) != 2 { t.Fatalf("retry sent %d requests, want 2", len(receipts)) }
 				receipts[0](nil)
-				if model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Archives[id].Phase() != undobutton.Committing {
+				if selectedID.Peek() != id || home != 0 || model.ArchiveState(id).Phase() != undobutton.Committing {
 					t.Fatal("earlier request won over new attempt")
 				}
 				receipts[1](nil)
@@ -647,19 +656,25 @@ func TestCopiedProjectActions(t *testing.T) {
 				receipts[0](errors.New("not accepted"))
 				receipts[0](nil)
 				click("studio-app")
-				if model.Archived[id] || selectedID.Peek() != id || home != 0 || !tt.HasText(title) {
+				if model.ArchiveState(id).Phase() != undobutton.Failed || selectedID.Peek() != id || home != 0 || !tt.HasText(title) {
 					t.Fatal("duplicate receipt reversed a failure")
 				}
 				return
 			default:
-				if scenario == "new trigger" { model.Archives[id] = new(undobutton.State) }
+				if scenario == "new trigger" {
+					click("studio-app")
+					if !tt.HasText(title) || model.ArchiveState(id).Phase() != undobutton.Committing {
+						t.Fatal("replacement trigger did not reconnect to the pending request")
+					}
+					click("studio-app")
+				}
 				receipts[0](nil)
 				receipts[0](nil)
 				tt.Advance(650 * time.Millisecond)
 				click("studio-app")
 			}
-			if model.ContainsSession(id) || model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
-				t.Fatalf("archive not applied and cleaned up exactly once: contains=%v archived=%v selection=%q home=%d", model.ContainsSession(id), model.Archived[id], selectedID.Peek(), home)
+			if contains(id) || model.Archives[id] != nil || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
+				t.Fatalf("archive not applied and cleaned up exactly once: contains=%v retained=%v selection=%q home=%d", contains(id), model.Archives[id] != nil, selectedID.Peek(), home)
 			}
 		})
 	}

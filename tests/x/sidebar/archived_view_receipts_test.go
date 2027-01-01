@@ -840,3 +840,130 @@ func TestArchivedScrollDoesNotLeakIdleRestoreStates(t *testing.T) {
 	h.AssertClean()
 	h.AssertIdle()
 }
+
+func TestArchivedCloseAfterRestoreReceipt(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	closed := false
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		sidebar.ArchivedSessionsView(&state, []sidebar.ArchivedSession{{ID: "a", Title: "Plan", ProjectID: "p", ProjectLabel: "Notes"}}, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 200 * time.Millisecond,
+			OnRestore: func(_ []string, done func(error)) {
+				c.Post(func() {
+					done(nil)
+					state.Close()
+					closed = true
+				})
+			},
+		})
+	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+	h.MustClick("恢复该组全部")
+	h.Advance(time.Second)
+	h.Frame()
+	if !closed {
+		t.Fatal("missing posted receipt and close")
+	}
+	h.AssertClean()
+	h.AssertIdle()
+}
+
+func TestArchivedGroupRetryPressKeepsOriginalTargets(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+		{ID: "a", Title: "Plan", ProjectID: "p", ProjectLabel: "Notes"},
+		{ID: "b", Title: "Log", ProjectID: "p", ProjectLabel: "Notes"},
+	}, slices.Equal[[]sidebar.ArchivedSession])
+	var calls [][]string
+	h := testkit.New(t, func() {
+		sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 200 * time.Millisecond,
+			OnRestore: func(ids []string, done func(error)) {
+				calls = append(calls, ids)
+				done(errors.New("try again"))
+			},
+		})
+	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+	h.MustClick("恢复该组全部")
+	h.Advance(300 * time.Millisecond)
+	pt := h.MustAccessByRole(ui.RoleButton, "恢复失败，重试 · Notes").Bounds.Center()
+	h.Press(pt, 0)
+	entries.Set(append(slices.Clone(entries.Peek()), sidebar.ArchivedSession{ID: "c", Title: "New", ProjectID: "p", ProjectLabel: "Notes"}))
+	h.Frame()
+	h.Release(pt)
+	h.Advance(300 * time.Millisecond)
+	if len(calls) != 1 {
+		t.Fatalf("retry released on different records: %v", calls)
+	}
+	h.MustClick("恢复该组全部")
+	h.Advance(300 * time.Millisecond)
+	if len(calls) != 2 || !slices.Equal(calls[1], []string{"a", "b", "c"}) {
+		t.Fatalf("fresh activation did not target the new group: %v", calls)
+	}
+	h.AssertClean()
+}
+
+func TestArchivedOffPageRestoreHostRejection(t *testing.T) {
+	for _, change := range []string{"delete", "revise", "remount", "retry"} {
+		t.Run(change, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			shown := ui.NewSignal(true)
+			entries := ui.NewSignalFunc([]sidebar.ArchivedSession{{ID: "a", Title: "Plan"}, {ID: "b", Title: "Log"}}, slices.Equal[[]sidebar.ArchivedSession])
+			var calls [][]string
+			h := testkit.New(t, func() {
+				ui.Show(shown, func() {
+					page := ui.NewMemoFunc(entries.Get, slices.Equal[[]sidebar.ArchivedSession])
+					sidebar.ArchivedSessionsView(&state, page, sidebar.ArchivedSessionsOptions{
+						RestoreUndo: 300 * time.Millisecond,
+						OnRestore: func(ids []string, done func(error)) {
+							calls = append(calls, ids)
+							if entries.Peek()[0].ID != ids[0] || (change == "retry" && len(calls) == 1) {
+								done(errors.New("record retired"))
+								return
+							}
+							done(nil)
+						},
+					})
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.MustClick("恢复")
+			shown.Set(false)
+			h.Frame()
+			next := slices.Clone(entries.Peek())
+			if change == "delete" {
+				next = next[1:]
+			} else if change != "retry" {
+				next[0].ID, next[0].Title = "a2", "Revised"
+			}
+			entries.Set(next)
+			if change == "remount" {
+				shown.Set(true)
+				h.Frame()
+			}
+			h.Advance(400 * time.Millisecond)
+			if change == "remount" {
+				if len(calls) != 0 {
+					t.Fatalf("remounted page submitted a retired record: %v", calls)
+				}
+			} else if len(calls) != 1 || !slices.Equal(calls[0], []string{"a"}) {
+				t.Fatalf("host did not receive the click-time ID: %v", calls)
+			}
+			shown.Set(true)
+			h.Frame()
+			button := "恢复"
+			if change == "retry" {
+				button = "恢复失败，重试 · Plan"
+			}
+			before := len(calls)
+			h.MustClick(button)
+			h.Advance(time.Second)
+			if len(calls) != before+1 || !slices.Equal(calls[len(calls)-1], []string{next[0].ID}) {
+				t.Fatalf("next record stuck after rejection: %v", calls)
+			}
+			h.AssertClean()
+			h.AssertIdle()
+		})
+	}
+}

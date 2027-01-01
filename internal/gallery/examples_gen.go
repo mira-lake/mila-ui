@@ -26,7 +26,7 @@ func compiledGalleryExample(code string) (string, string, bool) {
 		return compiledGalleryExamplePart10(code)
 	case code <= "ShortcutRecorder-01":
 		return compiledGalleryExamplePart11(code)
-	case code <= "Skeleton-05":
+	case code <= "Skeleton-07":
 		return compiledGalleryExamplePart12(code)
 	case code <= "Table-01":
 		return compiledGalleryExamplePart13(code)

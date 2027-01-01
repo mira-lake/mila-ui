@@ -977,3 +977,30 @@ func TestGalleryPageSwitchSettlesArchivesBeforeReturn(t *testing.T) {
 		}
 	})
 }
+
+func TestGalleryCloseDuringArchiveFeedback(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Sidebar-10")
+	var c *ui.Context
+	tt := newGalleryTester(t, func() {
+		c = ui.Current()
+		s.View()
+	}, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	r, ok := tt.Find("侧栏留白与层级")
+	if !ok {
+		t.Fatal("missing session")
+	}
+	tt.MoveTo(r.Center())
+	mustClick(t, tt, "归档 · 侧栏留白与层级")
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	tt.Advance(2550 * time.Millisecond)
+	if !s.projectNavigation.detail.Archived["conversation-spacing"] {
+		t.Fatal("archive did not reach feedback")
+	}
+	// Pending observers flush after Close has released the forms.
+	c.Post(s.Close)
+	tt.Frame()
+}

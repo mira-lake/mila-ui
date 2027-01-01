@@ -86,12 +86,20 @@ changing the duration do not cancel a pending undo window; it still commits and
 settles on schedule so the row is removed even while folded or scrolled away.
 The context menu contains other actions and omits immediate archive.
 
-Keep one `undobutton.State` per original ID and window. `OnCommit(ticket)`
-sends the archive request only after the undo window. Pass a completion
+Keep one `undobutton.State` per original ID and window. In Sidebar-10, call
+`model.WatchArchives()` once at the window root, outside the page. The
+window keeps the current attempt for each session. After a same-source edit,
+call `model.Invalidate()` to retire removed sessions and their menus. Use a
+fresh ID for a replacement record and call `model.ReplaceSource(nextNodes)`
+when changing sources, even if they share IDs. Call `model.Close()` on retirement.
+
+`OnCommit(ticket)` sends the archive request only after the undo window. Pass a completion
 callback to the host helper `requestArchive(originalID, ticket, complete)`.
 Deliver the result on the UI thread and call `state.Complete(ticket, err)`.
-A false return means the receipt is stale or duplicated.
-Call `state.Reset()` to stop pending timers and reset the action's state while keeping it reusable.
+A false return means the receipt is stale or duplicated. Check that the same
+attempt still owns the ID after calling the host or updating a signal.
+Call `state.Reset()` to retire an attempt. If its button is offscreen when a
+request fails, the host announces the session name and failure once.
 Record an accepted success by original ID immediately.
 The mounted row becomes inert and shows its check for 600ms. Observe
 `state.Settled` with `ui.Watch` to remove the row when feedback finishes.
@@ -122,8 +130,8 @@ See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
 
 Pass a reactive list of `sidebar.ArchivedSession` records to
 `sidebar.ArchivedSessionsView(state, entries, options)`. Give each record a
-unique ID. Include the revision in the ID when a newer version should
-invalidate an action. Keep a separate `sidebar.ArchivedSessionsState` per
+unique ID. Assign a fresh ID when a record changes, for example by including
+its revision in the ID. Keep a separate `sidebar.ArchivedSessionsState` per
 source, or call `DismissTransient()` before switching sources, even when
 both lists are identical. This clears checked rows, closes confirmation,
 cancels pending gestures and invalidates receipts. Search, disclosure and
@@ -156,17 +164,23 @@ members after activation do not cancel an active countdown: the action commits
 its click-time member snapshot once and never restores members added later.
 A batch restore submits immediately.
 In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread
-for the entire request, including
-synchronous rejection. Pass an error for cancellation or any failed ID.
+for the entire request, including synchronous rejection. Pass an error for cancellation or any failed ID.
 Pass `nil` only when every ID succeeded. Post background results through
 `Window.Update` and keep error details in the host.
 
 The row or group button stays busy until the receipt arrives. Failure
 allows retry. Success clears after brief feedback whether the row or view is
 mounted or hidden. A change to the target records during a press cancels that
-press, including group and batch actions. Deleting or modifying a captured
-target record, `DismissTransient()`, explicit source switches, or `Close()`
-invalidate active restores. Late and duplicate receipts have no effect. The batch toolbar
+press, including retries, group and batch actions. While mounted, including
+after a remount before the deadline, the view invalidates a restore if any
+captured record was deleted or changed. `DismissTransient()` and `Close()`
+invalidate outstanding attempts and receipts.
+
+If the page is absent at the deadline, the original `OnRestore` receives
+the IDs captured at activation. The component cannot inspect an unmounted
+page's list. Check all IDs against the original source in the host and
+reject stale requests with `complete(err)`. Keep this check independent of
+page visibility. Late and duplicate receipts have no effect. The batch toolbar
 clears selection on submission and the list reflects partial results. Batch
 failures trigger a screen reader announcement.
 

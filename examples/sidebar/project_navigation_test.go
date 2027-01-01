@@ -2,6 +2,8 @@ package sidebarexamples_test
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +55,7 @@ func TestProjectNavigationExamplesSmoke(t *testing.T) {
 		deferArchive := false
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
+			model.WatchArchives()
 			ui.Column().Style(style.Width(style.Fill), style.Padding(theme.SpaceGroup)).Children(func() {
 				sidebarexamples.ProjectNavigation01(
 					&model,
@@ -271,6 +274,7 @@ func TestProjectNavigationHostRows(t *testing.T) {
 	selected := ui.NewSignal("session")
 	tt := ui.NewTester(func() {
 		theme.AdoptAppearance(app)
+		model.WatchArchives()
 		sidebarexamples.ProjectNavigation01(&model, selected, func(string) {}, func(string) {}, func(string, string) {}, func(string, uint64, func(error)) {}, func() {})
 	}, 480, 480)
 	defer tt.Close()
@@ -304,6 +308,7 @@ func TestProjectNavigationArchiveReceipt(t *testing.T) {
 			homes := 0
 			tt := ui.NewTester(func() {
 				theme.AdoptAppearance(app)
+				model.WatchArchives()
 				ui.Show(shown.Get, func() {
 					sidebarexamples.ProjectNavigation01(&model, selected, func(string) {}, func(string) {}, func(string, string) {}, func(_ string, _ uint64, done func(error)) { complete = done }, func() { homes++ })
 				})
@@ -333,13 +338,13 @@ func TestProjectNavigationArchiveReceipt(t *testing.T) {
 			complete(nil)
 			tt.Frame()
 			if retire {
-				if homes != 0 || selected.Peek() == "" || model.Archived["conversation-spacing"] {
+				if homes != 0 || selected.Peek() == "" || model.ArchiveState("conversation-spacing").Phase() == undobutton.Succeeded {
 					t.Fatal("closed model processed archive")
 				}
 			} else {
 				shown.Set(true)
 				tt.Frame()
-				if homes != 1 || selected.Peek() != "" || !model.Archived["conversation-spacing"] {
+				if homes != 1 || selected.Peek() != "" || model.ArchiveState("conversation-spacing").Phase() != undobutton.Succeeded {
 					t.Fatal("hidden model dropped archive")
 				}
 			}
@@ -358,6 +363,7 @@ func TestProjectNavigationCollapseAndScrollArchiveSelected(t *testing.T) {
 			homes := 0
 			tt := ui.NewTesterWith(func() {
 				theme.AdoptAppearance(app)
+				model.WatchArchives()
 				sidebarexamples.ProjectNavigation01(
 					&model,
 					selected,
@@ -395,9 +401,9 @@ func TestProjectNavigationCollapseAndScrollArchiveSelected(t *testing.T) {
 				tt.Frame()
 			}
 			tt.Advance(2500 * time.Millisecond)
-			if !model.Archived["conversation-spacing"] || selected.Peek() != "" || homes != 1 {
+			if model.ArchiveState("conversation-spacing").Phase() != undobutton.Succeeded || selected.Peek() != "" || homes != 1 {
 				t.Fatalf("%s did not archive selected session and navigate home: archived=%v sel=%q homes=%d",
-					mode, model.Archived["conversation-spacing"], selected.Peek(), homes)
+					mode, model.ArchiveState("conversation-spacing").Phase() == undobutton.Succeeded, selected.Peek(), homes)
 			}
 			tt.Advance(700 * time.Millisecond)
 			for _, child := range model.Nodes[0].Children {
@@ -435,6 +441,7 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		commits := 0
 		tt := ui.NewTesterWith(func() {
 			theme.AdoptAppearance(app)
+			model.WatchArchives()
 			sidebarexamples.ProjectNavigation01(
 				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
 				func(_ string, _ uint64, complete func(error)) { commits++; complete(nil) },
@@ -482,6 +489,7 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		var receipts []func(error)
 		tt := ui.NewTesterWith(func() {
 			theme.AdoptAppearance(app)
+			model.WatchArchives()
 			sidebarexamples.ProjectNavigation01(
 				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
 				func(_ string, _ uint64, complete func(error)) { receipts = append(receipts, complete) },
@@ -506,8 +514,8 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		tt.Frame()
 		receipts[0](nil)
 		tt.Frame()
-		if homes != 0 || selected.Peek() != "s1" || model.Archived["s1"] {
-			t.Fatalf("stale receipt after Reset applied archive: homes=%d sel=%q archived=%v", homes, selected.Peek(), model.Archived["s1"])
+		if homes != 0 || selected.Peek() != "s1" || model.ArchiveState("s1").Phase() == undobutton.Succeeded {
+			t.Fatalf("stale receipt after Reset applied archive: homes=%d sel=%q archived=%v", homes, selected.Peek(), model.ArchiveState("s1").Phase() == undobutton.Succeeded)
 		}
 
 		// Now complete a fresh archive, let it settle and remove the row, then re-insert same ID:
@@ -584,6 +592,7 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		var complete func(error)
 		tt := ui.NewTesterWith(func() {
 			theme.AdoptAppearance(app)
+			model.WatchArchives()
 			sidebarexamples.ProjectNavigation01(
 				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
 				func(_ string, _ uint64, done func(error)) { complete = done },
@@ -634,6 +643,7 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		var complete func(error)
 		tt := ui.NewTesterWith(func() {
 			theme.AdoptAppearance(app)
+			model.WatchArchives()
 			sidebarexamples.ProjectNavigation01(
 				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
 				func(_ string, _ uint64, done func(error)) { complete = done },
@@ -743,9 +753,9 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 		staleB(nil)
 		shown.Set(true)
 		tt.Frame()
-		if model.Archives["shared-id"].Phase() != undobutton.Idle || len(model.Nodes[0].Children) != 1 {
+		if model.ArchiveState("shared-id").Phase() != undobutton.Idle || len(model.Nodes[0].Children) != 1 {
 			t.Fatalf("unmounted ReplaceSource left stale state: phase=%v children=%d",
-				model.Archives["shared-id"].Phase(), len(model.Nodes[0].Children))
+				model.ArchiveState("shared-id").Phase(), len(model.Nodes[0].Children))
 		}
 
 		// 4. Commit on A, ReplaceSource(B), ReplaceSource(A), deliver old A receipt -> ignored, no home nav.
@@ -769,4 +779,169 @@ func TestProjectNavigationReviewFixes(t *testing.T) {
 				homesBefore, homes, len(model.Nodes[0].Children), selected.Peek())
 		}
 	})
+}
+
+func TestProjectArchiveOwnership(t *testing.T) {
+	for _, scenario := range []string{
+		"page-first", "delete-pending", "delete-request", "delete-feedback",
+		"switch-on-success", "close-on-success", "switch-on-selection",
+		"hidden-failure", "clipped-failure", "retired-rows", "pressed-switch", "remount",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			ui.TakeTurn(t)
+			app := theme.NewAppearance(theme.AppearanceOptions{})
+			nodes := func(label string) []sidebar.SidebarNode {
+				return []sidebar.SidebarNode{{ID: "p", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{
+					{ID: "a", Label: label}, {ID: "b", Label: "Beta"},
+				}}}
+			}
+			model := sidebarexamples.ProjectNavModel{Nodes: nodes("Alpha")}
+			defer model.Close()
+			shown, selected := ui.NewSignal(true), ui.NewSignal("a")
+			var receipt func(error)
+			homes := 0
+			tt := ui.NewTesterWith(func() {
+				theme.AdoptAppearance(app)
+				ui.Show(shown, func() {
+					sidebarexamples.ProjectNavigation01(&model, selected, func(string) {}, func(string) {}, func(string, string) {},
+						func(_ string, _ uint64, done func(error)) { receipt = done }, func() { homes++ })
+				})
+				// The root can install its observer after the page mounts.
+				model.WatchArchives()
+				if scenario == "switch-on-success" || scenario == "close-on-success" {
+					ui.Watch(model.ArchiveState("a").Phase, func(phase, _ undobutton.Phase) {
+						if phase == undobutton.Succeeded {
+							if scenario == "switch-on-success" {
+								model.ReplaceSource(nodes("New"))
+							} else {
+								model.Close()
+							}
+						}
+					})
+				}
+				if scenario == "switch-on-selection" {
+					ui.Watch(selected.Get, func(id, _ string) {
+						if id == "" {
+							model.ReplaceSource(nodes("New"))
+						}
+					})
+				}
+			}, 480, 520, ui.TesterOptions{ReduceMotion: true})
+			defer tt.Close()
+			tt.SetLocale("en")
+			tt.Frame()
+			r, ok := tt.Find("Alpha")
+			if !ok {
+				t.Fatal("missing original session")
+			}
+			tt.MoveTo(r.Center())
+			b, ok := tt.Find("Archive · Alpha")
+			if !ok {
+				t.Fatal("missing archive button")
+			}
+			if scenario == "pressed-switch" {
+				model.ReplaceSource(nodes("Next"))
+				tt.Frame()
+				tt.Press(b.Center(), 0)
+				model.ReplaceSource(nodes("New"))
+				tt.Frame()
+				tt.Release(b.Center())
+				tt.Advance(3 * time.Second)
+				if receipt != nil {
+					t.Fatal("old press activated a replacement")
+				}
+				return
+			}
+			if err := tt.Click("Archive · Alpha"); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "remount" {
+				op := model.Archives["a"]
+				shown.Set(false)
+				tt.Frame()
+				shown.Set(true)
+				tt.Frame()
+				if op == nil || model.Archives["a"] != op {
+					t.Fatal("remount replaced the countdown")
+				}
+				return
+			}
+			replace := func() {
+				model.Nodes[0].Children = model.Nodes[0].Children[1:]
+				model.Invalidate()
+				tt.Frame()
+				model.Nodes = nodes("New")
+				model.Invalidate()
+				tt.Frame()
+			}
+			switch scenario {
+			case "page-first":
+				shown.Set(false)
+				tt.Frame()
+			case "delete-pending":
+				replace()
+			case "retired-rows":
+				model.ReplaceSource([]sidebar.SidebarNode{})
+				tt.Frame()
+				if len(model.Archives) != 0 || len(model.RowMenus) != 0 {
+					t.Fatalf("retained %d archives, %d menus", len(model.Archives), len(model.RowMenus))
+				}
+				return
+			}
+			tt.Advance(2600 * time.Millisecond)
+			if scenario == "delete-pending" {
+				if receipt != nil {
+					t.Fatal("sent the removed session's request for its replacement")
+				}
+				return
+			}
+			if receipt == nil {
+				t.Fatal("missing archive request")
+			}
+			switch scenario {
+			case "delete-request":
+				replace()
+			case "hidden-failure", "clipped-failure":
+				if scenario == "hidden-failure" {
+					tt.SetWindowHidden(true)
+				} else {
+					model.ShowAll["p"] = true
+					for i := range 20 {
+						model.Nodes[0].Children = append(model.Nodes[0].Children, sidebar.SidebarNode{ID: strconv.Itoa(i), Label: "Session"})
+					}
+					model.Invalidate()
+					tt.Frame()
+					model.Scroll.ScrollTo(0, b.Y+b.H+1)
+				}
+				tt.Frame()
+				_ = tt.Announcements()
+				receipt(errors.New("archive failed"))
+				tt.SetWindowHidden(false)
+				tt.Frame()
+				if got := tt.Announcements(); len(got) != 1 || got[0] != "Archive failed · Alpha" {
+					t.Fatalf("invisible archive failure announcements: %v", got)
+				}
+				return
+			}
+			receipt(nil)
+			if scenario == "delete-feedback" {
+				replace()
+			}
+			tt.Advance(time.Second)
+			present := slices.ContainsFunc(model.Nodes[0].Children, func(n sidebar.SidebarNode) bool { return n.ID == "a" })
+			if scenario == "page-first" {
+				if present || homes != 1 {
+					t.Fatal("archive not settled by the window after page cleanup")
+				}
+				return
+			}
+			wantHomes := 0
+			if scenario == "delete-feedback" {
+				wantHomes = 1
+			}
+			if !present || homes != wantHomes {
+				t.Fatalf("stale receipt: session present=%v homes=%d", present, homes)
+			}
+		})
+	}
 }
