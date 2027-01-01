@@ -839,20 +839,6 @@ func buildPopupInternal(
 										env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 									}
 								}
-								if subParts == nil {
-									nav.drag.OnPeerRelease(item, func() {
-										if isDisabled.Peek() {
-											return
-										}
-										if !sl.keepOpen {
-											if !ui.Untrack(panel.FocusWithin) {
-												panel.Focus(ui.FocusOptions{PreventScroll: true})
-											}
-											m.Close()
-										}
-										click()
-									})
-								}
 								press.bind(item, pressedSig, isDisabled, click)
 								if env.rootSource != nil && sl.kind == menucore.KindCheck {
 									press.watchTarget(pressedSig, func() any { return data().entry.Checked })

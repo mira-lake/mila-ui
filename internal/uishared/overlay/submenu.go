@@ -23,23 +23,21 @@ type submenuSlot[G any] struct {
 	TakeFocusFirst func() bool
 }
 
-// MenuDrag follows one trigger press across the open panel chain.
+// MenuDrag guards native drag selection against a release after the
+// original popup closed and reopened.
 type MenuDrag struct {
 	triggerID uint64
-	press     *menuPress
+	active    bool
 }
-
-type menuPress struct{ origin *MenuDrag }
 
 // BindMenuDrag observes the press before the native popup takes capture.
 func BindMenuDrag(trigger ui.Element, button bool) *MenuDrag {
 	drag := MenuDrag{triggerID: trigger.ID()}
-	begin := func() { drag.press = &menuPress{origin: &drag} }
 	// ObservePress reaches nested buttons, but would make a context catcher intercept clicks.
 	if button {
 		mount.ObservePress(trigger, func(down bool) {
-			if down && drag.press == nil {
-				begin()
+			if down {
+				drag.active = true
 			}
 		})
 	}
@@ -47,7 +45,7 @@ func BindMenuDrag(trigger ui.Element, button bool) *MenuDrag {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if !button || ev.Button == 0 {
-				begin()
+				drag.active = true
 			}
 		case ui.InputPointerUp:
 			drag.Cancel()
@@ -57,34 +55,10 @@ func BindMenuDrag(trigger ui.Element, button bool) *MenuDrag {
 }
 
 // Cancel prevents a native release from selecting in a later opening.
-func (d *MenuDrag) Cancel() { d.press = nil }
+func (d *MenuDrag) Cancel() { d.active = false }
 
 // Reject reports whether a release without a row press has lost its owner.
-func (d *MenuDrag) Reject() bool { return d != nil && d.press == nil }
-
-// TakeFrom transfers an opening press across sibling triggers on hover.
-func (d *MenuDrag) TakeFrom(from *MenuDrag) {
-	d.press = from.press
-	from.Cancel()
-}
-
-// OnPeerRelease handles a leaf only when another popup owns the native
-// release. Returning to the original menu leaves selection to that popup.
-func (d *MenuDrag) OnPeerRelease(item ui.Element, selectItem func()) {
-	press := d.press
-	if press == nil || press.origin == d {
-		return
-	}
-	mount.ObserveInput(item, func(ev ui.InputEvent) {
-		if ev.Kind != ui.InputPointerUp || d.press != press {
-			return
-		}
-		d.Cancel()
-		if !ev.Canceled && ev.Button == 0 && ev.Pointer == ui.PointerMouse {
-			selectItem()
-		}
-	})
-}
+func (d *MenuDrag) Reject() bool { return d != nil && !d.active }
 
 // BoundTo distinguishes the outer trigger from a folded toolbar row
 // that builds its own popup using the same press.
@@ -94,30 +68,13 @@ func (d *MenuDrag) BoundTo(trigger ui.Element) bool { return d.triggerID == trig
 func (d *MenuDrag) Panel(panel ui.Element) {
 	ui.OnCleanup(d.Cancel)
 	d.ChildPanel(panel)
-	if d.press != nil {
-		// Attached panels and the page have separate capture paths.
-		d.ChildPanel(ui.Current().Root())
-	}
 }
 
 // ChildPanel keeps the drag alive when hover closes only a submenu.
 func (d *MenuDrag) ChildPanel(panel ui.Element) {
 	mount.ObserveInput(panel, func(ev ui.InputEvent) {
-		if d.press == nil {
-			return
-		}
-		switch {
-		case ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape:
+		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
 			d.Cancel()
-		case ev.Kind == ui.InputPointerUp:
-			// Capture precedes the leaf's release. Retire only this press
-			// even if another one arrives before the posted work runs.
-			press := d.press
-			ui.Current().Post(func() {
-				if d.press == press {
-					d.Cancel()
-				}
-			})
 		}
 	})
 }
