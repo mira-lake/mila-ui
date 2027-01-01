@@ -22,40 +22,6 @@ func menuTester(scroll bool, content func()) *ui.Tester {
 	}, 400, 250)
 }
 
-func TestDirectActionActivation(t *testing.T) {
-	ui.TakeTurn(t)
-	var label, b ui.Element
-	var hits int
-	ime := &imeTracker{blocked: func(bool) bool { return false }}
-	tt := menuTester(false, func() {
-		// A switch label invokes the same native activation as assistive
-		// press without sending pointer events to the button.
-		label = ui.Text("Activate")
-		b = button.Button("Allow", button.Options{}).Role(ui.RoleSwitch).LabelledBy(label)
-		g := decisionGuard{ime: ime}
-		g.bind(b, nil, func() { hits++ })
-	})
-	defer tt.Close()
-	tt.Frame()
-	ime.owner = new(ui.TextAreaElement)
-	tt.ClickAt(label.Bounds().Center())
-	if hits != 0 {
-		t.Fatal("assistive press approved during composition")
-	}
-	if !b.Focused() {
-		t.Fatal("label did not focus the decision")
-	}
-	tt.Key(0, ui.KeyEnter)
-	if hits != 0 {
-		t.Fatal("focused Enter approved during composition")
-	}
-	ime.owner = nil
-	tt.ClickAt(label.Bounds().Center())
-	if hits != 1 {
-		t.Fatalf("assistive press fired %d times, want 1", hits)
-	}
-}
-
 func TestDirectMenuActivation(t *testing.T) {
 	for _, layout := range []string{"plain", "scroll"} {
 		t.Run(layout, func(t *testing.T) {
@@ -88,7 +54,7 @@ func TestDirectMenuActivation(t *testing.T) {
 			if !open.Peek() {
 				t.Fatal("direct activation did not open menu")
 			}
-			for _, reason := range []string{"composition", "host"} {
+			for _, reason := range []string{"host", "composition"} {
 				if reason == "composition" {
 					ime.owner = new(ui.TextAreaElement)
 				} else {
@@ -96,14 +62,23 @@ func TestDirectMenuActivation(t *testing.T) {
 				}
 				tt.ClickAt(row.Bounds().Center())
 				tt.ClickAt(itemLabel.Bounds().Center())
+				if !ui.Untrack(row.Focused) {
+					t.Fatal("label did not focus the menu item")
+				}
+				tt.Key(0, ui.KeyEnter)
 				if hits != 0 || !open.Peek() {
 					t.Fatalf("%s: decisions=%d open=%v", reason, hits, open.Peek())
 				}
 				ime.owner, blocked = nil, false
 			}
+			tt.Key(0, ui.KeyEnter)
+			if hits != 1 || open.Peek() {
+				t.Fatalf("Enter after restrictions cleared: decisions=%d open=%v", hits, open.Peek())
+			}
+			tt.ClickAt(triggerLabel.Bounds().Center())
 			tt.RightClickAt(row.Bounds().Center())
 			tt.ClickAt(itemLabel.Bounds().Center())
-			if hits != 1 || open.Peek() {
+			if hits != 2 || open.Peek() {
 				t.Fatalf("direct activation: decisions=%d open=%v", hits, open.Peek())
 			}
 		})

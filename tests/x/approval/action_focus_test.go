@@ -229,3 +229,111 @@ func TestApprovalOtherActivation(t *testing.T) {
 		t.Errorf("answer = %q", state.Answer(0))
 	}
 }
+
+func TestApprovalFocusAcrossRequests(t *testing.T) {
+	for _, mode := range []string{"click", "enter", "async", "fewer", "menu-enter", "menu-async"} {
+		t.Run(mode, func(t *testing.T) {
+			var states [2]approval.State
+			id := ui.NewSignal(0)
+			var hits [2]int
+			h := startApprovalKeyboard(t, func() {
+				ui.DynamicOn(id.Get, func(i int) {
+					decide := func() {
+						hits[i]++
+						id.Set(1)
+					}
+					allow := approval.Action{Label: "Allow", Primary: true, OnClick: decide}
+					actions := []approval.Action{allow}
+					if i == 0 {
+						switch mode {
+						case "fewer":
+							actions = []approval.Action{{Label: "Reject", OnClick: decide}, allow}
+						case "menu-enter", "menu-async":
+							actions = []approval.Action{menuAction(decide), allow}
+						}
+					}
+					approval.Card(&states[i], approval.Options{Name: prop.Str("Review"), Actions: actions})
+				})
+			})
+			want := 0
+			switch mode {
+			case "click":
+				h.MustClick("Allow")
+				want = 1
+			case "enter":
+				h.MustFocus("Allow")
+				h.keys(ui.KeyEnter)
+				want = 1
+			case "async", "fewer":
+				label := "Allow"
+				if mode == "fewer" {
+					label = "Reject"
+				}
+				h.MustFocus(label)
+				id.Set(1)
+			case "menu-enter", "menu-async":
+				h.MustFocus(rejectMenu)
+				h.keys(ui.KeyDown)
+				if !h.Focused("Stop") {
+					t.Fatal("menu item not focused")
+				}
+				if mode == "menu-enter" {
+					h.keys(ui.KeyEnter)
+					want = 1
+				} else {
+					id.Set(1)
+				}
+			}
+			h.Frame()
+			if id.Peek() != 1 || hits[0] != want || h.HasText("Stop") {
+				t.Fatalf("switch failed: id=%d decisions=%v", id.Peek(), hits)
+			}
+			if h.Focused("Allow") {
+				t.Error("new request inherited decision focus")
+			}
+			h.keys(ui.KeyEnter)
+			if hits[1] != 0 {
+				t.Fatal("Enter confirmed the replacement request")
+			}
+			h.MustFocus("Allow")
+			h.keys(ui.KeyEnter)
+			if hits[1] != 1 {
+				t.Fatal("explicit focus did not enable confirmation")
+			}
+		})
+	}
+}
+
+func TestApprovalFocusOnRemount(t *testing.T) {
+	var state, sibling approval.State
+	show := ui.NewSignal(false)
+	h := startApprovalKeyboard(t, func() {
+		ui.Show(show, func() {
+			approval.Card(&sibling, approval.Options{Name: prop.Str("Other"), Actions: []approval.Action{
+				{Label: "Reject", OnClick: func() {}},
+			}})
+		})
+		ui.DynamicOn(ui.Current().Locale, func(locale string) {
+			label := "Allow"
+			if locale == "zh-Hans" {
+				label = "允许"
+			}
+			approval.Card(&state, approval.Options{Name: prop.Str("Review"), Actions: []approval.Action{
+				{Label: label, Primary: true, OnClick: func() {}},
+			}})
+		})
+	})
+	h.MustFocus("Allow")
+	for _, on := range []bool{true, false} {
+		show.Set(on)
+		h.Frame()
+		if !h.Focused("Allow") {
+			t.Fatalf("sibling visible=%t moved focus", on)
+		}
+	}
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	if !h.Focused("允许") {
+		t.Fatal("same request lost focus on locale change")
+	}
+}

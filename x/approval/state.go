@@ -202,6 +202,7 @@ type State struct {
 	answers       map[int]*answer
 	wrap          *ui.Signal[bool]
 	mode          *ui.Signal[string]
+	actions       ui.Element
 	fileListState list.State
 	command       *codeblock.State
 }

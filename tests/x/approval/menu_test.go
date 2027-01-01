@@ -524,3 +524,25 @@ func TestActionMenuTriggerGuards(t *testing.T) {
 		}
 	}
 }
+
+func TestActionMenuPlainEnter(t *testing.T) {
+	var stale bool
+	var hits int
+	h := startApprovalKeyboard(t, func() {
+		act := menuAction(func() { hits++ })
+		act.Disabled = func() bool { return stale }
+		approval.Card(new(approval.State), approval.Options{Name: prop.Str("Review"), Actions: []approval.Action{act}})
+	})
+	h.MustFocus(rejectMenu)
+	h.keys(ui.KeyDown)
+	stale = true
+	h.keys(ui.KeyEnter)
+	if hits != 0 || !h.Focused("Stop") {
+		t.Fatal("Enter chose or dismissed a stale menu item")
+	}
+	stale = false
+	h.keys(ui.KeyEnter)
+	if hits != 1 || h.HasText("Stop") {
+		t.Fatal("Enter did not choose the available menu item")
+	}
+}

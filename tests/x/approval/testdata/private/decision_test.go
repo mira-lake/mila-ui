@@ -41,7 +41,19 @@ func TestDirectDecisionActivation(t *testing.T) {
 	}
 	ime.owner = new(ui.TextAreaElement)
 	activate(0)
+	if !ui.Untrack(b.Focused) {
+		t.Fatal("label did not focus the decision")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if hits != 0 {
+		t.Fatal("focused Enter approved during composition")
+	}
 	ime.owner = nil
+	tt.Key(0, ui.KeyEnter)
+	if hits != 1 {
+		t.Fatal("focused Enter did not recover after composition")
+	}
+	hits, busy = 0, false
 	blocked = true
 	activate(0)
 	blocked = false

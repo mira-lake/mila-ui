@@ -165,6 +165,7 @@ func Card(state *State, options Options) ui.Element {
 			} else {
 				group.Style(s.Width(s.Fill))
 			}
+			state.bindActionFocus(group)
 			mount.IgnoreInheritedRepeat(group)
 			group.Children(func() {
 				mountActions(group, &options, readOnly, state.Open, ime)
@@ -184,6 +185,29 @@ func Card(state *State, options Options) ui.Element {
 	})
 
 	return root
+}
+
+// DynamicOn builds the replacement before retiring the old subtree, then
+// restores focus by position during layout. Only a remount of the focused
+// request may inherit that position. Keep Tab navigation at the new group.
+func (st *State) bindActionFocus(group ui.Element) {
+	restore := ui.Untrack(st.actions.FocusWithin)
+	st.actions = group
+	ui.OnCleanup(func() {
+		if st.actions == group {
+			st.actions = ui.Element{}
+		}
+	})
+	if restore {
+		return
+	}
+	pending := true
+	overlay.AfterLayout(ui.Current(), func() { pending = false })
+	readers.WatchBool(func() bool { return pending && group.FocusWithin() }, func(in, _ bool) {
+		if in && !group.Focused() {
+			group.TabStop(false).FocusRing(false).Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
 }
 
 func (ime *imeTracker) observe(ev ui.InputEvent) {

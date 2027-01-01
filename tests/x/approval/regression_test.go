@@ -484,3 +484,80 @@ func TestApprovalRestrictionRevoked(t *testing.T) {
 		})
 	}
 }
+
+func TestPlainEnterRequiresAvailableDecision(t *testing.T) {
+	for _, kind := range []string{"inactive", "ancestor", "stale"} {
+		t.Run(kind, func(t *testing.T) {
+			var revoke bool
+			h := startApprovalKeyboard(t, func() {
+				parent := ui.Column()
+				parent.ObserveInput(func(ev ui.InputEvent) {
+					if revoke && kind == "ancestor" && ev.Kind == ui.InputKeyDown {
+						parent.Disabled(true)
+					}
+				}).Children(func() {
+					approval.Card(new(approval.State), approval.Options{
+						Name: prop.Str("Review"),
+						Actions: []approval.Action{{
+							Label:    "Allow",
+							Disabled: func() bool { return revoke && kind == "stale" },
+							OnClick:  func() { t.Error("Enter confirmed an unavailable decision") },
+						}},
+					})
+				})
+			})
+			h.MustFocus("Allow")
+			revoke = true
+			if kind == "inactive" {
+				h.SetWindowActive(false)
+			}
+			h.keys(ui.KeyEnter)
+		})
+	}
+}
+
+func TestPlainEnterWithAsyncRestriction(t *testing.T) {
+	for _, kind := range []string{"read-only", "disabled"} {
+		t.Run(kind, func(t *testing.T) {
+			var hits, shortcuts int
+			var permission *ui.AsyncSource[bool]
+			h := startApprovalKeyboard(t, func() {
+				ui.Shortcut(0, ui.KeyEnter, func() { shortcuts++ })
+				value, src := ui.NewAsyncSource[bool]()
+				permission = src
+				src.Resolve(false)
+				o := approval.Options{
+					Name: prop.Str("Review"),
+					Actions: []approval.Action{{Label: "Allow", OnClick: func() {
+						hits++
+						src.Resolve(true)
+					}}},
+				}
+				if kind == "read-only" {
+					o.ReadOnly = value.Get
+				} else {
+					o.Actions[0].Disabled = value.Get
+				}
+				approval.Card(new(approval.State), o)
+			})
+			for _, revoke := range []func(){permission.SetPending, func() { permission.Reject(errors.New("permission unavailable")) }} {
+				h.MustFocus("Allow")
+				revoke()
+				h.Frame()
+				h.keys(ui.KeyEnter)
+				if hits != 0 || !h.MustAccessByRole(ui.RoleButton, "Allow").Disabled {
+					t.Fatal("unavailable decision remained active")
+				}
+				permission.Resolve(false)
+				h.Frame()
+			}
+			h.MustFocus("Allow")
+			shortcuts = 0
+			h.KeyPress(0, ui.KeyEnter)
+			h.repeat(0, ui.KeyEnter)
+			if hits != 1 || shortcuts != 0 || !h.Focused("Approval actions") {
+				t.Fatalf("held Enter after recovery: decisions=%d shortcuts=%d", hits, shortcuts)
+			}
+		})
+	}
+}
