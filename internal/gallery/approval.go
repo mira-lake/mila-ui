@@ -137,6 +137,7 @@ func (d *approvalDemo) options(index int, locale string) approval.Options {
 			{Text: label("Format"), Options: []approval.Option{{Label: "Markdown"}, {Label: "PDF"}}},
 			{Text: label("ReportTitle")},
 		}
+		// The shortcut supplements plain Enter on the focused submit button.
 		o.OnConfirmKey = func(ev ui.KeyEvent) bool { return ev.Mods == ui.Cmd }
 		o.Actions = []approval.Action{{Key: "submit", Label: label("Submit"), Primary: true,
 			Disabled: func() bool { return d.state.Answer(0) == "" || strings.TrimSpace(d.state.Answer(1)) == "" },

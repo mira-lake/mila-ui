@@ -108,7 +108,8 @@ func Approval03(state *approval.State) {
 	})
 }
 
-// Approval04 collects two local answers in question order.
+// Approval04 collects two local answers in question order. The focused
+// submit button accepts both Enter and the configured shortcut.
 //
 //mila:example Approval-04
 func Approval04(state *approval.State, submitted *ui.Signal[bool]) {

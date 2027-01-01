@@ -33,7 +33,7 @@ func TestActionMenuDecisions(t *testing.T) {
 		})
 	})
 	h.MustFocus("Reject")
-	h.keys(ui.KeyEnter, ui.KeySpace, ui.KeyEscape, ui.KeyTab)
+	h.keys(ui.KeySpace, ui.KeyEscape, ui.KeyTab)
 	if !h.Focused(rejectMenu) {
 		t.Fatal("Tab skipped arrow")
 	}
@@ -41,12 +41,17 @@ func TestActionMenuDecisions(t *testing.T) {
 	if !h.Focused("Approve this request") {
 		t.Fatal("Tab skipped next action")
 	}
+	h.keys(ui.KeyEnter)
+	if decisions != "A" {
+		t.Fatalf("Enter after Tab = %q", decisions)
+	}
+	decisions = ""
 	h.Key(ui.Shift, ui.KeyTab)
 	h.keys(ui.KeyDown)
 	if !h.Focused("Reject and stop") {
 		t.Fatal("Down did not reach first choice")
 	}
-	h.keys(ui.KeySpace, ui.KeyEnter)
+	h.keys(ui.KeySpace)
 	h.repeat(ui.Ctrl, ui.KeyEnter)
 	if !h.Focused("Reject and stop") || decisions != "" {
 		t.Fatalf("unexpected activation %q or dismissal", decisions)
@@ -65,6 +70,19 @@ func TestActionMenuDecisions(t *testing.T) {
 	h.MustClick("Reject")
 	if decisions != "LSR" {
 		t.Fatalf("clicks = %q", decisions)
+	}
+	h.MustFocus("Reject")
+	decisions = ""
+	h.keys(ui.KeyEnter, ui.KeyTab)
+	h.KeyPress(0, ui.KeyEnter)
+	h.repeat(0, ui.KeyEnter)
+	if !h.Focused("Reject and stop") || decisions != "R" {
+		t.Fatalf("opening menu with held Enter = %q", decisions)
+	}
+	h.KeyPress(0, ui.KeyEnter)
+	h.repeat(0, ui.KeyEnter)
+	if decisions != "RS" || h.HasText("Reject and stop") || !h.Focused(rejectMenu) {
+		t.Fatalf("focused menu Enter = %q", decisions)
 	}
 	h.Resize(220, 650)
 	main, arrow, next := h.MustFind("Reject"), h.MustFind(rejectMenu), h.MustFind("Approve this request")

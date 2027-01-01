@@ -213,10 +213,7 @@ func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func())
 		case ui.KeyEscape:
 			return ev.Mods == 0 && consumeEscape != nil && consumeEscape()
 		case ui.KeyEnter:
-			if ev.Mods == 0 {
-				return true
-			}
-			if g.confirm == nil || !g.confirm(ev) {
+			if ev.Mods != 0 && (g.confirm == nil || !g.confirm(ev)) {
 				return false
 			}
 			// Apply any request switch from the host before checking the original button.

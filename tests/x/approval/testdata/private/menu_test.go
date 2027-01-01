@@ -22,6 +22,40 @@ func menuTester(scroll bool, content func()) *ui.Tester {
 	}, 400, 250)
 }
 
+func TestDirectActionActivation(t *testing.T) {
+	ui.TakeTurn(t)
+	var label, b ui.Element
+	var hits int
+	ime := &imeTracker{blocked: func(bool) bool { return false }}
+	tt := menuTester(false, func() {
+		// A switch label invokes the same native activation as assistive
+		// press without sending pointer events to the button.
+		label = ui.Text("Activate")
+		b = button.Button("Allow", button.Options{}).Role(ui.RoleSwitch).LabelledBy(label)
+		g := decisionGuard{ime: ime}
+		g.bind(b, nil, func() { hits++ })
+	})
+	defer tt.Close()
+	tt.Frame()
+	ime.owner = new(ui.TextAreaElement)
+	tt.ClickAt(label.Bounds().Center())
+	if hits != 0 {
+		t.Fatal("assistive press approved during composition")
+	}
+	if !b.Focused() {
+		t.Fatal("label did not focus the decision")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if hits != 0 {
+		t.Fatal("focused Enter approved during composition")
+	}
+	ime.owner = nil
+	tt.ClickAt(label.Bounds().Center())
+	if hits != 1 {
+		t.Fatalf("assistive press fired %d times, want 1", hits)
+	}
+}
+
 func TestDirectMenuActivation(t *testing.T) {
 	for _, layout := range []string{"plain", "scroll"} {
 		t.Run(layout, func(t *testing.T) {

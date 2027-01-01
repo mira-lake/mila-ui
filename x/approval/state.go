@@ -96,8 +96,7 @@ type Action struct {
 	Danger bool
 	// Disabled dynamically disables the button and its menu.
 	Disabled prop.Bool
-	// OnClick handles a direct click, an assistive press, or a permitted
-	// modified Enter shortcut while the button is focused.
+	// OnClick handles clicks, assistive presses and focused Enter activation.
 	OnClick func()
 	// Menu adds a separate arrow for secondary decisions. An empty menu
 	// leaves a single button. A nil OnClick disables both halves.
@@ -112,7 +111,7 @@ type MenuItem struct {
 	Label string
 	// Danger marks a destructive decision.
 	Danger bool
-	// OnClick handles a direct click, an assistive press, or permitted modified Enter.
+	// OnClick handles clicks, assistive presses and focused Enter activation.
 	// A nil callback disables this item.
 	OnClick func()
 }
@@ -187,9 +186,9 @@ type Options struct {
 	// Use func() string { return "" } to hide it. prop.Str("") returns nil
 	// and selects the default.
 	Scope prop.Text
-	// OnConfirmKey reports whether a focused action or menu item may activate on ev.
-	// Bare Enter (Mods == 0), Space, Escape, key auto-repeat, and events during
-	// active IME composition are always rejected regardless of OnConfirmKey.
+	// OnConfirmKey optionally permits modified Enter shortcuts on a focused
+	// action or menu item. Plain Enter activates it without calling OnConfirmKey.
+	// Space, Escape, key repeats and active IME composition never confirm.
 	OnConfirmKey func(ui.KeyEvent) bool
 }
 

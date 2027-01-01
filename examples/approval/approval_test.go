@@ -126,7 +126,10 @@ func TestApproval04(t *testing.T) {
 	}
 	click(t, h, "PDF")
 	remount()
-	click(t, h, "Submit answers")
+	if err := h.Focus("Submit answers"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyEnter)
 	remount()
 	if !submitted.Peek() || !h.HasText("Local answers · PDF · Spring") {
 		t.Fatal("lost draft or submitted answers on remount")

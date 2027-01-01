@@ -428,10 +428,9 @@ func TestApprovalFileScopeAndPreview(t *testing.T) {
 	if err := tt.Focus("Allow once"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeySpace)
 	checkHeader("2 files", "Needs approval")
-	mustClick(t, tt, "Allow once")
+	tt.Key(0, ui.KeyEnter)
 	checkHeader("2 files", "Allowed once")
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -544,10 +543,9 @@ func TestApprovalQuestionsSubmitShortcut(t *testing.T) {
 		t.Fatal("submit not focused")
 	}
 	decision := s.Approvals[approvalQuestions].detail.decision
-	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeySpace)
 	if decision.Peek() != "" {
-		t.Fatal("bare key submitted answers")
+		t.Fatal("Space submitted answers")
 	}
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	if decision.Peek() != "Answered" {

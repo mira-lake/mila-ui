@@ -87,6 +87,12 @@ func TestCommandReviewWithoutConfirmShortcut(t *testing.T) {
 	if clicks != 0 {
 		t.Fatal("Ctrl+Enter approved without a configured shortcut")
 	}
+	h.KeyPress(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
+	h.KeyRelease(0, ui.KeyEnter)
+	if clicks != 1 {
+		t.Fatalf("focused Enter fired %d times, want 1", clicks)
+	}
 	if got := h.MustAccessByRole(ui.RoleTextField, "").Value; got != command {
 		t.Fatalf("displayed command = %q, want %q", got, command)
 	}
@@ -134,15 +140,15 @@ func TestActionKeyGuardsFocusAndIME(t *testing.T) {
 	h.SetLocale("en")
 	h.Frame()
 
-	// Unfocused Ctrl+Enter must never trigger any action.
+	// Mounting an expanded request must leave decisions unfocused.
+	h.Key(0, ui.KeyEnter)
 	h.Key(ui.Ctrl, ui.KeyEnter)
 	if allowClicks != 0 || rejectClicks != 0 {
-		t.Fatalf("unfocused Ctrl+Enter fired: allow=%d reject=%d", allowClicks, rejectClicks)
+		t.Fatalf("unfocused Enter fired: allow=%d reject=%d", allowClicks, rejectClicks)
 	}
 
-	// Focus Allow and test blocked keys: bare Enter, Space, Escape, unpermitted Shift+Enter, and Repeat.
 	h.MustFocus("Allow")
-	h.Key(0, ui.KeyEnter)
+	h.KeyRepeat(0, ui.KeyEnter)
 	h.Key(0, ui.KeySpace)
 	h.Key(0, ui.KeyEscape)
 	h.Key(ui.Shift, ui.KeyEnter)
@@ -1085,9 +1091,10 @@ func TestActionShortcutAndDragOff(t *testing.T) {
 	h.Key(ui.Alt, ui.KeyEnter)
 	h.Key(ui.Shift, ui.KeyEnter)
 	h.Key(0, ui.KeyEnter)
-	if shortcuts != 3 || hits != 0 {
+	if shortcuts != 3 || hits != 1 {
 		t.Fatalf("shortcuts=%d actions=%d", shortcuts, hits)
 	}
+	hits = 0
 	r := h.MustFind("Approve")
 	pt := r.Center()
 	h.Press(pt, 0)
@@ -1309,7 +1316,11 @@ func TestEmptyMultiSelectRestorationScope(t *testing.T) {
 func TestHeldEnterOpensApprovalOnce(t *testing.T) {
 	var st approval.State
 	h := testkit.New(t, func() {
-		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Questions: []approval.Question{{Header: "Note"}}})
+		approval.Card(&st, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Note"}},
+			Actions:   []approval.Action{{Label: "Allow", Primary: true, OnClick: func() { t.Fatal("disclosure approved") }}},
+		})
 	}, testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.KeyPress(0, ui.KeyEnter)
