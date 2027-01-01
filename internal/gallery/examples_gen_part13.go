@@ -400,24 +400,24 @@ speechbubble.Bubble(speechbubble.Options{
 })`, "examples/spinner/spinner.go", true
 	case "Split-01":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+ui.Split(model.FirstWidth, paneA, paneB).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Split-02":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
-ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+ui.SplitVertical(model.FirstHeight, paneA, paneB).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Split-03":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
 // Initialize FirstPercent to 40 (0–100).
-ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+ui.SplitPercent(model.FirstPercent, paneA, paneB).Handle(9).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Split-04":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
 ui.Split(model.FirstWidth, paneA, func() {
-	ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	ui.Split(model.SecondWidth, paneB, paneC).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Split-05":
 		return `// Keep each dimension as a *ui.Signal[float32] on the window model.
 ui.Split(model.FirstWidth, paneA, func() {
-	ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
-}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
+	ui.SplitVertical(model.FirstHeight, paneB, paneC).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`, "examples/split/split.go", true
 	case "Split-06":
 		return `// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.
 // Leave Width zero to fill the parent container.

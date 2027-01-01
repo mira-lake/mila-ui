@@ -1351,19 +1351,19 @@
     "spinner.Spinner(spinner.Options{\n\tSize:  spinner.Small,\n\tColor: func() style.Color { return style.Palette.Text },\n})"
   ],
   "Split-01": [
-    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
+    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, paneB).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
   ],
   "Split-02": [
-    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))"
+    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.SplitVertical(model.FirstHeight, paneA, paneB).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))"
   ],
   "Split-03": [
-    "// Keep each dimension as a *ui.Signal[float32] on the window model.\n// Initialize FirstPercent to 40 (0–100).\nui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))"
+    "// Keep each dimension as a *ui.Signal[float32] on the window model.\n// Initialize FirstPercent to 40 (0–100).\nui.SplitPercent(model.FirstPercent, paneA, paneB).Handle(9).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))"
   ],
   "Split-04": [
-    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, func() {\n\tui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))\n}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
+    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, func() {\n\tui.Split(model.SecondWidth, paneB, paneC).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))\n}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
   ],
   "Split-05": [
-    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, func() {\n\tui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))\n}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
+    "// Keep each dimension as a *ui.Signal[float32] on the window model.\nui.Split(model.FirstWidth, paneA, func() {\n\tui.SplitVertical(model.FirstHeight, paneB, paneC).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))\n}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
   ],
   "Split-06": [
     "// Keep SideWidth (ui.NewSignal(float32(180))) and Mode (ui.NewSignal(split.Both)) on the window model.\n// Leave Width zero to fill the parent container.\nsplit.Layout(split.Options{\n\tSideWidth: model.SideWidth,\n\tReset:     180,\n\tMode:      model.Mode.Get,\n}, paneA, paneB).Style(style.Height(style.Fill))"
