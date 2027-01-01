@@ -5,6 +5,8 @@ import (
 	"sort"
 	"weak"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -378,5 +380,15 @@ func (s *State) retireMaterialHistory() {
 		s.preserveSelection()
 		s.ed.keyTextPending = true
 		s.ed.historyEpoch++
+	}
+}
+
+// Native undo restores the selection used to confirm deletion. Leave the
+// recovered attachment intact on the next keystroke.
+func (s *State) disarmRestoredAttachment(editor *ui.TextAreaElement) {
+	lo, hi := editor.TextSelection()
+	a, z := s.ed.pillProj.DisplaySelectionToCanon(lo, hi)
+	if i := selectedTrackedRefIndex(s.ed.refs, a, z); i >= 0 && s.ed.refs[i].Trigger == composercore.TriggerAttachment {
+		editor.SetTextSelection(hi, hi)
 	}
 }

@@ -1,6 +1,7 @@
 package composercore
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -45,6 +46,7 @@ type PillProjection struct {
 	projected      bool
 	canonLen       int
 	isPad          []bool
+	nonbreaking    []int
 	displayToCanon []int
 	canonToDisplay []int
 }
@@ -117,6 +119,7 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 		canonToDisplay[i] = -1
 	}
 
+	var nonbreaking []int
 	displayRune := 0
 	displayToCanon = append(displayToCanon, 0)
 	emit := func(r rune, pad bool, canonAfter int) {
@@ -161,6 +164,15 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 			emit(PillInnerPad, true, canonIdx)
 		}
 		tokRuneStart, tokByteStart := displayRune, b.Len()
+		// Keep the label together without changing the submitted text or rune offsets.
+		if sp.Kind == TriggerAttachment {
+			for i := canonIdx; i < sp.RuneEnd; i++ {
+				if canonRunes[i] == ' ' {
+					nonbreaking = append(nonbreaking, displayRune+i-canonIdx)
+					canonRunes[i] = PillInnerPad
+				}
+			}
+		}
 		emitText(sp.RuneEnd)
 		tokRuneEnd, tokByteEnd := displayRune, b.Len()
 		if padded[i] {
@@ -196,6 +208,7 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 		HasPads:        true,
 		canonLen:       nCanon,
 		isPad:          isPad,
+		nonbreaking:    nonbreaking,
 		displayToCanon: displayToCanon,
 		canonToDisplay: canonToDisplay,
 	}
@@ -317,4 +330,11 @@ func (p PillProjection) SliceCanonical(dStart, dEnd int) string {
 	start, end := p.DisplaySelectionToCanon(dStart, dEnd)
 	runes := []rune(p.Canonical)
 	return string(runes[min(start, len(runes)):min(end, len(runes))])
+}
+
+// HasDisplaySpace reports whether the selection includes an attachment space
+// projected as a non-breaking space.
+func (p PillProjection) HasDisplaySpace(lo, hi int) bool {
+	i, _ := slices.BinarySearch(p.nonbreaking, lo)
+	return i < len(p.nonbreaking) && p.nonbreaking[i] < hi
 }

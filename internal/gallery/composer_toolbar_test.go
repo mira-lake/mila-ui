@@ -851,3 +851,17 @@ func TestComposerToolbarChinesePlanTerminologyConsistent(t *testing.T) {
 		t.Fatalf("enabling Plan mode did not show 规划 pill: texts=%v", tt.Texts())
 	}
 }
+
+func TestComposerDraftKeycaps(t *testing.T) {
+	var d composerInputPreferences
+	tt := newGalleryTester(t, func() { ui.Current().SetTheme(theme.Theme(false)); d.seed(); renderShortcutGuidePopover(&d, true) }, 720, 640)
+	tt.Frame()
+	d.ShortcutsPopoverOpen.Set(true)
+	for _, locale := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(locale)
+		tt.Frame()
+		if !slices.Contains(tt.Texts(), "↑") || !slices.Contains(tt.Texts(), "↓") || !slices.Contains(tt.Texts(), "/") {
+			t.Errorf("%s draft keycaps %v", locale, tt.Texts())
+		}
+	}
+}

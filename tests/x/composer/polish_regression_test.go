@@ -301,8 +301,8 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 			t.Fatalf("dock overflow cue %+v overlapped Send button %+v", cue.Bounds, send.Bounds)
 		}
 		// At 390px with 4 chips, verify the exact hidden count before and after scrolling.
-		if cue.Name != "Show 2 more attachments" || !tt.HasText("+2") {
-			t.Fatalf("expected exact '+2' ('Show 2 more attachments') cue before scroll, got name=%q texts=%q", cue.Name, tt.Texts())
+		if cue.Name != "Show 3 more attachments" || !tt.HasText("+3") {
+			t.Fatalf("expected exact '+3' ('Show 3 more attachments') cue before scroll, got name=%q texts=%q", cue.Name, tt.Texts())
 		}
 
 		// Clicking the +N cue scrolls the dock forward to reveal clipped trailing chips without moving Send.
@@ -319,15 +319,15 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		if body.Bounds.W != body.UnclippedBounds.W || remove.Bounds.W != remove.UnclippedBounds.W {
 			t.Fatalf("second image clipped after paging: %v %v", body.Bounds, remove.Bounds)
 		}
-		if page, ok := findOverflowCue(); !ok || page.Name != "Show 2 more attachments" {
-			t.Fatalf("expected two hidden centers on the second page: %+v", page)
+		if page, ok := findOverflowCue(); !ok || page.Name != "Show 3 more attachments" {
+			t.Fatalf("expected three hidden attachments on the second page: %+v", page)
 		}
-		// A partial manual scroll brings the last center into view.
+		// A partial scroll reveals the full document between clipped images and snippets.
 		tt.Scroll(remove.Bounds.Center(), 56, 0)
 		tt.Frame()
 		afterCue, ok := findOverflowCue()
-		if !ok || afterCue.Name != "Show 1 more attachments" || !tt.HasText("+1") {
-			t.Fatalf("expected exact '+1' ('Show 1 more attachments') cue after scrolling to trailing chips, got ok=%v name=%q texts=%q", ok, afterCue.Name, tt.Texts())
+		if !ok || afterCue.Name != "Show 3 more attachments" || !tt.HasText("+3") {
+			t.Fatalf("expected exact '+3' ('Show 3 more attachments') cue after scrolling to trailing chips, got ok=%v name=%q texts=%q", ok, afterCue.Name, tt.Texts())
 		}
 		sendAfter, _ := tt.AccessByRole(ui.RoleButton, "Send")
 		if sendAfter.Bounds != send.Bounds {
@@ -342,7 +342,7 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		}
 	})
 
-	t.Run("clipped_edge_with_both_centers_visible_uses_unnumbered_scroll_affordance", func(t *testing.T) {
+	t.Run("partly_visible_attachment_counts_as_hidden", func(t *testing.T) {
 		f, tt := setupAttachments(t, 348, 420, func(f *attachmentFixture) {
 			f.state.ReplaceDraft("two wide chips")
 		})
@@ -352,21 +352,17 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		})
 		tt.SettleFrames(4)
 
-		// Both 144-DIP chips exceed the ~260-DIP track by >20 DIP while both chip
-		// centers remain inside the ~229-DIP viewport; the cue must stay unnumbered ("Scroll attachments").
-		scrollCue, ok := tt.AccessByRole(ui.RoleButton, "Scroll attachments")
-		if !ok || scrollCue.Offscreen {
-			t.Fatalf("expected unnumbered 'Scroll attachments' cue when both chip centers are visible, got ok=%v node=%+v texts=%q", ok, scrollCue, tt.Texts())
-		}
-		if tt.HasText("+1") {
-			t.Fatalf("must not fabricate +1 when zero chip centers are hidden; texts=%q", tt.Texts())
+		// The second chip cannot fit, even when its center is in the viewport.
+		scrollCue, ok := tt.AccessByRole(ui.RoleButton, "Show 1 more attachments")
+		if !ok || scrollCue.Offscreen || !tt.HasText("+1") {
+			t.Fatalf("expected one hidden attachment, got %v", tt.Texts())
 		}
 		firstBefore, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
 		tt.ClickAt(ui.Point{X: scrollCue.Bounds.X + scrollCue.Bounds.W/2, Y: scrollCue.Bounds.Y + scrollCue.Bounds.H/2})
 		tt.Frame()
 		firstAfter, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
 		if firstAfter.X >= firstBefore.X {
-			t.Fatalf("clicking unnumbered scroll cue did not advance dock scroll: before=%+v after=%+v", firstBefore, firstAfter)
+			t.Fatalf("clicking the overflow cue did not advance dock scroll: before=%+v after=%+v", firstBefore, firstAfter)
 		}
 	})
 }

@@ -170,8 +170,11 @@ func TestUsageBorderFocusedMonochromeAndOLEDStates(t *testing.T) {
 			if !closeRGB(leftTopLit, tok.Focus.Ring, 3) {
 				t.Fatalf("12%% focused remaining arc on upper-left = %v, want Focus.Ring %v", leftTopLit, tok.Focus.Ring)
 			}
-			if !closeRGB(foc12.botPx, s.RGB(foc50.topLeftPx.R, foc50.topLeftPx.G, foc50.topLeftPx.B), 3) {
-				t.Fatalf("12%% focused used bottom edge = %v, want subdued focus track %v", foc12.botPx, foc50.topLeftPx)
+			if foc12.botCR < max(theme.ContrastNonText, rest50.topLeftCR, foc50.topLeftCR) || foc12.botCR >= foc50.botCR {
+				t.Fatalf("12%% track %.2f, rest %.2f, normal %.2f, lit %.2f", foc12.botCR, rest50.topLeftCR, foc50.topLeftCR, foc50.botCR)
+			}
+			if tc.mode == theme.AppearanceBlack && !closeRGBA(foc12.botPx, foc50.topLeftPx, 3) || tc.mode != theme.AppearanceBlack && int(foc12.botPx.B) <= int(foc12.botPx.R)+15 {
+				t.Fatalf("low quota focus hue %v", foc12.botPx)
 			}
 
 			// 0% focused: full perimeter uses subdued focus track with zero lit gap.
@@ -179,7 +182,7 @@ func TestUsageBorderFocusedMonochromeAndOLEDStates(t *testing.T) {
 			tt.Frame()
 			foc0 := samplePerimeter(tt.Image(), tok.Surface.Canvas, card)
 			assertClosedPerimeter(t, "0%-focused", foc0, minCR)
-			dimTrack := s.RGB(foc50.topLeftPx.R, foc50.topLeftPx.G, foc50.topLeftPx.B)
+			dimTrack := s.RGB(foc12.botPx.R, foc12.botPx.G, foc12.botPx.B)
 			for _, side := range []struct {
 				name string
 				px   color.RGBA
@@ -1004,5 +1007,68 @@ func TestUsageBorderUnfocusedStatesAndOffParity(t *testing.T) {
 				t.Fatalf("unknown rest border not uniform/visible: top=%v bot=%v (cr=%.2f)", restUnk.topLeftPx, restUnk.botPx, restUnk.botCR)
 			}
 		})
+	}
+}
+
+func TestComposerLowUsage(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tok := app.Tokens()
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+		rem := ui.NewSignal(15.0)
+		var card ui.Rect
+		h := testkit.NewDeferred(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+				el := composer.Composer(st, composer.Options{UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: rem.Get}})
+				ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+			})
+		}, 640, 220, testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(2)
+		rest := samplePerimeter(h.Image(), tok.Surface.Canvas, card)
+		click(t, h, "Message composer")
+		for _, quota := range []float64{15, 3, 0} {
+			rem.Set(quota)
+			h.Frame()
+			focused := samplePerimeter(h.Image(), tok.Surface.Canvas, card)
+			t.Logf("%v %.0f%% track contrast %.2f rest %.2f", mode, quota, focused.botCR, rest.botCR)
+			if focused.botCR < max(theme.ContrastNonText, rest.botCR) {
+				t.Errorf("%v %.0f%% track contrast %.2f rest %.2f", mode, quota, focused.botCR, rest.botCR)
+			}
+			if h.HasText("0%") != (quota == 0) {
+				t.Errorf("quota %v exhaustion label mismatch", quota)
+			}
+		}
+	}
+}
+
+func TestComposerPlanFocusAndPin(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	st := composer.NewState()
+	t.Cleanup(st.Close)
+	st.PlanMode = true
+	st.PinAction("plan")
+	h := testkit.NewDeferred(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+			composer.Composer(st, composer.Options{
+				PlanTint: tintVal(theme.TintPercent(100)),
+				Toolbar: composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{
+					{ID: "plan", Label: "Plan mode", Pinnable: true, IsPlanMode: true},
+				})},
+			})
+		})
+	}, 640, 220, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	click(t, h, "Message composer")
+	r := h.MustFind("Plan mode")
+	for name, p := range map[string]color.RGBA{"focus": h.Image().RGBAAt(320, 16), "pin": h.Image().RGBAAt(int(r.X+6), int(r.Center().Y))} {
+		if p.G <= p.B || p.G <= p.R {
+			t.Errorf("%s expected green, got %v", name, p)
+		}
 	}
 }

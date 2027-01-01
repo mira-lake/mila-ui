@@ -32,7 +32,9 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 	btn := orchRailAction(tip, hiddenCount, icons.Ellipsis(), button.Style{
 		Size:    button.Compact,
 		Variant: button.Neutral,
-	}).Disabled(o.disabled || o.readOnly).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
+	}).Disabled(o.disabled || o.readOnly).HasPopup(ui.PopupDialog).Expanded(open)
+	var escape mount.EscapePress
+	escape.Trigger(btn, open.Peek)
 	if !o.disabled && !o.readOnly {
 		composerface.BindOLEDFocus(tokens, btn)
 		btn.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
@@ -66,9 +68,11 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 		Placement: surface.PlacementAboveEnd,
 		Width:     orchPopoverWidth,
 		MaxHeight: 260,
+		NoScroll:  true,
 		Padding:   10,
 		Gap:       6,
 		Configure: func(panel ui.Element) {
+			escape.Panel(panel)
 			panel.Style(s.Dynamic(func() s.Attr {
 				sz := c.Size().Get()
 				w := orchPopoverWidth
@@ -105,6 +109,14 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
 	})
 
+	userBlockCount := 0
+	ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(158), s.Gap(6)).TrackScroll(state.orch.overviewScroll).Children(func() {
+		userBlockCount = renderOrchOverviewRows(state, o, tok, available, act)
+	})
+	renderOrchOverviewActions(state, o, tok, selectedCount, userBlockCount, available, act)
+}
+
+func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, available, act func() bool) int {
 	turnIdx := 0
 	userBlockCount := 0
 	for _, blk := range state.orch.orchestration.Blocks {
@@ -225,8 +237,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 			renderOrchPopoverRemoveButton(state, o, tok, blkID, prop.Str(rowLabel), available() && !isCheckedOut, act)
 		})
 	}
-
-	renderOrchOverviewActions(state, o, tok, selectedCount, userBlockCount, available, act)
+	return userBlockCount
 }
 
 func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens, selectedCount, userBlockCount int, available, act func() bool) {

@@ -334,6 +334,7 @@ type orchestrationState struct {
 	orchRemoval         orchRemovalMotion
 	orchDrag            orchDragState
 	orchScroll          *ui.ScrollState
+	overviewScroll      *ui.ScrollState
 	orchScrollAnchor    orchScrollAnchor
 	orchUserEnqueue     bool
 	orchRevealID        string

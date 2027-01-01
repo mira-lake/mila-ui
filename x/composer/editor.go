@@ -345,7 +345,7 @@ func commitCanonicalKeyText(k ui.TextKey, state *State, o resolvedOptions) {
 // bidirectional text. Leave its ranges and direction intact in the native editor
 // unless the clipboard would include synthetic padding.
 func selectionHasPads(p composercore.PillProjection, lo, hi int) bool {
-	return p.HasPads && hi-lo != p.DisplayToCanon(hi)-p.DisplayToCanon(lo)
+	return p.HasPads && (hi-lo != p.DisplayToCanon(hi)-p.DisplayToCanon(lo) || p.HasDisplaySpace(lo, hi))
 }
 
 // copyPillSelection writes canonical text so display padding never reaches
@@ -792,6 +792,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				state.ed.keyTextPending = true
 			}
 			state.applyPendingSelection(editor)
+		}
+		if selection.history && !selection.redo && editor.Valid() {
+			state.disarmRestoredAttachment(editor)
 		}
 		state.Refresh()
 	})

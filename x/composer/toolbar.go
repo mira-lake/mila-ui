@@ -216,6 +216,26 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 				modelpicker.Picker(&st.tray.execState, opts).
 					Disabled(func() bool { f := view(); return f.o.disabled || f.o.readOnly })
 			})
+			if u := o.UsageBorder; u.Enabled {
+				ui.Show(func() bool {
+					remaining, unknown := readUsageBorder(u)
+					frac, tier := classifyUsage(remaining, unknown, u.WarnAt, u.DangerAt)
+					return tier != usageUnknown && frac == 0
+				}, func() {
+					tip := composerText("composerQuotaExhausted", nil)
+					ui.Text("0%").Tooltip(tip).Description(tip).Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+						f := view()
+						ink := f.tok.Text.Secondary
+						if u.Style == UsageBorderSemantic {
+							ink = f.tok.Status.Danger.Text
+						}
+						if resolvePlanTintAmount(f.plan, f.o.planTint) > 0 {
+							ink = f.palette.plan.Text
+						}
+						return s.Of(s.FontSize(f.tok.Typography.Caption), s.FontWeight(600), s.TextColor(ink))
+					}))
+				})
+			}
 			renderContextCapacity(o.Toolbar.Context, func() bool { return view().o.disabled })
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
@@ -487,6 +507,7 @@ func checkoutCommitLabel(shortcut SubmitShortcut, short bool) string {
 type sendFace struct {
 	status                         sendbutton.Status
 	empty, disabled, showModeBadge bool
+	badgeTone                      badge.Tone
 	mode                           SendMode
 	sendLabel, sendHint            string
 }
@@ -559,7 +580,7 @@ func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 		}
 		o := f.o
 		mode := b.state.SendMode
-		out := sendFace{mode: mode, disabled: o.disabled}
+		out := sendFace{mode: mode, disabled: o.disabled, badgeTone: badge.Neutral}
 		switch {
 		case o.status == StatusSubmitting || f.protectStop:
 			out.status = sendbutton.Submitting
@@ -578,11 +599,20 @@ func (b *composerBinding) sendFace() ui.Reader[*sendFace] {
 				break
 			}
 			canSend := !out.disabled && o.OnSubmit != nil
-			out.showModeBadge = canSend && o.status == StatusStreaming && out.sendLabel == ""
+			paused := mode == SendModeQueue && o.Orchestration.Enabled && prop.ReadBool(o.Orchestration.Paused)
+			out.showModeBadge = canSend && (o.status == StatusStreaming || paused) && out.sendLabel == ""
+			if paused && out.sendLabel == "" {
+				out.badgeTone = badge.Warning
+				out.sendLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendPausedQueue", nil)
+			}
 			if canSend {
 				out.sendHint = prop.ReadText(o.SendHint)
-				if out.sendHint == "" && o.queueCaption() && out.showModeBadge && mode == SendModeQueue {
-					out.sendHint = sendModeLabelFor(i18n.ResolveLocaleIn(c), mode)
+				if out.sendHint == "" && out.showModeBadge && mode == SendModeQueue {
+					if paused {
+						out.sendHint = out.sendLabel
+					} else if o.queueCaption() {
+						out.sendHint = sendModeLabelFor(i18n.ResolveLocaleIn(c), mode)
+					}
 				}
 			}
 			if out.sendLabel == "" && o.status == StatusStreaming {
@@ -600,7 +630,7 @@ func (b *composerBinding) send(face ui.Reader[*sendFace]) {
 	theme.WithReducedMotion(reducedMemo, func() {
 		badge.Box(-1, badge.Options{
 			Icon:       func() *ui.SVG { return sendModeIcon(face.Get().mode) },
-			Tone:       func() badge.Tone { return badge.Neutral },
+			Tone:       func() badge.Tone { return face.Get().badgeTone },
 			Subtle:     true,
 			Size:       badge.Small,
 			Anchor:     badge.BottomEnd,

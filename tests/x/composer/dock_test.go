@@ -377,11 +377,51 @@ func TestDockFilePages(t *testing.T) {
 				if label.Bounds.W != label.UnclippedBounds.W || remove.Bounds.W != remove.UnclippedBounds.W || label.Offscreen || remove.Offscreen {
 					t.Fatalf("page %d clipped %s: label=%v/%v remove=%v/%v", i, file, label.Bounds, label.UnclippedBounds, remove.Bounds, remove.UnclippedBounds)
 				}
-				click(t, h, "Show 2 more attachments")
+				click(t, h, "Show 3 more attachments")
 			}
 			if got := h.MustFind("Remove " + names[0]); got != first {
 				t.Fatalf("extra stop after final file: %v vs %v", got, first)
 			}
 		})
+	}
+}
+
+func TestComposerDockWholePages(t *testing.T) {
+	f, h := setupAttachments(t, 350, 460, nil)
+	for i := range 4 {
+		f.files.AddCandidates([]dropzone.Candidate{{Name: fmt.Sprintf("long-attachment-%d-report.json", i), Size: 1024}})
+	}
+	h.SettleFrames(4)
+	for i := range 4 {
+		for j := range 4 {
+			label := h.MustAccessByRole(ui.RoleText, fmt.Sprintf("long-attachment-%d-report.json", j))
+			if !label.Offscreen && label.Bounds.W != label.UnclippedBounds.W {
+				t.Fatalf("page %d partial label %d: %v vs %v", i, j, label.Bounds, label.UnclippedBounds)
+			}
+		}
+		click(t, h, "Show 3 more attachments")
+	}
+}
+
+func TestComposerDockNarrowImages(t *testing.T) {
+	f, h := setupAttachments(t, 220, 460, nil)
+	png := makeTestPNG(t, 8, 8, color.RGBA{R: 180, A: 255})
+	for _, file := range []string{"first-photo.png", "second-photo.png"} {
+		f.files.AddPNGBytes(file, png)
+	}
+	h.SettleFrames(5)
+	for _, file := range []string{"first-photo.png", "second-photo.png", "first-photo.png"} {
+		for _, name := range []string{"Inspect image " + file, "Remove " + file} {
+			b := h.MustAccessByRole(ui.RoleButton, name)
+			if b.Offscreen || b.Bounds.W != b.UnclippedBounds.W || b.Bounds.W <= 0 {
+				t.Fatalf("page %s, clipped %s %v/%v, %v", file, name, b.Bounds, b.UnclippedBounds, h.Texts())
+			}
+		}
+		click(t, h, "Show 1 more attachments")
+	}
+	h.Scroll(h.MustFind("Remove second-photo.png").Center(), -30, 0)
+	h.Frame()
+	if h.MustAccessByRole(ui.RoleButton, "Remove second-photo.png").Offscreen && h.MustAccessByRole(ui.RoleButton, "Remove first-photo.png").Offscreen {
+		t.Error("partial wheel step left no complete image")
 	}
 }

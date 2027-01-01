@@ -200,7 +200,7 @@ func TestProjectInlinePillsAdjacentAndForcedOuterGaps(t *testing.T) {
 	})
 	tightSpans := ComputeHighlights(tight, tightRefs, nil)
 	tightProj := ProjectInlinePills(tight, tightSpans)
-	wantTight := "看看 \u00A0[Paste 1]\u00A0 \u00A0[Image 2]\u00A0 再说"
+	wantTight := "看看 \u00A0[Paste\u00A01]\u00A0 \u00A0[Image\u00A02]\u00A0 再说"
 	if tightProj.Display != wantTight {
 		t.Fatalf("tight Display = %q, want %q", tightProj.Display, wantTight)
 	}
@@ -513,5 +513,18 @@ func TestDecodeAdjacentDuplicatePills(t *testing.T) {
 	p := ProjectInlinePills(old, ComputeHighlightsWithOptions(old, nil, nil, true))
 	if got, _, _ := p.DecodeDisplayEdit("开头 \u00a0[[名]]\u00a0 乙尾", -1, -1); got != "开头[[名]] 乙尾" {
 		t.Errorf("from %q got %q", p.Display, got)
+	}
+}
+
+func TestAttachmentLabelWrap(t *testing.T) {
+	const label = "[File 1]"
+	p := ProjectInlinePills(label, []HighlightSpan{{Kind: TriggerAttachment, RefIndex: 0, ByteEnd: len(label), RuneEnd: len(label)}})
+	if strings.Contains(p.Display, " ") {
+		t.Errorf("breakable attachment %q", p.Display)
+	}
+	for _, tail := range []string{"", "y"} {
+		if got, _, _ := p.DecodeDisplayEdit("x"+p.Display+tail, 1, 1); got != "x"+label+tail {
+			t.Errorf("edited canonical label %q", got)
+		}
 	}
 }

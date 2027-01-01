@@ -3751,7 +3751,7 @@
   "composerSettingsOrderModelsFirst": "Models first",
   "composerSettingsOrderSessionsFirst": "Sessions first",
   "composerSettingsPlaceholder": "Type @ to test group order and Tab drill-down, or # for models and sessions…",
-  "composerSettingsPlanTintDesc": "Tint the composer card surface and outline green while Plan mode is active. Turn off to keep only the toolbar Plan pill.",
+  "composerSettingsPlanTintDesc": "Tint the outline green in Plan mode. The card background follows the theme. Turn off to keep only the toolbar Plan pill.",
   "composerSettingsPlanTintTitle": "Plan mode card tint",
   "composerSettingsPreviewIdle": "Idle",
   "composerSettingsPreviewPlan": "Plan mode",

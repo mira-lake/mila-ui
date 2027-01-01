@@ -140,6 +140,14 @@ func (p PillProjection) compactDecodedEdit(
 	newDisplaySelStart, newDisplaySelEnd int,
 ) (string, int, int) {
 	nNew := len(newRunes)
+	for _, i := range p.nonbreaking {
+		switch {
+		case i < prefixEnd:
+			newRunes[i] = ' '
+		case i >= newMidEnd+nOld-nNew:
+			newRunes[i+nNew-nOld] = ' '
+		}
+	}
 	// Compact the edited runes in place. The unchanged flanks still use
 	// their original pad flags, with the suffix shifted by the edit.
 	out := newRunes[:0]
@@ -181,7 +189,7 @@ func (p PillProjection) compactDecodedEdit(
 	}
 	// A full replacement often removes every pill. Reuse the input when
 	// no padding was stripped and decoding replaced no invalid bytes.
-	if len(out) == nNew && utf8.ValidString(newDisplay) {
+	if len(p.nonbreaking) == 0 && len(out) == nNew && utf8.ValidString(newDisplay) {
 		return newDisplay, cStart, cEnd
 	}
 	return string(out), cStart, cEnd
@@ -358,6 +366,14 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 		if match == nil && newLeft < 0 && budget >= newEnd-searchFrom {
 			budget -= newEnd - searchFrom
 			newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
+		}
+		if newLeft >= 0 && newRight-newLeft == right-left && sp.Kind == TriggerAttachment {
+			for j := left + 1; j < right; j++ {
+				k := newLeft + j - left
+				if k >= start && k < newEnd && newRunes[k] == PillInnerPad && p.HasDisplaySpace(j, j+1) {
+					newRunes[k] = ' '
+				}
+			}
 		}
 		if newLeft >= 0 {
 			mark(newLeft)

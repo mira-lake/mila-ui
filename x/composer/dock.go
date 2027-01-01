@@ -115,7 +115,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 		scroll = ui.ScrollView().
 			Key("compact-dock-scroll").
 			Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Height(compactDockChipHeight+2)).Scrollbars(false).TrackScroll(state.tray.dockScroll)
-		bindDockEdges(scroll, state.tray.dockScroll, tokens, dir)
+
 		scroll.Children(func() {
 			track = ui.Row().Style(s.Height(compactDockChipHeight+2), s.Align(s.Center), s.Gap(4), s.Padding(0, 2, 0, 0))
 			track.Children(func() {
@@ -162,7 +162,38 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 			})
 		})
 
+		pos := state.tray.dockScroll
+		for _, chip := range chips {
+			chip.Style(s.MaxWidth(func() float32 {
+				width := scroll.Size().Get().Width
+				if width <= 0 {
+					return 144
+				}
+				return min(144, max(1, width-2))
+			}))
+		}
+		track.Style(s.ClipInset(func() s.Inset {
+			pos.X()
+			scroll.Size().Get()
+			track.Size().Get()
+			view, bounds := scroll.Bounds(), track.Bounds()
+			var clip s.Inset
+			for _, chip := range chips {
+				r := chip.Bounds()
+				if r.W > view.W {
+					continue
+				}
+				if r.X < view.X && r.X+r.W > view.X {
+					clip.Left = r.X + r.W - bounds.X
+				}
+				if r.X < view.X+view.W && r.X+r.W > view.X+view.W {
+					clip.Right = bounds.X + bounds.W - r.X
+				}
+			}
+			return clip
+		}))
 		if len(chips) > 1 {
+			bindDockScroll(scroll, pos, dir, chips)
 			mount.KeyedInt(func() int {
 				w := dock.Size().Get().Width
 				room := w
@@ -172,7 +203,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 				if scope.Valid() {
 					room -= scope.Size().Get().Width + 5
 				}
-				if w < 44 || hasScope && room < 36 || track.Size().Get().Width <= room+20 {
+				if w < 44 || hasScope && room < 36 || track.Size().Get().Width <= room {
 					return -1
 				}
 				state.tray.dockScroll.X()
@@ -181,8 +212,7 @@ func (b *composerBinding) renderCompactToolbarDock(files *dropzone.State, rows [
 				hidden := 0
 				for _, ch := range chips {
 					cr := ch.Bounds()
-					mid := cr.X + cr.W/2
-					if mid < sr.X || mid > sr.X+sr.W {
+					if cr.X < sr.X || cr.X+cr.W > sr.X+sr.W {
 						hidden++
 					}
 				}
@@ -285,6 +315,55 @@ func renderDockCollapseToggle(
 	return btn
 }
 
+func dockChipStart(view, chip ui.Rect, rtl bool) float32 {
+	if rtl {
+		return view.X + view.W - chip.X - chip.W
+	}
+	return chip.X - view.X
+}
+
+// A narrow viewport can straddle two chips without showing either. In
+// that case finish the step on the next complete item in the scroll direction.
+func bindDockScroll(scroll ui.Element, pos *ui.ScrollState, dir ui.Reader[ui.Direction], chips []ui.Element) {
+	scroll.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.DX == 0 || ev.DY != 0 || ev.Mods != 0 {
+			return false
+		}
+		rtl := dir.Peek() == ui.RightToLeft
+		dx := ev.DX
+		if rtl {
+			dx = -dx
+		}
+		x, limit := ui.Untrack(pos.X), ui.Untrack(pos.MaxX)
+		if dx > 0 && x >= limit || dx < 0 && x <= 0 {
+			return false
+		}
+		if x+dx >= limit || x+dx <= 0 {
+			// Clamp at layout time, after the overflow cue has taken its space.
+			pos.ScrollTo(x+dx, 0)
+			return true
+		}
+		view := scroll.Bounds()
+		for _, chip := range chips {
+			r := chip.Bounds()
+			start := dockChipStart(view, r, rtl)
+			end := start + r.W
+			if start >= dx && end <= dx+view.W {
+				return false
+			}
+			if dx > 0 && start > dx {
+				pos.ScrollTo(x+start, 0)
+				return true
+			}
+			if dx < 0 && start < dx && end > dx {
+				pos.ScrollTo(x+end-view.W, 0)
+				return true
+			}
+		}
+		return false
+	})
+}
+
 func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, chips []ui.Element, hidden int) {
 	tip := composerText("composerDockScrollMore", nil)
 	if hidden > 0 {
@@ -326,10 +405,7 @@ func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Dir
 		rtl := dir.Peek() == ui.RightToLeft
 		for _, chip := range chips {
 			r := chip.Bounds()
-			start := r.X - view.X
-			if rtl {
-				start = view.X + view.W - r.X - r.W
-			}
+			start := dockChipStart(view, r, rtl)
 			if start+r.W <= view.W {
 				continue
 			}

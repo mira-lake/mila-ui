@@ -493,7 +493,7 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 		Icon: func() *ui.SVG { return a.Icon },
 	}).Disabled(disabled).Label(a.Label).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
 	if a.Toggle || a.IsPlanMode {
-		if tok.Traits.StrokeElevation {
+		if a.IsPlanMode || tok.Traits.StrokeElevation {
 			b.AccessSelected(active)
 		} else {
 			b.Selected(active)

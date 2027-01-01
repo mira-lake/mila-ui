@@ -327,12 +327,15 @@ func Composer(state *State, o Options) ui.Element {
 			sendRevision: ui.NewSignal(uint64(0)),
 		}
 
-		if (o.queueCaption() || o.SendHint != nil) && o.OnSubmit != nil {
+		if (o.queueCaption() || o.Orchestration.Enabled && o.Orchestration.Paused != nil || o.SendHint != nil) && o.OnSubmit != nil {
 			b.hintWidth = ui.NewMemo(func() float32 {
 				locale := i18n.ResolveLocaleIn(ctx)
 				style := sendHintStyle(gate.Tokens.Get())
 				measure := func(label string) float32 { return ctx.ShapeText(label, style, 0).Width }
 				width := measure(sendModeLabelFor(locale, SendModeQueue))
+				if o.Orchestration.Enabled && prop.ReadBool(o.Orchestration.Paused) {
+					width = max(width, measure(i18n.TextFor(locale, "composerSendPausedQueue", nil)))
+				}
 				// Size for common host actions without tracking the live caption.
 				if i18n.IsChineseLocale(locale) {
 					width = max(width, measure("拒绝"))
@@ -393,6 +396,7 @@ func Composer(state *State, o Options) ui.Element {
 		}
 		if st.orch.orchScroll == nil {
 			st.orch.orchScroll = ui.NewScrollState()
+			st.orch.overviewScroll = ui.NewScrollState()
 		}
 		st.canInteract = func() bool { return b.enabled() }
 		b.observe()
@@ -432,6 +436,9 @@ func (b *composerBinding) observe() {
 			st.tray.draftBox.fileSource.Value().Epoch()
 		}
 		c.Locale()
+		if b.hintWidth != nil {
+			b.hintWidth.Get()
+		}
 		return &composerFrame{
 			state: st, o: o, armed: -1, armedSpan: -1,
 			badgeInset: b.edge.Get().scrollInset,

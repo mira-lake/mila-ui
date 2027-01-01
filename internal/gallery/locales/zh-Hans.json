@@ -6317,7 +6317,7 @@
   "composerSettingsOrderModelsFirst": "模型优先",
   "composerSettingsOrderSessionsFirst": "会话优先",
   "composerSettingsPlaceholder": "输入 @ 试文件/目录顺序与 Tab 下钻，或输入 # 试模型/会话排序…",
-  "composerSettingsPlanTintDesc": "开启规划模式时为输入框卡片与外框染绿；关闭后仅保留底栏规划胶囊。",
+  "composerSettingsPlanTintDesc": "规划模式下将输入框外框染绿，卡片底色随主题调整。关闭后仅保留底栏规划胶囊。",
   "composerSettingsPlanTintTitle": "规划模式卡片染色",
   "composerSettingsPreviewIdle": "空闲",
   "composerSettingsPreviewPlan": "Plan 模式",

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -563,5 +564,26 @@ func TestExpandLeavesScrollbarDraggable(t *testing.T) {
 	f.Frame()
 	if f.editor.TrackLines().Get().ScrollY <= 0 || f.state.Expanded {
 		t.Fatalf("drag at %v in %v did not scroll the collapsed editor", p, r)
+	}
+}
+
+func TestAttachmentWrapAtLineEnd(t *testing.T) {
+	f := newCompletionInputTest(t)
+	files := mountAttachmentFiles(t, f)
+	f.MustFocus("Message composer")
+	f.Type("check the attachment ")
+	dropHistoryFile(t, f, files, "notes.txt")
+	f.Frame()
+	text := f.MustAccessByRole(ui.RoleTextField, "Message composer").Value
+	token := strings.Index(text, "[File")
+	if token < 0 {
+		t.Fatalf("missing file label in %q", text)
+	}
+	start := len([]rune(text[:token]))
+	attr := style.FontSize(14)
+	width := ui.ShapeText(text[:token+5], attr, 0).Width + 2
+	layout := ui.ShapeText(text, attr, width)
+	if len(layout.Lines) != 2 || layout.Lines[1].Start > start {
+		t.Fatalf("attachment split at line end: %q, %d lines, first ends at %d", text, len(layout.Lines), layout.Lines[0].End)
 	}
 }

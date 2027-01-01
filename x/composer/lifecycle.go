@@ -151,6 +151,7 @@ func (o *orchestrationState) close() {
 	o.orchestration = composercore.OrchestrationQueue{}
 	o.activeFiles = nil
 	o.orchScroll = ui.NewScrollState()
+	o.overviewScroll = ui.NewScrollState()
 }
 
 // detachMount detaches live mount ownership of external attachment containers

@@ -1420,6 +1420,8 @@
   "composerSendModeSteerDesc": "Deliver at the next safe checkpoint",
   "composerSendModeInterrupt": "Interrupt",
   "composerSendModeInterruptDesc": "Stop the current reply and send immediately",
+  "composerQuotaExhausted": "No quota remaining",
+  "composerSendPausedQueue": "Queue (paused)",
   "composerSendQueueAction": "Queue message",
   "composerSendSteerAction": "Steer current run",
   "composerSendInterruptAction": "Interrupt and send",

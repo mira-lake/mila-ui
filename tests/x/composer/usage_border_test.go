@@ -193,7 +193,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			if emptyFocusCR <= 1.05 {
 				t.Fatalf("at 0%% focused, track was invisible against canvas: cr=%.2f (%v)", emptyFocusCR, emptyFocusPx)
 			}
-			if absDiffU8(emptyFocusPx.R, focusGapPx.R) > 3 || absDiffU8(emptyFocusPx.G, focusGapPx.G) > 3 || absDiffU8(emptyFocusPx.B, focusGapPx.B) > 3 {
+			if emptyFocusCR < max(theme.ContrastNonText, restGapCR, focusGapCR) || tc.mode == theme.AppearanceBlack && !closeRGBA(emptyFocusPx, focusGapPx, 3) || tc.mode != theme.AppearanceBlack && int(emptyFocusPx.B) <= int(emptyFocusPx.R)+15 {
 				t.Fatalf("at 0%% focused, track %v did not match subdued focus track %v", emptyFocusPx, focusGapPx)
 			}
 			if emptyFocusCR >= focusLitCR*0.92 {

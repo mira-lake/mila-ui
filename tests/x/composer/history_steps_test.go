@@ -315,7 +315,8 @@ func TestHistorySequence(t *testing.T) {
 		text, refs := f.state.Text, f.state.References()
 		rows = f.state.PastedSnippets()
 		field := f.MustAccessByRole(ui.RoleTextField, "Message composer")
-		if strings.ReplaceAll(field.Value, "\u00a0", "") != text {
+		screen := strings.NewReplacer("[File\u00a0", "[File ", "[Paste\u00a0", "[Paste ", "\u00a0", "").Replace(field.Value)
+		if screen != text {
 			t.Fatalf("step %d: screen %q draft %q", step, field.Value, text)
 		}
 		runes := []rune(text)

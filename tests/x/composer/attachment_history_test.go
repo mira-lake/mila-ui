@@ -394,6 +394,17 @@ func TestImageAnchorInteriorDeletion(t *testing.T) {
 			if !ok || string(data) != string(png) || f.state.Text != before || len(refs) != 1 || refs[0].ID != row.ID {
 				t.Fatalf("undo restored %q refs=%v image=%t", f.state.Text, refs, ok)
 			}
+			if a, b := f.state.TextSelection(); a != b {
+				t.Errorf("restored anchor still selected %d..%d", a, b)
+			}
+			f.Type("!")
+			if files.Len() != 1 || !strings.Contains(f.state.Text, before) {
+				t.Errorf("typing replaced restored image: %q", f.state.Text)
+			}
+			click(t, f.Harness, "Remove view.png")
+			if files.Len() != 0 || !f.editor.Focused() {
+				t.Errorf("remove after undo left %d images, focused %v", files.Len(), f.editor.Focused())
+			}
 		})
 	}
 }

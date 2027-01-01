@@ -405,6 +405,11 @@ func TestComposerConversationExpansionColors(t *testing.T) {
 						st = theme.OLEDFrameHover
 					}
 					border = tok.OLEDFrameBorder(st)
+				} else if focused && plan {
+					border = tok.Accent.Green.Mark
+					if mode == theme.AppearanceBlack {
+						border = tok.Accent.Green.Text
+					}
 				} else if focused {
 					border = tok.Focus.Ring
 				}

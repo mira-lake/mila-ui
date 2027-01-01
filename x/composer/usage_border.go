@@ -42,7 +42,7 @@ const (
 // UsageBorderOptions configures the optional perimeter remaining-usage border
 // drawn along the composer card outline. Remaining is the subscription quota
 // left, not context-window occupancy, which the toolbar context ring reports.
-// The border is purely ambient visual feedback and intercepts no pointer input.
+// The border provides visual feedback and intercepts no pointer input.
 // In Plan mode with an explicit Options.PlanTint, the tint colors the arc in
 // either Style.
 //
@@ -50,8 +50,9 @@ const (
 // border. When Enabled is true and Unknown is false, Remaining (0..100, clamped)
 // keeps that fraction of the card perimeter lit while opening the depleted gap
 // clockwise from the top-left corner tangent; 100 closes the full perimeter and
-// 0 leaves only the quiet base track. When focused, the full perimeter uses a
-// uniform focus stroke width: UsageBorderMonochrome shifts both segments to the
+// 0 leaves only the base track and shows 0% in the toolbar. When focused, the
+// perimeter uses a uniform stroke width and lifts the used track at 15% or
+// less. UsageBorderMonochrome shifts both segments to the
 // theme focus color (bright remaining arc, subdued used track; monochrome white
 // and gray-white in pure black), UsageBorderSemantic and PlanTint keep their
 // chromatic hue with a matching subdued used track while Remaining > 0, Unknown
@@ -171,6 +172,20 @@ func resolveUsageBorderSpec(
 	}
 }
 
+// Lift the focused track at low quota without changing the palette or
+// arc length at normal levels. Preserve the semantic arc's separation.
+func (spec *usageSpec) liftLowQuota(tok *theme.Tokens, style UsageBorderStyle, tier usageTier, tint, remaining float32) {
+	rest, _ := themerecipe.UsagePerimeter(tok, semanticUsageTone(tok, tier), style == UsageBorderSemantic, false, false, false, tint)
+	canvas := tok.Surface.Canvas
+	floor := max(theme.ContrastNonText, theme.ContrastRatio(rest, canvas))
+	normalTrack := spec.TrackColor
+	spec.TrackColor = themerecipe.FitInk(normalTrack, canvas, floor, spec.ActiveColor)
+	if remaining > 0 && style == UsageBorderSemantic && spec.TrackColor != normalTrack {
+		separation := min(2.0, theme.ContrastRatio(spec.ActiveColor, normalTrack))
+		spec.ActiveColor = themerecipe.FitInk(spec.ActiveColor, canvas, separation*theme.ContrastRatio(spec.TrackColor, canvas), tok.Text.Primary)
+	}
+}
+
 func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
 	c := ui.Current()
 	pace := motion.PaceOf(motion.CadenceInteractive)
@@ -179,8 +194,8 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 	card.Style(s.Dynamic(func() s.Attr {
 		f := view()
 		tok := f.tok
-		tinted := resolvePlanTintAmount(f.plan, f.o.planTint) > 0
-		oled := !tinted && tok.Traits.StrokeElevation
+		tint := resolvePlanTintAmount(f.plan, f.o.planTint)
+		oled := tint == 0 && tok.Traits.StrokeElevation
 		edge, face := f.palette.border, f.palette.surface
 		if oled {
 			face = tok.Surface.Canvas
@@ -191,7 +206,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 			edge = tok.OLEDFrameBorder(mode)
 		}
 		if f.focused && !f.o.disabled {
-			edge = tok.Focus.Ring
+			edge = themerecipe.FocusedPlanArc(tok, tok.Focus.Ring, tint)
 			if oled {
 				edge = tok.OLEDFrameBorder(theme.OLEDFrameFocus)
 			}
@@ -208,7 +223,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		if f.focused && !f.o.disabled && !f.o.UsageBorder.Enabled {
 			if w := compactFocusWidth(*tok) - theme.BorderWidthBase; w > 0 {
-				shadow = stroke(w, tok.Focus.Ring)
+				shadow = stroke(w, edge)
 			}
 		}
 		return s.Of(s.Radius(tok.Radius.Panel), s.Background(face), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), shadow, s.Disabled(s.Opacity(.6)))
@@ -253,7 +268,11 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		disabled := p.Disabled() || f.o.disabled
 		// Judge depletion from the target quota so animated transitions to 0%
 		// never flash semantic red or Plan green while v shrinks the arc length.
-		spec := resolveUsageBorderSpec(tok, f.palette, u.Style, tier, known && progress.target <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek(), f.focused, disabled)
+		tint := resolvePlanTintAmount(f.plan, f.o.planTint)
+		spec := resolveUsageBorderSpec(tok, f.palette, u.Style, tier, known && progress.target <= 0, tint, hover.Peek(), f.focused, disabled)
+		if known && progress.target <= 0.15 && f.focused && !disabled {
+			spec.liftLowQuota(tok, u.Style, tier, tint, progress.target)
+		}
 		if theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
 			x0, y0 := float32(math.Round(float64(r.X))), float32(math.Round(float64(r.Y)))
 			r = ui.Rect{X: x0, Y: y0, W: float32(math.Round(float64(r.X+r.W))) - x0, H: float32(math.Round(float64(r.Y+r.H))) - y0}

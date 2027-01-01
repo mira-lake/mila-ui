@@ -375,10 +375,14 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 				assertColor("OLED plan pill face", int(pill.Bounds.X+pill.Bounds.W-4), int(pill.Bounds.Y+pill.Bounds.H/2), tok.Surface.Canvas)
 			}
 
-			// Focusing editor shifts outer border to Focus.Ring while Plan face/pill stay distinct.
+			// Focus keeps the Plan hue and uses the stronger ink on outlined cards.
 			click(t, tt, "Message composer")
 			tt.Frame()
-			assertColor("focused plan card border", 360, 16, tok.Focus.Ring)
+			focus := tok.Accent.Green.Mark
+			if tc.options.Mode == theme.AppearanceBlack || tc.options.HighContrast {
+				focus = tok.Accent.Green.Text
+			}
+			assertColor("focused plan card border", 360, 16, focus)
 			assertColor("focused plan card face", 360, 20, wantFace)
 			if tc.options.Mode == theme.AppearanceBlack {
 				assertBandColor("focused OLED plan pill border stays green", px, py, py+2, tok.Accent.Green.Border)

@@ -1603,6 +1603,8 @@
   "composerSendModeSteerDesc": "不打断当前回复，在下一个安全节点发送",
   "composerSendModeInterrupt": "打断并发送",
   "composerSendModeInterruptDesc": "停止当前回复并立即发送",
+  "composerQuotaExhausted": "剩余额度已用尽",
+  "composerSendPausedQueue": "排队（已暂停）",
   "composerSendQueueAction": "排队发送",
   "composerSendSteerAction": "立即发送",
   "composerSendInterruptAction": "打断并发送",
