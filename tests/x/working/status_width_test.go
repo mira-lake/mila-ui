@@ -169,3 +169,101 @@ func TestWorkingBarEmptyTrailing(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkingBarStaticTrailingDefaultMotion(t *testing.T) {
+	for _, withMetrics := range []bool{true, false} {
+		name := "status"
+		if withMetrics {
+			name = "metrics"
+		}
+		t.Run(name, func(t *testing.T) {
+			data := working.BarData{Visible: true, Status: "Ready"}
+			if withMetrics {
+				data.Snapshot.Metrics = []working.Metric{{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "12s", Known: true}}
+			}
+			plain := testkit.New(t, func() {
+				working.Bar(barData(data), working.BarOptions{})
+			}, testkit.WithSize(480, 60))
+			plain.SettleFrames(3)
+
+			show := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				working.Bar(barData(data), working.BarOptions{
+					Trailing: func() {
+						ui.Show(show, func() { ui.ButtonBase().Style(s.Size(16, 16)).Label("Pin") })
+					},
+				})
+			}, testkit.WithSize(480, 60))
+
+			detailsBounds := func() ui.Rect {
+				t.Helper()
+				for _, node := range h.AccessAll() {
+					if node.Role == ui.RoleButton && node.Name != "Pin" {
+						return node.Bounds
+					}
+				}
+				t.Fatal("details button not found")
+				return ui.Rect{}
+			}
+			checkGap := func(stage string) {
+				t.Helper()
+				pin := h.MustFind("Pin")
+				if withMetrics {
+					d := detailsBounds()
+					if gap := pin.X - d.X - d.W; gap != 15 {
+						t.Fatalf("%s: separator gap = %v, want 15 (details=%v pin=%v)", stage, gap, d, pin)
+					}
+				}
+			}
+
+			pin0 := h.MustFind("Pin")
+			status0 := h.MustAccessByRole(ui.RoleStatus, "Ready").Bounds
+			checkGap("mount frame 0")
+			h.Frame()
+			checkGap("mount frame 1")
+			if pin := h.MustFind("Pin"); pin != pin0 {
+				t.Fatalf("mount frame 1: pin moved %v -> %v", pin0, pin)
+			}
+			if !withMetrics {
+				if st := h.MustAccessByRole(ui.RoleStatus, "Ready").Bounds; st != status0 {
+					t.Fatalf("mount frame 1: status moved %v -> %v", status0, st)
+				}
+			}
+			h.AssertIdle()
+			settledWithPin := bytes.Clone(h.Image().Pix)
+			h.Frame()
+			checkGap("mount frame 2")
+			if !bytes.Equal(settledWithPin, h.Image().Pix) {
+				t.Fatal("mount frame 2: bar changed after settling")
+			}
+			h.AssertIdle()
+
+			show.Set(false)
+			h.Frame()
+			if _, ok := h.Find("Pin"); ok {
+				t.Fatal("hide: trailing control still visible")
+			}
+			if !bytes.Equal(plain.Image().Pix, h.Image().Pix) {
+				t.Fatal("hide: empty trailing did not match plain bar on first frame")
+			}
+			h.AssertIdle()
+			h.Frame()
+			if !bytes.Equal(plain.Image().Pix, h.Image().Pix) {
+				t.Fatal("hide frame 2: bar changed after hiding")
+			}
+
+			show.Set(true)
+			h.Frame()
+			checkGap("show frame 1")
+			if !bytes.Equal(settledWithPin, h.Image().Pix) {
+				t.Fatal("show frame 1: trailing control did not settle in one frame")
+			}
+			h.AssertIdle()
+			h.Frame()
+			if !bytes.Equal(settledWithPin, h.Image().Pix) {
+				t.Fatal("show frame 2: bar shifted after reappearing")
+			}
+			h.AssertIdle()
+		})
+	}
+}

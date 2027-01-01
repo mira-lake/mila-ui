@@ -240,7 +240,7 @@ func renderWorkingBar(obs *ui.Memo[*BarData], o BarOptions) {
 		})
 	var tail *barTrailing
 	if !o.Minimal && o.Trailing != nil {
-		tail = newBarTrailing(size, reduced)
+		tail = newBarTrailing(reduced)
 	}
 	room := barRoom(size, o, tail)
 	// Drop decoration before fixed controls crowd out the status.
@@ -281,19 +281,17 @@ type barTrailing struct {
 	scale ui.Reader[float32]
 }
 
-func newBarTrailing(size ui.Reader[ui.Size], reduced ui.Reader[bool]) *barTrailing {
+func newBarTrailing(reduced ui.Reader[bool]) *barTrailing {
 	tail := &barTrailing{width: ui.NewSignal(float32(0))}
 	tail.scale = ui.NewMemo(func() float32 {
 		w := tail.width.Get()
-		if w == 0 {
+		if w <= 0 {
 			return 0
 		}
-		// Follow a compact trigger through its last 24 DIP of travel.
-		// A narrower control at rest still gets the full separator.
-		if w >= 24 || size.Get().Width == 0 || reduced.Get() || tail.row.Size().Get().Width == w {
+		if w >= 16 || reduced.Get() {
 			return 1
 		}
-		return w / 24
+		return w / 16
 	})
 	return tail
 }
@@ -314,6 +312,7 @@ func (tail *barTrailing) render(state ui.Reader[*barState], tight *ui.Memo[bool]
 	ui.Box().Style(s.NoShrink(true), s.Width(tail.width), s.When(tight, s.MarginStart(3))).Placer(tail).Children(func() {
 		tail.row = ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(build)
 	})
+	ui.OnCleanup(func() { tail.row = ui.Element{} })
 }
 
 // ContentSize measures the row independently of the room left by the readings.

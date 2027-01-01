@@ -462,3 +462,209 @@ func TestEntryLifecycleChurn(t *testing.T) {
 	}
 	h.AssertIdle()
 }
+
+func TestEntryBarCriticalWidths(t *testing.T) {
+	newBar := func(t *testing.T, width float32, initialMask int) (*testkit.Harness, *entries) {
+		t.Helper()
+		e := &entries{mask: ui.NewSignal(initialMask)}
+		h := testkit.New(t, func() {
+			working.Bar(func() working.BarData {
+				return working.BarData{Visible: true, Status: "Working", Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{
+					{ID: working.MetricIDElapsed, Label: "Elapsed", Value: "12s", Known: true},
+					{ID: working.MetricIDTotal, Label: "Total", Value: "24.8k", Known: true},
+				}}}
+			}, working.BarOptions{Trailing: func() {
+				for i := range entryNames {
+					e.mount(i)
+				}
+			}})
+		}, testkit.WithSize(width, 200))
+		h.SetLocale("en")
+		h.SettleFrames(20)
+		h.AssertIdle()
+		return h, e
+	}
+
+	t.Run("width320", func(t *testing.T) {
+		for i, name := range entryNames {
+			t.Run(name, func(t *testing.T) {
+				bit := 1 << i
+				h, e := newBar(t, 320, bit)
+				if _, ok := h.Find("12s"); ok {
+					t.Fatalf("expected reading hidden at 320 DIP while %s is shown", name)
+				}
+
+				runPhase := func(label string, dir int, frames int, allowInitialMake bool) {
+					t.Helper()
+					prevDetailsX := h.MustFind("Details").X
+					prevRead, hasRead := h.Find("12s")
+					flips := 0
+					madeFrames := 0
+					for frame := range frames {
+						before := h.Stats()
+						h.Frame()
+						deltaMade := h.Stats().Made - before.Made
+						detailsX := h.MustFind("Details").X
+						if dx := (detailsX - prevDetailsX) * float32(dir); dx < -.001 {
+							t.Fatalf("%s frame %d: Details moved backwards %v -> %v", label, frame, prevDetailsX, detailsX)
+						}
+						prevDetailsX = detailsX
+
+						read, ok := h.Find("12s")
+						if ok != hasRead {
+							if dir > 0 && !ok {
+								t.Fatalf("%s frame %d: reading disappeared while closing entry", label, frame)
+							}
+							if dir < 0 && ok {
+								t.Fatalf("%s frame %d: reading reappeared while opening entry", label, frame)
+							}
+							flips++
+							hasRead = ok
+						} else if ok {
+							if dx := (read.X - prevRead.X) * float32(dir); dx < -.001 {
+								t.Fatalf("%s frame %d: reading moved backwards %v -> %v", label, frame, prevRead.X, read.X)
+							}
+						}
+						if ok {
+							prevRead = read
+						}
+						if deltaMade > 0 && !(allowInitialMake && frame == 0) {
+							madeFrames++
+							if dir < 0 {
+								t.Fatalf("%s frame %d: rebuilt nodes while opening entry (Made+=%d)", label, frame, deltaMade)
+							}
+							if !ok {
+								t.Fatalf("%s frame %d: reading built then immediately torn down (Made+=%d)", label, frame, deltaMade)
+							}
+						}
+					}
+					if flips > 1 {
+						t.Fatalf("%s: reading toggled %d times", label, flips)
+					}
+					if madeFrames > 1 {
+						t.Fatalf("%s: reading rebuilt across %d frames", label, madeFrames)
+					}
+				}
+
+				// Full collapse then full expand.
+				e.mask.Set(0)
+				runPhase("collapse", +1, 20, false)
+				if _, ok := h.Find("12s"); !ok {
+					t.Fatal("collapse: reading did not appear after entry closed")
+				}
+				h.AssertIdle()
+
+				e.mask.Set(bit)
+				runPhase("expand", -1, 20, true)
+				if _, ok := h.Find("12s"); ok {
+					t.Fatal("expand: reading still shown after entry opened")
+				}
+				h.AssertIdle()
+
+				// Mid-transition reversals in both directions.
+				for _, step := range []int{2, 3, 4, 5} {
+					e.mask.Set(0)
+					runPhase("reverse-close-p1", +1, step, false)
+					e.mask.Set(bit)
+					runPhase("reverse-close-p2", -1, 20, true)
+					h.AssertIdle()
+
+					e.mask.Set(0)
+					h.SettleFrames(20)
+					h.AssertIdle()
+
+					e.mask.Set(bit)
+					runPhase("reverse-open-p1", -1, step, true)
+					e.mask.Set(0)
+					runPhase("reverse-open-p2", +1, 20, false)
+					h.AssertIdle()
+
+					e.mask.Set(bit)
+					h.SettleFrames(20)
+					h.AssertIdle()
+				}
+			})
+		}
+	})
+
+	t.Run("width160", func(t *testing.T) {
+		for i, name := range entryNames {
+			t.Run(name, func(t *testing.T) {
+				bit := 1 << i
+				h, e := newBar(t, 160, bit)
+				isTight := func() bool {
+					return h.MustAccessByRole(ui.RoleStatus, "Working").Bounds.X < 20
+				}
+				if !isTight() {
+					t.Fatalf("expected tight mode at 160 DIP while %s is shown", name)
+				}
+
+				runPhase := func(label string, wantTightEnd bool, frames int, skipFrame0Restyle bool) {
+					t.Helper()
+					prevTight := isTight()
+					flips := 0
+					for frame := range frames {
+						before := h.Stats()
+						h.Frame()
+						deltaRestyled := h.Stats().Restyled - before.Restyled
+						nowTight := isTight()
+						changed := nowTight != prevTight
+						if changed {
+							if nowTight != wantTightEnd {
+								t.Fatalf("%s frame %d: tight flipped wrong way %v -> %v", label, frame, prevTight, nowTight)
+							}
+							flips++
+							prevTight = nowTight
+						}
+						if skipFrame0Restyle && frame == 0 {
+							continue
+						}
+						if changed {
+							if deltaRestyled > 5 {
+								t.Fatalf("%s frame %d: tight bounced within frame (Restyled+=%d)", label, frame, deltaRestyled)
+							}
+						} else if deltaRestyled > 2 {
+							t.Fatalf("%s frame %d: unexpected restyle without tight flip (Restyled+=%d)", label, frame, deltaRestyled)
+						}
+					}
+					if flips > 1 {
+						t.Fatalf("%s: tight flipped %d times", label, flips)
+					}
+					if frames >= 20 && isTight() != wantTightEnd {
+						t.Fatalf("%s: tight=%v, want %v", label, isTight(), wantTightEnd)
+					}
+				}
+
+				e.mask.Set(0)
+				runPhase("collapse", false, 20, true)
+				h.AssertIdle()
+
+				e.mask.Set(bit)
+				runPhase("expand", true, 20, true)
+				h.AssertIdle()
+
+				for _, step := range []int{2, 3, 4, 5} {
+					e.mask.Set(0)
+					runPhase("reverse-close-p1", false, step, true)
+					e.mask.Set(bit)
+					runPhase("reverse-close-p2", true, 20, true)
+					h.AssertIdle()
+
+					e.mask.Set(0)
+					h.SettleFrames(20)
+					h.AssertIdle()
+
+					e.mask.Set(bit)
+					runPhase("reverse-open-p1", true, step, true)
+					e.mask.Set(0)
+					runPhase("reverse-open-p2", false, 20, true)
+					h.AssertIdle()
+
+					e.mask.Set(bit)
+					h.SettleFrames(20)
+					h.AssertIdle()
+				}
+			})
+		}
+	})
+}
