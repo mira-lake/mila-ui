@@ -143,6 +143,7 @@ import (
 	"time"
 	"testing"
 	"github.com/egoist/mygo/ui"
+	sidebarexamples "github.com/mira-lake/mila-ui/examples/sidebar"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 func TestCopiedMilestoneSnippets(t *testing.T) {
@@ -231,18 +232,8 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		}
 	})
 	t.Run("project-session-list", func(t *testing.T) {
-		var model struct {
-			Nodes []sidebar.SidebarNode
-			Observations map[string]sidebar.SessionStatus
-			RowMenus map[string]*menu.ActionMenuState
-			Archives map[string]*undobutton.State
-			Archived map[string]bool
-			ShowAll map[string]bool
-			Labels map[string]string
-			Scroll *ui.ScrollState
-			Pending map[string]uint64
-			Changed *ui.Signal[bool]
-		}
+		var model sidebarexamples.ProjectNavModel
+		defer model.Close()
 		selectedID, lastAction := ui.NewSignal("conversation-spacing"), ""
 		homeCalls := 0
 		requestHome := func() { homeCalls++ }
@@ -267,6 +258,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             model.Observations[id] = observation
         }
 		tt := ui.NewTester(func() {
+			model.WatchArchives()
 ` + compiledExample("Sidebar-10") + `
 		}, 390, 720)
 		defer tt.Close()
@@ -279,7 +271,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if _, ok := tt.Find("Scrolling and performance review"); !ok { t.Fatal("copied collapse hid the current conversation") }
         if model.ShowAll["project-studio"] || selectedID.Peek() != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
         if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
-        if model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != style.Transparent { t.Fatal("copied opening did not clear unread") }
+        if spacingRow, ok := tt.AccessNamed("Sidebar spacing and hierarchy · " + session.StatusText(session.Running)); !ok || model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != (style.Color{}) || strings.Contains(spacingRow.Name, "Unread") { t.Fatalf("copied opening did not clear unread: ok=%v unread=%v color=%+v", ok, model.Observations["conversation-spacing"].Unread, model.Nodes[0].Children[0].IconColor) }
         if r, ok := tt.Find("studio-app"); ok { tt.MoveTo(ui.Point{X:r.X+r.W/2,Y:r.Y+r.H/2}) } else { t.Fatal("project missing") }
 		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
 		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID.Peek() != "conversation-spacing" {
