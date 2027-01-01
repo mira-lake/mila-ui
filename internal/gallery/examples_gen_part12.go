@@ -518,10 +518,31 @@ sourceFor := func(id string) sessionSource {
 	return sessionSource{}
 }
 pending := model.Pending
+archiveSources := make(map[string]sessionSource)
+// Replacing a project's session list invalidates active undo windows and
+// in-flight archive states even while the project is folded.
+ui.WatchFunc(changed.Get, func(_, _ bool) {
+	for id, prev := range archiveSources {
+		st := model.Archives[id]
+		if st == nil || st.Phase() == undobutton.Idle {
+			delete(archiveSources, id)
+			continue
+		}
+		if sourceFor(id) != prev {
+			delete(archiveSources, id)
+			st.Reset()
+		}
+	}
+}, nil)
 // Deliver the receipt on the UI thread. Only the latest request may apply.
 submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 	source := sourceFor(id)
-	if source.project == nil {
+	if model.Archives[id] != state || source.project == nil {
+		state.Reset()
+		return
+	}
+	if prev, ok := archiveSources[id]; ok && prev != source {
+		delete(archiveSources, id)
 		state.Reset()
 		return
 	}
@@ -534,7 +555,6 @@ submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		if sourceFor(id) != source {
 			return
 		}
-		// The button can have detached since the request was sent.
 		if model.Archives[id] == state {
 			state.Complete(ticket, err)
 		}
@@ -761,16 +781,15 @@ buildTrailing := func(id string, row ui.Element) {
 			model.Archives[id] = new(undobutton.State)
 		}
 		state := model.Archives[id]
-		// A retained row can receive another object with the same ID.
-		ui.Watch(func() sessionSource {
-			if state.Phase() == undobutton.Idle {
-				return sessionSource{}
-			}
-			changed.Get()
-			return sourceFor(id)
-		}, func(next, prev sessionSource) {
-			if prev.project != nil && next.project != nil && prev != next {
-				state.Reset()
+		// Record the original list slice when an undo window opens so list
+		// replacement resets the state even if the row is folded.
+		ui.Watch(state.Phase, func(phase, _ undobutton.Phase) {
+			if phase == undobutton.Idle {
+				delete(archiveSources, id)
+			} else if _, ok := archiveSources[id]; !ok {
+				if src := sourceFor(id); src.project != nil {
+					archiveSources[id] = src
+				}
 			}
 		})
 		hover := ui.NewSignal(false)
@@ -865,26 +884,6 @@ sidebar.SessionHoverCardContent(sessionCardOpts)
 sidebar.WorktreeHoverCardContent(worktreeCardOpts)`, "examples/sidebar/project_navigation_workspace.go", true
 	case "Skeleton-01":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-02":
-		return `look := skeleton.Style{Animation: skeleton.Static}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-			skeleton.Circle(48, look)
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
-		})
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-03":
-		return `look := skeleton.Style{Animation: skeleton.Shimmer}
 skeleton.Group("Loading content", func() {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
 		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))

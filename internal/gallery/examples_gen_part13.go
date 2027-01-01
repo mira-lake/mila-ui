@@ -4,6 +4,26 @@ package gallery
 
 func compiledGalleryExamplePart13(code string) (string, string, bool) {
 	switch code {
+	case "Skeleton-02":
+		return `look := skeleton.Style{Animation: skeleton.Static}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+			skeleton.Circle(48, look)
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
+			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
+		})
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
+	})
+})`, "examples/skeleton/skeleton.go", true
+	case "Skeleton-03":
+		return `look := skeleton.Style{Animation: skeleton.Shimmer}
+skeleton.Group("Loading content", func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
+		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
+	})
+})`, "examples/skeleton/skeleton.go", true
 	case "Skeleton-04":
 		return `look := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group("Loading content", func() {

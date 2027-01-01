@@ -17,7 +17,7 @@ choices and actions through its body and action slots.
 
 | What the person needs | Control and keyboard behavior | What the application owns |
 | --- | --- | --- |
-| A chance to take back a routine archive | A [timed undo button](button.md#timed-undo-and-reservoir-fill) starts a grace period on Enter or Space. A second activation or focused Escape cancels it. | Defer the archive until `OnCommit`, then report its outcome with the matching ticket. |
+| A chance to take back a routine archive | A [timed undo button](button.md#timed-undo-and-reservoir-fill) starts a grace period on Enter or Space. Only a second activation (or host `Reset`) cancels it; Escape propagates normally. | Defer the archive until `OnCommit`, then report its outcome with the matching ticket. |
 | Protection from an accidental press when the consequence is already clear | A [hold button](button.md#hold-to-confirm) confirms once after a continuous press of Space or Enter. Releasing early cancels. | Name the target in context, execute the action in response to `OnConfirm` and handle failure. |
 | Time to read which records will be permanently removed before deciding | Use `surface.AlertDialog` with the consequence and an explicit confirm action. Give Cancel initial focus. Escape dismisses the dialog. | Only the confirm action starts deletion. Closing the dialog preserves the records. |
 

@@ -11049,7 +11049,7 @@
   "undoSimulateFailure": "模拟归档失败",
   "undoTextPurpose": "带文字标签的延迟撤销按钮，各阶段等宽。",
   "undoTextTitle": "蓄水撤销文字按钮",
-  "undoWaiting": "蓄满前再次点击撤销；聚焦时也可按 Esc。",
+  "undoWaiting": "蓄满前再次点击撤销。",
   "undoWorking": "正在归档",
   "usageActual": "已用",
   "usageArchive": "归档",

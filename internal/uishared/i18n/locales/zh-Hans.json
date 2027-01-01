@@ -1065,7 +1065,7 @@
   "undoAction": "撤销{action}",
   "undoBusy": "Working",
   "undoFailure": "失败，重试",
-  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
+  "undoHint": "将在 {seconds} 秒后执行；再次点击撤销。",
   "undoSuccess": "已完成",
   "usageBreakdown": "分类明细",
   "usageBuffer": "预留缓冲",

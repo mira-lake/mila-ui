@@ -25,15 +25,17 @@ const (
 
 // Options configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
-// OnCommit receives a process-unique attempt ticket after the deadline passes
-// while the button remains mounted and enabled. Report the result with
-// State.Complete on the UI thread.
+// OnCommit receives a process-unique attempt ticket once the waiting window
+// expires, even if the button unmounted, scrolled away, lost focus, or became
+// hidden or disabled after activation. Report the result with State.Complete on
+// the UI thread.
 type Options struct {
 	// Style configures the button's visual variant, size, icon-only mode, and pill radius.
 	Style button.Style
 	// Icon returns an optional decorative leading SVG glyph for the idle state (defaults to Timer).
 	Icon func() *ui.SVG
 	// Duration sets the reversible waiting window before OnCommit fires (defaults to 2.5s).
+	// Changing Duration does not alter an already running countdown.
 	Duration time.Duration
 	// FeedbackDuration sets the delay from success to Settled (default 600ms).
 	// Success stays locked until removal or Reset. Failure waits for retry or Reset.
@@ -46,15 +48,18 @@ type Options struct {
 	SuccessLabel prop.Text
 	// FailureLabel overrides the localized label shown after a failed receipt.
 	FailureLabel prop.Text
-	// OnCommit fires once with a unique attempt ticket when the pending window expires while mounted and enabled.
+	// OnCommit fires once with a unique attempt ticket when the pending window expires.
+	// The callback captured at activation is used even if the button unmounts before the deadline.
 	OnCommit func(ticket uint64)
 }
 
 // Button renders a native action whose full face fills from bottom to top
-// during its undo window. A click, Enter or Space starts the window; another
-// activation cancels it. Focused Escape also cancels. Hiding, leaving the
-// viewport, window hiding, or disabling cancels a pending window. Hover and
-// blur do not pause it. Nil state or OnCommit renders disabled safely.
+// during its undo window. A click, touch, Enter, or Space starts the window;
+// only another activation of the button or State.Reset cancels it. Escape does
+// not cancel and propagates normally. Scrolling out of view, collapsing a
+// parent, unmounting, virtual recycling, hiding or deactivating the window,
+// losing focus, disabling, changing Busy/Duration, or switching theme or locale
+// do not cancel an active countdown. Nil state or OnCommit renders disabled safely.
 //
 // It shares button.Style and reserves the largest label width across phases.
 // Icon defaults to Timer; pending uses Undo2 and success uses Check. Reduced
@@ -136,7 +141,6 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 
 	pace := motion.PaceOf(motion.CadenceInteractive)
-
 	alive := mount.Alive()
 
 	b := ui.ButtonBase()
@@ -148,12 +152,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 
 	m := &undoButtonMount{button: b}
 	state.ensureSignals()
-	if state.mount != nil && state.mount != m {
-		state.detachMount()
-	}
-	m.state = state
-	m.announcedPhase = state.phasePeek()
-	state.mount = m
+	m.attach(state)
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	paintutil.HoverLayer(b, 0, hoveredSig.Set, nil)
@@ -202,14 +201,6 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		},
 	})
 
-	schedDis := readers.Pair[bool]{
-		Read: func() bool { return effDis.Get() || prop.ReadBool(o.Style.Busy) || state.Phase() == Succeeded },
-		Sample: func() bool {
-			return effDis.Peek() || readers.PeekBool(o.Style.Busy) || state.phasePeek() == Succeeded
-		},
-	}
-	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
-
 	gate := overlay.TrackAvailability(b, effDis, nil)
 	var canvas ui.Element
 	repaintCanvas := func() {
@@ -219,7 +210,6 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 
 	ui.OnCleanup(func() {
-		sched.Close()
 		m.detach()
 	})
 
@@ -251,8 +241,12 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 
 	b.Label(readShown).Tooltip(readShown).Description(func() string {
 		if state.Phase() == Pending {
+			d := state.duration
+			if d <= 0 {
+				d = dur
+			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "undoHint", map[string]any{
-				"seconds": dur.Seconds(),
+				"seconds": d.Seconds(),
 			})
 		}
 		return ""
@@ -277,40 +271,8 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			DimDisabled(false)
 	})
 
-	cancelPending := func(clearDrain bool) {
-		sched.CancelAll()
-		if clearDrain {
-			m.drain.Clear()
-		}
-		if state.phasePeek() == Pending {
-			state.Reset()
-		}
-		repaintCanvas()
-	}
-
-	ui.Watch(b.Focused, func(focused, wasFocused bool) {
-		// A disable and re-enable can both precede the next layout.
-		if wasFocused && !focused && m.state == state && state.phasePeek() == Pending && sched.Disabled() {
-			cancelPending(true)
-		}
-	})
-	var escape mount.EscapePress
 	b.OnKey(func(ev ui.KeyEvent) bool {
-		if escape.Handle(ev) {
-			return true
-		}
-		if mount.RepeatActivation(ev) {
-			return true
-		}
-		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
-			return false
-		}
-		if state.phasePeek() != Pending {
-			return false
-		}
-		escape.Take()
-		cancelPending(false)
-		return true
+		return mount.RepeatActivation(ev)
 	})
 
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
@@ -329,114 +291,11 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		}
 		switch state.phasePeek() {
 		case Idle, Failed:
-			sched.CancelAll()
-			state.settled = false
-			state.feedbackAt = time.Time{}
-			state.ticket = allocateUndoTicket()
-			state.phase = Pending
-			state.start = c.Now()
-			state.duration = dur
-			state.publish()
+			state.startCountdown(c, dur, fbDur, o.OnCommit)
 		case Pending:
-			cancelPending(false)
+			state.Reset()
 		}
 	})
-
-	// Scrolling can move a focused button out of view. Register the final
-	// layout check under the watch so unmounting also removes the callback.
-	confirm := ui.NewSignal(uint64(0)).OwnedWrite()
-	ui.Watch(confirm.Get, func(ticket, _ uint64) {
-		if ticket == 0 {
-			return
-		}
-		repaintCanvas()
-		canCommit := func() bool {
-			if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
-				return false
-			}
-			if !gate.Peek().CanAct() || sched.Disabled() {
-				cancelPending(true)
-				return false
-			}
-			return true
-		}
-		overlay.AfterLayout(c, func() {
-			if !canCommit() {
-				return
-			}
-			// Run each host callback outside the shared layout watcher.
-			c.Post(func() {
-				if !canCommit() {
-					return
-				}
-				state.phase = Committing
-				state.publish()
-				o.OnCommit(ticket)
-			})
-		})
-	})
-
-	scheduleDeadline := func() {
-		if state.phasePeek() != Pending || m.deadlineScheduled == state.ticket {
-			return
-		}
-		m.stopTimers()
-		ticket := state.ticket
-		m.deadlineScheduled = ticket
-		remaining := state.duration - c.Now().Sub(state.start)
-		fire := func() {
-			m.cancelDeadline = nil
-			if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
-				return
-			}
-			if !gate.Peek().CanAct() || sched.Disabled() {
-				cancelPending(true)
-				return
-			}
-			dispatched := false
-			sched.Schedule(func() {
-				dispatched = true
-				confirm.Set(ticket)
-			})
-			c.Post(func() {
-				if !dispatched && *alive && m.state == state && state.phasePeek() == Pending && state.ticket == ticket {
-					cancelPending(true)
-				}
-			})
-		}
-		if remaining <= 0 {
-			fire()
-			return
-		}
-		m.cancelDeadline = c.After(remaining, fire)
-	}
-
-	scheduleFeedback := func() {
-		if state.phasePeek() != Succeeded || state.settledPeek() || m.cancelFeedback != nil {
-			return
-		}
-		if state.feedbackAt.IsZero() {
-			state.feedbackAt = c.Now().Add(fbDur)
-		}
-		remaining := state.feedbackAt.Sub(c.Now())
-		finish := func() {
-			m.cancelFeedback = nil
-			if !*alive || m.state != state || state.phasePeek() != Succeeded || state.settledPeek() {
-				return
-			}
-			if !b.Valid() {
-				m.detach()
-				return
-			}
-			state.settled = true
-			state.publish()
-		}
-		if remaining <= 0 {
-			finish()
-			return
-		}
-		m.cancelFeedback = c.After(remaining, finish)
-	}
 
 	type undoWatchState struct {
 		tokStamp     uint64
@@ -473,52 +332,10 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		if next.tokStamp != prev.tokStamp && prev.tokStamp != 0 {
 			repaintCanvas()
 		}
-		if !b.Valid() {
-			m.detach()
-			return
-		}
-		if m.state != state {
-			if state.mount != nil && state.mount != m {
-				m.stopTimers()
-				sched.CancelAll()
-				m.drain.Clear()
-				repaintCanvas()
-				return
-			}
-			m.detach()
-			sched.CancelAll()
-			state.ensureSignals()
-			state.Reset()
-			state.mount = m
-			m.state = state
-			m.announcedPhase = state.phasePeek()
+		if !b.Valid() || m.state != state {
+			m.drain.Clear()
 			repaintCanvas()
 			return
-		}
-
-		visOK := next.availability.CanAct()
-		if next.phase == Pending {
-			// Keep the countdown across temporary window inactivity.
-			eligibility := next.availability
-			eligibility.Inactive = false
-			if next.busy || !eligibility.CanAct() {
-				cancelPending(true)
-				return
-			}
-			scheduleDeadline()
-		} else {
-			if m.cancelDeadline != nil {
-				m.cancelDeadline()
-				m.cancelDeadline = nil
-			}
-			m.deadlineScheduled = 0
-		}
-
-		if next.phase == Succeeded && !next.settled {
-			scheduleFeedback()
-		} else if m.cancelFeedback != nil {
-			m.cancelFeedback()
-			m.cancelFeedback = nil
 		}
 
 		if m.announcedPhase != next.phase {
@@ -537,7 +354,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		case Committing, Succeeded:
 			m.drain.Clear()
 		case Idle:
-			allow := !next.reduced && !next.busy && !next.effDis && visOK
+			allow := !next.reduced && !next.busy && !next.effDis && next.availability.CanAct()
 			m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration)
 		default:
 			m.drain.Clear()

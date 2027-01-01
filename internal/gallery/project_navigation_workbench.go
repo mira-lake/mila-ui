@@ -366,13 +366,17 @@ func renderNavWorkbenchPaneWith(d *navWorkbenchDemo, opts navWorkbenchPaneOption
 							UndoLabel:    func() string { return projectNavigationText(c.Locale(), "undo") + " · " + title() },
 							SuccessLabel: func() string { return projectNavigationText(c.Locale(), "archived") + " · " + title() },
 							OnCommit: func(ticket uint64) {
-								s := objects.Peek().sessions[id]
+								s := d.findSessionByID(id)
 								if d.Archives[id] != st || s == nil || s.Exiting || !st.Complete(ticket, nil) {
 									return
 								}
 								d.Archived[id] = true
 								s.Exiting = true
-								d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(c.Locale(), "EventRemovedSession"), s.Title))
+								loc := d.locale
+								if loc == "" {
+									loc = "zh-Hans"
+								}
+								d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(loc, "EventRemovedSession"), s.Title))
 								if d.SelectedID == id {
 									d.selectFallback()
 								}

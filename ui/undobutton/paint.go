@@ -62,7 +62,7 @@ type undoPaintCtx struct {
 }
 
 func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
-	if !paintutil.VisibleOverlap(bounds, p.Visible()) {
+	if ctx.m.state != ctx.state || !paintutil.VisibleOverlap(bounds, p.Visible()) {
 		return false
 	}
 	tok := paintutil.PaintTokens(ctx.tokens.Peek(), p.Theme())

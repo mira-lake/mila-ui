@@ -344,3 +344,76 @@ func TestProjectNavigationArchiveReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectNavigationCollapseAndScrollArchiveSelected(t *testing.T) {
+	for _, mode := range []string{"collapse", "scroll"} {
+		t.Run(mode, func(t *testing.T) {
+			ui.TakeTurn(t)
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			var model sidebarexamples.ProjectNavModel
+			defer model.Close()
+			selected := ui.NewSignal("conversation-spacing")
+			homes := 0
+			tt := ui.NewTesterWith(func() {
+				theme.AdoptAppearance(app)
+				sidebarexamples.ProjectNavigation01(
+					&model,
+					selected,
+					func(id string) { selected.Set(id) },
+					func(string) {},
+					func(string, string) {},
+					func(_ string, _ uint64, complete func(error)) { complete(nil) },
+					func() { homes++ },
+				)
+			}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+			defer tt.Close()
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if mode == "scroll" {
+				model.ShowAll["project-studio"] = true
+				model.Nodes[1].Expanded = true
+				model.Invalidate()
+				tt.Frame()
+			}
+			r, ok := tt.Find("Sidebar spacing and hierarchy")
+			if !ok {
+				t.Fatal("missing selected conversation")
+			}
+			tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+			if err := tt.Click("Archive · Sidebar spacing and hierarchy"); err != nil {
+				t.Fatalf("start archive: %v", err)
+			}
+			if mode == "collapse" {
+				if err := tt.Click("studio-app"); err != nil {
+					t.Fatalf("collapse project: %v", err)
+				}
+			} else {
+				model.Scroll.ScrollTo(0, model.Scroll.MaxY())
+				tt.Frame()
+			}
+			tt.Advance(2500 * time.Millisecond)
+			if !model.Archived["conversation-spacing"] || selected.Peek() != "" || homes != 1 {
+				t.Fatalf("%s did not archive selected session and navigate home: archived=%v sel=%q homes=%d",
+					mode, model.Archived["conversation-spacing"], selected.Peek(), homes)
+			}
+			tt.Advance(700 * time.Millisecond)
+			for _, child := range model.Nodes[0].Children {
+				if child.ID == "conversation-spacing" {
+					t.Fatalf("%s did not remove archived session before revealing list", mode)
+				}
+			}
+			if mode == "collapse" {
+				if err := tt.Click("studio-app"); err != nil {
+					t.Fatalf("expand project: %v", err)
+				}
+			} else {
+				model.Scroll.ScrollTo(0, 0)
+				tt.Frame()
+			}
+			if tt.HasText("Sidebar spacing and hierarchy") {
+				t.Fatalf("%s showed archived session after returning", mode)
+			}
+		})
+	}
+}

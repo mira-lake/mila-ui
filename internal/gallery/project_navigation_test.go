@@ -377,13 +377,19 @@ func TestProjectNavigationAcceptedArchiveSurvivesFolding(t *testing.T) {
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+waitLabel); !ok || !row.Disabled {
 		t.Fatal("archived destination should be unavailable during its visible feedback")
 	}
-	for range 2 {
-		if err := tt.Click("studio-app"); err != nil {
-			t.Fatal(err)
-		}
+	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
+	}
+	// Success feedback settles even while the project is folded, removing the row before re-expanding.
+	tt.Advance(650 * time.Millisecond)
+	if slices.ContainsFunc(d.Nodes[0].Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
+		t.Fatal("settled archive was not removed while project remained folded")
+	}
+	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
 	}
 	if tt.HasText(label) || slices.ContainsFunc(d.Nodes[0].Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
-		t.Fatal("folding during success feedback restored an already archived conversation")
+		t.Fatal("re-expanding restored an already archived conversation")
 	}
 	if !tt.HasText(d.ItemLabels["conversation-docs"]) || d.Selected != "conversation-spacing" {
 		t.Fatal("archive removal lost the fifth-row replacement or changed the current destination")
@@ -537,28 +543,44 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	if state().Phase() != undobutton.Idle || d.Last != "" || d.Selected != "conversation-spacing" {
 		t.Fatal("undo committed or changed navigation")
 	}
+	// Collapsing the project while Pending does not cancel; it commits and removes the row while folded.
 	start()
 	if err := tt.Click("studio-app"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(3 * time.Second)
-	if state().Phase() != undobutton.Idle || d.Last != "" {
-		t.Fatal("collapsed project submitted its hidden archive")
+	tt.Advance(2500 * time.Millisecond)
+	if !d.Archived["conversation-review"] || d.Last != "archive · conversation-review" {
+		t.Fatalf("collapsed project did not commit its pending archive: archived=%v last=%q", d.Archived["conversation-review"], d.Last)
+	}
+	tt.Advance(700 * time.Millisecond)
+	if len(d.Nodes[0].Children) != initialCount-1 {
+		t.Fatalf("collapsed archive did not remove row before re-expanding: children=%d want=%d", len(d.Nodes[0].Children), initialCount-1)
 	}
 	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, shown := tt.Find("复核组件交互"); shown {
+		t.Fatal("archived row reappeared after expanding project")
+	}
+
+	// Reset and verify disabling the list does not cancel a started countdown.
+	if err := tt.Click(navSettingsCopy("zh-Hans", "Reset")); err != nil {
 		t.Fatal(err)
 	}
 	start()
 	d.Disabled = true
 	d.changed.Notify()
 	tt.Frame()
-	tt.Advance(3 * time.Second)
-	if state().Phase() != undobutton.Idle || d.Last != "" {
-		t.Fatal("disabled archive committed")
+	tt.Advance(3200 * time.Millisecond)
+	if !d.Archived["conversation-review"] || len(d.Nodes[0].Children) != initialCount-1 {
+		t.Fatalf("disabled list canceled started archive: archived=%v children=%d", d.Archived["conversation-review"], len(d.Nodes[0].Children))
 	}
 	d.Disabled = false
 	d.changed.Notify()
 	tt.Frame()
+	if err := tt.Click(navSettingsCopy("zh-Hans", "Reset")); err != nil {
+		t.Fatal(err)
+	}
 	reveal()
 	// Focusing the selected row then moving down uses the native tree keyboard path.
 	if err := tt.Click("侧栏留白与层级"); err != nil {
@@ -572,10 +594,15 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	if state().Phase() != undobutton.Pending {
 		t.Fatal("keyboard did not start archive")
 	}
+	// Escape no longer cancels; second activation cancels.
 	tt.Key(0, ui.KeyEscape)
+	if state().Phase() != undobutton.Pending {
+		t.Fatal("Escape canceled keyboard archive")
+	}
+	tt.Key(0, ui.KeyEnter)
 	tt.Advance(3 * time.Second)
 	if state().Phase() != undobutton.Idle || d.Last != beforeKeyboard || d.Selected != "conversation-spacing" {
-		t.Fatal("keyboard undo committed or navigated")
+		t.Fatal("keyboard second-activation undo committed or navigated")
 	}
 	start()
 	// Click and Advance each include a 16 ms tester frame.
@@ -584,8 +611,6 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 		t.Fatal("archive submitted early")
 	}
 	tt.Advance(time.Millisecond)
-	// Run the commit posted after the deadline layout.
-	tt.Frame()
 	if state().Phase() != undobutton.Succeeded || d.Last != "archive · conversation-review" || !tt.HasText("复核组件交互") {
 		t.Fatal("archive lost its receipt or removed before feedback")
 	}

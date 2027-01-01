@@ -78,11 +78,13 @@ remains available to the row tooltip, accessibility and object actions.
 ## Archive with an undo window
 
 A click starts the existing `undobutton.Button`'s 2.5-second reservoir window. The icon
-changes to Undo and its full face fills upward; another click or focused Escape
-cancels. Waiting remains visible after hover ends. Closing the project,
-leaving the viewport, hiding the window, disabling the list or changing
-the duration cancels a pending undo window. The context menu contains
-other actions and omits immediate archive.
+changes to Undo and its full face fills upward; only another activation of the
+button or host `Reset()` cancels. `Escape` does not cancel and propagates
+normally. Waiting remains visible after hover ends. Collapsing the project,
+scrolling out of view, filtering, hiding the window, disabling the list, or
+changing the duration do not cancel a pending undo window; it still commits and
+settles on schedule so the row is removed even while folded or scrolled away.
+The context menu contains other actions and omits immediate archive.
 
 Keep one `undobutton.State` per original ID and window. `OnCommit(ticket)`
 sends the archive request only after the undo window. Pass a completion
@@ -145,8 +147,10 @@ A batch requires dialog confirmation. Publish the resulting entries as
 the host finishes each operation. Only the host changes records.
 
 A row or group restore starts an undo window (`ArchivedSessionsOptions.RestoreUndo`,
-`<= 0` uses the default). Activate again or press
-Escape while focused to cancel. A batch restore submits immediately.
+`<= 0` uses the default). Only another activation of the button or host
+`Reset()` cancels; `Escape` propagates normally. Collapsing a group, scrolling
+a row out of view, temporarily disabling the view, or filtering a single-row
+restore out of sight do not cancel its countdown. A batch restore submits immediately.
 In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread
 for the entire request, including
 synchronous rejection. Pass an error for cancellation or any failed ID.
@@ -154,12 +158,13 @@ Pass `nil` only when every ID succeeded. Post background results through
 `Window.Update` and keep error details in the host.
 
 The row or group button stays busy until the receipt arrives. Failure
-allows retry. Success clears after brief feedback if the row stays mounted.
-A change to the target records during a press cancels that press, including
-group and batch actions. Changed group membership, changed records, dismissal
-or unmount invalidate pending restores. Late and duplicate receipts have no
-effect. The batch toolbar clears selection on submission and the list
-reflects partial results. Batch failures trigger a screen reader announcement.
+allows retry. Success clears after brief feedback whether the row is mounted or
+folded. A change to the target records during a press cancels that press,
+including group and batch actions. Changed group membership, changed or removed
+target records, `DismissTransient()`, source switches, or `Close()` invalidate
+pending restores. Late and duplicate receipts have no effect. The batch toolbar
+clears selection on submission and the list reflects partial results. Batch
+failures trigger a screen reader announcement.
 
 ## Unread independently of execution
 
@@ -203,7 +208,8 @@ remaining original list; at five or fewer the extra control disappears.
 
 `AnimateChanges` uses finite native collapse transitions and natural sibling reflow for the
 project and More/Less changes, including reversal while moving. Exiting rows
-are inert, so hiding a pending undo cancels it.
+are inert, while active undo countdowns continue on their `State` and settle
+even while folded.
 Reduced motion shows the new list immediately. This is a local disclosure;
 loading, ordering, filtering and paging external data remain caller-owned.
 

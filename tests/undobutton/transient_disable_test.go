@@ -9,8 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
-func TestPendingCanceledByTransientDisable(t *testing.T) {
+func TestPendingSurvivesTransientDisable(t *testing.T) {
 	var st undobutton.State
+	t.Cleanup(st.Reset)
 	var c *ui.Context
 	var b ui.Element
 	disabled := ui.NewSignal(false)
@@ -38,7 +39,7 @@ func TestPendingCanceledByTransientDisable(t *testing.T) {
 	})
 
 	h.Advance(3 * time.Second)
-	if !lost || calls != 0 {
-		t.Fatalf("lost=%t commits=%d", lost, calls)
+	if !lost || calls != 1 || st.Phase() != undobutton.Committing {
+		t.Fatalf("lost=%t commits=%d phase=%v", lost, calls, st.Phase())
 	}
 }

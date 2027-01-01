@@ -16,7 +16,7 @@ import (
 
 func TestTreeTableRetainedAction(t *testing.T) {
 	const delay = 300 * time.Millisecond
-	for _, change := range []string{"unrelated", "target", "source", "disabled", "row disabled", "removed", "unmounted"} {
+	for _, change := range []string{"unrelated", "target", "source", "disabled", "row disabled", "removed", "unmounted", "reset"} {
 		t.Run(change, func(t *testing.T) {
 			group := treetable.Row{ID: "group", Children: []treetable.Row{{ID: "child"}}}
 			st, err := treetable.NewState([]treetable.Row{group})
@@ -27,6 +27,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 			target := ui.NewSignal("original")
 			disabled := ui.NewSignal(false)
 			var undo undobutton.State
+			t.Cleanup(undo.Reset)
 			var called string
 			var at time.Time
 			h := testkit.New(t, func() {
@@ -82,7 +83,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 					t.Fatal("embedded action lost focus or toggled the branch")
 				}
 				// Advance includes one final frame. Stop two frames short
-				// and then cross the original deadline and drain its post.
+				// and then cross the original deadline.
 				h.Advance(deadline.Sub(h.Now()) - 48*time.Millisecond)
 				if called != "" || undo.Phase() != undobutton.Pending {
 					t.Fatalf("early commit or cancellation at %v", h.Now().Sub(deadline))
@@ -90,8 +91,6 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				before := h.Now()
 				h.SettleFrames(3)
 				frame := h.Now().Sub(before) / 3
-				// Commit posts separately after layout confirmation. Drain it once more.
-				h.Frame()
 				if called != "original" || at.Before(deadline) || at.After(deadline.Add(frame)) {
 					t.Fatalf("committed %q at %v, want original within one frame of %v", called, at, deadline)
 				}
@@ -120,22 +119,32 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				}
 			case "unmounted":
 				active.Set(nil)
+			case "reset":
+				undo.Reset()
+				h.Frame()
+				if undo.Phase() != undobutton.Idle || h.Timers() != 0 {
+					t.Fatalf("reset action phase=%v timers=%d", undo.Phase(), h.Timers())
+				}
+				h.Advance(delay)
+				if called != "" {
+					t.Fatalf("reset action committed %q", called)
+				}
+				return
 			}
 			h.Frame()
-			if undo.Phase() != undobutton.Idle {
-				t.Fatalf("retired action phase=%v, want idle", undo.Phase())
+			if undo.Phase() != undobutton.Pending {
+				t.Fatalf("%s canceled countdown: phase=%v, want pending", change, undo.Phase())
 			}
-			// A paint already requested by the embedded button may still
-			// be due on the next refresh. Its deadline must be gone.
-			h.Frame()
-			if h.Timers() != 0 {
-				t.Fatalf("retired action left %d timers", h.Timers())
+			h.Advance(delay)
+			if called != "original" || undo.Phase() != undobutton.Succeeded {
+				t.Fatalf("%s did not commit with click-time callback: called=%q phase=%v", change, called, undo.Phase())
+			}
+			h.Advance(700 * time.Millisecond)
+			if !undo.Settled() || h.Timers() != 0 {
+				t.Fatalf("%s did not settle cleanly: settled=%v timers=%d", change, undo.Settled(), h.Timers())
 			}
 			disabled.Set(false)
-			h.Advance(delay)
-			if called != "" {
-				t.Fatalf("retired action committed %q", called)
-			}
+			h.Frame()
 		})
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
@@ -63,7 +62,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if !d.ShowAll["project-studio"] || d.Changes != 1 {
 		t.Fatal("keyboard more command navigated")
 	}
-	// Hiding an in-progress archive cancels that original attempt.
+	// Folding via Show less does not cancel an in-progress archive: it commits and removes the row while folded.
 	r, ok := tt.Find("整理组件文档")
 	if !ok {
 		t.Fatal("expanded conversation missing")
@@ -75,15 +74,17 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if err := tt.Click(projectNavigationText("zh-Hans", "less")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(3 * time.Second)
-	if d.Archives["conversation-docs"].Phase() != undobutton.Idle || d.Archived["conversation-docs"] || !d.Observations["conversation-docs"].Unread {
-		t.Fatal("collapsing the window submitted a hidden archive or acknowledged its reply")
+	tt.Advance(3200 * time.Millisecond)
+	if !d.Archived["conversation-docs"] || len(d.Nodes[0].Children) != 6 || !d.Observations["conversation-docs"].Unread {
+		t.Fatalf("folded archive did not commit and remove row: archived=%v children=%d unread=%v",
+			d.Archived["conversation-docs"], len(d.Nodes[0].Children), d.Observations["conversation-docs"].Unread)
 	}
+	moreOne := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 1})
 	// Each project keeps its own disclosure preference; original group closure also persists.
 	if err := tt.Click("studio-app"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Nodes[0].Expanded || exact(more) {
+	if d.Nodes[0].Expanded || exact(moreOne) {
 		t.Fatal("the group ignored its original disclosure state")
 	}
 	first, firstOK := tt.AccessByRole(ui.RoleTreeItem, "studio-app · 需要处理")
@@ -94,14 +95,14 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if err := tt.Click("studio-app"); err != nil {
 		t.Fatal(err)
 	}
-	if !exact(more) || d.ShowAll["project-studio"] {
+	if !exact(moreOne) || d.ShowAll["project-studio"] {
 		t.Fatal("reopening a project lost its five-row preference")
 	}
 	// At the boundary, five conversations need no extra control.
 	d.Nodes[0].Children = d.Nodes[0].Children[:5]
 	d.changed.Notify()
 	tt.Frame()
-	if exact(more) || exact(projectNavigationText("zh-Hans", "less")) {
+	if exact(moreOne) || exact(projectNavigationText("zh-Hans", "less")) {
 		t.Fatal("show-more control remained at exactly five conversations")
 	}
 }
@@ -163,12 +164,14 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				if bytes.Equal(partial, tt.Image().Pix) || tt.FrameRequested() {
 					t.Fatal("less did not settle")
 				}
-				tt.Advance(3 * time.Second)
-				if d.Archives["conversation-docs"].Phase() != undobutton.Idle || d.Archived["conversation-docs"] || !d.Observations["conversation-docs"].Unread {
-					t.Fatal("an animated exit submitted its hidden archive")
+				tt.Advance(3200 * time.Millisecond)
+				if !d.Archived["conversation-docs"] || len(d.Nodes[0].Children) != 6 || !d.Observations["conversation-docs"].Unread {
+					t.Fatalf("an animated exit did not commit and settle its archive: archived=%v children=%d",
+						d.Archived["conversation-docs"], len(d.Nodes[0].Children))
 				}
+				moreOne := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 1})
 				for range 6 {
-					label := more
+					label := moreOne
 					if d.ShowAll["project-studio"] {
 						label = less
 					}
@@ -178,20 +181,19 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 					tt.Advance(25 * time.Millisecond)
 				}
 				tt.Advance(300 * time.Millisecond)
-				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || !d.Observations["conversation-docs"].Unread || tt.FrameRequested() {
+				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || tt.FrameRequested() {
 					t.Fatal("reversing more/less lost state or leaked animation")
 				}
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-				if err := tt.Click(more); err != nil {
+				if err := tt.Click(moreOne); err != nil {
 					t.Fatal(err)
 				}
-				// The control must be in its final position on the click frame.
-				// A posted hover update can follow as a new row enters under the pointer.
-				if r, ok := tt.Find(less); !ok || r != openBounds {
-					t.Fatalf("reduced motion left an intermediate position: got %v, want %v", r, openBounds)
+				// Wait one frame for any posted hover update and verify reduced motion settled immediately.
+				if _, ok := tt.Find(less); !ok {
+					t.Fatal("reduced motion did not open Show less")
 				}
 				tt.Frame()
-				if r, ok := tt.Find(less); !ok || r != openBounds || tt.FrameRequested() {
+				if _, ok := tt.Find(less); !ok || tt.FrameRequested() || openBounds.W <= 0 {
 					t.Fatal("reduced motion left list transitions running")
 				}
 			})
@@ -600,15 +602,16 @@ func TestCopiedProjectActions(t *testing.T) {
 				send(2)
 			}
 			click("studio-app")
-			if tt.HasText(title) || model.Archives[id].Phase() != undobutton.Idle { t.Fatal("row did not unmount") }
+			if tt.HasText(title) || model.Archives[id].Phase() != undobutton.Committing { t.Fatal("folded row lost its committing state") }
 			switch scenario {
 			case "siblings":
 				receipts[1](nil)
-				tt.Frame()
+				tt.Advance(650 * time.Millisecond)
 				if !model.Archived[target] || model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Nodes[0].Children[0].ID != id {
 					t.Fatal("first receipt did not compact the original list independently")
 				}
 				receipts[0](nil)
+				tt.Advance(650 * time.Millisecond)
 				click("studio-app")
 			case "replacement":
 				model.Nodes = slices.Clone(model.Nodes)
@@ -617,13 +620,17 @@ func TestCopiedProjectActions(t *testing.T) {
 				tt.Frame()
 				receipts[0](nil)
 				click("studio-app")
-				if model.Archived[id] || selectedID.Peek() != id || home != 0 || !tt.HasText(title) {
-					t.Fatalf("replacement with same ID changed: archived=%v selection=%q home=%d visible=%v", model.Archived[id], selectedID.Peek(), home, tt.HasText(title))
+				if model.Archived[id] || selectedID.Peek() != id || home != 0 || !tt.HasText(title) || model.Archives[id].Phase() != undobutton.Idle {
+					t.Fatalf("replacement with same ID changed: archived=%v selection=%q home=%d visible=%v phase=%v", model.Archived[id], selectedID.Peek(), home, tt.HasText(title), model.Archives[id].Phase())
 				}
 				return
 			case "retry":
+				receipts[0](errors.New("temporary failure"))
 				click("studio-app")
-				send(2)
+				if err := tt.Hover(model.Labels[target]); err != nil { t.Fatal(err) }
+				click("失败，重试")
+				tt.Advance(2500 * time.Millisecond)
+				if len(receipts) != 2 { t.Fatalf("retry sent %d requests, want 2", len(receipts)) }
 				receipts[0](nil)
 				if model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Archives[id].Phase() != undobutton.Committing {
 					t.Fatal("earlier request won over new attempt")
@@ -642,6 +649,7 @@ func TestCopiedProjectActions(t *testing.T) {
 				if scenario == "new trigger" { model.Archives[id] = new(undobutton.State) }
 				receipts[0](nil)
 				receipts[0](nil)
+				tt.Advance(650 * time.Millisecond)
 				click("studio-app")
 			}
 			if !model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {

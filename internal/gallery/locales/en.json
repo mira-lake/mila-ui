@@ -8476,7 +8476,7 @@
   "undoSimulateFailure": "Simulate archive failure",
   "undoTextPurpose": "Labelled undo button with fixed width across phases.",
   "undoTextTitle": "Undo Button with Text",
-  "undoWaiting": "Activate again before it fills to undo, or press Escape while focused.",
+  "undoWaiting": "Activate again before it fills to undo.",
   "undoWorking": "Archiving",
   "usageActual": "Used",
   "usageArchive": "Archive",

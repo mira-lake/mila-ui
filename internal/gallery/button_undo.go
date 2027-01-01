@@ -85,11 +85,6 @@ func renderUndoButton(id string, d *buttonExample) {
 				d.UndoAt.Set(time.Time{})
 				d.Undo.Complete(ticket, err)
 			})
-			// Native unmount invalidates the ticket. A retained, hidden row keeps it.
-			ui.OnCleanup(func() {
-				d.UndoTicket = 0
-				d.UndoAt.Set(time.Time{})
-			})
 		})
 	}
 	if id != "button-undo-row" {

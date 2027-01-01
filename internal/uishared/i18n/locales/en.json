@@ -889,7 +889,7 @@
   "undoAction": "Undo {action}",
   "undoBusy": "Working",
   "undoFailure": "Failed, retry",
-  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
+  "undoHint": "Runs after {seconds} seconds. Activate again to undo.",
   "undoSuccess": "Done",
   "usageBreakdown": "Breakdown",
   "usageBuffer": "Reserved buffer",

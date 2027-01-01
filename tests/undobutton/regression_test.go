@@ -82,7 +82,7 @@ func TestUndoButtonPhaseTransitionDuringPressCancelsRelease(t *testing.T) {
 		}
 	})
 
-	t.Run("idle-pointer-roundtrip-enter-escape-cancels-release", func(t *testing.T) {
+	t.Run("idle-pointer-roundtrip-enter-cancel-blocks-release", func(t *testing.T) {
 		var state undobutton.State
 		commits := 0
 
@@ -102,9 +102,9 @@ func TestUndoButtonPhaseTransitionDuringPressCancelsRelease(t *testing.T) {
 		if state.Phase() != undobutton.Pending {
 			t.Fatalf("expected Pending after Enter while pointer held, got %v", state.Phase())
 		}
-		h.Key(0, ui.KeyEscape)
+		h.Key(0, ui.KeyEnter)
 		if state.Phase() != undobutton.Idle {
-			t.Fatalf("expected Idle after Escape while pointer held, got %v", state.Phase())
+			t.Fatalf("expected Idle after second Enter while pointer held, got %v", state.Phase())
 		}
 		h.Release(pt)
 
@@ -117,7 +117,7 @@ func TestUndoButtonPhaseTransitionDuringPressCancelsRelease(t *testing.T) {
 		}
 	})
 
-	t.Run("idle-space-roundtrip-enter-escape-cancels-release", func(t *testing.T) {
+	t.Run("idle-space-roundtrip-enter-cancel-blocks-release", func(t *testing.T) {
 		var state undobutton.State
 		commits := 0
 
@@ -135,9 +135,9 @@ func TestUndoButtonPhaseTransitionDuringPressCancelsRelease(t *testing.T) {
 		if state.Phase() != undobutton.Pending {
 			t.Fatalf("expected Pending after Enter while Space held, got %v", state.Phase())
 		}
-		h.Key(0, ui.KeyEscape)
+		h.Key(0, ui.KeyEnter)
 		if state.Phase() != undobutton.Idle {
-			t.Fatalf("expected Idle after Escape while Space held, got %v", state.Phase())
+			t.Fatalf("expected Idle after second Enter while Space held, got %v", state.Phase())
 		}
 		h.KeyRelease(0, ui.KeySpace)
 
@@ -242,11 +242,12 @@ func TestUndoHiddenBeforeDispatch(t *testing.T) {
 	for _, target := range []string{"button", "parent"} {
 		t.Run(target, func(t *testing.T) {
 			var state undobutton.State
+			t.Cleanup(state.Reset)
 			var parent, btn ui.Element
 			calls := 0
 			h := testkit.New(t, func() {
 				parent = ui.Column().Children(func() {
-					btn = undobutton.Button(&state, "Archive", undobutton.Options{Duration: 32 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
+					btn = undobutton.Button(&state, "Archive", undobutton.Options{Duration: 64 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
 				})
 			}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
@@ -260,9 +261,9 @@ func TestUndoHiddenBeforeDispatch(t *testing.T) {
 			} else {
 				parent.Hidden(true)
 			}
-			h.SettleFrames(3)
-			if calls != 0 || state.Phase() != undobutton.Idle {
-				t.Fatalf("hidden commit calls %d, phase %v", calls, state.Phase())
+			h.SettleFrames(4)
+			if calls != 1 || state.Phase() != undobutton.Committing {
+				t.Fatalf("hidden button must commit once: calls=%d phase=%v", calls, state.Phase())
 			}
 		})
 	}
@@ -270,11 +271,12 @@ func TestUndoHiddenBeforeDispatch(t *testing.T) {
 
 func TestUndoScrolledBeforeDispatch(t *testing.T) {
 	var state undobutton.State
+	t.Cleanup(state.Reset)
 	scroll := ui.NewScrollState()
 	calls := 0
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(320, 80)).TrackScroll(scroll).Children(func() {
-			undobutton.Button(&state, "Archive", undobutton.Options{Duration: 32 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
+			undobutton.Button(&state, "Archive", undobutton.Options{Duration: 64 * time.Millisecond, OnCommit: func(uint64) { calls++ }})
 			ui.Box().Style(s.Size(100, 500), s.NoShrink(true))
 		})
 	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
@@ -285,9 +287,9 @@ func TestUndoScrolledBeforeDispatch(t *testing.T) {
 		t.Fatal("expected pending commit")
 	}
 	scroll.ScrollTo(0, 300)
-	h.SettleFrames(3)
-	if calls != 0 || state.Phase() != undobutton.Idle {
-		t.Fatalf("offscreen commit calls %d, phase %v", calls, state.Phase())
+	h.SettleFrames(4)
+	if calls != 1 || state.Phase() != undobutton.Committing {
+		t.Fatalf("offscreen button must commit once: calls=%d phase=%v", calls, state.Phase())
 	}
 }
 
@@ -337,19 +339,25 @@ func TestUndoCommitCanFocusNextField(t *testing.T) {
 	}
 }
 
-// Once layout confirms both deadlines, only disabling, removing or
-// withdrawing the second action cancels it. Hiding or scrolling it away
-// during the first commit does not undo an action that already expired.
+// Disabling or unmounting a sibling countdown during another commit does not
+// cancel it; only an explicit State.Reset withdraws a same-frame peer.
 func TestUndoSameFrameCommits(t *testing.T) {
-	for _, change := range []string{"disable", "remove"} {
+	for _, change := range []string{"disable", "remove", "reset"} {
 		t.Run(change, func(t *testing.T) {
 			var group, item undobutton.State
+			t.Cleanup(group.Reset)
+			t.Cleanup(item.Reset)
 			locked := ui.NewSignal(false)
 			var calls int
 			h := testkit.New(t, func() {
 				ui.Column().Children(func() {
 					undobutton.Button(&group, "Archive group", undobutton.Options{
-						Duration: 95 * time.Millisecond, OnCommit: func(uint64) { locked.Set(true) },
+						Duration: 95 * time.Millisecond, OnCommit: func(uint64) {
+							locked.Set(true)
+							if change == "reset" {
+								item.Reset()
+							}
+						},
 					})
 					ui.Show(func() bool { return change != "remove" || !locked.Get() }, func() {
 						undobutton.Button(&item, "Archive item", undobutton.Options{
@@ -366,8 +374,12 @@ func TestUndoSameFrameCommits(t *testing.T) {
 				t.Fatal("both countdowns must be pending")
 			}
 			h.SettleFrames(10)
-			if !locked.Peek() || calls != 0 {
-				t.Fatalf("group committed=%t item commits=%d", locked.Peek(), calls)
+			wantCalls := 1
+			if change == "reset" {
+				wantCalls = 0
+			}
+			if !locked.Peek() || calls != wantCalls {
+				t.Fatalf("%s: group committed=%t item commits=%d want=%d", change, locked.Peek(), calls, wantCalls)
 			}
 		})
 	}

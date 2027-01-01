@@ -54,11 +54,11 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 				t.Fatal("undo submitted the action")
 			}
 			tt.MustClick("Archive")
-			tt.Advance(2480 * time.Millisecond)
+			tt.Advance(2460 * time.Millisecond)
 			if calls != 0 {
 				t.Fatal("default window ended before 2.5 seconds")
 			}
-			tt.Advance(20 * time.Millisecond)
+			tt.Advance(40 * time.Millisecond)
 			if calls != 1 || state.Phase() != undobutton.Committing {
 				t.Fatalf("deadline phase=%v calls=%d", state.Phase(), calls)
 			}
@@ -214,14 +214,15 @@ func TestUndoButtonEscapeOnlyCancelsPending(t *testing.T) {
 	tt.KeyPress(0, ui.KeyEscape)
 	tt.KeyRepeat(0, ui.KeyEscape)
 	tt.KeyRelease(0, ui.KeyEscape)
-	if escapes != 1 || state.Phase() != undobutton.Idle {
-		t.Errorf("pending Escape: parent=%d phase=%v", escapes, state.Phase())
+	if escapes != 3 || state.Phase() != undobutton.Pending {
+		t.Errorf("pending Escape must propagate and not cancel: parent=%d phase=%v", escapes, state.Phase())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(3 * time.Second)
-	if escapes != 2 || commits != 0 {
-		t.Fatalf("after cancel: parent=%d commits=%d", escapes, commits)
+	if escapes != 4 || commits != 1 || state.Phase() != undobutton.Committing {
+		t.Fatalf("after Escape: parent=%d commits=%d phase=%v", escapes, commits, state.Phase())
 	}
+	state.Reset()
 }
 
 func TestUndoButtonReceiptsAreIsolatedAcrossInstances(t *testing.T) {
@@ -273,9 +274,11 @@ func TestUndoButtonReceiptsAreIsolatedAcrossInstances(t *testing.T) {
 }
 
 func TestUndoButtonCancellationAndLifetime(t *testing.T) {
-	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner", "close"} {
+	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner", "close", "second-click"} {
 		t.Run(mode, func(t *testing.T) {
 			var original, replacement undobutton.State
+			t.Cleanup(original.Reset)
+			t.Cleanup(replacement.Reset)
 			owner := ui.NewSignal(&original)
 			disabled := ui.NewSignal(false)
 			busy := ui.NewSignal(false)
@@ -311,6 +314,7 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			tt.Frame()
 			tt.MustClick("Archive")
 			tt.Advance(time.Second)
+			cancels := false
 			switch mode {
 			case "disabled":
 				disabled.Set(true)
@@ -329,13 +333,24 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			case "owner":
 				owner.Set(&replacement)
 			case "close":
+				cancels = true
 				original.Reset()
 				original.Reset()
+			case "second-click":
+				cancels = true
+				tt.MustClick("Undo Archive")
 			}
 			tt.Frame()
 			tt.Advance(3 * time.Second)
-			if original.Phase() != undobutton.Idle || calls != 0 {
-				t.Fatalf("%s left pending state or submitted: phase=%v calls=%d", mode, original.Phase(), calls)
+			if cancels {
+				if original.Phase() != undobutton.Idle || calls != 0 {
+					t.Fatalf("%s left pending state or submitted: phase=%v calls=%d", mode, original.Phase(), calls)
+				}
+			} else {
+				if original.Phase() != undobutton.Committing || calls != 1 {
+					t.Fatalf("%s canceled countdown instead of committing once: phase=%v calls=%d", mode, original.Phase(), calls)
+				}
+				original.Reset()
 			}
 			disabled.Set(false)
 			busy.Set(false)
@@ -344,8 +359,12 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			tt.Advance(3 * time.Second)
-			if calls != 0 || testkit.MotionPending(tt) {
-				t.Fatal("canceled window restarted or kept scheduling frames")
+			wantCalls := 1
+			if cancels {
+				wantCalls = 0
+			}
+			if calls != wantCalls || testkit.MotionPending(tt) {
+				t.Fatalf("%s left extra commits or pending motion: calls=%d want=%d pending=%v", mode, calls, wantCalls, testkit.MotionPending(tt))
 			}
 		})
 	}
@@ -401,9 +420,14 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 			}
 			removed.Set(true)
 			tt.Frame()
-			if state.Complete(ticket, nil) || state.Phase() != undobutton.Idle {
-				t.Fatal("detached control accepted a late receipt")
+			if !state.Complete(ticket, nil) || state.Phase() != undobutton.Succeeded {
+				t.Fatal("unmounted state rejected a valid receipt")
 			}
+			tt.Advance(700 * time.Millisecond)
+			if !state.Settled() {
+				t.Fatal("unmounted receipt did not settle")
+			}
+			state.Reset()
 		})
 	}
 	for _, pointer := range []ui.PointerType{ui.PointerTouch, ui.PointerPen} {
@@ -438,13 +462,14 @@ func TestUndoButtonOffscreenAndSynchronousReceipt(t *testing.T) {
 	tt.Resize(200, 5)
 	tt.Advance(3 * time.Second)
 	tt.Resize(200, 120)
-	tt.Advance(3 * time.Second)
-	if calls != 0 || state.Phase() != undobutton.Idle {
-		t.Fatal("offscreen button submitted on re-entry")
+	if calls != 1 || state.Phase() != undobutton.Succeeded || !state.Settled() {
+		t.Fatalf("offscreen button did not commit and settle once: calls=%d phase=%v settled=%v", calls, state.Phase(), state.Settled())
 	}
+	state.Reset()
+	tt.Frame()
 	tt.MustClick("Archive")
 	tt.Advance(2500 * time.Millisecond)
-	if calls != 1 || state.Phase() != undobutton.Succeeded {
+	if calls != 2 || state.Phase() != undobutton.Succeeded {
 		t.Fatal("synchronous receipt was lost")
 	}
 	tt.Advance(600 * time.Millisecond)
@@ -784,18 +809,23 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				t.Fatal("completed pointer cancel drain kept requesting frames")
 			}
 
-			// Re-open via keyboard and cancel with Escape (no pointer press spring):
-			// the drain must paint smoothly with zero layout/rebuild work.
+			// Re-open via keyboard, confirm Escape does not cancel, then cancel
+			// via a second Space activation (no pointer press spring): the drain
+			// must paint smoothly with zero layout/rebuild work.
 			tt.MoveTo(ui.Point{})
 			tt.Key(0, ui.KeySpace)
 			tt.Advance(700 * time.Millisecond)
 			tt.Key(0, ui.KeyEscape)
+			if state.Phase() != undobutton.Pending {
+				t.Fatalf("Escape canceled pending undo window: phase=%v", state.Phase())
+			}
+			tt.Key(0, ui.KeySpace)
 			if state.Phase() != undobutton.Idle {
-				t.Fatalf("phase after Escape cancel = %v, want Idle", state.Phase())
+				t.Fatalf("phase after Space cancel = %v, want Idle", state.Phase())
 			}
 			drainPrev = bytes.Clone(tt.Image().Pix)
 			drainSteps = 0
-			tt.AssertBudget("undo escape drain", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+			tt.AssertBudget("undo keyboard drain", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 				for range 6 {
 					tt.Advance(time.Second / 60)
 					if !bytes.Equal(drainPrev, tt.Image().Pix) {
@@ -805,11 +835,11 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 				}
 			})
 			if drainSteps < 3 {
-				t.Fatalf("Escape cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
+				t.Fatalf("keyboard cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
 			tt.Advance(450 * time.Millisecond)
 			if testkit.MotionPending(tt) {
-				t.Fatal("completed Escape cancel drain kept requesting frames")
+				t.Fatal("completed keyboard cancel drain kept requesting frames")
 			}
 		})
 	}
@@ -856,8 +886,12 @@ func TestUndoReceiptLifetime(t *testing.T) {
 			}
 			if mode == "removed" {
 				b.Remove()
-				if st.Complete(ticket, nil) {
-					t.Fatal("accepted stale receipt")
+				if !st.Complete(ticket, nil) || st.Phase() != undobutton.Succeeded {
+					t.Fatal("removed button rejected valid receipt")
+				}
+				tt.Advance(time.Second)
+				if !st.Settled() {
+					t.Fatal("removed button receipt did not settle")
 				}
 				return
 			}
@@ -882,17 +916,13 @@ func TestUndoReceiptLifetime(t *testing.T) {
 			}
 			tt.Advance(time.Second)
 			switch mode {
-			case "removed-after":
-				if st.Settled() {
-					t.Fatal("removed button settled")
-				}
 			case "failed":
 				if st.Phase() != undobutton.Failed || st.Settled() {
 					t.Fatal("failure expired")
 				}
 			default:
 				if !st.Settled() || st.Phase() != undobutton.Succeeded {
-					t.Fatal("hidden success did not settle")
+					t.Fatalf("%s success did not settle: phase=%v settled=%v", mode, st.Phase(), st.Settled())
 				}
 			}
 		})

@@ -14,6 +14,7 @@ func TestUndoButtonUnmountStopsPaint(t *testing.T) {
 	for _, stage := range []string{"committing", "pending", "retracting"} {
 		t.Run(stage, func(t *testing.T) {
 			var state undobutton.State
+			t.Cleanup(state.Reset)
 			var ticket uint64
 			shown := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
@@ -44,9 +45,9 @@ func TestUndoButtonUnmountStopsPaint(t *testing.T) {
 					t.Fatal("missing undo window")
 				}
 				if stage == "retracting" {
-					tt.Key(0, ui.KeyEscape)
+					tt.Key(0, ui.KeySpace)
 					if state.Phase() != undobutton.Idle {
-						t.Fatal("Escape did not cancel the undo window")
+						t.Fatal("second Space did not cancel the undo window")
 					}
 				}
 			}
@@ -55,12 +56,47 @@ func TestUndoButtonUnmountStopsPaint(t *testing.T) {
 			}
 			shown.Set(false)
 			tt.Frame()
-			if n := tt.Timers(); n != 0 {
-				t.Fatalf("unmount left %d timers", n)
+			switch stage {
+			case "retracting":
+				if n := tt.Timers(); n != 0 {
+					t.Fatalf("unmount left %d timers", n)
+				}
+				if state.Phase() != undobutton.Idle {
+					t.Fatalf("retracting unmount phase=%v, want Idle", state.Phase())
+				}
+			case "committing":
+				if n := tt.Timers(); n != 0 {
+					t.Fatalf("committing unmount left %d paint timers", n)
+				}
+				if state.Phase() != undobutton.Committing || !state.Complete(ticket, nil) {
+					t.Fatal("committing unmount lost its attempt or rejected receipt")
+				}
+				tt.Advance(700 * time.Millisecond)
+				if !state.Settled() || tt.Timers() != 0 {
+					t.Fatalf("unmounted committing receipt did not settle cleanly: settled=%v timers=%d", state.Settled(), tt.Timers())
+				}
+			case "pending":
+				// Paint pacer timer stopped; only State's countdown deadline timer remains.
+				if delay, ok := tt.NextTimer(); !ok || tt.Timers() != 1 || delay < time.Second {
+					t.Fatalf("pending unmount timers=%d delay=%v, want only 1 deadline timer", tt.Timers(), delay)
+				}
+				if tt.FrameRequested() || tt.Animating() {
+					t.Fatal("pending unmount kept requesting paint frames")
+				}
+				tt.Advance(2 * time.Second)
+				if state.Phase() != undobutton.Committing || ticket == 0 {
+					t.Fatalf("pending unmount did not commit: phase=%v ticket=%d", state.Phase(), ticket)
+				}
+				if !state.Complete(ticket, nil) {
+					t.Fatal("unmounted commit rejected receipt")
+				}
+				tt.Advance(700 * time.Millisecond)
+				if !state.Settled() || tt.Timers() != 0 {
+					t.Fatalf("unmounted pending receipt did not settle cleanly: settled=%v timers=%d", state.Settled(), tt.Timers())
+				}
 			}
-			if state.Phase() != undobutton.Idle || state.Complete(ticket, nil) {
-				t.Fatal("unmount retained the attempt")
-			}
+			tt.AssertClean()
+			tt.AssertIdle()
 		})
 	}
 }

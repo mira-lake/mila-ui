@@ -151,10 +151,31 @@ func ProjectNavigation01(
 		return sessionSource{}
 	}
 	pending := model.Pending
+	archiveSources := make(map[string]sessionSource)
+	// Replacing a project's session list invalidates active undo windows and
+	// in-flight archive states even while the project is folded.
+	ui.WatchFunc(changed.Get, func(_, _ bool) {
+		for id, prev := range archiveSources {
+			st := model.Archives[id]
+			if st == nil || st.Phase() == undobutton.Idle {
+				delete(archiveSources, id)
+				continue
+			}
+			if sourceFor(id) != prev {
+				delete(archiveSources, id)
+				st.Reset()
+			}
+		}
+	}, nil)
 	// Deliver the receipt on the UI thread. Only the latest request may apply.
 	submitArchive := func(id string, ticket uint64, state *undobutton.State) {
 		source := sourceFor(id)
-		if source.project == nil {
+		if model.Archives[id] != state || source.project == nil {
+			state.Reset()
+			return
+		}
+		if prev, ok := archiveSources[id]; ok && prev != source {
+			delete(archiveSources, id)
 			state.Reset()
 			return
 		}
@@ -167,7 +188,6 @@ func ProjectNavigation01(
 			if sourceFor(id) != source {
 				return
 			}
-			// The button can have detached since the request was sent.
 			if model.Archives[id] == state {
 				state.Complete(ticket, err)
 			}
@@ -394,16 +414,15 @@ func ProjectNavigation01(
 				model.Archives[id] = new(undobutton.State)
 			}
 			state := model.Archives[id]
-			// A retained row can receive another object with the same ID.
-			ui.Watch(func() sessionSource {
-				if state.Phase() == undobutton.Idle {
-					return sessionSource{}
-				}
-				changed.Get()
-				return sourceFor(id)
-			}, func(next, prev sessionSource) {
-				if prev.project != nil && next.project != nil && prev != next {
-					state.Reset()
+			// Record the original list slice when an undo window opens so list
+			// replacement resets the state even if the row is folded.
+			ui.Watch(state.Phase, func(phase, _ undobutton.Phase) {
+				if phase == undobutton.Idle {
+					delete(archiveSources, id)
+				} else if _, ok := archiveSources[id]; !ok {
+					if src := sourceFor(id); src.project != nil {
+						archiveSources[id] = src
+					}
 				}
 			})
 			hover := ui.NewSignal(false)

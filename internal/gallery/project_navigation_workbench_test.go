@@ -774,3 +774,147 @@ func TestWorkbenchViewMenuExcludesRowOverlays(t *testing.T) {
 		t.Fatalf("view menu=%v hover=%q", d.Filter.ViewMenuOpen, d.HoverScope.ActiveID())
 	}
 }
+
+func TestProjectNavigationWorkbenchArchiveSurvivesCollapseScrollFilterAndPageSwitch(t *testing.T) {
+	const locale = "zh-Hans"
+	for _, tc := range []struct {
+		name     string
+		targetID string
+		titleKey string
+	}{
+		{"collapse-selected", "wb-sess-routing", "SessRouting"},
+		{"scroll-away", "wb-sess-routing", "SessRouting"},
+		{"filter-out", "wb-sess-routing", "SessRouting"},
+		{"unmount-pane", "wb-sess-routing", "SessRouting"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d navWorkbenchDemo
+			t.Cleanup(d.close)
+			shown := ui.NewSignal(true)
+			tt := newGalleryTester(t, func() {
+				ui.Show(shown, func() { renderNavWorkbenchPane(&d, nil, false) })
+			}, 960, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			// Make the list taller for scroll-away so scrolling actually moves target out of view.
+			if tc.name == "scroll-away" {
+				for range 4 {
+					d.createBatchThree(locale)
+				}
+				d.openSession(tc.targetID)
+				d.Filter.Invalidate()
+				tt.Frame()
+				d.Scroll.ScrollTo(0, 0)
+				tt.Frame()
+			}
+			title := navWorkbenchCopy(locale, tc.titleKey)
+			if d.SelectedID != tc.targetID {
+				t.Fatalf("initial selected=%q want %q", d.SelectedID, tc.targetID)
+			}
+			r, ok := tt.Find(title)
+			if !ok {
+				t.Fatalf("missing session %q", title)
+			}
+			tt.MoveTo(r.Center())
+			if err := tt.Click(projectNavigationText(locale, "archive") + " · " + title); err != nil {
+				t.Fatal(err)
+			}
+			if d.Archives[tc.targetID].Phase() != undobutton.Pending {
+				t.Fatalf("did not start archive countdown: phase=%v", d.Archives[tc.targetID].Phase())
+			}
+
+			switch tc.name {
+			case "collapse-selected":
+				if err := tt.Click("mila-ui"); err != nil {
+					t.Fatal(err)
+				}
+			case "scroll-away":
+				d.Scroll.ScrollTo(0, d.Scroll.MaxY())
+				tt.Frame()
+			case "filter-out":
+				d.Filter.SearchQuery = "滚动裁剪"
+				d.Filter.Invalidate()
+				tt.Frame()
+			case "unmount-pane":
+				shown.Set(false)
+				tt.Frame()
+			}
+
+			// Commit at 2.5s and settle at +600ms while still collapsed/scrolled/filtered/unmounted.
+			tt.Advance(2500 * time.Millisecond)
+			if !d.Archived[tc.targetID] {
+				t.Fatalf("%s did not archive session on deadline", tc.name)
+			}
+			if d.SelectedID == tc.targetID || d.SelectedID == "" {
+				t.Fatalf("%s did not navigate selected session to fallback: selected=%q", tc.name, d.SelectedID)
+			}
+			tt.Advance(700 * time.Millisecond)
+
+			if tc.name != "unmount-pane" {
+				// Row must already be pruned from Projects BEFORE re-expanding/scrolling/clearing filter.
+				if d.findSessionByID(tc.targetID) != nil {
+					t.Fatalf("%s did not remove archived session before revealing list", tc.name)
+				}
+			}
+
+			// Reveal list again and confirm row is absent.
+			switch tc.name {
+			case "collapse-selected":
+				if err := tt.Click("mila-ui"); err != nil {
+					t.Fatal(err)
+				}
+			case "scroll-away":
+				d.Scroll.ScrollTo(0, 0)
+				tt.Frame()
+			case "filter-out":
+				d.Filter.ClearSearch()
+				tt.Frame()
+			case "unmount-pane":
+				shown.Set(true)
+				tt.Frame()
+			}
+			if d.findSessionByID(tc.targetID) != nil || tt.HasText(title) {
+				t.Fatalf("%s showed archived session after returning", tc.name)
+			}
+		})
+	}
+}
+
+func TestProjectNavigationWorkbenchScrollBackResumesProgressAndUndoes(t *testing.T) {
+	const locale = "zh-Hans"
+	var d navWorkbenchDemo
+	t.Cleanup(d.close)
+	tt := newGalleryTester(t, func() {
+		renderNavWorkbenchPane(&d, nil, false)
+	}, 960, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for range 4 {
+		d.createBatchThree(locale)
+	}
+	d.Scroll.ScrollTo(0, 0)
+	tt.Frame()
+
+	targetID := "wb-sess-routing"
+	title := navWorkbenchCopy(locale, "SessRouting")
+	r, ok := tt.Find(title)
+	if !ok {
+		t.Fatalf("missing %q", title)
+	}
+	tt.MoveTo(r.Center())
+	if err := tt.Click(projectNavigationText(locale, "archive") + " · " + title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	d.Scroll.ScrollTo(0, d.Scroll.MaxY())
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	d.Scroll.ScrollTo(0, 0)
+	tt.Frame()
+	if d.Archives[targetID].Phase() != undobutton.Pending {
+		t.Fatalf("scrolling back lost Pending phase: %v", d.Archives[targetID].Phase())
+	}
+	if err := tt.Click(projectNavigationText(locale, "undo") + " · " + title); err != nil {
+		t.Fatalf("could not undo after scrolling back: %v", err)
+	}
+	tt.Advance(3 * time.Second)
+	if d.Archived[targetID] || d.findSessionByID(targetID) == nil {
+		t.Fatal("undone session was archived after scroll roundtrip")
+	}
+}

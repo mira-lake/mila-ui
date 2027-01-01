@@ -57,9 +57,14 @@ func TestArchivedRestoreDuringTemporaryDisable(t *testing.T) {
 			setDisabled(true)
 			setDisabled(false)
 			h.Advance(300 * time.Millisecond)
-			if len(receipts) != 0 {
-				t.Fatal("disable did not cancel countdown")
+			if len(receipts) != 1 {
+				t.Fatalf("temporary disable must not cancel pending restore: receipts=%d", len(receipts))
 			}
+			// Finish that first receipt and settle back to Idle before testing busy/failure receipts.
+			receipts[0](nil)
+			h.Advance(time.Second)
+			h.MustFind(tc.button)
+			receipts = nil
 
 			busy := "正在恢复 · " + tc.name
 			failure := "恢复失败，重试 · " + tc.name
@@ -233,12 +238,26 @@ func TestArchivedSessionsViewRestoreReceipts(t *testing.T) {
 		return receipts[before]
 	}
 
+	// Escape does not cancel a pending restore; only a second activation cancels it.
 	h.MustClick("Restore")
 	h.Key(0, ui.KeyEscape)
+	h.MustFind("Undo restore · Plan")
+	h.MustClick("Undo restore · Plan")
 	h.Advance(time.Second)
 	if len(receipts) != 0 {
-		t.Fatal("Escape submitted restore")
+		t.Fatal("second activation did not cancel restore")
 	}
+	h.MustClick("Restore")
+	h.Key(0, ui.KeyEscape)
+	h.Advance(200 * time.Millisecond)
+	if len(receipts) != 1 {
+		t.Fatalf("Escape canceled pending restore: receipts=%d", len(receipts))
+	}
+	receipts[0](nil)
+	h.Advance(time.Second)
+	h.MustFind("Restore")
+	_ = h.Announcements()
+	receipts = nil
 
 	first := start("Restore")
 	h.ClickRect(h.MustFind("Restoring · Plan"))
@@ -472,4 +491,92 @@ func TestArchivedGroupIdentityRestore(t *testing.T) {
 			h.MustFind("已恢复 · " + tc.group)
 		})
 	}
+}
+
+func TestArchivedRowRestoreSurvivesCollapseFilterAndRemountUndo(t *testing.T) {
+	t.Run("collapse-and-filter-still-commit", func(t *testing.T) {
+		for _, mode := range []string{"collapse", "filter"} {
+			t.Run(mode, func(t *testing.T) {
+				var state sidebar.ArchivedSessionsState
+				t.Cleanup(state.Close)
+				entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+					{ID: "a", Title: "Plan", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+					{ID: "b", Title: "Log", ProjectID: "p2", ProjectLabel: "Other", ArchivedAtOrder: 1},
+				}, slices.Equal[[]sidebar.ArchivedSession])
+				var restored []string
+				h := testkit.New(t, func() {
+					sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+						RestoreUndo: 200 * time.Millisecond,
+						OnRestore: func(ids []string, complete func(error)) {
+							restored = append(restored, ids...)
+							entries.Set(slices.DeleteFunc(slices.Clone(entries.Peek()), func(e sidebar.ArchivedSession) bool {
+								return slices.Contains(ids, e.ID)
+							}))
+							complete(nil)
+						},
+					})
+				}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+
+				h.MustClick("Restore")
+				if mode == "collapse" {
+					h.ClickRect(h.MustAccessByRole(ui.RoleDisclosure, "Collapse Notes").Bounds)
+				} else {
+					state.Query = "Other"
+					state.Invalidate()
+					h.Frame()
+				}
+				h.Advance(250 * time.Millisecond)
+				if !slices.Equal(restored, []string{"a"}) {
+					t.Fatalf("%s canceled single-row restore: restored=%v", mode, restored)
+				}
+				h.Advance(700 * time.Millisecond)
+				if mode == "collapse" {
+					if _, ok := h.AccessByRole(ui.RoleDisclosure, "Expand Notes"); ok {
+						t.Fatal("empty collapsed project remained after restore")
+					}
+				} else {
+					state.Query = ""
+					state.Invalidate()
+					h.Frame()
+					if h.HasText("Plan") || !h.HasText("Log") {
+						t.Fatal("clearing filter showed restored session again")
+					}
+				}
+				h.AssertClean()
+				h.AssertIdle()
+			})
+		}
+	})
+
+	t.Run("collapse-and-reexpand-allows-undo", func(t *testing.T) {
+		var state sidebar.ArchivedSessionsState
+		t.Cleanup(state.Close)
+		entries := []sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+		}
+		var restored []string
+		h := testkit.New(t, func() {
+			sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+				RestoreUndo: 400 * time.Millisecond,
+				OnRestore:   func(ids []string, complete func(error)) { restored = append(restored, ids...); complete(nil) },
+			})
+		}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClick("Restore")
+		h.Advance(100 * time.Millisecond)
+		h.ClickRect(h.MustAccessByRole(ui.RoleDisclosure, "Collapse Notes").Bounds)
+		h.Advance(100 * time.Millisecond)
+		h.ClickRect(h.MustAccessByRole(ui.RoleDisclosure, "Expand Notes").Bounds)
+		h.MustClick("Undo restore · Plan")
+		h.Advance(600 * time.Millisecond)
+		if len(restored) != 0 {
+			t.Fatalf("undone restore after collapse/re-expand still fired: %v", restored)
+		}
+		h.AssertClean()
+		h.AssertIdle()
+	})
 }

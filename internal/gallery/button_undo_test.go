@@ -581,9 +581,14 @@ func TestUndoButtonStageRowCollapsesAndReopens(t *testing.T) {
 	ticket := d.UndoTicket
 	mounted.Set(false)
 	tt.Advance(100 * time.Millisecond)
-	if tt.Timers() != 0 || d.UndoTicket != 0 || d.Undo.Complete(ticket, nil) {
-		t.Fatal("unmounted row accepted a stale result")
+	if tt.Timers() != 0 || d.UndoTicket != ticket || !d.Undo.Complete(ticket, nil) {
+		t.Fatalf("unmounted row lost its committing ticket: timers=%d ticket=%d phase=%v", tt.Timers(), d.UndoTicket, d.Undo.Phase())
 	}
+	tt.Advance(700 * time.Millisecond)
+	if !d.Undo.Settled() || tt.Timers() != 0 {
+		t.Fatalf("unmounted success did not settle cleanly: settled=%v timers=%d", d.Undo.Settled(), tt.Timers())
+	}
+	d.resetUndo()
 	mounted.Set(true)
 	tt.Frame()
 	if b, ok := tt.AccessByRole(ui.RoleButton, archive); !ok || b.Disabled {

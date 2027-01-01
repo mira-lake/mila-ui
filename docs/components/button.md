@@ -555,22 +555,30 @@ announced once, not on every fill frame.
 
 - Click, touch, pen, Enter or Space starts the default **2.5-second** window.
   Set `Duration: 2 * time.Second` for the shorter form. Nonpositive durations
-  use the default. Another activation cancels immediately; focused Escape also
-  cancels. Hover and blur leave the clock running, and no global undo shortcut
-  takes over an editor's undo command.
-- Hiding, leaving the viewport, window hiding, disabling, becoming busy or
-  changing Duration cancels waiting. Native unmount resets presentation and
-  invalidates old tickets. Returning never submits a previously canceled window.
-  Call `Reset()` to stop timers and return the state to `Idle` explicitly while keeping it reusable.
-- At the deadline, `OnCommit(ticket)` runs once and the button becomes busy.
-  Its full reservoir now means the window has closed. Only a matching
-  `Complete(ticket, nil)` produces success; an error produces retryable failure.
-  Duplicate, stale, reset and detached receipts return false. There is no
-  implicit success timeout, cancellation of host work, or automatic rollback.
+  use the default. Only another activation of the button or `State.Reset()`
+  cancels a pending window; `Escape` does not cancel and propagates normally,
+  and no global undo shortcut takes over an editor's undo command.
+- Countdown, commit callback/ticket, and feedback settlement belong to `State`,
+  not the mounted element. Scrolling out of view, collapsing a parent,
+  unmounting a row, virtual recycling, switching pages, hiding or deactivating
+  the window, modal covers, losing focus, disabling the button or an ancestor,
+  changing `Busy` or `Duration` (an active countdown keeps its original
+  duration), or switching theme or locale do not cancel waiting. Remounting
+  the same `State` resumes displaying the remaining progress (where another
+  activation still cancels) or the current post-commit phase. Call `Reset()`
+  to stop timers and return the state to `Idle` explicitly while keeping it
+  reusable; closing the window drops pending timers without committing.
+- At the deadline, `OnCommit(ticket)` runs once using the callback captured at
+  activation and the button becomes busy. Its full reservoir now means the
+  window has closed. Only a matching `Complete(ticket, nil)` produces success;
+  an error produces retryable failure. `Complete` remains valid while unmounted;
+  duplicate, stale, and reset receipts return false. There is no implicit
+  success timeout, cancellation of host work, or automatic rollback.
 - After a successful receipt, the check remains for **600ms** by default
-  (`FeedbackDuration` overrides it). `Settled()` then stays true until `Reset`.
-  A standalone host may reset a reusable action. A list host may now animate
-  and remove its original row. Failure never settles or removes content.
+  (`FeedbackDuration` overrides it). `Settled()` becomes true on schedule even
+  while unmounted and stays true until `Reset`. A standalone host may reset a
+  reusable action. A list host may now animate and remove its original row.
+  Failure never settles or removes content.
 
 Use `OnCommit` for the action and the returned element for layout and focus.
 Keep the native click handler in place. For asynchronous work, capture
@@ -640,8 +648,8 @@ The gallery's 2-second, reduced-motion, disabled and failed-receipt settings
 operate only their own example and update its copyable source.
 
 The timed fill repaints without rebuilding the view. The deadline and
-receipt feedback each use a one-shot timer. Unmounting cancels these timers.
-Hiding a pending action cancels its undo window.
+receipt feedback each use a one-shot timer owned by `State`. Countdown and
+feedback timers survive unmount or hiding; `Reset()` or window close stops them.
 
 ## Send and stop
 

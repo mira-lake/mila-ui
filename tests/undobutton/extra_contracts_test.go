@@ -29,6 +29,7 @@ func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
 		for _, when := range []string{"pending", "deadline"} {
 			t.Run(target+"/"+when, func(t *testing.T) {
 				var state undobutton.State
+				t.Cleanup(state.Reset)
 				disabled := ui.NewSignal(false)
 				calls := 0
 				tt := testkit.New(t, func() {
@@ -54,29 +55,30 @@ func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
 					tt.Advance(duration / 2)
 					disabled.Set(true)
 					tt.Frame()
-					if state.Phase() != undobutton.Idle {
-						t.Errorf("disabled pending phase = %v, want idle", state.Phase())
+					if state.Phase() != undobutton.Pending {
+						t.Errorf("disabled pending phase = %v, want pending", state.Phase())
 					}
 				} else {
 					tt.Advance(duration - 42*time.Millisecond)
 					disabled.Set(true)
 				}
 				tt.Advance(2 * duration)
-				if calls != 0 || state.Phase() != undobutton.Idle {
-					t.Fatalf("disabled deadline: calls=%d phase=%v", calls, state.Phase())
+				if calls != 1 || state.Phase() != undobutton.Committing {
+					t.Fatalf("disabled deadline must commit once: calls=%d phase=%v", calls, state.Phase())
 				}
 
+				state.Reset()
 				disabled.Set(false)
 				tt.Frame()
 				tt.MustClick("Archive")
 				tt.MustClick("Undo")
 				tt.Advance(duration)
-				if calls != 0 || state.Phase() != undobutton.Idle {
+				if calls != 1 || state.Phase() != undobutton.Idle {
 					t.Fatal("reactivated undo window could not be canceled")
 				}
 				tt.MustClick("Archive")
 				tt.Advance(duration)
-				if calls != 1 || state.Phase() != undobutton.Committing {
+				if calls != 2 || state.Phase() != undobutton.Committing {
 					t.Fatalf("enabled deadline: calls=%d phase=%v", calls, state.Phase())
 				}
 			})
@@ -87,6 +89,7 @@ func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
 func TestUndoButtonSuppressedDeadlineCannotReplay(t *testing.T) {
 	const duration = 200 * time.Millisecond
 	var state undobutton.State
+	t.Cleanup(state.Reset)
 	disabled := ui.NewSignal(false)
 	calls := 0
 	tt := testkit.New(t, func() {
@@ -103,8 +106,9 @@ func TestUndoButtonSuppressedDeadlineCannotReplay(t *testing.T) {
 	tt.Advance(duration)
 	disabled.Set(false)
 	tt.Frame()
-	if calls != 0 || state.Phase() != undobutton.Idle {
-		t.Fatalf("re-enabled a suppressed deadline: calls=%d phase=%v", calls, state.Phase())
+	tt.Advance(duration)
+	if calls != 1 || state.Phase() != undobutton.Committing {
+		t.Fatalf("disabled deadline must commit exactly once: calls=%d phase=%v", calls, state.Phase())
 	}
 }
 
@@ -270,6 +274,7 @@ func TestActiveUndoCleanUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var undoState undobutton.State
 	t.Cleanup(undoState.Reset)
+	commits := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
@@ -277,6 +282,7 @@ func TestActiveUndoCleanUnmount(t *testing.T) {
 				undobutton.Button(&undoState, "Purge cache", undobutton.Options{
 					Duration: 2 * time.Second,
 					OnCommit: func(ticket uint64) {
+						commits++
 						undoState.Complete(ticket, nil)
 					},
 				}).Key("active-undo")
@@ -292,8 +298,30 @@ func TestActiveUndoCleanUnmount(t *testing.T) {
 	if undoState.Phase() != undobutton.Pending {
 		t.Fatalf("undo phase = %v, want Pending", undoState.Phase())
 	}
-	testkit.AssertCleanUnmount(t, h, mounted)
+	// Unmounting stops painting immediately while State keeps its single countdown timer.
+	mounted.Set(false)
+	h.SettleFrames(4)
+	if h.Timers() != 1 || h.FrameRequested() || h.Animating() {
+		t.Fatalf("unmounted active undo: timers=%d frameReq=%v animating=%v", h.Timers(), h.FrameRequested(), h.Animating())
+	}
+	h.AssertZeroIdleRepaints(20)
+	// Deadline commits and settles while unmounted, returning to zero timers.
+	h.Advance(2 * time.Second)
+	if commits != 1 || undoState.Phase() != undobutton.Succeeded {
+		t.Fatalf("unmounted countdown did not commit: commits=%d phase=%v", commits, undoState.Phase())
+	}
+	h.Advance(700 * time.Millisecond)
+	if !undoState.Settled() {
+		t.Fatal("unmounted success did not settle")
+	}
+	h.AssertClean()
+	h.AssertIdle()
+
+	// Remount and reset, then verify full clean unmount on an idle button.
 	undoState.Reset()
+	mounted.Set(true)
+	h.Frame()
+	testkit.AssertCleanUnmount(t, h, mounted)
 }
 
 func TestUndoCommittingMotionStopsAndResumes(t *testing.T) {

@@ -42,6 +42,26 @@ func (d *navWorkbenchDemo) findWorktreeByID(wtID string) *sidebar.WorkspaceWorkt
 	return nil
 }
 
+func (d *navWorkbenchDemo) findSessionByID(sessionID string) *sidebar.WorkspaceSession {
+	for pi := range d.Projects {
+		p := &d.Projects[pi]
+		for si := range p.Sessions {
+			if p.Sessions[si].ID == sessionID {
+				return &p.Sessions[si]
+			}
+		}
+		for wi := range p.Worktrees {
+			w := &p.Worktrees[wi]
+			for si := range w.Sessions {
+				if w.Sessions[si].ID == sessionID {
+					return &w.Sessions[si]
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func (d *navWorkbenchDemo) canSafelyRemoveWorktree(wt *sidebar.WorkspaceWorktree, meta *navWorkbenchWorktreeMeta) bool {
 	if wt == nil || wt.Primary {
 		return false

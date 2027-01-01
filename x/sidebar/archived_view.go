@@ -166,13 +166,15 @@ func (s *ArchivedSessionsState) cancelActions() {
 	s.pendingDeleteTargets = nil
 	bumpRev(s.actionEpoch)
 	for _, restore := range s.restores {
+		restore.targets = nil
 		restore.undo.Reset()
 	}
 }
 
 type archiveRestore struct {
-	undo    undobutton.State
-	targets []ArchivedSession
+	undo      undobutton.State
+	targets   []ArchivedSession
+	isSession bool
 }
 
 func archivedRecordOf(e ArchivedSession) sidebarcore.ArchivedRecord {
@@ -313,8 +315,34 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) bool {
 			return true
 		}
 		for id, restore := range s.restores {
+			if restore.undo.Phase() == undobutton.Idle {
+				if !sameTargets(s.rows[id].SessionIDs, proj.Rows[id].SessionIDs) {
+					restore.targets = nil
+					restore.undo.Reset()
+					if _, exists := proj.Rows[id]; !exists {
+						delete(s.restores, id)
+					}
+				}
+				continue
+			}
+			if restore.isSession && len(restore.targets) == 1 {
+				want := restore.targets[0]
+				idx, ok := proj.LiveIndices[want.ID]
+				if !ok || idx < 0 || idx >= len(entries) || entries[idx] != want {
+					restore.targets = nil
+					restore.undo.Reset()
+					if _, exists := proj.Rows[id]; !exists {
+						delete(s.restores, id)
+					}
+				}
+				continue
+			}
 			if !sameTargets(s.rows[id].SessionIDs, proj.Rows[id].SessionIDs) {
+				restore.targets = nil
 				restore.undo.Reset()
+				if _, exists := proj.Rows[id]; !exists {
+					delete(s.restores, id)
+				}
 			}
 		}
 		if len(checked) != 0 && !sameTargets(checked, s.checkedSessionIDs()) {
@@ -370,18 +398,19 @@ type archiveEntriesSnap struct {
 }
 
 type archiveView struct {
-	c       weak.Pointer[ui.Context]
-	state   *ArchivedSessionsState
-	o       ArchivedSessionsOptions
-	entries *ui.Memo[*archiveEntriesSnap]
-	batch   *ui.Signal[bool]
-	query   *ui.Signal[string]
-	changed *ui.Signal[uint64]
-	open    *ui.Signal[bool]
-	tokens  ui.Reader[*theme.Tokens]
-	disRead ui.Reader[bool]
-	blocked func() bool
-	alive   bool
+	c          weak.Pointer[ui.Context]
+	state      *ArchivedSessionsState
+	o          ArchivedSessionsOptions
+	entries    *ui.Memo[*archiveEntriesSnap]
+	batch      *ui.Signal[bool]
+	query      *ui.Signal[string]
+	changed    *ui.Signal[uint64]
+	restoreRev *ui.Signal[uint64]
+	open       *ui.Signal[bool]
+	tokens     ui.Reader[*theme.Tokens]
+	disRead    ui.Reader[bool]
+	blocked    func() bool
+	alive      bool
 }
 
 func (v *archiveView) tr(key string, args map[string]any) string {
@@ -403,18 +432,19 @@ func mountArchivedSessionsView(s *ArchivedSessionsState, readEntries func() []Ar
 	tokens := paintutil.ObserveTheme(root)
 	disRead, blocked := mount.ObserveHostDisabled(root)
 	v := &archiveView{
-		c:       weak.Make(ui.Current()),
-		state:   s,
-		o:       o,
-		entries: entriesMemo,
-		batch:   ui.NewSignal(s.BatchMode).OwnedWrite(),
-		query:   ui.NewSignal(s.Query).OwnedWrite(),
-		changed: ui.NewSignal[uint64](0).OwnedWrite(),
-		open:    ui.NewSignal(false).OwnedWrite(),
-		tokens:  tokens,
-		disRead: disRead,
-		blocked: blocked,
-		alive:   true,
+		c:          weak.Make(ui.Current()),
+		state:      s,
+		o:          o,
+		entries:    entriesMemo,
+		batch:      ui.NewSignal(s.BatchMode).OwnedWrite(),
+		query:      ui.NewSignal(s.Query).OwnedWrite(),
+		changed:    ui.NewSignal[uint64](0).OwnedWrite(),
+		restoreRev: ui.NewSignal[uint64](0).OwnedWrite(),
+		open:       ui.NewSignal(false).OwnedWrite(),
+		tokens:     tokens,
+		disRead:    disRead,
+		blocked:    blocked,
+		alive:      true,
 	}
 	if s.confirmDeleteOpen != nil {
 		// A replacement may mount before the previous view finishes exiting.
@@ -476,10 +506,32 @@ func (v *archiveView) mount() {
 		}
 	})
 	ui.Watch(v.disRead.Get, func(dis, _ bool) {
-		// The buttons cancel unsubmitted gestures and countdowns when
-		// disabled. Keep submitted restores and their receipts mounted.
+		// Hold buttons cancel on disable, while active restore countdowns and
+		// submitted receipts continue independently.
 		if dis && v.ownsState() {
 			v.open.Set(false)
+		}
+	})
+	ui.Watch(func() bool {
+		v.restoreRev.Get()
+		for _, restore := range s.restores {
+			if restore.undo.Settled() {
+				return true
+			}
+		}
+		return false
+	}, func(settled, _ bool) {
+		if !settled || !v.ownsState() {
+			return
+		}
+		for id, restore := range s.restores {
+			if restore.undo.Settled() {
+				restore.targets = nil
+				restore.undo.Reset()
+				if _, exists := s.rows[id]; !exists {
+					delete(s.restores, id)
+				}
+			}
 		}
 	})
 	ui.Watch(v.query.Get, func(q, _ string) {
@@ -817,7 +869,17 @@ func (v *archiveView) cell(id string, col int) {
 
 func (v *archiveView) restoreButton(id string, duration time.Duration) {
 	s := v.state
-	restore := new(archiveRestore)
+	if s.restores == nil {
+		s.restores = make(map[string]*archiveRestore)
+	}
+	restore := s.restores[id]
+	if restore == nil {
+		restore = &archiveRestore{isSession: s.rows[id].Kind == sidebarcore.ArchivedRowSession}
+		s.restores[id] = restore
+		bumpRev(v.restoreRev)
+	} else {
+		restore.isSession = s.rows[id].Kind == sidebarcore.ArchivedRowSession
+	}
 	st := &restore.undo
 	label := func() string {
 		v.changed.Get()
@@ -829,28 +891,15 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 	feedback := func(key string) func() string {
 		return func() string { v.changed.Get(); return v.tr(key, nil) + " · " + s.rows[id].Label }
 	}
-	// Reset also cancels a press before the button enters Pending.
-	if s.restores == nil {
-		s.restores = make(map[string]*archiveRestore)
-	}
-	s.restores[id] = restore
-	ui.OnCleanup(func() {
-		if s.restores[id] == restore {
-			delete(s.restores, id)
-		}
-		restore.targets = nil
-	})
 	readers.WatchInt(func() int { return int(st.Phase()) }, func(rawPhase, _ int) {
 		switch undobutton.Phase(rawPhase) {
 		case undobutton.Pending:
-			restore.targets = s.snapshotSessionIDs(s.rows[id].SessionIDs)
+			if len(restore.targets) == 0 {
+				restore.targets = s.snapshotSessionIDs(s.rows[id].SessionIDs)
+			}
+			bumpRev(v.restoreRev)
 		case undobutton.Idle:
 			restore.targets = nil
-		}
-	})
-	readers.WatchBool(func() bool { return st.Settled() }, func(settled, _ bool) {
-		if settled {
-			st.Reset()
 		}
 	})
 	undobutton.Button(st, label, undobutton.Options{
@@ -862,7 +911,19 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 		FailureLabel: feedback("archivedSessionsRestoreFailed"),
 		Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 		OnCommit: func(ticket uint64) {
-			if v.unavailable() || v.batch.Peek() || s.restores[id] != restore || !s.matchesRestoreTarget(id, restore.targets) {
+			if !v.ownsState() || !archivedEntriesEqual(v.entries.Peek().entries, s.cachedEntries) || s.restores[id] != restore {
+				restore.targets = nil
+				st.Reset()
+				return
+			}
+			valid := false
+			if restore.isSession && len(restore.targets) == 1 {
+				valid = matchesEntries(s, restore.targets)
+			} else {
+				valid = s.matchesRestoreTarget(id, restore.targets)
+			}
+			if !valid {
+				restore.targets = nil
 				st.Reset()
 				return
 			}
