@@ -785,6 +785,7 @@ func TestProjectArchiveOwnership(t *testing.T) {
 	for _, scenario := range []string{
 		"page-first", "delete-pending", "delete-request", "delete-feedback",
 		"switch-on-success", "close-on-success", "switch-on-selection",
+		"close-on-reset", "replace-on-reset",
 		"hidden-failure", "clipped-failure", "retired-rows", "pressed-switch", "remount",
 	} {
 		t.Run(scenario, func(t *testing.T) {
@@ -797,6 +798,8 @@ func TestProjectArchiveOwnership(t *testing.T) {
 			}
 			model := sidebarexamples.ProjectNavModel{Nodes: nodes("Alpha")}
 			defer model.Close()
+			onReset := scenario == "close-on-reset" || scenario == "replace-on-reset"
+			resetSeen := false
 			shown, selected := ui.NewSignal(true), ui.NewSignal("a")
 			var receipt func(error)
 			homes := 0
@@ -808,6 +811,18 @@ func TestProjectArchiveOwnership(t *testing.T) {
 				})
 				// The root can install its observer after the page mounts.
 				model.WatchArchives()
+				if onReset {
+					ui.Watch(model.ArchiveState("a").Phase, func(phase, prev undobutton.Phase) {
+						if prev == undobutton.Pending && phase == undobutton.Idle {
+							resetSeen = true
+							if scenario == "close-on-reset" {
+								model.Close()
+							} else {
+								model.ReplaceSource(nil)
+							}
+						}
+					})
+				}
 				if scenario == "switch-on-success" || scenario == "close-on-success" {
 					ui.Watch(model.ArchiveState("a").Phase, func(phase, _ undobutton.Phase) {
 						if phase == undobutton.Succeeded {
@@ -854,6 +869,13 @@ func TestProjectArchiveOwnership(t *testing.T) {
 			}
 			if err := tt.Click("Archive · Alpha"); err != nil {
 				t.Fatal(err)
+			}
+			if onReset {
+				model.ReplaceSource(nodes("Next"))
+				if !resetSeen || len(model.Archives) != 0 || len(model.RowMenus) != 0 {
+					t.Fatalf("reset observed=%t, retained %d archives and %d menus", resetSeen, len(model.Archives), len(model.RowMenus))
+				}
+				return
 			}
 			if scenario == "remount" {
 				op := model.Archives["a"]

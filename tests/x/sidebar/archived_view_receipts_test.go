@@ -869,39 +869,126 @@ func TestArchivedCloseAfterRestoreReceipt(t *testing.T) {
 }
 
 func TestArchivedGroupRetryPressKeepsOriginalTargets(t *testing.T) {
-	var state sidebar.ArchivedSessionsState
-	t.Cleanup(state.Close)
-	entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
-		{ID: "a", Title: "Plan", ProjectID: "p", ProjectLabel: "Notes"},
-		{ID: "b", Title: "Log", ProjectID: "p", ProjectLabel: "Notes"},
-	}, slices.Equal[[]sidebar.ArchivedSession])
-	var calls [][]string
-	h := testkit.New(t, func() {
-		sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
-			RestoreUndo: 200 * time.Millisecond,
-			OnRestore: func(ids []string, done func(error)) {
-				calls = append(calls, ids)
-				done(errors.New("try again"))
-			},
+	for change, want := range map[string][]string{
+		"add":     {"a", "b", "c"},
+		"reorder": {"b", "a"},
+		"filter":  {"a"},
+		"edit":    {"a", "b"},
+		"delete":  {"a"},
+	} {
+		t.Run(change, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+				{ID: "a", Title: "Plan", ProjectID: "p", ProjectLabel: "Notes"},
+				{ID: "b", Title: "Log", ProjectID: "p", ProjectLabel: "Notes"},
+			}, slices.Equal[[]sidebar.ArchivedSession])
+			var calls [][]string
+			h := testkit.New(t, func() {
+				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+					RestoreUndo: 200 * time.Millisecond,
+					OnRestore: func(ids []string, done func(error)) {
+						calls = append(calls, ids)
+						done(errors.New("try again"))
+					},
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.MustClick("恢复该组全部")
+			h.Advance(300 * time.Millisecond)
+			pt := h.MustAccessByRole(ui.RoleButton, "恢复失败，重试 · Notes").Bounds.Center()
+			h.Press(pt, 0)
+			next := slices.Clone(entries.Peek())
+			switch change {
+			case "add":
+				next = append(next, sidebar.ArchivedSession{ID: "c", Title: "New", ProjectID: "p", ProjectLabel: "Notes"})
+			case "reorder":
+				next[0], next[1] = next[1], next[0]
+			case "filter":
+				state.Query = "Plan"
+				state.Invalidate()
+			case "edit":
+				next[0].Title = "Updated"
+			case "delete":
+				next = next[:1]
+			}
+			entries.Set(next)
+			h.Frame()
+			h.Release(pt)
+			h.Advance(300 * time.Millisecond)
+			if len(calls) != 1 {
+				t.Fatalf("retry released on different records: %v", calls)
+			}
+			h.MustClick("恢复该组全部")
+			h.Advance(300 * time.Millisecond)
+			if len(calls) != 2 || !slices.Equal(calls[1], want) {
+				t.Fatalf("fresh activation did not target the new group: %v", calls)
+			}
+			h.AssertClean()
 		})
-	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
-	h.MustClick("恢复该组全部")
-	h.Advance(300 * time.Millisecond)
-	pt := h.MustAccessByRole(ui.RoleButton, "恢复失败，重试 · Notes").Bounds.Center()
-	h.Press(pt, 0)
-	entries.Set(append(slices.Clone(entries.Peek()), sidebar.ArchivedSession{ID: "c", Title: "New", ProjectID: "p", ProjectLabel: "Notes"}))
-	h.Frame()
-	h.Release(pt)
-	h.Advance(300 * time.Millisecond)
-	if len(calls) != 1 {
-		t.Fatalf("retry released on different records: %v", calls)
 	}
-	h.MustClick("恢复该组全部")
-	h.Advance(300 * time.Millisecond)
-	if len(calls) != 2 || !slices.Equal(calls[1], []string{"a", "b", "c"}) {
-		t.Fatalf("fresh activation did not target the new group: %v", calls)
+}
+
+func TestArchivedRetryAfterHiddenFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, button, target string
+		add                  bool
+	}{
+		{"row", "恢复", "Plan", false},
+		{"group", "恢复该组全部", "Notes", false},
+		{"group-grew", "恢复该组全部", "Notes", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+				{ID: "a", Title: "Plan", ProjectID: "p", ProjectLabel: "Notes"},
+			}, slices.Equal[[]sidebar.ArchivedSession])
+			var calls [][]string
+			h := testkit.New(t, func() {
+				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+					RestoreUndo: 200 * time.Millisecond,
+					OnRestore: func(ids []string, done func(error)) {
+						calls = append(calls, ids)
+						if len(calls) == 1 {
+							done(errors.New("try again"))
+							return
+						}
+						done(nil)
+					},
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.MustClick(tc.button)
+			state.Query = "no match"
+			state.Invalidate()
+			h.Frame()
+			if h.HasText("Plan") {
+				t.Fatal("search did not hide the target")
+			}
+			h.Advance(300 * time.Millisecond)
+			if len(calls) != 1 || !slices.Equal(calls[0], []string{"a"}) {
+				t.Fatalf("hidden restore submitted %v", calls)
+			}
+
+			next, want := "恢复失败，重试 · "+tc.target, []string{"a"}
+			if tc.add {
+				entries.Set(append(slices.Clone(entries.Peek()), sidebar.ArchivedSession{ID: "b", Title: "Log", ProjectID: "p", ProjectLabel: "Notes"}))
+				h.Frame()
+				next, want = tc.button, []string{"a", "b"}
+			}
+			state.Query = ""
+			state.Invalidate()
+			h.Frame()
+			h.MustClick(next)
+			h.Advance(300 * time.Millisecond)
+			if len(calls) != 2 || !slices.Equal(calls[1], want) {
+				t.Fatalf("next restore submitted %v, want %v", calls, want)
+			}
+			h.MustFind("已恢复 · " + tc.target)
+			h.Advance(time.Second)
+			h.AssertClean()
+			h.AssertIdle()
+		})
 	}
-	h.AssertClean()
 }
 
 func TestArchivedOffPageRestoreHostRejection(t *testing.T) {

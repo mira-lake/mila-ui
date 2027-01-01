@@ -376,15 +376,16 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) bool {
 		}
 		for id, restore := range s.restores {
 			phase := restore.undo.Phase()
-			// A retry is a fresh press, just like the first activation.
-			if (phase == undobutton.Idle || phase == undobutton.Failed) &&
-				!sameTargets(s.rows[id].SessionIDs, proj.Rows[id].SessionIDs) {
+			before, after := s.rows[id].SessionIDs, proj.Rows[id].SessionIDs
+			// If search hid the row, match its return against the failed attempt.
+			if phase == undobutton.Failed && len(before) == 0 && len(after) > 0 {
+				before = archivedIDs(restore.targets)
+			}
+			if (phase == undobutton.Idle || phase == undobutton.Failed) && !sameTargets(before, after) {
 				s.invalidateRestore(id, restore)
 				continue
 			}
-			// Once active, keep the click-time member snapshot across search
-			// narrowing, empty filter results, reordering, and newly added
-			// siblings; invalidate only if a captured member was deleted or edited.
+			// Active attempts only depend on their captured records, even as the visible list changes.
 			if phase != undobutton.Idle && !matchesProjectionEntries(entries, proj.LiveIndices, restore.targets) {
 				s.invalidateRestore(id, restore)
 			}

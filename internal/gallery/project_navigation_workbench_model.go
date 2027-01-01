@@ -86,10 +86,10 @@ type navWorkbenchDemo struct {
 	Archives      map[string]*undobutton.State
 	Archived      map[string]bool
 
-	Scroll      *ui.ScrollState
-	SettingsUI  navSettingsPreviewState
-	RevealID    string
-	RevealSeq   uint64
+	Scroll          *ui.ScrollState
+	SettingsUI      navSettingsPreviewState
+	RevealID        string
+	RevealSeq       uint64
 	LastEvent       *ui.Signal[string]
 	NextSeq         int
 	locale          string
@@ -121,6 +121,8 @@ func (d *navWorkbenchDemo) close() {
 	for _, m := range d.SessionMenus {
 		m.Dismiss()
 	}
+	// Reset can wake the settlement watcher synchronously.
+	clear(d.Archived)
 	for _, st := range d.Archives {
 		if st != nil {
 			st.Reset()
@@ -278,7 +280,6 @@ func (d *navWorkbenchDemo) reset(locale string) {
 	d.RevealID = ""
 	d.LastEvent.Set("")
 	d.NextSeq = 0
-	clear(d.Archived)
 	d.seedData(locale)
 	d.locale = locale
 }

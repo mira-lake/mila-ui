@@ -979,28 +979,60 @@ func TestGalleryPageSwitchSettlesArchivesBeforeReturn(t *testing.T) {
 }
 
 func TestGalleryCloseDuringArchiveFeedback(t *testing.T) {
-	s := New()
-	t.Cleanup(s.Close)
-	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Sidebar-10")
-	var c *ui.Context
-	tt := newGalleryTester(t, func() {
-		c = ui.Current()
-		s.View()
-	}, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	r, ok := tt.Find("侧栏留白与层级")
-	if !ok {
-		t.Fatal("missing session")
+	routing := navWorkbenchCopy("zh-Hans", "SessRouting")
+	for _, tc := range []struct {
+		page, id, title, mode string
+	}{
+		{"Sidebar-10", "conversation-spacing", "侧栏留白与层级", "away"},
+		{"WorkspaceTree-01", "wb-sess-routing", routing, "mounted"},
+		{"WorkspaceTree-01", "wb-sess-routing", routing, "away"},
+		{"WorkspaceTree-01", "wb-sess-routing", routing, "direct"},
+	} {
+		t.Run(tc.page+"/"+tc.mode, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.page)
+			var c *ui.Context
+			tt := newGalleryTester(t, func() {
+				c = ui.Current()
+				s.View()
+			}, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			r, ok := tt.Find(tc.title)
+			if !ok {
+				t.Fatalf("missing session %q", tc.title)
+			}
+			tt.MoveTo(r.Center())
+			mustClick(t, tt, "归档 · "+tc.title)
+			if tc.mode == "away" {
+				s.RestoreBrowserLocation("#components/Button-01")
+				tt.Frame()
+			}
+			tt.Advance(2550 * time.Millisecond)
+			d := &s.NavWorkbench.Form
+			archived := d.Archived
+			if tc.page == "Sidebar-10" {
+				archived = s.projectNavigation.detail.Archived
+			}
+			if !archived[tc.id] {
+				t.Fatal("archive did not reach feedback")
+			}
+			selected := d.SelectedID
+			if tc.mode == "direct" {
+				s.Close()
+			} else {
+				// Pending observers flush after Close has released the forms.
+				c.Post(s.Close)
+			}
+			tt.Frame()
+			if tc.page == "WorkspaceTree-01" {
+				if d.findSessionByID(tc.id) == nil || d.SelectedID != selected {
+					t.Fatal("closing the workbench pruned a session or changed selection")
+				}
+				if len(d.Archived) != 0 {
+					t.Fatalf("retained archives after close: %v", d.Archived)
+				}
+			}
+		})
 	}
-	tt.MoveTo(r.Center())
-	mustClick(t, tt, "归档 · 侧栏留白与层级")
-	s.RestoreBrowserLocation("#components/Button-01")
-	tt.Frame()
-	tt.Advance(2550 * time.Millisecond)
-	if !s.projectNavigation.detail.Archived["conversation-spacing"] {
-		t.Fatal("archive did not reach feedback")
-	}
-	// Pending observers flush after Close has released the forms.
-	c.Post(s.Close)
-	tt.Frame()
 }

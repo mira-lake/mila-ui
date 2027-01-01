@@ -68,12 +68,13 @@ func (m *ProjectNavModel) retire(live map[string]string, replace bool) {
 	for id, op := range m.Archives {
 		_, keep := live[id]
 		if !keep || replace {
-			delete(m.Archives, id)
-			op.Reset()
 			if keep && op.InView != nil {
 				// A keyed row can keep its button across source changes.
 				m.Archives[id] = &Archive{op.State, op.InView}
+			} else {
+				delete(m.Archives, id)
 			}
+			op.Reset()
 		}
 	}
 	for id, menu := range m.RowMenus {
