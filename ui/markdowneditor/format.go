@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -33,7 +34,7 @@ func (v *view) formatBar(doc *richtext.Document) {
 		s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Align(s.Center),
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 		barBackgroundStyle(v.o.Frameless, v.tokens),
-		s.BorderColor(func() s.Color { return v.tokens.Get().Border.Hairline }),
+		paintutil.BorderHairline(v.tokens),
 	).KeepFocus().Role(ui.RoleToolbar)
 	v.formatRow = bar
 	// FocusWithin excludes menus. OnFocusLeave also follows their

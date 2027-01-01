@@ -1837,7 +1837,7 @@ func TestFormatBarDocksBelowHeader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state markdowneditor.State
 			state.SetMarkdown("# Title\n\nBody\n")
-			tt := mountEditor(t, tc.mode, &state, markdowneditor.Options{Leading: tc.leading, Frameless: tc.frameless, OnSave: func(string) {}}, 1100, 480)
+			tt := mountEditor(t, tc.mode, &state, markdowneditor.Options{Height: 480, Leading: tc.leading, Frameless: tc.frameless, OnSave: func(string) {}}, 1100, 480)
 			if tc.rtl {
 				tt.SetDirection(ui.RightToLeft)
 				tt.Frame()
@@ -1993,5 +1993,52 @@ func TestLinkDismissalKeepsHostInput(t *testing.T) {
 				t.Errorf("open=%t, outside focus=%t, editor focus=%t", tt.HasText("Insert link"), outside.Focused(), tt.Focused("Markdown editor"))
 			}
 		})
+	}
+}
+
+func TestShortEditorFormattingFirstFrame(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("Notes")
+	tt := testkit.New(t, func() {
+		markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
+			Label: prop.Str("Document"), Height: 136, FormattingDefaultOpen: true,
+		})
+	}, testkit.WithSize(800, 480), testkit.WithReduceMotion(true)).Tester
+	check := func(y, height float32) {
+		t.Helper()
+		first := access(t, tt, "Document").Bounds
+		// The toolbar can request a follow-up frame on mount. It must not
+		// need a second measurement or layout pass to place the canvas.
+		stats := tt.Stats()
+		tt.Frame()
+		next := access(t, tt, "Document").Bounds
+		if first.Y != y || first.H != height || first.W <= 0 || first != next {
+			t.Errorf("want y=%g height=%g on first frame, got %+v then %+v", y, height, first, next)
+		}
+		if after := tt.Stats(); after.Measured != stats.Measured || after.Arranged != stats.Arranged || tt.FrameRequested() {
+			t.Errorf("unexpected follow-up work: measured=%d arranged=%d pending=%t", after.Measured-stats.Measured, after.Arranged-stats.Arranged, tt.FrameRequested())
+		}
+	}
+	check(82, 18)
+	state.SetFormattingOpen(false)
+	tt.Frame()
+	check(55, 36)
+	state.SetFormattingOpen(true)
+	tt.Frame()
+	check(82, 18)
+}
+
+func TestFormattingAboveLossyNoticeWithoutHeader(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("| A | B |\n| --- | --- |\n| 1 | 2 |\n")
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Height: 480, HideToolbar: true}, 800, 480)
+	before := access(t, tt, "Markdown editor").Bounds
+	state.SetFormattingOpen(true)
+	tt.Frame()
+	bar, ok := tt.AccessByRole(ui.RoleToolbar, "")
+	notice := access(t, tt, "Dismiss notice").Bounds
+	body := access(t, tt, "Markdown editor").Bounds
+	if !ok || bar.Bounds.Y+bar.Bounds.H > notice.Y || notice.Y+notice.H > body.Y || body.Y-before.Y != bar.Bounds.H || body.H <= 0 || body.H+bar.Bounds.H != before.H {
+		t.Fatalf("toolbar=%+v notice=%+v canvas=%+v -> %+v", bar.Bounds, notice, before, body)
 	}
 }

@@ -26,9 +26,9 @@ import (
 
 ```go
 // Choose one split for a bounded region.
-ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(s.Size(s.Fill))
-ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(s.Size(s.Fill))
-ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(s.Size(s.Fill))
+ui.Split(model.FirstWidth, paneA, paneB).Handle(9).Reset(180).Style(s.Size(s.Fill))
+ui.SplitVertical(model.FirstHeight, paneA, paneB).Handle(9).Reset(130).Style(s.Size(s.Fill))
+ui.SplitPercent(model.FirstPercent, paneA, paneB).Handle(9).Reset(40).Style(s.Size(s.Fill))
 ```
 
 Initialize the three model fields once per window with
@@ -41,8 +41,8 @@ direction behavior. The example layouts use LTR.
 ```go
 ui.Split(model.FirstWidth, paneA, func() {
 	ui.SplitVertical(model.FirstHeight, paneB, paneC).
-		Reset(130).Style(s.Size(s.Fill))
-}).Reset(180).Style(s.Size(s.Fill))
+		Handle(9).Reset(130).Style(s.Size(s.Fill))
+}).Handle(9).Reset(180).Style(s.Size(s.Fill))
 ```
 
 Each native rail owns its pointer capture and keyboard focus. Tab focuses a

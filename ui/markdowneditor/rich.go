@@ -52,13 +52,8 @@ func (v *view) richBody() {
 		padY, padX = theme.SpaceControl, theme.SpaceGroup
 	}
 	// Leave at least half the remaining height for text in short editors.
-	size := host.Size()
-	colStyle := s.Of(s.PaddingX(padX), s.PaddingY(func() float32 {
-		if h := size.Get().Height; h > 0 {
-			return min(padY, h/4)
-		}
-		return padY
-	}))
+	pad := s.PercentTrack(25).Max(padY)
+	colStyle := s.Of(s.PaddingX(padX), s.Columns(s.Tracks(s.Fr(1))), s.Rows(s.Tracks(pad, s.Fr(1), pad)))
 	maxW := v.o.MaxWidth
 	if maxW == 0 {
 		maxW = defaultReadingWidth
@@ -67,9 +62,9 @@ func (v *view) richBody() {
 		colStyle = s.Of(colStyle, s.MaxWidth(maxW))
 	}
 	host.Children(func() {
-		col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), colStyle)
+		col := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), colStyle)
 		col.Children(func() {
-			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
+			canvas := ui.Column().Style(s.RowStart(2), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
 				theme.WithTokens(v.canvasTokens(), func() { v.richCanvas() }).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
