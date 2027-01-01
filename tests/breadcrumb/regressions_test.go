@@ -637,42 +637,23 @@ func TestBreadcrumbMenuScrolledClippedRowReleaseRejectsURLChange(t *testing.T) {
 	h.Frame()
 
 	menu := h.MustAccessByRole(ui.RoleMenu, "Docs")
-	fullH := h.MustAccessByRole(ui.RoleMenuItem, "Item 0").Bounds.H
-	// Scroll by half a row height so a row straddles the panel's clip boundary.
-	h.Scroll(menu.Bounds.Center(), 0, fullH/2)
+	first := h.MustAccessByRole(ui.RoleMenuItem, "Item 0")
+	// The rows scroll inside the panel padding. Release outside the panel
+	// but still inside the unclipped first row's native click target.
+	h.Scroll(menu.Bounds.Center(), 0, first.Bounds.H/2)
 	h.Frame()
 
 	menu = h.MustAccessByRole(ui.RoleMenu, "Docs")
-	var (
-		straddleIdx = -1
-		visiblePt   ui.Point
-		clippedPt   ui.Point
-	)
-	for i := range menuItems {
-		info, ok := h.AccessByRole(ui.RoleMenuItem, menuItems[i].Label)
-		if !ok || info.Bounds.H <= 6 || info.Bounds.H >= fullH-6 {
-			continue
-		}
-		r := info.Bounds
-		if r.Y <= menu.Bounds.Y+1 {
-			straddleIdx = i
-			visiblePt = r.Center()
-			clippedPt = ui.Point{X: r.X + r.W/2, Y: menu.Bounds.Y - 4}
-			break
-		}
-		if r.Y+r.H >= menu.Bounds.Y+menu.Bounds.H-1 {
-			straddleIdx = i
-			visiblePt = r.Center()
-			clippedPt = ui.Point{X: r.X + r.W/2, Y: menu.Bounds.Y + menu.Bounds.H + 4}
-			break
-		}
-	}
-	if straddleIdx < 0 {
-		t.Fatalf("failed to find a partially clipped menu row after scroll; menu=%+v fullH=%v", menu.Bounds, fullH)
+	row := h.MustAccessByRole(ui.RoleMenuItem, "Item 0")
+	visiblePt := row.Bounds.Center()
+	clippedPt := ui.Point{X: visiblePt.X, Y: menu.Bounds.Y - 4}
+	if row.Offscreen || row.Bounds.H <= 6 || row.Bounds.H >= first.Bounds.H-6 ||
+		!row.UnclippedBounds.Contains(clippedPt) || row.Bounds.Contains(clippedPt) {
+		t.Fatalf("expected a partially clipped first row: visible=%v full=%v release=%v", row.Bounds, row.UnclippedBounds, clippedPt)
 	}
 
 	h.Press(visiblePt, 0)
-	menuItems[straddleIdx].URL = "/changed-clipped"
+	menuItems[0].URL = "/changed-clipped"
 	bump()
 	h.Frame()
 	h.Release(clippedPt)

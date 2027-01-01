@@ -123,3 +123,33 @@ func TestContextEscapePressLifetime(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestConcurrentMenuDragPageInput(t *testing.T) {
+	ui.TakeTurn(t)
+	open, context := ui.NewSignal(false), ui.NewSignal(false)
+	var page ui.Element
+	tt := ui.NewTester(func() {
+		trigger := ui.MenuBase(open).Trigger
+		trigger.Label("File").Style(s.Size(80, 32))
+		// Two panels following the same press must leave the page target
+		// available for the next context request.
+		for range 2 {
+			drag := overlay.BindMenuDrag(trigger, true)
+			ui.Show(open, func() { drag.Panel(ui.Box().Style(s.Size(80, 32))) })
+		}
+		page = ui.Button("Target").Style(s.Position(s.Absolute), s.Left(280), s.Top(160))
+		menu.ContextMenu(page, context, []menu.MenuGroup{{Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}}, menu.ContextMenuOptions{})
+	}, 480, 360)
+	defer tt.Close()
+	tt.Frame()
+	pt := page.Bounds().Center()
+	tt.Press(ui.Point{X: 40, Y: 16}, 0)
+	if !open.Peek() {
+		t.Fatal("menu did not open")
+	}
+	// Start the context press while both menus are still tracking the primary drag.
+	tt.RightClickAt(pt)
+	if !context.Peek() || !tt.HasText("Copy") {
+		t.Fatal("context target missed the next press")
+	}
+}

@@ -209,9 +209,15 @@ func TestEmbeddedFallbackMenuValidatesFrozenTargetOnClose(t *testing.T) {
 			tc.mutate(&st)
 			h.Frame()
 
-			item, ok := h.AccessByRole(ui.RoleMenuItem, tc.action)
-			if !ok {
-				t.Fatalf("fallback menu lost %q after mutation", tc.action)
+			// The fixed title leaves the last command below the viewport.
+			if tc.action == "Delete…" {
+				first := h.MustAccessByRole(ui.RoleMenuItem, "Open in tab")
+				h.Scroll(first.Bounds.Center(), 0, 320)
+				h.Frame()
+			}
+			item := h.MustAccessByRole(ui.RoleMenuItem, tc.action)
+			if item.Offscreen || item.Bounds != item.UnclippedBounds {
+				t.Fatalf("fallback command %q not fully visible: %v", tc.action, item.Bounds)
 			}
 			if tc.wantDisab {
 				if !item.Disabled {
@@ -230,6 +236,9 @@ func TestEmbeddedFallbackMenuValidatesFrozenTargetOnClose(t *testing.T) {
 			h.ClickAt(item.Bounds.Center())
 			h.Frame()
 
+			if h.HasText(tc.action) {
+				t.Fatalf("fallback menu stayed open after %q", tc.action)
+			}
 			if tc.wantDel {
 				if len(requests) != 1 || requests[0].Action != filetree.FileTreeDelete || requests[0].Target.ID != "one" {
 					t.Fatalf("expected delete of frozen target one, got %+v", requests)

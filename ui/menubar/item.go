@@ -43,7 +43,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		}
 	})
 
-	entry := &triggerEntry{parts: parts, openSig: itemOpenSig, drag: overlay.BindMenuDrag(trigger, true)}
+	entry := &triggerEntry{parts: parts, openSig: itemOpenSig}
 	b.slots[rowKey] = entry
 	ui.OnCleanup(func() {
 		if b.slots[rowKey] == entry {
@@ -372,7 +372,6 @@ func (b *menuBarState) mountTriggerPopup(
 
 	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
 		slot := overlay.SubmenuSourceFor[menupkg.MenuGroup](parts.Trigger)
-		slot.Drag = entry.drag
 		slot.TakeFocusFirst = func() bool {
 			first := entry.focusFirst
 			entry.focusFirst = false

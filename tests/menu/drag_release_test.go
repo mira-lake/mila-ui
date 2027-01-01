@@ -226,9 +226,9 @@ func TestActionDragInsideContextRow(t *testing.T) {
 }
 
 func TestMenuDragRetarget(t *testing.T) {
-	for _, kind := range []string{"menu", "bar", "toolbar"} {
+	for _, kind := range []string{"menu", "bar", "bar-return", "toolbar"} {
 		t.Run(kind, func(t *testing.T) {
-			bar := kind == "bar"
+			bar := kind == "bar" || kind == "bar-return"
 			var calls []string
 			run := func(id string) { calls = append(calls, id) }
 			other := []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New"}}}}
@@ -261,15 +261,28 @@ func TestMenuDragRetarget(t *testing.T) {
 			if !bar && !h.HasText("New") {
 				t.Fatal("submenu did not open")
 			}
-			pt := h.MustFind("Copy").Center()
+			label, id, previous := "Copy", "copy", "New"
+			if kind == "bar-return" {
+				h.MustFind("Copy")
+				h.MoveTo(h.MustFind("File").Center())
+				h.Advance(time.Second)
+				label, id, previous = "New", "new", "Copy"
+			}
+			pt := h.MustFind(label).Center()
 			h.MoveTo(pt)
 			h.Advance(time.Second)
-			if h.HasText("New") {
+			if h.HasText(previous) {
 				t.Fatal("previous menu stayed open")
 			}
 			h.Release(pt)
-			if len(calls) != 1 || calls[0] != "copy" || h.HasText("Copy") {
-				t.Fatalf("drag invoked %v, open=%v", calls, h.HasText("Copy"))
+			if bar {
+				if len(calls) != 0 || !h.HasText(label) {
+					t.Fatalf("peer release invoked %v, open=%v", calls, h.HasText(label))
+				}
+				h.ClickAt(pt)
+			}
+			if len(calls) != 1 || calls[0] != id || h.HasText(label) {
+				t.Fatalf("drag invoked %v, open=%v", calls, h.HasText(label))
 			}
 		})
 	}
@@ -332,12 +345,14 @@ func TestMenuBarNestedDragRelease(t *testing.T) {
 			}
 			h.Release(pt)
 			h.SettleFrames(3)
+			if len(calls) != 0 || !h.HasText("Find") {
+				t.Fatalf("peer release invoked %v, open=%v", calls, h.HasText("Find"))
+			}
 			if want == "" {
-				if len(calls) != 0 {
-					t.Fatalf("canceled drag chose %v", calls)
-				}
 				return
 			}
+			h.ClickAt(pt)
+			h.SettleFrames(3)
 			if len(calls) != 1 || calls[0] != want || !h.Focused("Edit") {
 				t.Fatalf("calls=%v, focus returned=%t", calls, h.Focused("Edit"))
 			}

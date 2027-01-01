@@ -41,14 +41,17 @@ func TestSpeechBubble06CopyAfterTranslation(t *testing.T) {
 	}
 	tt.MoveTo(toggle)
 	tt.Advance(time.Second)
+	if got := center(ui.RoleButton, "Copy"); got != copyAt {
+		t.Fatalf("copy moved on hover: %v -> %v", copyAt, got)
+	}
 	tt.ClickAt(toggle)
 	tt.Advance(time.Second)
 	copyAt.Y = center(ui.RoleButton, "Copy").Y
 	tt.MoveTo(ui.Point{X: toggle.X, Y: copyAt.Y})
 	tt.Advance(time.Second)
 	next := center(ui.RoleButton, "Copy")
-	if next.X >= copyAt.X || next.Y != copyAt.Y {
-		t.Fatalf("expected copy to yield toward the start: %v -> %v", copyAt, next)
+	if next != copyAt {
+		t.Fatalf("copy moved while hovering the translation toggle: %v -> %v", copyAt, next)
 	}
 	tt.MoveTo(next)
 	tt.Advance(time.Second)
