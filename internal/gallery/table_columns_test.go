@@ -25,6 +25,9 @@ func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 	if after, ok := tt.AccessByRole(ui.RoleColumnHeader, "评分"); !ok || before.Bounds.Y != after.Bounds.Y {
 		t.Fatalf("first sort moved the header from %v to %v", before.Bounds, after.Bounds)
 	}
+	if status, ok := tt.AccessByRole(ui.RoleStatus, ""); !ok || status.Bounds.H < 20 {
+		t.Fatalf("sort status slot height %v should reserve CJK caption height >= 20", status.Bounds)
+	}
 	mustClick(t, tt, "列")
 	if a, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "行选择"); !ok || !a.Disabled || !a.Checked {
 		t.Fatalf("required check item: %+v", a)

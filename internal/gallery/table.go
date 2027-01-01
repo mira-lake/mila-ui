@@ -3,6 +3,7 @@ package gallery
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 
@@ -232,7 +233,12 @@ func renderTable(d *tableDemo, compact bool) {
 					label += tableCopy(locale, "Hidden")
 				}
 				return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
-			}).Style(paintutil.CaptionSize(tok), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus).AccessHidden(func() bool { return d.Sort.Get().Column == "" })
+			}).Style(
+				paintutil.CaptionSize(tok),
+				style.LineHeight(1.4),
+				style.MinHeight(func() float32 { return float32(math.Ceil(float64(tok.Get().Typography.Caption * 1.6))) }),
+				style.TextColor(style.Palette.TextMuted),
+			).Role(ui.RoleStatus).AccessHidden(func() bool { return d.Sort.Get().Column == "" })
 		}
 		build := func(locale string, columns []ui.TableColumn) {
 			headerCell := func(cell ui.Element, col int) {
