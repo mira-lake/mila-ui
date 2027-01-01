@@ -63,6 +63,11 @@ func (d *navWorkbenchDemo) hoverDisabled() bool {
 }
 
 func (d *navWorkbenchDemo) watchArchives() {
+	if d.archiveWatchers > 0 {
+		return
+	}
+	d.archiveWatchers++
+	ui.OnCleanup(func() { d.archiveWatchers-- })
 	ui.Watch(func() bool {
 		d.Filter.Track()
 		for id := range d.Archived {

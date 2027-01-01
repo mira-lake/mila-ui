@@ -1,6 +1,7 @@
 package sidebarexamples_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
@@ -416,4 +418,355 @@ func TestProjectNavigationCollapseAndScrollArchiveSelected(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProjectNavigationReviewFixes(t *testing.T) {
+	t.Run("same-source-append-reallocation-keeps-countdown", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		model := sidebarexamples.ProjectNavModel{
+			Nodes: []sidebar.SidebarNode{{
+				ID: "p1", Label: "studio-app", Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "s1", Label: "Alpha"}},
+			}},
+		}
+		defer model.Close()
+		selected := ui.NewSignal("s1")
+		commits := 0
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			sidebarexamples.ProjectNavigation01(
+				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+				func(_ string, _ uint64, complete func(error)) { commits++; complete(nil) },
+				func() {},
+			)
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		r, ok := tt.Find("Alpha")
+		if !ok {
+			t.Fatal("missing Alpha")
+		}
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Alpha"); err != nil {
+			t.Fatal(err)
+		}
+		// Append enough siblings to force backing-array reallocation on the same source.
+		for i := range 16 {
+			model.Nodes[0].Children = append(model.Nodes[0].Children, sidebar.SidebarNode{
+				ID: "extra-" + string(rune('a'+i)), Label: "Extra",
+			})
+		}
+		model.Invalidate()
+		tt.Frame()
+		tt.Advance(2500 * time.Millisecond)
+		if commits != 1 {
+			t.Fatalf("same-source slice reallocation canceled countdown: commits=%d", commits)
+		}
+	})
+
+	t.Run("reset-after-commit-rejects-stale-receipt-and-reinsert-keeps-row", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		model := sidebarexamples.ProjectNavModel{
+			Nodes: []sidebar.SidebarNode{{
+				ID: "p1", Label: "studio-app", Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "s1", Label: "Alpha"}},
+			}},
+		}
+		defer model.Close()
+		selected := ui.NewSignal("s1")
+		homes := 0
+		var receipts []func(error)
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			sidebarexamples.ProjectNavigation01(
+				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+				func(_ string, _ uint64, complete func(error)) { receipts = append(receipts, complete) },
+				func() { homes++ },
+			)
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		r, _ := tt.Find("Alpha")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Alpha"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		if len(receipts) != 1 {
+			t.Fatalf("expected 1 receipt, got %d", len(receipts))
+		}
+		// Explicitly reset the same state before delivering the stale receipt.
+		model.Archives["s1"].Reset()
+		tt.Frame()
+		receipts[0](nil)
+		tt.Frame()
+		if homes != 0 || selected.Peek() != "s1" || model.Archived["s1"] {
+			t.Fatalf("stale receipt after Reset applied archive: homes=%d sel=%q archived=%v", homes, selected.Peek(), model.Archived["s1"])
+		}
+
+		// Now complete a fresh archive, let it settle and remove the row, then re-insert same ID:
+		// the newly inserted record must NOT be immediately deleted by a stale Archived marker.
+		r, _ = tt.Find("Alpha")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Alpha"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		receipts[1](nil)
+		tt.Advance(700 * time.Millisecond)
+		if len(model.Nodes[0].Children) != 0 {
+			t.Fatalf("settled row not removed: %d", len(model.Nodes[0].Children))
+		}
+		model.Nodes[0].Children = append(model.Nodes[0].Children, sidebar.SidebarNode{ID: "s1", Label: "Alpha Reborn"})
+		model.Invalidate()
+		tt.Frame()
+		if len(model.Nodes[0].Children) != 1 || !tt.HasText("Alpha Reborn") {
+			t.Fatalf("re-inserted same ID was deleted by stale removal marker: children=%d", len(model.Nodes[0].Children))
+		}
+	})
+
+	t.Run("whole-page-unmount-settles-before-remount", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		var model sidebarexamples.ProjectNavModel
+		defer model.Close()
+		selected := ui.NewSignal("conversation-spacing")
+		shown := ui.NewSignal(true)
+		homes := 0
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			model.WatchArchives()
+			ui.Show(shown.Get, func() {
+				sidebarexamples.ProjectNavigation01(
+					&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+					func(_ string, _ uint64, complete func(error)) { complete(nil) },
+					func() { homes++ },
+				)
+			})
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		r, _ := tt.Find("Sidebar spacing and hierarchy")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Sidebar spacing and hierarchy"); err != nil {
+			t.Fatal(err)
+		}
+		shown.Set(false)
+		tt.Frame()
+		tt.Advance(3200 * time.Millisecond)
+		if homes != 1 || selected.Peek() != "" {
+			t.Fatalf("whole-page unmount did not commit: homes=%d sel=%q", homes, selected.Peek())
+		}
+		if len(model.Nodes[0].Children) != 6 {
+			t.Fatalf("whole-page unmount did not prune settled row before remount: children=%d, want 6", len(model.Nodes[0].Children))
+		}
+		shown.Set(true)
+		tt.Frame()
+		if tt.HasText("Sidebar spacing and hierarchy") {
+			t.Fatal("archived session reappeared after remount")
+		}
+	})
+
+	t.Run("folded-archive-failure-announces-with-name-once", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		var model sidebarexamples.ProjectNavModel
+		defer model.Close()
+		selected := ui.NewSignal("conversation-spacing")
+		var complete func(error)
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			sidebarexamples.ProjectNavigation01(
+				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+				func(_ string, _ uint64, done func(error)) { complete = done },
+				func() {},
+			)
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		r, _ := tt.Find("Review component interactions")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Review component interactions"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("studio-app"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		_ = tt.Announcements()
+		complete(errors.New("network error"))
+		tt.Frame()
+		got := tt.Announcements()
+		found := 0
+		for _, msg := range got {
+			if strings.Contains(msg, "Review component interactions") {
+				found++
+			}
+		}
+		if found != 1 {
+			t.Fatalf("folded archive failure announcements = %v, want 1 message mentioning session title", got)
+		}
+		// Re-expanding must not duplicate the failure announcement.
+		if err := tt.Click("studio-app"); err != nil {
+			t.Fatal(err)
+		}
+		if extra := tt.Announcements(); len(extra) != 0 {
+			t.Fatalf("re-expanding duplicated failure announcement: %v", extra)
+		}
+	})
+
+	t.Run("visible-archive-failure-does-not-duplicate-announcement", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		var model sidebarexamples.ProjectNavModel
+		defer model.Close()
+		selected := ui.NewSignal("conversation-spacing")
+		var complete func(error)
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			sidebarexamples.ProjectNavigation01(
+				&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+				func(_ string, _ uint64, done func(error)) { complete = done },
+				func() {},
+			)
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		r, _ := tt.Find("Review component interactions")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Review component interactions"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		_ = tt.Announcements()
+		complete(errors.New("network error"))
+		tt.Frame()
+		if got := tt.Announcements(); len(got) != 1 {
+			t.Fatalf("visible archive failure announcements = %v, want exactly 1 (no duplicate)", got)
+		}
+	})
+
+	t.Run("replace-source-invalidates-pending-feedback-unmounted-and-reentry", func(t *testing.T) {
+		ui.TakeTurn(t)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		nodesA := func() []sidebar.SidebarNode {
+			return []sidebar.SidebarNode{{
+				ID: "proj-a", Label: "project-a", Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "shared-id", Label: "Session A"}},
+			}}
+		}
+		nodesB := func() []sidebar.SidebarNode {
+			return []sidebar.SidebarNode{{
+				ID: "proj-b", Label: "project-b", Expanded: true,
+				Children: []sidebar.SidebarNode{{ID: "shared-id", Label: "Session B"}},
+			}}
+		}
+		model := sidebarexamples.ProjectNavModel{Nodes: nodesA()}
+		defer model.Close()
+		selected := ui.NewSignal("shared-id")
+		shown := ui.NewSignal(true)
+		homes := 0
+		var receipts []func(error)
+		tt := ui.NewTesterWith(func() {
+			theme.AdoptAppearance(app)
+			model.WatchArchives()
+			ui.Show(shown.Get, func() {
+				sidebarexamples.ProjectNavigation01(
+					&model, selected, func(id string) { selected.Set(id) }, func(string) {}, func(string, string) {},
+					func(_ string, _ uint64, done func(error)) { receipts = append(receipts, done) },
+					func() { homes++ },
+				)
+			})
+		}, 420, 420, ui.TesterOptions{ReduceMotion: true})
+		defer tt.Close()
+		tt.SetLocale("en")
+		tt.Frame()
+
+		// 1. ReplaceSource during Pending (even reusing same backing array slot) cancels countdown.
+		r, _ := tt.Find("Session A")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Session A"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("project-a"); err != nil {
+			t.Fatal(err)
+		}
+		reused := model.Nodes
+		reused[0].ID, reused[0].Label = "proj-b", "project-b"
+		reused[0].Children = append(reused[0].Children[:0], sidebar.SidebarNode{ID: "shared-id", Label: "Session B"})
+		model.ReplaceSource(reused)
+		tt.Advance(3000 * time.Millisecond)
+		if len(receipts) != 0 {
+			t.Fatalf("ReplaceSource during Pending sent %d requests", len(receipts))
+		}
+
+		// 2. ReplaceSource during 600ms success feedback clears Archived so new source keeps same ID.
+		model.ReplaceSource(nodesA())
+		tt.Frame()
+		r, _ = tt.Find("Session A")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Session A"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		receipts[len(receipts)-1](nil)
+		tt.Frame()
+		model.ReplaceSource(nodesB())
+		tt.Advance(700 * time.Millisecond)
+		if len(model.Nodes[0].Children) != 1 || model.Nodes[0].Children[0].Label != "Session B" {
+			t.Fatalf("ReplaceSource during feedback deleted new source row: %+v", model.Nodes[0].Children)
+		}
+
+		// 3. Commit on B, unmount, ReplaceSource(A), deliver B's stale receipt, remount A -> Idle.
+		r, _ = tt.Find("Session B")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Session B"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		staleB := receipts[len(receipts)-1]
+		shown.Set(false)
+		tt.Frame()
+		model.ReplaceSource(nodesA())
+		staleB(nil)
+		shown.Set(true)
+		tt.Frame()
+		if model.Archives["shared-id"].Phase() != undobutton.Idle || len(model.Nodes[0].Children) != 1 {
+			t.Fatalf("unmounted ReplaceSource left stale state: phase=%v children=%d",
+				model.Archives["shared-id"].Phase(), len(model.Nodes[0].Children))
+		}
+
+		// 4. Commit on A, ReplaceSource(B), ReplaceSource(A), deliver old A receipt -> ignored, no home nav.
+		selected.Set("shared-id")
+		homesBefore := homes
+		r, _ = tt.Find("Session A")
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+		if err := tt.Click("Archive · Session A"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		staleA := receipts[len(receipts)-1]
+		model.ReplaceSource(nodesB())
+		tt.Frame()
+		model.ReplaceSource(nodesA())
+		tt.Frame()
+		staleA(nil)
+		tt.Advance(700 * time.Millisecond)
+		if homes != homesBefore || len(model.Nodes[0].Children) != 1 || selected.Peek() != "shared-id" {
+			t.Fatalf("stale A receipt after A->B->A applied archive: homes=%d->%d children=%d sel=%q",
+				homesBefore, homes, len(model.Nodes[0].Children), selected.Peek())
+		}
+	})
 }

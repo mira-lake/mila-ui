@@ -1,10 +1,14 @@
 package undobutton_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,6 +26,12 @@ import (
 // 2. Standalone ui.Signal values survive subtree unmount and wake surviving watchers.
 // 3. Context.After timers continue firing while WindowHidden is true.
 // 4. Closing the window drops pending Context.After timers cleanly without firing.
+// Compile-time assertion from an external package that undobutton.State remains comparable.
+var _ = func() bool {
+	var a, b undobutton.State
+	return a == b
+}
+
 func TestMyGoTimerSignalCleanupOwnership(t *testing.T) {
 	t.Run("timer-and-signal-survive-unmount-and-hidden", func(t *testing.T) {
 		mounted := ui.NewSignal(true)
@@ -308,33 +318,98 @@ func TestUndoButtonCommitSurvivesNonCancelActions(t *testing.T) {
 	}
 }
 
+func regionPixels(img *image.RGBA, r ui.Rect) []byte {
+	x0 := max(int(r.X), img.Bounds().Min.X)
+	y0 := max(int(r.Y), img.Bounds().Min.Y)
+	x1 := min(int(r.X+r.W), img.Bounds().Max.X)
+	y1 := min(int(r.Y+r.H), img.Bounds().Max.Y)
+	if x1 <= x0 || y1 <= y0 {
+		return nil
+	}
+	rowBytes := (x1 - x0) * 4
+	out := make([]byte, 0, rowBytes*(y1-y0))
+	for y := y0; y < y1; y++ {
+		off := img.PixOffset(x0, y)
+		out = append(out, img.Pix[off:off+rowBytes]...)
+	}
+	return out
+}
+
 func TestUndoButtonRemountPreservesProgressAndAllowsUndo(t *testing.T) {
-	const dur = 1000 * time.Millisecond
+	const (
+		dur  = 1000 * time.Millisecond
+		half = 300 * time.Millisecond
+	)
+
+	// Capture a continuously mounted control's exact pixels at t = 600ms.
+	var ctrlPix, freshPendingPix []byte
+	var ctrlT0, ctrlT1, remT0, remT1 time.Time
+	t.Run("control-baseline", func(t *testing.T) {
+		var control undobutton.State
+		t.Cleanup(control.Reset)
+		var ctx *ui.Context
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			ui.Box().Style(s.Padding(8)).Children(func() {
+				undobutton.Button(&control, "Archive", undobutton.Options{
+					Style:     button.Style{IconOnly: true},
+					Duration:  dur,
+					UndoLabel: prop.Str("Undo"),
+					OnCommit:  func(uint64) {},
+				})
+			})
+		}, testkit.WithSize(120, 80), testkit.WithReduceMotion(false))
+		h.SetLocale("en")
+		h.Frame()
+		h.MustClick("Archive")
+		ctrlT0 = h.Now()
+		ctx.Blur()
+		h.MoveTo(ui.Point{X: 110, Y: 70})
+		h.Frame()
+		freshPendingPix = regionPixels(h.Image(), h.MustFind("Undo"))
+		h.Advance(2*half + 16*time.Millisecond)
+		h.SetWindowActive(false)
+		h.SetWindowActive(true)
+		ctrlT1 = h.Now()
+		ctrlPix = regionPixels(h.Image(), h.MustFind("Undo"))
+		control.Reset()
+		h.Advance(400 * time.Millisecond)
+		h.AssertClean()
+		h.AssertIdle()
+	})
+
 	var state undobutton.State
 	t.Cleanup(state.Reset)
-
 	mounted := ui.NewSignal(true)
 	var calls []uint64
 	var round int
+	var ctx *ui.Context
 
 	h := testkit.New(t, func() {
-		ui.Show(mounted, func() {
-			r := round
-			undobutton.Button(&state, "Archive", undobutton.Options{
-				Duration:  dur,
-				UndoLabel: prop.Str("Undo"),
-				OnCommit: func(ticket uint64) {
-					calls = append(calls, ticket+uint64(r*100000))
-				},
+		ctx = ui.Current()
+		ui.Box().Style(s.Padding(8)).Children(func() {
+			ui.Show(mounted, func() {
+				r := round
+				undobutton.Button(&state, "Archive", undobutton.Options{
+					Style:     button.Style{IconOnly: true},
+					Duration:  dur,
+					UndoLabel: prop.Str("Undo"),
+					OnCommit: func(ticket uint64) {
+						calls = append(calls, ticket+uint64(r*100000))
+					},
+				})
 			})
 		})
-	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(false))
+	}, testkit.WithSize(120, 80), testkit.WithReduceMotion(false))
 	h.SetLocale("en")
 	h.Frame()
 
-	// Start countdown, unmount at ~300ms, remount at ~600ms, verify remaining progress and cancel via click.
 	h.MustClick("Archive")
-	h.Advance(300 * time.Millisecond)
+	remT0 = h.Now()
+	ctx.Blur()
+	h.MoveTo(ui.Point{X: 110, Y: 70})
+	h.Frame()
+	h.Advance(half)
 	mounted.Set(false)
 	h.Frame()
 	if state.Phase() != undobutton.Pending {
@@ -342,37 +417,46 @@ func TestUndoButtonRemountPreservesProgressAndAllowsUndo(t *testing.T) {
 	}
 
 	round = 1
-	h.Advance(300 * time.Millisecond)
+	h.Advance(half)
 	mounted.Set(true)
 	h.Frame()
+	remT1 = h.Now()
 	if state.Phase() != undobutton.Pending {
 		t.Fatalf("remount lost Pending phase: %v", state.Phase())
 	}
-	// Verify remounted progress fill is visibly non-zero (mid-countdown) and
-	// differs from the resting idle image.
-	h.MustAccessByRole(ui.RoleButton, "Undo")
+	remPix := regionPixels(h.Image(), h.MustFind("Undo"))
+	if ctrlT1.Sub(ctrlT0) != remT1.Sub(remT0) {
+		t.Fatalf("control and remount sampled different elapsed durations: ctrl=%v rem=%v",
+			ctrlT1.Sub(ctrlT0), remT1.Sub(remT0))
+	}
+	if bytes.Equal(remPix, freshPendingPix) {
+		t.Fatal("remounted undo button restarted progress fill from zero")
+	}
+	if !bytes.Equal(remPix, ctrlPix) {
+		t.Fatalf("remounted progress fill diverged from continuously mounted control at elapsed=%v", remT1.Sub(remT0))
+	}
 
-	// Activate again to cancel; no commit should fire.
+	// Activate again to cancel, then immediately re-activate before advancing time:
+	// the old deadline (399ms away) must NOT commit; the new deadline (1000ms away) must commit once.
 	h.MustClick("Undo")
 	if state.Phase() != undobutton.Idle {
 		t.Fatalf("second click after remount did not cancel: phase=%v", state.Phase())
 	}
-	h.Advance(2 * dur)
-	if len(calls) != 0 {
-		t.Fatalf("canceled countdown committed: %v", calls)
-	}
-
-	// Immediately activate again to start a fresh round.
 	h.MustClick("Archive")
 	if state.Phase() != undobutton.Pending {
 		t.Fatalf("immediate re-click did not start new round: phase=%v", state.Phase())
 	}
-	h.Advance(dur)
+	h.Advance(500 * time.Millisecond)
+	if len(calls) != 0 || state.Phase() != undobutton.Pending {
+		t.Fatalf("old deadline committed after immediate re-click: calls=%v phase=%v", calls, state.Phase())
+	}
+	h.Advance(500 * time.Millisecond)
 	if len(calls) != 1 || state.Phase() != undobutton.Committing {
-		t.Fatalf("fresh round did not commit once: calls=%v phase=%v", calls, state.Phase())
+		t.Fatalf("fresh round did not commit once at new deadline: calls=%v phase=%v", calls, state.Phase())
 	}
 	state.Reset()
-	h.Frame()
+	h.MoveTo(ui.Point{X: 110, Y: 70})
+	h.Advance(400 * time.Millisecond)
 	h.AssertClean()
 	h.AssertIdle()
 }
@@ -613,9 +697,112 @@ func TestUndoButtonLifecycleCleanAndIdle(t *testing.T) {
 			if commits != beforeCommits {
 				t.Fatalf("%s committed during window close: %d -> %d", stage, beforeCommits, commits)
 			}
-			// Reset after window close must be safe and clean.
-			state.Reset()
 			h.AssertClean()
+		})
+	}
+}
+
+func TestUndoButtonClosedWindowContextReclaimed(t *testing.T) {
+	for _, stage := range []string{"pending", "unmounted-pending", "committing", "succeeded-feedback"} {
+		t.Run(stage, func(t *testing.T) {
+			var state undobutton.State
+			var weakCtx weak.Pointer[ui.Context]
+			t.Run("run", func(t *testing.T) {
+				mounted := ui.NewSignal(true)
+				var ticket uint64
+				h := testkit.New(t, func() {
+					if weakCtx.Value() == nil {
+						weakCtx = weak.Make(ui.Current())
+					}
+					ui.Show(mounted, func() {
+						undobutton.Button(&state, "Archive", undobutton.Options{
+							Duration:         300 * time.Millisecond,
+							FeedbackDuration: 300 * time.Millisecond,
+							OnCommit:         func(id uint64) { ticket = id },
+						})
+					})
+				}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+				h.MustClick("Archive")
+				switch stage {
+				case "pending":
+					h.Advance(100 * time.Millisecond)
+				case "unmounted-pending":
+					mounted.Set(false)
+					h.Frame()
+				case "committing":
+					h.Advance(350 * time.Millisecond)
+				case "succeeded-feedback":
+					h.Advance(350 * time.Millisecond)
+					if !state.Complete(ticket, nil) {
+						t.Fatal("Complete failed")
+					}
+					h.Frame()
+				}
+				mounted.Set(false)
+				h.Frame()
+				h.Close()
+			})
+			for range 8 {
+				runtime.GC()
+			}
+			if weakCtx.Value() != nil {
+				t.Fatalf("%s retained closed window context while holding undobutton.State without Reset", stage)
+			}
+			runtime.KeepAlive(&state)
+		})
+	}
+}
+
+func TestUndoButtonDisabledAndBusyHideUndoHint(t *testing.T) {
+	for _, mode := range []string{"disabled", "busy"} {
+		t.Run(mode, func(t *testing.T) {
+			var state undobutton.State
+			t.Cleanup(state.Reset)
+			flag := ui.NewSignal(false)
+			commits := 0
+
+			h := testkit.New(t, func() {
+				opts := undobutton.Options{
+					Duration:  400 * time.Millisecond,
+					UndoLabel: prop.Str("Undo"),
+					OnCommit:  func(uint64) { commits++ },
+				}
+				if mode == "busy" {
+					opts.Style.Busy = flag.Get
+				}
+				b := undobutton.Button(&state, "Archive", opts)
+				if mode == "disabled" {
+					b.Disabled(flag)
+				}
+			}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			h.MustClick("Archive")
+			node := h.MustAccessByRole(ui.RoleButton, "Undo")
+			if node.Description == "" {
+				t.Fatal("active Pending button should expose undo hint description")
+			}
+
+			flag.Set(true)
+			h.Frame()
+			node = h.MustAccessByRole(ui.RoleButton, "Undo")
+			if node.Description != "" {
+				t.Fatalf("%s Pending button must hide undo hint description, got %q", mode, node.Description)
+			}
+			flag.Set(false)
+			h.Frame()
+			node = h.MustAccessByRole(ui.RoleButton, "Undo")
+			if node.Description == "" {
+				t.Fatalf("re-enabled %s Pending button did not restore undo hint description", mode)
+			}
+			h.MustClick("Undo")
+			h.Advance(600 * time.Millisecond)
+			if commits != 0 || state.Phase() != undobutton.Idle {
+				t.Fatalf("re-enabled undo failed: commits=%d phase=%v", commits, state.Phase())
+			}
+			h.AssertClean()
+			h.AssertIdle()
 		})
 	}
 }

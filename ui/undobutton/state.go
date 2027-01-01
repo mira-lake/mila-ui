@@ -51,24 +51,45 @@ type undoLabels [phaseCount]string
 // thread. Unmounting the button detaches presentation without cancelling an
 // active countdown or invalidating an in-flight ticket; remounting the same
 // state resumes showing the remaining progress or current phase. Closing the
-// window drops pending timers without committing. Host work and authoritative
-// object changes remain caller-owned.
+// window drops pending timers without committing and allows the window context
+// to be reclaimed; hosts should Reset or discard State when retiring a window
+// rather than reusing an active state across windows. Host work and
+// authoritative object changes remain caller-owned.
 type State struct {
-	phase          Phase
-	ticket         uint64
-	start          time.Time
-	duration       time.Duration
-	feedbackDur    time.Duration
-	feedbackAt     time.Time
-	settled        bool
-	ctx            weak.Pointer[ui.Context]
-	onCommit       func(uint64)
-	cancelDeadline func()
-	cancelFeedback func()
-	phaseSig       *ui.Signal[Phase]
-	settledSig     *ui.Signal[bool]
-	revSig         *ui.Signal[uint64]
-	mount          *undoButtonMount
+	phase       Phase
+	ticket      uint64
+	start       time.Time
+	duration    time.Duration
+	feedbackDur time.Duration
+	settled     bool
+	ctx         weak.Pointer[ui.Context]
+	timer       weak.Pointer[undoTimerHandle]
+	phaseSig    *ui.Signal[Phase]
+	settledSig  *ui.Signal[bool]
+	revSig      *ui.Signal[uint64]
+	mount       *undoButtonMount
+}
+
+// undoTimerHandle lets Reset cancel an active window timer while the window
+// engine's timer closure holds the only strong reference, so closing the window
+// releases the window context even if a caller retains State without calling
+// Reset.
+type undoTimerHandle struct {
+	cancel func()
+}
+
+func (h *undoTimerHandle) schedule(c *ui.Context, d time.Duration, fn func()) {
+	h.cancel = c.After(d, func() {
+		h.cancel = nil
+		fn()
+	})
+}
+
+func (h *undoTimerHandle) stop() {
+	if h != nil && h.cancel != nil {
+		h.cancel()
+		h.cancel = nil
+	}
 }
 
 func (st *State) ensureSignals() {
@@ -88,34 +109,26 @@ func (st *State) publish() {
 	st.revSig.Set(st.revSig.Peek() + 1)
 }
 
-func (st *State) stopTimers() {
-	if st.cancelDeadline != nil {
-		st.cancelDeadline()
-		st.cancelDeadline = nil
-	}
-	if st.cancelFeedback != nil {
-		st.cancelFeedback()
-		st.cancelFeedback = nil
-	}
+func (st *State) stopTimer() {
+	st.timer.Value().stop()
+	st.timer = weak.Pointer[undoTimerHandle]{}
 }
 
 func (st *State) startCountdown(c *ui.Context, dur, fbDur time.Duration, onCommit func(uint64)) {
-	st.stopTimers()
+	st.stopTimer()
 	st.settled = false
-	st.feedbackAt = time.Time{}
 	st.ticket = allocateUndoTicket()
 	st.phase = Pending
 	st.start = c.Now()
 	st.duration = dur
 	st.feedbackDur = fbDur
 	st.ctx = weak.Make(c)
-	st.onCommit = onCommit
-	st.scheduleDeadline()
+	st.scheduleDeadline(onCommit)
 	st.publish()
 }
 
-func (st *State) scheduleDeadline() {
-	if st.phase != Pending || st.cancelDeadline != nil {
+func (st *State) scheduleDeadline(onCommit func(uint64)) {
+	if st.phase != Pending {
 		return
 	}
 	c := st.ctx.Value()
@@ -124,23 +137,24 @@ func (st *State) scheduleDeadline() {
 	}
 	ticket := st.ticket
 	remaining := st.duration - c.Now().Sub(st.start)
-	fire := func() {
-		st.cancelDeadline = nil
-		st.commit(ticket)
-	}
 	if remaining <= 0 {
-		fire()
+		st.commit(ticket, onCommit)
 		return
 	}
-	st.cancelDeadline = c.After(remaining, fire)
+	h := &undoTimerHandle{}
+	h.schedule(c, remaining, func() {
+		if st.timer.Value() == h {
+			st.timer = weak.Pointer[undoTimerHandle]{}
+		}
+		st.commit(ticket, onCommit)
+	})
+	st.timer = weak.Make(h)
 }
 
-func (st *State) commit(ticket uint64) {
+func (st *State) commit(ticket uint64, onCommit func(uint64)) {
 	if st == nil || st.phase != Pending || ticket == 0 || st.ticket != ticket {
 		return
 	}
-	onCommit := st.onCommit
-	st.onCommit = nil
 	st.phase = Committing
 	st.publish()
 	if st.phase != Committing || st.ticket != ticket {
@@ -152,31 +166,30 @@ func (st *State) commit(ticket uint64) {
 }
 
 func (st *State) scheduleFeedback() {
-	if st.phase != Succeeded || st.settled || st.cancelFeedback != nil {
+	if st.phase != Succeeded || st.settled {
+		return
+	}
+	if st.feedbackDur <= 0 {
+		st.settled = true
 		return
 	}
 	c := st.ctx.Value()
 	if c == nil {
 		return
 	}
-	if st.feedbackAt.IsZero() {
-		st.feedbackAt = c.Now().Add(st.feedbackDur)
-	}
-	remaining := st.feedbackAt.Sub(c.Now())
 	ticket := st.ticket
-	finish := func() {
-		st.cancelFeedback = nil
+	h := &undoTimerHandle{}
+	h.schedule(c, st.feedbackDur, func() {
+		if st.timer.Value() == h {
+			st.timer = weak.Pointer[undoTimerHandle]{}
+		}
 		if st.phase != Succeeded || st.settled || st.ticket != ticket {
 			return
 		}
 		st.settled = true
 		st.publish()
-	}
-	if remaining <= 0 {
-		finish()
-		return
-	}
-	st.cancelFeedback = c.After(remaining, finish)
+	})
+	st.timer = weak.Make(h)
 }
 
 // Phase returns the current phase reactively. A nil state is idle.
@@ -219,7 +232,6 @@ func (st *State) Complete(ticket uint64, err error) bool {
 	if err != nil {
 		st.phase = Failed
 	}
-	st.feedbackAt = time.Time{}
 	if st.phase == Succeeded {
 		st.scheduleFeedback()
 	}
@@ -235,16 +247,14 @@ func (st *State) Reset() {
 	if st == nil {
 		return
 	}
-	st.stopTimers()
+	st.stopTimer()
 	st.ticket = 0
-	st.phase, st.start, st.duration, st.feedbackDur, st.feedbackAt, st.settled = Idle, time.Time{}, 0, 0, time.Time{}, false
-	st.onCommit = nil
+	st.phase, st.start, st.duration, st.feedbackDur, st.settled = Idle, time.Time{}, 0, 0, false
 	st.ctx = weak.Pointer[ui.Context]{}
 	st.publish()
 }
 
 type undoButtonMount struct {
-	button         ui.Element
 	state          *State
 	announcedPhase Phase
 	drain          hold.RetractTracker

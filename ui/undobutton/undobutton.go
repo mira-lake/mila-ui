@@ -59,7 +59,10 @@ type Options struct {
 // not cancel and propagates normally. Scrolling out of view, collapsing a
 // parent, unmounting, virtual recycling, hiding or deactivating the window,
 // losing focus, disabling, changing Busy/Duration, or switching theme or locale
-// do not cancel an active countdown. Nil state or OnCommit renders disabled safely.
+// do not cancel an active countdown. While disabled or Busy, user activation
+// cannot cancel the countdown and the undo hint is hidden until the control is
+// enabled again before the deadline; State.Reset still cancels immediately.
+// Nil state or OnCommit renders disabled safely.
 //
 // It shares button.Style and reserves the largest label width across phases.
 // Icon defaults to Timer; pending uses Undo2 and success uses Check. Reduced
@@ -150,7 +153,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	effDis := buttonface.ObserveDisabled(b)
 	reduced := motion.Reduced()
 
-	m := &undoButtonMount{button: b}
+	m := &undoButtonMount{}
 	state.ensureSignals()
 	m.attach(state)
 
@@ -240,7 +243,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 
 	b.Label(readShown).Tooltip(readShown).Description(func() string {
-		if state.Phase() == Pending {
+		if state.Phase() == Pending && !effDis.Get() && !readBusy() {
 			d := state.duration
 			if d <= 0 {
 				d = dur
@@ -339,9 +342,11 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		}
 
 		if m.announcedPhase != next.phase {
-			shown := ui.Untrack(readShown)
-			if shown != "" {
-				c.Announce(shown)
+			if next.availability.InView && !next.availability.Hidden {
+				shown := ui.Untrack(readShown)
+				if shown != "" {
+					c.Announce(shown)
+				}
 			}
 			m.announcedPhase = next.phase
 		}

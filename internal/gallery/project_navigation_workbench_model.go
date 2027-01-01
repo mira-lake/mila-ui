@@ -90,13 +90,20 @@ type navWorkbenchDemo struct {
 	SettingsUI  navSettingsPreviewState
 	RevealID    string
 	RevealSeq   uint64
-	LastEvent   *ui.Signal[string]
-	NextSeq     int
-	locale      string
-	initialized bool
+	LastEvent       *ui.Signal[string]
+	NextSeq         int
+	locale          string
+	initialized     bool
+	archiveWatchers int
 }
 
 type navWorkbenchFamily struct{ Form, Module, Preview navWorkbenchDemo }
+
+func (f *navWorkbenchFamily) watchArchives() {
+	f.Form.watchArchives()
+	f.Module.watchArchives()
+	f.Preview.watchArchives()
+}
 
 func (f *navWorkbenchFamily) close() {
 	f.Form.close()

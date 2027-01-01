@@ -47,6 +47,8 @@ func (s *State) View() {
 	}
 	w := s.bindWindow()
 	s.CodeEditors.watchSaveVisibility()
+	s.projectNavigation.watchArchives()
+	s.NavWorkbench.watchArchives()
 	registerGalleryModShortcut(0, ui.KeyEqual, func() { s.stepZoom(1) })
 	registerGalleryModShortcut(ui.Shift, ui.KeyEqual, func() { s.stepZoom(1) })
 	registerGalleryModShortcut(0, ui.KeyMinus, func() { s.stepZoom(-1) })

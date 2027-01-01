@@ -328,29 +328,6 @@ func ResolveArchivedIndices(live map[string]int, ids []string) []int {
 	return out
 }
 
-// MatchesArchivedRowOrder verifies that rowID still resolves to the exact same
-// ordered member IDs (length targetLen, supplied via idAt) and that every ID
-// still exists in live.
-func MatchesArchivedRowOrder(rows map[string]ArchivedRowMeta, live map[string]int, rowID string, targetLen int, idAt func(int) string) bool {
-	if rowID == "" || targetLen <= 0 || idAt == nil {
-		return false
-	}
-	meta, ok := rows[rowID]
-	if !ok || len(meta.SessionIDs) != targetLen {
-		return false
-	}
-	for i := range targetLen {
-		id := idAt(i)
-		if id == "" || meta.SessionIDs[i] != id {
-			return false
-		}
-		if _, ok := live[id]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
 // NewArchivedBranchRowIDs appends branch (project/worktree) row IDs present in
 // next but absent from prev into dst.
 func NewArchivedBranchRowIDs(prev, next map[string]ArchivedRowMeta, dst []string) []string {

@@ -326,7 +326,8 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	}
 	tt.Frame()
 
-	// Mid-countdown, a second session s2 is archived into the same project: countdown must cancel.
+	// Mid-countdown, a second session s2 is archived into the same project:
+	// group restore must commit ONLY the click-time snapshot [s1] and never restore s2.
 	tt.Advance(100 * time.Millisecond)
 	entries = append(entries, sidebar.ArchivedSession{
 		ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "just now", ArchivedAtOrder: 30,
@@ -335,11 +336,20 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if len(restored) != 0 {
-		t.Fatalf("group restore expanded silently to restore newly added member: %v", restored)
+	if !slices.Equal(restored, []string{"s1"}) {
+		t.Fatalf("group restore restored %v, want only click-time member [s1]", restored)
 	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	restored = nil
+	entries = append([]sidebar.ArchivedSession{
+		{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
+	}, entries...)
+	data.publish()
+	tt.Frame()
 
-	// Start group restore on [s1, s2], then narrow via search query so only s1 matches: must cancel.
+	// Start group restore on [s1, s2], then narrow via search query so only s1 matches:
+	// filtering does not cancel and commits the click-time members [s1, s2].
 	if err := tt.Click("恢复该组全部"); err != nil {
 		t.Fatalf("restart group restore: %v", err)
 	}
@@ -350,13 +360,42 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
+	slices.Sort(restored)
+	if !slices.Equal(restored, []string{"s1", "s2"}) {
+		t.Fatalf("group restore after search narrowing = %v, want [s1 s2]", restored)
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+
+	// Repopulate [s1, s2], start group restore, and delete s2 mid-countdown:
+	// removing a captured member invalidates the whole group restore.
+	restored = nil
+	st.Query = ""
+	entries = []sidebar.ArchivedSession{
+		{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
+		{ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "just now", ArchivedAtOrder: 30},
+	}
+	data.publish()
+	tt.Frame()
+	if err := tt.Click("恢复该组全部"); err != nil {
+		t.Fatalf("start group restore before member delete: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	entries = entries[:1]
+	data.publish()
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
 	if len(restored) != 0 {
-		t.Fatalf("group restore fired after search narrowed visible members: %v", restored)
+		t.Fatalf("group restore fired after a captured member was deleted: %v", restored)
 	}
 
-	// Clear query, start group restore on [s1, s2], and add a session to an UNRELATED project p2:
+	// Restore [s1, s2], start group restore, and add a session to an UNRELATED project p2:
 	// project p1's group restore must still commit ONLY [s1, s2].
-	st.Query = ""
+	entries = append(entries, sidebar.ArchivedSession{
+		ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "just now", ArchivedAtOrder: 30,
+	})
 	data.publish()
 	tt.Frame()
 	if err := tt.Click("恢复该组全部"); err != nil {

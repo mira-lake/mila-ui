@@ -478,7 +478,7 @@ func TestArchivedProjectionSortingAndIntegrity(t *testing.T) {
 		t.Fatal("CheckedArchivedSessionIDs(nil) should be nil")
 	}
 
-	// ResolveArchivedIndices / MatchesArchivedRowOrder & new branch diff.
+	// ResolveArchivedIndices & new branch diff.
 	resolved := ResolveArchivedIndices(proj.LiveIndices, []string{"s1", "s2"})
 	if !slices.Equal(resolved, []int{1, 2}) {
 		t.Fatalf("ResolveArchivedIndices = %v, want [1 2]", resolved)
@@ -486,13 +486,6 @@ func TestArchivedProjectionSortingAndIntegrity(t *testing.T) {
 	if ResolveArchivedIndices(proj.LiveIndices, []string{"s1", ""}) != nil ||
 		ResolveArchivedIndices(proj.LiveIndices, []string{"missing"}) != nil {
 		t.Fatal("ResolveArchivedIndices accepted empty/missing ID")
-	}
-	if !MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, wt1, 1, func(int) string { return "s1" }) {
-		t.Fatal("MatchesArchivedRowOrder failed on exact match")
-	}
-	if MatchesArchivedRowOrder(proj.Rows, map[string]int{}, wt1, 1, func(int) string { return "s1" }) ||
-		MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, wt1, 1, func(int) string { return "s2" }) {
-		t.Fatal("MatchesArchivedRowOrder accepted missing or mismatched ID")
 	}
 	added := NewArchivedBranchRowIDs(filtered.Rows, proj.Rows, nil)
 	if len(added) == 0 {

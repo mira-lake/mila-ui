@@ -147,10 +147,14 @@ A batch requires dialog confirmation. Publish the resulting entries as
 the host finishes each operation. Only the host changes records.
 
 A row or group restore starts an undo window (`ArchivedSessionsOptions.RestoreUndo`,
-`<= 0` uses the default). Only another activation of the button or host
-`Reset()` cancels; `Escape` propagates normally. Collapsing a group, scrolling
-a row out of view, temporarily disabling the view, or filtering a single-row
-restore out of sight do not cancel its countdown. A batch restore submits immediately.
+`<= 0` uses the default) and captures the exact target session records on
+`ArchivedSessionsState`. Only another activation of the button or explicit
+invalidation cancels; `Escape` propagates normally. Collapsing a group,
+scrolling out of view, temporarily disabling the view, unmounting the view for
+the same source, or narrowing, emptying, reordering, or adding unrelated or new
+members after activation do not cancel an active countdown: the action commits
+its click-time member snapshot once and never restores members added later.
+A batch restore submits immediately.
 In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread
 for the entire request, including
 synchronous rejection. Pass an error for cancellation or any failed ID.
@@ -158,11 +162,11 @@ Pass `nil` only when every ID succeeded. Post background results through
 `Window.Update` and keep error details in the host.
 
 The row or group button stays busy until the receipt arrives. Failure
-allows retry. Success clears after brief feedback whether the row is mounted or
-folded. A change to the target records during a press cancels that press,
-including group and batch actions. Changed group membership, changed or removed
-target records, `DismissTransient()`, source switches, or `Close()` invalidate
-pending restores. Late and duplicate receipts have no effect. The batch toolbar
+allows retry. Success clears after brief feedback whether the row or view is
+mounted or hidden. A change to the target records during a press cancels that
+press, including group and batch actions. Deleting or modifying a captured
+target record, `DismissTransient()`, explicit source switches, or `Close()`
+invalidate active restores. Late and duplicate receipts have no effect. The batch toolbar
 clears selection on submission and the list reflects partial results. Batch
 failures trigger a screen reader announcement.
 

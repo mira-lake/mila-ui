@@ -262,27 +262,6 @@ func TestArchivedProjectionResolutionAndOrderEdges(t *testing.T) {
 	if got := ResolveArchivedIndices(proj.LiveIndices, []string{"a1", "a3"}); len(got) != 2 || got[0] != 1 || got[1] != 4 {
 		t.Fatalf("valid ResolveArchivedIndices = %v, want [1 4]", got)
 	}
-
-	// MatchesArchivedRowOrder guards: empty rowID, 0 targetLen, nil idAt, wrong length, empty element, missing live.
-	p1Row := ArchivedProjectRowID("p1")
-	if MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, "", 2, func(i int) string { return "a2" }) {
-		t.Fatal("empty rowID should fail")
-	}
-	if MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, p1Row, 0, nil) {
-		t.Fatal("zero targetLen should fail")
-	}
-	if MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, p1Row, 1, func(int) string { return "a2" }) {
-		t.Fatal("mismatched length should fail")
-	}
-	if MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, p1Row, 2, func(int) string { return "" }) {
-		t.Fatal("empty target ID should fail")
-	}
-	if MatchesArchivedRowOrder(proj.Rows, map[string]int{"a2": 3}, p1Row, 2, func(i int) string { return []string{"a2", "a3"}[i] }) {
-		t.Fatal("missing live ID should fail")
-	}
-	if !MatchesArchivedRowOrder(proj.Rows, proj.LiveIndices, p1Row, 2, func(i int) string { return []string{"a2", "a3"}[i] }) {
-		t.Fatal("exact MatchesArchivedRowOrder should succeed")
-	}
 }
 
 func TestNavigationRevealAndFocusFallbackEdges(t *testing.T) {

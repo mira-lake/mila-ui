@@ -2,6 +2,7 @@ package sidebar_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -153,6 +154,9 @@ func TestArchivePendingRestoreDoesNotFollowReusedIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(60 * time.Millisecond)
+	// Retiring source "one" via DismissTransient cancels its pending countdown
+	// before switching to source "two" with the same row ID.
+	states["one"].DismissTransient()
 	owner = "two"
 	data.publish()
 	tt.Frame()
@@ -167,4 +171,19 @@ func TestArchivePendingRestoreDoesNotFollowReusedIDs(t *testing.T) {
 	if len(callbacks) != 1 || callbacks[0] != "two" {
 		t.Fatalf("new source restore = %v", callbacks)
 	}
+	// Switching views without dismissing source "two" keeps "two" isolated from "one":
+	// "one" starts Idle and never receives "two"'s pending commit.
+	tt.Advance(700 * time.Millisecond)
+	if err := tt.Click("恢复"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(60 * time.Millisecond)
+	owner = "one"
+	data.publish()
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	if !slices.Equal(callbacks, []string{"two", "two"}) {
+		t.Fatalf("unmounted source two bled into source one: %v", callbacks)
+	}
+	tt.Advance(700 * time.Millisecond)
 }

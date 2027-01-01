@@ -792,6 +792,7 @@ func TestProjectNavigationWorkbenchArchiveSurvivesCollapseScrollFilterAndPageSwi
 			t.Cleanup(d.close)
 			shown := ui.NewSignal(true)
 			tt := newGalleryTester(t, func() {
+				d.watchArchives()
 				ui.Show(shown, func() { renderNavWorkbenchPane(&d, nil, false) })
 			}, 960, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			// Make the list taller for scroll-away so scrolling actually moves target out of view.
@@ -848,11 +849,9 @@ func TestProjectNavigationWorkbenchArchiveSurvivesCollapseScrollFilterAndPageSwi
 			}
 			tt.Advance(700 * time.Millisecond)
 
-			if tc.name != "unmount-pane" {
-				// Row must already be pruned from Projects BEFORE re-expanding/scrolling/clearing filter.
-				if d.findSessionByID(tc.targetID) != nil {
-					t.Fatalf("%s did not remove archived session before revealing list", tc.name)
-				}
+			// Row must already be pruned from Projects BEFORE re-expanding/scrolling/clearing filter/remounting.
+			if d.findSessionByID(tc.targetID) != nil {
+				t.Fatalf("%s did not remove archived session before revealing list", tc.name)
 			}
 
 			// Reveal list again and confirm row is absent.
@@ -917,4 +916,64 @@ func TestProjectNavigationWorkbenchScrollBackResumesProgressAndUndoes(t *testing
 	if d.Archived[targetID] || d.findSessionByID(targetID) == nil {
 		t.Fatal("undone session was archived after scroll roundtrip")
 	}
+}
+
+func TestGalleryPageSwitchSettlesArchivesBeforeReturn(t *testing.T) {
+	t.Run("Sidebar-10", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Sidebar-10")
+		tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		d := projectNavigationExample(&s.projectNavigation.detail)
+		r, ok := tt.Find("侧栏留白与层级")
+		if !ok {
+			t.Fatal("missing conversation-spacing")
+		}
+		tt.MoveTo(r.Center())
+		if err := tt.Click("归档 · 侧栏留白与层级"); err != nil {
+			t.Fatal(err)
+		}
+		// Switch away to another gallery page while countdown is active.
+		s.RestoreBrowserLocation("#components/Button-01")
+		tt.Frame()
+		tt.Advance(3200 * time.Millisecond)
+		if len(d.Nodes[0].Children) != 6 {
+			t.Fatalf("Sidebar-10 did not prune archived session while on another gallery page: children=%d, want 6", len(d.Nodes[0].Children))
+		}
+		s.RestoreBrowserLocation("#components/Sidebar-10")
+		tt.Frame()
+		if _, ok := tt.Find("侧栏留白与层级"); ok {
+			t.Fatal("archived session still shown after returning to Sidebar-10")
+		}
+	})
+
+	t.Run("WorkspaceTree-01", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/WorkspaceTree-01")
+		tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		d := &s.NavWorkbench.Form
+		title := navWorkbenchCopy("zh-Hans", "SessRouting")
+		r, ok := tt.Find(title)
+		if !ok {
+			t.Fatalf("missing %q", title)
+		}
+		tt.MoveTo(r.Center())
+		if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + title); err != nil {
+			t.Fatal(err)
+		}
+		s.RestoreBrowserLocation("#components/Button-01")
+		tt.Frame()
+		tt.Advance(3200 * time.Millisecond)
+		if d.findSessionByID("wb-sess-routing") != nil {
+			t.Fatal("WorkspaceTree-01 did not prune archived session while on another gallery page")
+		}
+		s.RestoreBrowserLocation("#components/WorkspaceTree-01")
+		tt.Frame()
+		if _, ok := tt.Find(title); ok {
+			t.Fatal("archived session still shown after returning to WorkspaceTree-01")
+		}
+	})
 }

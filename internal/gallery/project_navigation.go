@@ -38,6 +38,8 @@ var projectNavigationArchiveTransition = ui.Transition{
 
 type projectNavigationExamples struct {
 	detail, module, preview *projectNavigationForm
+	rev                     *ui.Signal[uint64]
+	windowWatched           bool
 }
 
 type projectNavObservation struct {
@@ -57,6 +59,7 @@ type projectNavigationForm struct {
 	RowMenus           map[string]*menu.ActionMenuState
 	ItemLabels         map[string]string
 	ArchiveReflowUntil time.Time
+	archiveWatchers    int
 }
 
 func newProjectNavigationSidebar() sidebarForm {
@@ -80,6 +83,103 @@ func projectNavigationExample(slot **projectNavigationForm) *projectNavigationFo
 		*slot = &form
 	}
 	return *slot
+}
+
+func (e *projectNavigationExamples) form(slot **projectNavigationForm) *projectNavigationForm {
+	created := *slot == nil
+	d := projectNavigationExample(slot)
+	if created {
+		if e.windowWatched {
+			d.archiveWatchers++
+		}
+		if e.rev != nil {
+			e.rev.Set(e.rev.Peek() + 1)
+		}
+	}
+	return d
+}
+
+func (e *projectNavigationExamples) watchArchives() {
+	if e.rev == nil {
+		e.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	e.windowWatched = true
+	ui.OnCleanup(func() { e.windowWatched = false })
+	c := ui.Current()
+	reduced := motion.Reduced()
+	forms := func() [3]*projectNavigationForm { return [3]*projectNavigationForm{e.detail, e.module, e.preview} }
+	ui.Watch(func() bool {
+		e.rev.Get()
+		ready := false
+		for _, d := range forms() {
+			ready = d != nil && d.hasSettledArchive() || ready
+		}
+		return ready
+	}, func(ready, _ bool) {
+		if !ready {
+			return
+		}
+		for _, d := range forms() {
+			if d != nil && d.hasSettledArchive() {
+				d.pruneSettledArchives(c.Now(), reduced.Peek())
+			}
+		}
+	})
+}
+
+func (d *projectNavigationForm) hasSettledArchive() bool {
+	d.changed.Get()
+	for _, project := range d.Nodes {
+		for _, n := range project.Children {
+			if !d.Archived[n.ID] {
+				continue
+			}
+			if st := d.Archives[n.ID]; st.Phase() != undobutton.Succeeded || st.Settled() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (d *projectNavigationForm) pruneSettledArchives(now time.Time, reduced bool) {
+	removed := false
+	for i := range d.Nodes {
+		children := d.Nodes[i].Children
+		kept := children[:0]
+		for _, n := range children {
+			st := d.Archives[n.ID]
+			if d.Archived[n.ID] && (st.Phase() != undobutton.Succeeded || st.Settled()) {
+				removed = true
+				continue
+			}
+			kept = append(kept, n)
+		}
+		clear(children[len(kept):])
+		d.Nodes[i].Children = kept
+	}
+	if !removed {
+		return
+	}
+	if !reduced {
+		d.ArchiveReflowUntil = now.Add(projectNavigationArchiveTransition.Animation.Duration)
+	}
+	d.changed.Notify()
+}
+
+func (d *projectNavigationForm) watchArchives() {
+	if d.archiveWatchers > 0 {
+		return
+	}
+	d.archiveWatchers++
+	ui.OnCleanup(func() { d.archiveWatchers-- })
+	c := ui.Current()
+	reduced := motion.Reduced()
+	ui.Watch(d.hasSettledArchive, func(ready, _ bool) {
+		if ready {
+			d.pruneSettledArchives(c.Now(), reduced.Peek())
+		}
+	})
 }
 
 func localizeProjectNavigation(nodes []sidebar.SidebarNode, language string) map[string]string {
@@ -113,8 +213,10 @@ func (d *projectNavigationForm) reset(locale string) {
 		state.Dismiss()
 	}
 	changed := d.changed
+	archiveWatchers := d.archiveWatchers
 	*d = newProjectNavigationForm()
 	d.changed = changed
+	d.archiveWatchers = archiveWatchers
 	d.localize(locale)
 	changed.Notify()
 }
@@ -124,41 +226,7 @@ func (d *projectNavigationForm) render(compact bool) {
 	reduced := motion.Reduced()
 	// Keep accepted receipts independent of the row. A folded or retired row
 	// loses its success face, but it must never restore an archived object.
-	ui.Watch(func() bool {
-		d.changed.Get()
-		for _, project := range d.Nodes {
-			for _, n := range project.Children {
-				if !d.Archived[n.ID] {
-					continue
-				}
-				if st := d.Archives[n.ID]; st.Phase() != undobutton.Succeeded || st.Settled() {
-					return true
-				}
-			}
-		}
-		return false
-	}, func(ready, _ bool) {
-		if !ready {
-			return
-		}
-		for i := range d.Nodes {
-			children := d.Nodes[i].Children
-			kept := children[:0]
-			for _, n := range children {
-				st := d.Archives[n.ID]
-				if d.Archived[n.ID] && (st.Phase() != undobutton.Succeeded || st.Settled()) {
-					continue
-				}
-				kept = append(kept, n)
-			}
-			clear(children[len(kept):])
-			d.Nodes[i].Children = kept
-		}
-		if !reduced.Peek() {
-			d.ArchiveReflowUntil = c.Now().Add(projectNavigationArchiveTransition.Animation.Duration)
-		}
-		d.changed.Notify()
-	})
+	d.watchArchives()
 	type projection struct {
 		nodes    []sidebar.SidebarNode
 		badges   map[string]projectMoreBadge
@@ -262,7 +330,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		slot = &s.projectNavigation.module
 	}
-	d := projectNavigationExample(slot)
+	d := s.projectNavigation.form(slot)
 	var code string
 	if !s.Browser.ModuleStageOnly {
 		code = compiledExample("Sidebar-10")

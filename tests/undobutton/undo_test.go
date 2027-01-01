@@ -188,7 +188,7 @@ func TestUndoButtonPressCannotCrossStateChange(t *testing.T) {
 	}
 }
 
-func TestUndoButtonEscapeOnlyCancelsPending(t *testing.T) {
+func TestUndoButtonEscapePropagatesWithoutCanceling(t *testing.T) {
 	var state undobutton.State
 	var escapes, modified, commits int
 	tt := testkit.New(t, func() {

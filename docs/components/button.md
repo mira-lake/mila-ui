@@ -563,11 +563,16 @@ announced once, not on every fill frame.
   unmounting a row, virtual recycling, switching pages, hiding or deactivating
   the window, modal covers, losing focus, disabling the button or an ancestor,
   changing `Busy` or `Duration` (an active countdown keeps its original
-  duration), or switching theme or locale do not cancel waiting. Remounting
+  duration), or switching theme or locale do not cancel waiting. While disabled
+  or `Busy`, user activation cannot cancel the countdown and the undo hint is
+  hidden until the button is enabled again before the deadline; host `Reset()`
+  still cancels immediately. Remounting
   the same `State` resumes displaying the remaining progress (where another
   activation still cancels) or the current post-commit phase. Call `Reset()`
   to stop timers and return the state to `Idle` explicitly while keeping it
-  reusable; closing the window drops pending timers without committing.
+  reusable; closing the window drops pending timers without committing and lets
+  the window context be reclaimed (hosts should `Reset()` or discard `State`
+  when retiring a window rather than reusing an active state across windows).
 - At the deadline, `OnCommit(ticket)` runs once using the callback captured at
   activation and the button becomes busy. Its full reservoir now means the
   window has closed. Only a matching `Complete(ticket, nil)` produces success;
@@ -588,7 +593,8 @@ and ticket for that attempt. Apply the authoritative application result
 separately. `Complete` governs button feedback only.
 
 This complete consumer simulates a successful receipt 400 ms after commit.
-The view cancels the timer on reset or unmount.
+The example owns the simulated receipt timer so unmounting the view does not
+strand the button in `Committing`; call `Reset()` to cancel it or on retirement.
 Replace the simulation with the application's actual result path.
 
 ```go
@@ -605,33 +611,33 @@ import (
 
 // ArchiveExample owns one original item's demonstration state.
 type ArchiveExample struct {
-	Undo undobutton.State
+	Undo          undobutton.State
+	cancelReceipt func()
+}
+
+// Reset stops any active countdown or simulated receipt and returns to Idle.
+func (a *ArchiveExample) Reset() {
+	if a.cancelReceipt != nil {
+		a.cancelReceipt()
+		a.cancelReceipt = nil
+	}
+	a.Undo.Reset()
 }
 
 // View renders a labelled action with a simulated successful receipt.
 func (a *ArchiveExample) View() {
 	c := ui.Current()
-	var cancelReceipt func()
-	stopReceipt := func() {
-		if cancelReceipt != nil {
-			cancelReceipt()
-			cancelReceipt = nil
-		}
-	}
-	ui.OnCleanup(stopReceipt)
-	ui.Watch(a.Undo.Phase, func(phase, _ undobutton.Phase) {
-		if phase != undobutton.Committing {
-			stopReceipt()
-		}
-	})
 	undobutton.Button(&a.Undo, "Archive", undobutton.Options{
 		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,
 		UndoLabel:    prop.Str("Undo archive"),
 		SuccessLabel: prop.Str("Archived"),
 		OnCommit: func(ticket uint64) {
-			cancelReceipt = c.After(400*time.Millisecond, func() {
-				cancelReceipt = nil
+			if a.cancelReceipt != nil {
+				a.cancelReceipt()
+			}
+			a.cancelReceipt = c.After(400*time.Millisecond, func() {
+				a.cancelReceipt = nil
 				a.Undo.Complete(ticket, nil)
 			})
 		},

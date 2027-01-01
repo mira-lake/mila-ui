@@ -23,7 +23,7 @@ func observePaints(count *int) {
 	})
 }
 
-func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
+func TestUndoButtonLateDisableStillCommits(t *testing.T) {
 	const duration = 200 * time.Millisecond
 	for _, target := range []string{"button", "parent"} {
 		for _, when := range []string{"pending", "deadline"} {
@@ -86,7 +86,7 @@ func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
 	}
 }
 
-func TestUndoButtonSuppressedDeadlineCannotReplay(t *testing.T) {
+func TestUndoButtonDisabledDeadlineCommitsOnce(t *testing.T) {
 	const duration = 200 * time.Millisecond
 	var state undobutton.State
 	t.Cleanup(state.Reset)

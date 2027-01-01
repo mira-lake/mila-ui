@@ -182,7 +182,7 @@ func previewTreeTable(s *State, index int) {
 }
 func previewSidebar(s *State, index int) {
 	if index == projectNavigationFormIndex {
-		projectNavigationExample(&s.projectNavigation.preview).render(true)
+		s.projectNavigation.form(&s.projectNavigation.preview).render(true)
 		return
 	}
 	renderSidebarForm(index, &s.sidebarExamples().Previews[index], true)

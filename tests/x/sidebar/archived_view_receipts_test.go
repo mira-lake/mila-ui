@@ -2,6 +2,8 @@ package sidebar_test
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -308,6 +310,10 @@ func TestArchivedSessionsViewRestoreReceipts(t *testing.T) {
 	h.AssertCleanUnmount(mounted)
 	mounted.Set(true)
 	h.Frame()
+	// Same-source unmount preserves the in-flight restore until explicit dismissal.
+	h.MustFind("Restoring · Plan")
+	state.DismissTransient()
+	h.Frame()
 	current := start("Restore")
 	unmounted(nil)
 	h.Frame()
@@ -316,7 +322,7 @@ func TestArchivedSessionsViewRestoreReceipts(t *testing.T) {
 	current(nil)
 	h.Frame()
 	if slices.Contains(h.Announcements(), "Restored · Plan") {
-		t.Fatal("stale success announced after dismissal or unmount")
+		t.Fatal("stale success announced after dismissal or close")
 	}
 	h.AssertCleanUnmount(mounted)
 }
@@ -363,10 +369,13 @@ func TestArchivedSessionsViewAsyncGroupAndBatchRestore(t *testing.T) {
 	h.Frame()
 	filtered(nil)
 	h.Frame()
+	h.MustFind("已恢复 · Notes")
+	h.Advance(700 * time.Millisecond)
 	h.MustFind("恢复该组全部")
 	state.Query = ""
 	state.Invalidate()
 	h.Frame()
+	_ = h.Announcements()
 	changed := group("恢复该组全部")
 	all := entries.Peek()
 	entries.Set(all[1:])
@@ -468,16 +477,22 @@ func TestArchivedGroupIdentityRestore(t *testing.T) {
 				return receipts[before]
 			}
 			old := start()
+			// Filtering does not cancel or reset an active group restore.
 			state.Query = "Log"
 			state.Invalidate()
 			h.Frame()
 			state.Query = ""
 			state.Invalidate()
 			h.Frame()
+			h.MustFind("正在恢复 · " + tc.group)
+			// DismissTransient invalidates the in-flight attempt so a fresh attempt isolates stale receipts.
+			state.DismissTransient()
+			h.Frame()
 			replaced := start()
 			old(nil)
 			h.Frame()
 			h.MustFind("正在恢复 · " + tc.group)
+			// Removing the captured member invalidates the active group restore.
 			entries.Set(tc.entries[1:])
 			h.Frame()
 			entries.Set(tc.entries)
@@ -579,4 +594,249 @@ func TestArchivedRowRestoreSurvivesCollapseFilterAndRemountUndo(t *testing.T) {
 		h.AssertClean()
 		h.AssertIdle()
 	})
+}
+
+func TestArchivedViewWholeUnmountAndRemountCommit(t *testing.T) {
+	for _, kind := range []string{"single", "group"} {
+		t.Run(kind+"/unmount-commits", func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			mounted := ui.NewSignal(true)
+			entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+				{ID: "a", Title: "Plan", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+				{ID: "b", Title: "Log", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 1},
+			}, slices.Equal[[]sidebar.ArchivedSession])
+			var restored [][]string
+			h := testkit.New(t, func() {
+				ui.Show(mounted, func() {
+					sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+						RestoreUndo: 300 * time.Millisecond,
+						OnRestore: func(ids []string, complete func(error)) {
+							restored = append(restored, slices.Clone(ids))
+							entries.Set(slices.DeleteFunc(slices.Clone(entries.Peek()), func(e sidebar.ArchivedSession) bool {
+								return slices.Contains(ids, e.ID)
+							}))
+							complete(nil)
+						},
+					})
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			if kind == "single" {
+				h.MustClick("Restore")
+			} else {
+				h.MustClick("Restore all in group")
+			}
+			h.MoveTo(ui.Point{X: 10, Y: 10})
+			mounted.Set(false)
+			h.Frame()
+			h.Advance(350 * time.Millisecond)
+			want := []string{"a"}
+			if kind == "group" {
+				want = []string{"a", "b"}
+			}
+			if len(restored) != 1 || !slices.Equal(restored[0], want) {
+				t.Fatalf("%s whole-view unmount canceled restore: restored=%v want [%v]", kind, restored, want)
+			}
+			h.Advance(700 * time.Millisecond)
+			mounted.Set(true)
+			h.SettleFrames(4)
+			if h.HasText("Plan") {
+				t.Fatalf("%s remounted view still showed restored session", kind)
+			}
+			h.AssertClean()
+			h.AssertIdle()
+		})
+
+		t.Run(kind+"/unmount-remount-same-source-resumes", func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			mounted := ui.NewSignal(true)
+			entries := []sidebar.ArchivedSession{
+				{ID: "a", Title: "Plan", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+			}
+			var restored []string
+			h := testkit.New(t, func() {
+				ui.Show(mounted, func() {
+					sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+						RestoreUndo: 400 * time.Millisecond,
+						OnRestore:   func(ids []string, complete func(error)) { restored = append(restored, ids...); complete(nil) },
+					})
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			if kind == "single" {
+				h.MustClick("Restore")
+			} else {
+				h.MustClick("Restore all in group")
+			}
+			h.Advance(100 * time.Millisecond)
+			mounted.Set(false)
+			h.Frame()
+			h.Advance(100 * time.Millisecond)
+			mounted.Set(true)
+			h.Frame()
+			h.Advance(250 * time.Millisecond)
+			if !slices.Equal(restored, []string{"a"}) {
+				t.Fatalf("%s same-source remount canceled restore: restored=%v", kind, restored)
+			}
+			h.Advance(700 * time.Millisecond)
+			h.AssertClean()
+			h.AssertIdle()
+		})
+	}
+
+	t.Run("unmount-explicit-source-switch-cancels", func(t *testing.T) {
+		var state sidebar.ArchivedSessionsState
+		t.Cleanup(state.Close)
+		mounted := ui.NewSignal(true)
+		entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan A", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+		}, slices.Equal[[]sidebar.ArchivedSession])
+		var restored []string
+		h := testkit.New(t, func() {
+			ui.Show(mounted, func() {
+				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+					RestoreUndo: 300 * time.Millisecond,
+					OnRestore:   func(ids []string, complete func(error)) { restored = append(restored, ids...); complete(nil) },
+				})
+			})
+		}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		h.MustClick("Restore")
+		h.MoveTo(ui.Point{X: 10, Y: 10})
+		mounted.Set(false)
+		h.Frame()
+		state.DismissTransient()
+		entries.Set([]sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan A", ProjectID: "p1", ProjectLabel: "Notes", ArchivedAtOrder: 2},
+		})
+		mounted.Set(true)
+		h.Frame()
+		h.Advance(400 * time.Millisecond)
+		if len(restored) != 0 {
+			t.Fatalf("explicit source switch during unmount still restored: %v", restored)
+		}
+		h.AssertClean()
+		h.AssertIdle()
+	})
+}
+
+func TestArchivedGroupRestoreSurvivesSearchAndReorder(t *testing.T) {
+	for _, mode := range []string{"narrow", "empty", "reorder", "add-member", "delete-member", "edit-member"} {
+		t.Run(mode, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+				{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtOrder: 20},
+				{ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtOrder: 10},
+			}, slices.Equal[[]sidebar.ArchivedSession])
+			var restored [][]string
+			h := testkit.New(t, func() {
+				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+					RestoreUndo: 300 * time.Millisecond,
+					OnRestore: func(ids []string, complete func(error)) {
+						restored = append(restored, slices.Clone(ids))
+						complete(nil)
+					},
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			h.MustClick("Restore all in group")
+			h.Advance(100 * time.Millisecond)
+			switch mode {
+			case "narrow":
+				state.Query = "Alpha"
+				state.Invalidate()
+			case "empty":
+				state.Query = "zzz-nomatch"
+				state.Invalidate()
+			case "reorder":
+				entries.Set([]sidebar.ArchivedSession{
+					{ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtOrder: 10},
+					{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtOrder: 20},
+				})
+			case "add-member":
+				entries.Set(append(slices.Clone(entries.Peek()), sidebar.ArchivedSession{
+					ID: "s3", Title: "Gamma task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtOrder: 30,
+				}))
+			case "delete-member":
+				entries.Set(entries.Peek()[:1])
+			case "edit-member":
+				next := slices.Clone(entries.Peek())
+				next[0].Title = "Alpha edited"
+				entries.Set(next)
+			}
+			h.Frame()
+			h.Advance(300 * time.Millisecond)
+
+			switch mode {
+			case "delete-member", "edit-member":
+				if len(restored) != 0 {
+					t.Fatalf("%s must cancel group restore, got %v", mode, restored)
+				}
+			default:
+				if len(restored) != 1 || !slices.Equal(restored[0], []string{"s1", "s2"}) {
+					t.Fatalf("%s group restore submitted %v, want [[s1 s2]]", mode, restored)
+				}
+			}
+			h.Advance(700 * time.Millisecond)
+			h.AssertClean()
+			h.AssertIdle()
+		})
+	}
+}
+
+func TestArchivedScrollDoesNotLeakIdleRestoreStates(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	mounted := ui.NewSignal(true)
+	entries := make([]sidebar.ArchivedSession, 500)
+	for i := range entries {
+		entries[i] = sidebar.ArchivedSession{
+			ID:              fmt.Sprintf("s%03d", i),
+			Title:           fmt.Sprintf("Session %03d", i),
+			ProjectID:       "p1",
+			ProjectLabel:    "core",
+			ArchivedAtLabel: "1h ago",
+			ArchivedAtOrder: int64(500 - i),
+		}
+	}
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+				RestoreUndo: 200 * time.Millisecond,
+				OnRestore:   func(_ []string, complete func(error)) { complete(nil) },
+			})
+		})
+	}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	restoresLen := func() int {
+		return reflect.ValueOf(&state).Elem().FieldByName("restores").Len()
+	}
+	initial := restoresLen()
+	for range 50 {
+		h.Scroll(ui.Point{X: 512, Y: 320}, 0, 200)
+		h.Frame()
+	}
+	afterScroll := restoresLen()
+	if afterScroll > initial*3 {
+		t.Fatalf("idle restore states grew unboundedly while scrolling: initial=%d afterScroll=%d", initial, afterScroll)
+	}
+	mounted.Set(false)
+	h.Frame()
+	if afterUnmount := restoresLen(); afterUnmount != 0 {
+		t.Fatalf("unmounting with no active restores left %d idle restore states", afterUnmount)
+	}
+	h.AssertClean()
+	h.AssertIdle()
 }

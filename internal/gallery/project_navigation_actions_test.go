@@ -170,6 +170,22 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 						d.Archived["conversation-docs"], len(d.Nodes[0].Children))
 				}
 				moreOne := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 1})
+				// Measure the settled six-row open bounds as the reduced-motion baseline.
+				if err := tt.Click(moreOne); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(300 * time.Millisecond)
+				openBounds, ok = tt.Find(less)
+				if !ok || tt.FrameRequested() {
+					t.Fatal("missing settled collapse control on six-row expanded list")
+				}
+				if err := tt.Click(less); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(300 * time.Millisecond)
+				if tt.FrameRequested() {
+					t.Fatal("six-row collapse did not settle")
+				}
 				for range 6 {
 					label := moreOne
 					if d.ShowAll["project-studio"] {
@@ -181,20 +197,21 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 					tt.Advance(25 * time.Millisecond)
 				}
 				tt.Advance(300 * time.Millisecond)
-				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || tt.FrameRequested() {
+				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || !d.Observations["conversation-notes"].Unread || !d.Observations["conversation-docs"].Unread || tt.FrameRequested() {
 					t.Fatal("reversing more/less lost state or leaked animation")
 				}
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				if err := tt.Click(moreOne); err != nil {
 					t.Fatal(err)
 				}
-				// Wait one frame for any posted hover update and verify reduced motion settled immediately.
-				if _, ok := tt.Find(less); !ok {
-					t.Fatal("reduced motion did not open Show less")
+				// The control must be in its final six-row position on the click frame.
+				// A posted hover update can follow as a new row enters under the pointer.
+				if r, ok := tt.Find(less); !ok || r != openBounds {
+					t.Fatalf("reduced motion left an intermediate position: got %v, want %v", r, openBounds)
 				}
 				tt.Frame()
-				if _, ok := tt.Find(less); !ok || tt.FrameRequested() || openBounds.W <= 0 {
-					t.Fatal("reduced motion left list transitions running")
+				if r, ok := tt.Find(less); !ok || r != openBounds || tt.FrameRequested() {
+					t.Fatalf("reduced motion left list transitions running: got %v, want %v, frameRequested=%v", r, openBounds, tt.FrameRequested())
 				}
 			})
 		}
@@ -481,6 +498,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	sidebarexamples "github.com/mira-lake/mila-ui/examples/sidebar"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 )
 
@@ -494,18 +512,7 @@ func TestCopiedProjectActions(t *testing.T) {
 	}
 	for _, scenario := range []string{"cancel", "hijack", "folded", "replacement", "visible replacement", "retry", "duplicate", "new trigger", "siblings"} {
 		t.Run(scenario, func(t *testing.T) {
-			var model struct {
-				Nodes []sidebar.SidebarNode
-				Observations map[string]sidebar.SessionStatus
-				RowMenus map[string]*menu.ActionMenuState
-				Archives map[string]*undobutton.State
-				Archived map[string]bool
-				ShowAll map[string]bool
-				Labels map[string]string
-				Scroll *ui.ScrollState
-				Pending map[string]uint64
-				Changed *ui.Signal[bool]
-			}
+			var model sidebarexamples.ProjectNavModel
 			const id = "conversation-review"
 			selectedID := ui.NewSignal(id)
 			home, reads := 0, 0
@@ -514,7 +521,6 @@ func TestCopiedProjectActions(t *testing.T) {
 			navigateOriginalDestination := func(key string) { selectedID.Set(key) }
 			requestOriginalObject := func(key, action string) { t.Fatalf("unexpected %s on %s", action, key) }
 			target := id
-			var edited func()
 			var receipts []func(error)
 			var tickets []uint64
 			requestArchive := func(key string, ticket uint64, complete func(error)) {
@@ -524,7 +530,6 @@ func TestCopiedProjectActions(t *testing.T) {
 			}
 			tt := ui.NewTesterWith(func() {
 ` + compiledExample("Sidebar-10") + `
-				edited = changed.Notify
 			}, 390, 720, ui.TesterOptions{ReduceMotion: true})
 			defer check(t, tt)
 			click := func(label string) {
@@ -582,8 +587,9 @@ func TestCopiedProjectActions(t *testing.T) {
 			}
 			send(1)
 			if scenario == "visible replacement" {
-				model.Nodes[0].Children = slices.Clone(model.Nodes[0].Children)
-				edited()
+				nextNodes := slices.Clone(model.Nodes)
+				nextNodes[0].Children = slices.Clone(model.Nodes[0].Children)
+				model.ReplaceSource(nextNodes)
 				tt.Frame()
 				receipts[0](nil)
 				if model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Archives[id].Phase() != undobutton.Idle {
@@ -592,8 +598,8 @@ func TestCopiedProjectActions(t *testing.T) {
 				send(2)
 				receipts[1](nil)
 				tt.Advance(600 * time.Millisecond)
-				if !model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
-					t.Fatal("fresh request did not archive the replacement")
+				if model.ContainsSession(id) || model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
+					t.Fatal("fresh request did not archive and clean up the replacement")
 				}
 				return
 			}
@@ -607,16 +613,16 @@ func TestCopiedProjectActions(t *testing.T) {
 			case "siblings":
 				receipts[1](nil)
 				tt.Advance(650 * time.Millisecond)
-				if !model.Archived[target] || model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Nodes[0].Children[0].ID != id {
+				if model.ContainsSession(target) || model.Archived[target] || model.Archived[id] || selectedID.Peek() != id || home != 0 || model.Nodes[0].Children[0].ID != id {
 					t.Fatal("first receipt did not compact the original list independently")
 				}
 				receipts[0](nil)
 				tt.Advance(650 * time.Millisecond)
 				click("studio-app")
 			case "replacement":
-				model.Nodes = slices.Clone(model.Nodes)
-				model.Nodes[0].Children = slices.Clone(model.Nodes[0].Children)
-				edited()
+				nextNodes := slices.Clone(model.Nodes)
+				nextNodes[0].Children = slices.Clone(model.Nodes[0].Children)
+				model.ReplaceSource(nextNodes)
 				tt.Frame()
 				receipts[0](nil)
 				click("studio-app")
@@ -652,8 +658,8 @@ func TestCopiedProjectActions(t *testing.T) {
 				tt.Advance(650 * time.Millisecond)
 				click("studio-app")
 			}
-			if !model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
-				t.Fatalf("archive not applied exactly once: archived=%v selection=%q home=%d", model.Archived[id], selectedID.Peek(), home)
+			if model.ContainsSession(id) || model.Archived[id] || selectedID.Peek() != "" || home != 1 || tt.HasText(title) {
+				t.Fatalf("archive not applied and cleaned up exactly once: contains=%v archived=%v selection=%q home=%d", model.ContainsSession(id), model.Archived[id], selectedID.Peek(), home)
 			}
 		})
 	}
