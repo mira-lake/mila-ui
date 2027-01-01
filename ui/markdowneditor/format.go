@@ -6,7 +6,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -17,7 +16,7 @@ import (
 )
 
 func (v *view) collapse() {
-	restore := v.pill.Valid() && (v.pillFocus || ui.Untrack(v.pill.FocusWithin))
+	restore := v.formatRow.Valid() && (v.formatRowFocus || ui.Untrack(v.formatRow.FocusWithin))
 	v.tools.Dismiss()
 	if restore && v.available() {
 		if v.toggle.Valid() {
@@ -28,46 +27,36 @@ func (v *view) collapse() {
 	}
 }
 
-func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
-	width := ui.NewMemo(func() float32 {
-		w := size.Get().Width
-		if w == 0 {
-			if ctx := v.ctx(); ctx != nil {
-				w = ctx.Size().Get().Width
-			}
-		}
-		return min(floatingFormatMaxW, max(floatingFormatMinW, w-2*theme.SpaceControl-floatingFormatChromeW))
-	})
-	align := s.InsetStart(theme.SpaceControl)
-	if v.o.Leading != nil {
-		align = s.InsetEnd(theme.SpaceControl)
-	}
-	pill := ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), align, s.ZIndex(2),
-		s.Padding(theme.SpaceHairline, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center)).
-		KeepFocus().Role(ui.RoleToolbar)
-	paintutil.FloatingSurface(pill, v.tokens)
-	v.pill = pill
+func (v *view) formatBar(doc *richtext.Document) {
+	bar := ui.Row().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Height(toolbarHeight), s.NoShrink(true),
+		s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Align(s.Center),
+		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+		barBackgroundStyle(v.o.Frameless, v.tokens),
+		s.BorderColor(func() s.Color { return v.tokens.Get().Border.Hairline }),
+	).KeepFocus().Role(ui.RoleToolbar)
+	v.formatRow = bar
 	// FocusWithin excludes menus. OnFocusLeave also follows their
 	// anchors, so a keyboard-opened menu still belongs to this toolbar.
-	v.pillFocus = false
-	ui.Watch(pill.FocusWithin, func(in, _ bool) {
-		if in && pill == v.pill {
-			v.pillFocus = true
+	v.formatRowFocus = false
+	ui.Watch(bar.FocusWithin, func(in, _ bool) {
+		if in && bar == v.formatRow {
+			v.formatRowFocus = true
 		}
 	})
-	pill.OnFocusLeave(func() {
-		if pill == v.pill {
-			v.pillFocus = false
+	bar.OnFocusLeave(func() {
+		if bar == v.formatRow {
+			v.formatRowFocus = false
 		}
 	})
 	ui.OnCleanup(func() {
-		if v.pill == pill {
-			v.pill = ui.Element{}
+		if v.formatRow == bar {
+			v.formatRow = ui.Element{}
 		}
-		pill = ui.Element{}
+		bar = ui.Element{}
 	})
-	pill.Children(func() {
-		ui.Box().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.NoShrink(true), s.MinWidth(0)).Children(func() {
+	bar.Children(func() {
+		ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			v.formatTools(doc)
 		})
 		divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
@@ -226,7 +215,7 @@ func (v *view) formatTools(doc *richtext.Document) {
 			}},
 		}
 	}
-	blocked := v.guardPress(v.pill)
+	blocked := v.guardPress(v.formatRow)
 	toolbar.Toolbar(&v.tools, groups, toolbar.Options{
 		Label: v.label("ToolbarLabel"), Size: button.Compact,
 		OnAction: func(id string) {

@@ -17,6 +17,12 @@ import (
 )
 
 func (v *view) richBody() {
+	ui.Show(func() bool { return v.FormattingOpen() }, func() {
+		mount.KeyedAny(func() any { v.revisionSignal().Get(); return v.doc }, func(raw any) {
+			doc, _ := raw.(*richtext.Document)
+			v.formatBar(doc)
+		})
+	})
 	ui.Show(func() bool {
 		v.metrics.Get()
 		return !v.lossyNoticeDismissed && ui.Untrack(func() bool { return v.Info().HasLossyBlocks() })
@@ -41,17 +47,24 @@ func (v *view) richBody() {
 			return v.tokens.Get().Surface.Card
 		}))
 	}
-	pad := s.Padding(theme.SpacePanel, theme.SpaceSection)
+	padY, padX := theme.SpacePanel, theme.SpaceSection
 	if v.o.Frameless {
-		pad = s.Padding(theme.SpaceControl, theme.SpaceGroup)
+		padY, padX = theme.SpaceControl, theme.SpaceGroup
 	}
-	colStyle := pad
+	// Leave at least half the remaining height for text in short editors.
+	size := host.Size()
+	colStyle := s.Of(s.PaddingX(padX), s.PaddingY(func() float32 {
+		if h := size.Get().Height; h > 0 {
+			return min(padY, h/4)
+		}
+		return padY
+	}))
 	maxW := v.o.MaxWidth
 	if maxW == 0 {
 		maxW = defaultReadingWidth
 	}
 	if maxW > 0 && maxW <= math.MaxFloat32 {
-		colStyle = s.Of(pad, s.MaxWidth(maxW))
+		colStyle = s.Of(colStyle, s.MaxWidth(maxW))
 	}
 	host.Children(func() {
 		col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), colStyle)
@@ -60,12 +73,6 @@ func (v *view) richBody() {
 			canvas.Children(func() {
 				theme.WithTokens(v.canvasTokens(), func() { v.richCanvas() }).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
-			})
-		})
-		ui.Show(func() bool { return v.FormattingOpen() }, func() {
-			mount.KeyedAny(func() any { v.revisionSignal().Get(); return v.doc }, func(raw any) {
-				doc, _ := raw.(*richtext.Document)
-				v.formatBar(host.Size(), doc)
 			})
 		})
 	})

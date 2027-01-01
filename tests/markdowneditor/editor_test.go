@@ -1105,26 +1105,12 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 		OnSave: func(string) {},
 	}, 1100, 480)
 
-	// Record rich-editor Y before opening floating format pill so we verify zero downward text shift.
-	edBefore, ok := tt.AccessNamed("Markdown editor")
-	if !ok {
-		t.Fatal("missing Markdown editor before expanding formatting pill")
-	}
-
-	// Clicking Format expands the top-right floating formatting pill without shifting body text.
 	if err := tt.Click("Format"); err != nil {
 		t.Fatalf("failed to click Format toggle: %v", err)
 	}
 	settleFrames(tt, 4)
 	if !state.FormattingOpen() {
 		t.Fatal("expected FormattingOpen() == true after clicking Format")
-	}
-	edExpanded, ok := tt.AccessNamed("Markdown editor")
-	if !ok {
-		t.Fatal("missing Markdown editor after expanding formatting pill")
-	}
-	if math.Abs(float64(edExpanded.Bounds.Y-edBefore.Bounds.Y)) > 0.5 {
-		t.Fatalf("floating format pill shifted rich editor vertically: before=%.2f after=%.2f", edBefore.Bounds.Y, edExpanded.Bounds.Y)
 	}
 	toggle, ok := tt.AccessNamed("Format")
 	if !ok || !toggle.Expanded || !toggle.Checked {
@@ -1149,7 +1135,7 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 		}
 	}
 
-	// Clicking fmt-close dismisses the floating pill cleanly.
+	// Clicking fmt-close dismisses the formatting toolbar cleanly.
 	if err := tt.Click("Close formatting controls"); err != nil {
 		t.Fatalf("failed to click fmt-close: %v", err)
 	}
@@ -1159,19 +1145,20 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 	}
 	for _, hidden := range []string{"H1", "Bold", "Bullet list", "Close formatting controls"} {
 		if _, ok := tt.AccessNamed(hidden); ok {
-			t.Fatalf("expected %q absent after closing floating pill", hidden)
+			t.Fatalf("expected %q absent after closing formatting toolbar", hidden)
 		}
 	}
 	// Paired Redo stays mounted in the header after collapsing.
 	if _, ok := tt.AccessNamed("Redo"); !ok {
-		t.Fatal("expected header Redo to stay mounted when floating pill closes")
+		t.Fatal("expected header Redo to stay mounted when formatting toolbar closes")
 	}
 
-	// Pressing Escape while editor is focused collapses the floating pill and keeps focus on editor.
+	// Pressing Escape while editor is focused collapses the formatting toolbar and keeps focus on editor.
+	edBefore := access(t, tt, "Markdown editor")
 	tt.ClickAt(ui.Point{X: edBefore.Bounds.X + 16, Y: edBefore.Bounds.Y + 16})
 	tt.Frame()
 	if err := tt.Click("Format"); err != nil {
-		t.Fatalf("failed to re-expand floating pill: %v", err)
+		t.Fatalf("failed to re-expand formatting toolbar: %v", err)
 	}
 	settleFrames(tt, 4)
 	if edFocused, ok := tt.AccessNamed("Markdown editor"); !ok || !edFocused.Focused {
@@ -1181,17 +1168,17 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 	tt.Frame()
 	settleFrames(tt, 4)
 	if state.FormattingOpen() {
-		t.Fatal("expected Escape in focused rich editor to close floating format pill")
+		t.Fatal("expected Escape in focused rich editor to close formatting toolbar")
 	}
 	if edAfterEsc, ok := tt.AccessNamed("Markdown editor"); !ok || !edAfterEsc.Focused {
-		t.Fatalf("Escape closing floating pill lost editor focus (ok=%v focused=%v)", ok, edAfterEsc.Focused)
+		t.Fatalf("Escape closing formatting toolbar lost editor focus (ok=%v focused=%v)", ok, edAfterEsc.Focused)
 	}
 
-	// Collapsing while keyboard focus sits inside the floating formatting pill restores focus to Format toggle.
+	// Collapsing while keyboard focus sits inside the formatting toolbar restores focus to Format toggle.
 	state.SetFormattingOpen(true)
 	tt.Frame()
 	settleFrames(tt, 4)
-	tabIntoPill := func() {
+	tabIntoToolbar := func() {
 		for range 12 {
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
@@ -1199,9 +1186,9 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 				return
 			}
 		}
-		t.Fatalf("could not Tab focus onto H1 inside floating pill; focused=%v", focusedNames(tt))
+		t.Fatalf("could not Tab focus onto H1 inside formatting toolbar; focused=%v", focusedNames(tt))
 	}
-	tabIntoPill()
+	tabIntoToolbar()
 	state.SetFormattingOpen(false)
 	tt.Frame()
 	tt.Frame()
@@ -1230,7 +1217,7 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 		t.Fatal("expected Bold absent after collapsing with heading menu open")
 	}
 
-	// ModeSource disables Format toggle and hides floating formatting pill.
+	// ModeSource disables Format toggle and hides formatting toolbar.
 	state.SetFormattingOpen(true)
 	state.SetMode(markdowneditor.ModeSource)
 	tt.Frame()
@@ -1238,7 +1225,7 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 		t.Fatalf("expected Format toggle disabled in ModeSource (ok=%v disabled=%v)", ok, fmtBtn.Disabled)
 	}
 	if _, ok := tt.AccessNamed("Bold"); ok {
-		t.Fatal("expected floating format pill hidden in ModeSource")
+		t.Fatal("expected formatting toolbar hidden in ModeSource")
 	}
 	state.SetMode(markdowneditor.ModeRich)
 	tt.Frame()
@@ -1246,7 +1233,7 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 	// Collapsing while a keyboard-opened heading dropdown holds overlay focus
 	// also dismisses the menu and restores focus to Format toggle.
 	settleFrames(tt, 4)
-	tabIntoPill()
+	tabIntoToolbar()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleMenu, "H1"); !open {
@@ -1285,7 +1272,7 @@ func TestFormattingToggleExpandCollapseMenusAndFocus(t *testing.T) {
 	ttNarrow := mountEditor(t, theme.AppearanceLight, &narrowState, markdowneditor.Options{
 		FormattingDefaultOpen: true,
 		OnSave:                func(string) {},
-	}, 420, 420)
+	}, 360, 420)
 	settleFrames(ttNarrow, 6)
 	var moreName string
 	for _, info := range ttNarrow.AccessAll() {
@@ -1415,7 +1402,7 @@ func TestUndoRedoKeyboardShortcutsWhileCollapsed(t *testing.T) {
 	tt.Frame()
 
 	if state.FormattingOpen() {
-		t.Fatal("expected formatting pill to start collapsed")
+		t.Fatal("expected formatting toolbar to start collapsed")
 	}
 	if redoBtn, ok := tt.AccessNamed("Redo"); !ok || !redoBtn.Disabled {
 		t.Fatalf("expected paired Redo button present and disabled before undo (ok=%v disabled=%v)", ok, redoBtn.Disabled)
@@ -1836,87 +1823,53 @@ func TestToolbarButtonsSingleDescriptionWithoutDuplication(t *testing.T) {
 	}
 }
 
-func TestFloatingFormatBarAlignsWithTriggerSide(t *testing.T) {
-	findFormatPill := func(t *testing.T, tt *ui.Tester) ui.AccessInfo {
-		t.Helper()
-		closeBtn, ok := tt.AccessNamed("Close formatting controls")
-		if !ok {
-			t.Fatal("missing Close formatting controls button")
-		}
-		boldBtn, ok := tt.AccessNamed("Bold")
-		if !ok {
-			t.Fatal("missing Bold button in floating format bar")
-		}
-		x0 := min(boldBtn.Bounds.X, closeBtn.Bounds.X)
-		x1 := max(boldBtn.Bounds.X+boldBtn.Bounds.W, closeBtn.Bounds.X+closeBtn.Bounds.W)
-		return ui.AccessInfo{Bounds: ui.Rect{X: x0, Y: boldBtn.Bounds.Y, W: x1 - x0, H: boldBtn.Bounds.H}}
+func TestFormatBarDocksBelowHeader(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		mode           theme.AppearanceMode
+		rtl, frameless bool
+		leading        func()
+	}{
+		{name: "standard", mode: theme.AppearanceLight},
+		{name: "rtl", mode: theme.AppearanceDark, rtl: true},
+		{name: "embedded", mode: theme.AppearanceBlack, frameless: true, leading: func() { ui.Text("notes.md") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state markdowneditor.State
+			state.SetMarkdown("# Title\n\nBody\n")
+			tt := mountEditor(t, tc.mode, &state, markdowneditor.Options{Leading: tc.leading, Frameless: tc.frameless, OnSave: func(string) {}}, 1100, 480)
+			if tc.rtl {
+				tt.SetDirection(ui.RightToLeft)
+				tt.Frame()
+			}
+			before := access(t, tt, "Markdown editor").Bounds
+			trigger := access(t, tt, "Format").Bounds
+			if err := tt.Click("Format"); err != nil {
+				t.Fatal(err)
+			}
+			settleFrames(tt, 4)
+			bar, ok := tt.AccessByRole(ui.RoleToolbar, "")
+			r := bar.Bounds
+			body := access(t, tt, "Markdown editor").Bounds
+			if !ok || r.H <= 0 || r.Y < trigger.Y+trigger.H || r.Y+r.H > body.Y || body.Y-before.Y != r.H {
+				t.Fatalf("format toolbar overlaps header or body: trigger=%+v bar=%+v before=%+v body=%+v", trigger, r, before, body)
+			}
+			bold, closeBtn := access(t, tt, "Bold").Bounds, access(t, tt, "Close formatting controls").Bounds
+			if tc.rtl {
+				bold, closeBtn = closeBtn, bold
+			}
+			if bold.X > 160 || closeBtn.X < 940 || (tc.leading != nil && trigger.X < 600) {
+				t.Fatalf("unexpected placement: trigger=%+v left=%+v right=%+v", trigger, bold, closeBtn)
+			}
+			if err := tt.Click("Close formatting controls"); err != nil {
+				t.Fatal(err)
+			}
+			settleFrames(tt, 4)
+			if after := access(t, tt, "Markdown editor").Bounds; after != before {
+				t.Fatalf("collapsed toolbar retained space: before=%+v after=%+v", before, after)
+			}
+		})
 	}
-
-	t.Run("default-leading-start-ltr", func(t *testing.T) {
-		var state markdowneditor.State
-		state.SetMarkdown("# Title\n\nBody\n")
-		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
-			OnSave: func(string) {},
-		}, 1100, 480)
-		fmtBtn, ok := tt.AccessNamed("Format")
-		if !ok {
-			t.Fatal("missing Format toggle")
-		}
-		if err := tt.Click("Format"); err != nil {
-			t.Fatalf("click Format: %v", err)
-		}
-		settleFrames(tt, 4)
-		pill := findFormatPill(t, tt)
-		// Trigger is on the left; floating format bar must anchor near start (not pinned to right edge ~700+).
-		if pill.Bounds.X > 160 || math.Abs(float64(pill.Bounds.X-fmtBtn.Bounds.X)) > 160 {
-			t.Fatalf("floating format bar detached from start-side Format trigger: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
-		}
-	})
-
-	t.Run("default-leading-start-rtl", func(t *testing.T) {
-		var state markdowneditor.State
-		state.SetMarkdown("# Title\n\nBody\n")
-		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
-			OnSave: func(string) {},
-		}, 1100, 480)
-		tt.SetDirection(ui.RightToLeft)
-		tt.Frame()
-		fmtBtn, ok := tt.AccessNamed("Format")
-		if !ok {
-			t.Fatal("missing Format toggle in RTL")
-		}
-		if err := tt.Click("Format"); err != nil {
-			t.Fatalf("click Format in RTL: %v", err)
-		}
-		settleFrames(tt, 4)
-		pill := findFormatPill(t, tt)
-		pillRight := pill.Bounds.X + pill.Bounds.W
-		if pillRight < 940 || math.Abs(float64(pillRight-(fmtBtn.Bounds.X+fmtBtn.Bounds.W))) > 160 {
-			t.Fatalf("RTL floating format bar detached from start-side Format trigger: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
-		}
-	})
-
-	t.Run("custom-leading-end-ltr", func(t *testing.T) {
-		var state markdowneditor.State
-		state.SetMarkdown("# Title\n\nBody\n")
-		tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
-			Leading: func() { ui.Text("notes.md") },
-			OnSave:  func(string) {},
-		}, 1100, 480)
-		fmtBtn, ok := tt.AccessNamed("Format")
-		if !ok {
-			t.Fatal("missing Format toggle with custom Leading")
-		}
-		if err := tt.Click("Format"); err != nil {
-			t.Fatalf("click Format with Leading: %v", err)
-		}
-		settleFrames(tt, 4)
-		pill := findFormatPill(t, tt)
-		// With Leading != nil, Format sits in the trailing cluster; pill anchors on the end side.
-		if pill.Bounds.X+pill.Bounds.W < 900 || fmtBtn.Bounds.X < 600 {
-			t.Fatalf("custom-Leading floating format bar not anchored on end side: trigger=%+v pill=%+v", fmtBtn.Bounds, pill.Bounds)
-		}
-	})
 }
 
 func TestLinkOutsideFocus(t *testing.T) {

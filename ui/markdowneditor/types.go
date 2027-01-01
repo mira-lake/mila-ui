@@ -92,7 +92,7 @@ type Options struct {
 	// Frameless omits the outer panel fill, border, and corner radius for
 	// embedding directly inside an existing host surface.
 	Frameless bool
-	// HideToolbar suppresses the header. An explicitly opened floating
+	// HideToolbar suppresses the header. An explicitly opened
 	// formatting toolbar remains visible.
 	HideToolbar bool
 	// FormattingDefaultOpen expands the inline formatting controls on first

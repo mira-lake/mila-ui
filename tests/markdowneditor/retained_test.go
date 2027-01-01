@@ -643,7 +643,7 @@ func TestRTLFormattingAndUndoAreBoundToSelection(t *testing.T) {
 	tt.Frame()
 	bold, italic := access(t, tt, "Bold"), access(t, tt, "Italic")
 	if bold.Bounds.X <= italic.Bounds.X {
-		t.Fatal("floating toolbar did not mirror in RTL")
+		t.Fatal("formatting toolbar did not mirror in RTL")
 	}
 	tt.ClickAt(bold.Bounds.Center())
 	tt.Frame()

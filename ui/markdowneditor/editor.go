@@ -44,10 +44,10 @@ type view struct {
 	sourcePending     bool
 	finishRich        func(commit bool)
 
-	pill, toggle ui.Element
-	tools        toolbar.State
-	preview      hovercard.Scope
-	pillFocus    bool
+	formatRow, toggle ui.Element
+	tools             toolbar.State
+	preview           hovercard.Scope
+	formatRowFocus    bool
 
 	link, slash     *ui.Signal[bool]
 	linkURL         *ui.Signal[string]
@@ -175,7 +175,7 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 		v.root = ui.Element{}
 		v.body = ui.Element{}
 		v.input = ui.Element{}
-		v.pill = ui.Element{}
+		v.formatRow = ui.Element{}
 		v.toggle = ui.Element{}
 	})
 	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Height(v.height()))

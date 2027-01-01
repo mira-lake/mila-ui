@@ -22,9 +22,6 @@ import (
 const (
 	toolbarHeight          float32 = 36
 	compactModeToggleWidth float32 = 420
-	floatingFormatMaxW     float32 = 340
-	floatingFormatMinW     float32 = 24
-	floatingFormatChromeW  float32 = 40
 )
 
 func shortcutHint(macHint, otherHint string) string {
