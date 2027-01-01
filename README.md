@@ -162,7 +162,7 @@ Mila UI grows alongside Mila Code, the coding workspace we are building with it.
 
 | Mila UI | MyGo | Go |
 | --- | --- | --- |
-| `v0.2.0` | `v1.0.0-beta.17` | `1.27.3+` |
+| `v0.2.1` | `v1.0.0-beta.17` | `1.27.3+` |
 
 ## AI Agents: Skill & Local MCP
 

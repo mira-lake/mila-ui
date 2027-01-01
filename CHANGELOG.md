@@ -4,6 +4,18 @@ All notable user-facing changes to Mila UI are recorded here.
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-01
+
+A maintenance patch release over `v0.2.0` with no Go API or runtime behavior changes.
+
+### Changed
+
+- **README showcase video**: Embedded the 25-second showcase video inline near the top of `README.md` and `README.zh-CN.md`.
+
+### Fixed
+
+- **Gallery manifest version**: Updated `mygo.json` from `0.1.0` to `0.2.1` so release-tag verification (`scripts/check-sdk.py`) matches the tagged version.
+
 ## [0.2.0] - 2027-01-01
 
 A major refinement release targeting Go `1.27.3+` and MyGo `v1.0.0-beta.17`. All public Go APIs under `ui/*` and `x/*` remain **100% additive** relative to `v0.1.0` (zero removed or renamed Go symbols), accompanied by the new `x/planreview` package, a zero-clone project-scoped MCP server, a runnable offline AI workbench example, unified Gallery form codes, and library-wide interaction, layout, and accessibility polish across Light, Dark, and Pure Black OLED appearances.

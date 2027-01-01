@@ -1,6 +1,6 @@
 {
   "name": "Mila UI Gallery",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "identifier": "dev.withmila.ui.gallery",
   "linux": {
     "webview": false
