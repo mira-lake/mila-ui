@@ -14,9 +14,11 @@ UI components for desktop apps and AI workbenches, built with Go and [MyGo](http
 
 MyGo is a toolkit for building desktop apps in Go. It handles the windows, layout and native GPU drawing; Mila UI adds ready-made components on top, from buttons and tables to AI composers.
 
-Browse the live component gallery in your browser with nothing to install: [https://ui.withmila.dev/](https://ui.withmila.dev/) · Watch the 25-second showcase video in the [v0.2.0 release](https://github.com/mira-lake/mila-ui/releases/tag/v0.2.0).
+Browse the live component gallery in your browser with nothing to install: [https://ui.withmila.dev/](https://ui.withmila.dev/)
 
 **[Website](https://withmila.dev/)** · **[简体中文](README.zh-CN.md)** · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [For AI agents](#ai-agents-skill--local-mcp)
+
+https://github.com/user-attachments/assets/e2b3da4d-00ea-47e9-b17b-86b450f3ac78
 
 ## Quick Start
 

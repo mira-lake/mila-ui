@@ -14,9 +14,11 @@
 
 MyGo 是一套用 Go 写桌面应用的工具集，负责窗口、布局和原生 GPU 绘制；Mila UI 在它上面提供现成的组件，从按钮、表格到 AI 输入框和工作台面板。
 
-不用装任何东西，直接在浏览器里就能打开交互展厅：[https://ui.withmila.dev/](https://ui.withmila.dev/) · 25 秒核心演示视频见 [v0.2.0 发布页](https://github.com/mira-lake/mila-ui/releases/tag/v0.2.0)。
+不用装任何东西，直接在浏览器里就能打开交互展厅：[https://ui.withmila.dev/](https://ui.withmila.dev/)
 
 **[English](README.md)** · **[官网](https://withmila.dev/)** · [英文文档](docs/README.md) · [更新日志](CHANGELOG.md)
+
+https://github.com/user-attachments/assets/e2b3da4d-00ea-47e9-b17b-86b450f3ac78
 
 ## 先跑起来看看
 
