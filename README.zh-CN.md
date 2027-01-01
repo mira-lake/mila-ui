@@ -14,7 +14,7 @@
 
 MyGo 是一套用 Go 写桌面应用的工具集，负责窗口、布局和原生 GPU 绘制；Mila UI 在它上面提供现成的组件，从按钮、表格到 AI 输入框和工作台面板。
 
-不用装任何东西，直接在浏览器里就能打开交互展厅：[https://ui.withmila.dev/](https://ui.withmila.dev/)
+不用装任何东西，直接在浏览器里就能打开交互展厅：[https://ui.withmila.dev/](https://ui.withmila.dev/) · 25 秒核心演示视频见 [v0.2.0 发布页](https://github.com/mira-lake/mila-ui/releases/tag/v0.2.0)。
 
 **[English](README.md)** · **[官网](https://withmila.dev/)** · [英文文档](docs/README.md) · [更新日志](CHANGELOG.md)
 
@@ -64,13 +64,13 @@ Mila UI 随 Mila Code 一起成长，那是我们正在用它做的编码工作�
 
 | Mila UI | MyGo | Go |
 | --- | --- | --- |
-| `v0.1.0` | `v1.0.0-beta.17` | `1.27.3+` |
+| `v0.2.0` | `v1.0.0-beta.17` | `1.27.3+` |
 
 ## 更多文档
 
 其余说明统一维护在英文文档中：
 
-- [AI Agent Skill 与本地 MCP](README.md#ai-agents-skill--local-mcp)：把 Skill 装进外部项目，或从本地克隆启动只读 MCP。
+- [AI Agent Skill 与本地 MCP](README.md#ai-agents-skill--local-mcp)：把 Skill 装进外部项目，或在项目目录免克隆直接运行只读 MCP。
 - [数据边界](README.md#data-boundaries)：组件会触碰哪些本机能力（拖入文件、剪贴板、打开链接），哪些完全归应用。
 - [组件包列表](README.md#public-component-packages-ui)：91 个 `ui/*` 包和 25 个实验性 `x/*` 包，含[计划评审](docs/components/plan-review.md)。
 - [任务清单](docs/components/task-checklist.md)的状态只读。要让用户勾选任务，用 [Checkbox](docs/components/checkbox.md)。
