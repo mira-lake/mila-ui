@@ -204,9 +204,16 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		for kind, ek := range editorTokenKinds {
 			code.Tokens[ek].Color = fromCoreRGBA(coreSyntax.Tokens[kind])
 		}
-		return code
+	} else {
+		resolveWideSyntax(code, face, style, flatResting)
 	}
+	tok := theme.TokensPtrFor(face)
+	code.Match = searchWash(code, tok.InlineWash(tok.Accent.Blue))
+	code.CurrentMatch = searchWash(code, tok.Accent.Amber.SurfacePressed)
+	return code
+}
 
+func resolveWideSyntax(code *editor.Theme, face *ui.Theme, style CodeStyle, flatResting bool) {
 	var seeds [codeblockcore.TokenCount]color.RGBA
 	if codeblockcore.SeedStyleTokens(&seeds, codeblockcore.Style(style), face.Dark) {
 		for kind, ek := range editorTokenKinds {
@@ -233,7 +240,6 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 			code.Tokens[kind].Color = fit(token.Color)
 		}
 	}
-	return code
 }
 
 func dualCodeContrast(ink, bg1, bg2 s.Color) float64 {

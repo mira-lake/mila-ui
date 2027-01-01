@@ -70,17 +70,30 @@ func (p *wideLocatePulseColors) rebuild(syntax *editor.Theme, wash, base s.Color
 	}
 }
 
+// Search is painted over the active line. Keep text readable on both
+// backdrops while allowing more emphasis than a full-line highlight.
+func searchWash(code *editor.Theme, wash s.Color) s.Color {
+	active := theme.Composite(code.ActiveLine, code.Background)
+	return capCodeWashNative(wash, func(c s.Color) bool {
+		plain, line := theme.Composite(c, code.Background), theme.Composite(c, active)
+		return dualCodeContrast(code.Tokens[editor.TokenComment].Color, plain, line) >= 3 &&
+			dualCodeContrast(code.Text, plain, line) >= theme.ContrastNormalText
+	})
+}
+
 func paintedCodeWashNative(syntax *editor.Theme, wash, base s.Color) s.Color {
-	wash = capCodeWashNative(syntax, wash, base)
+	wash = capCodeWashNative(wash, func(c s.Color) bool {
+		return codeWashReadableNative(syntax, theme.Composite(c, base))
+	})
 	if wash.A == 0 {
 		return s.Transparent
 	}
 	return theme.Composite(wash, base)
 }
 
-func capCodeWashNative(syntax *editor.Theme, wash, base s.Color) s.Color {
+func capCodeWashNative(wash s.Color, readable func(s.Color) bool) s.Color {
 	for wash.A > 0 {
-		if codeWashReadableNative(syntax, theme.Composite(wash, base)) {
+		if readable(wash) {
 			return wash
 		}
 		wash = theme.WithAlpha8(wash, wash.A-1)

@@ -248,6 +248,7 @@ func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
 func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 	var st codeblock.State
 	custom := codeblock.CodeThemeFor(themeui.Theme(true), codeblock.CodeStyleCatppuccin)
+	custom.Match, custom.CurrentMatch = custom.Selection, custom.Cursor
 	customRev := ui.NewSignal(0)
 	tt := testkit.New(t, func() {
 		ui.DynamicOn(customRev.Get, func(_ int) {
@@ -258,6 +259,9 @@ func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 	}, testkit.WithSize(420, 300), testkit.WithMode(themeui.AppearanceLight))
 	if !st.ResolvedTheme().Dark || st.ResolvedTheme().Background != custom.Background || st.ResolvedTheme().Text != custom.Text || st.Editor().Theme != custom {
 		t.Fatal("custom dark palette kept light window chrome or mutated caller theme")
+	}
+	if custom.Match != custom.Selection || custom.CurrentMatch != custom.Cursor {
+		t.Fatal("custom search colors were replaced")
 	}
 	if err := tt.Click("查找代码"); err != nil {
 		t.Fatal(err)
@@ -477,5 +481,29 @@ func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
 	}
 	if codeblock.ResolveStyleFor("", o.LightPreset) != codeblock.CodeStyleGitHub || codeblock.ResolveStyleFor("", o.DarkPreset) != codeblock.CodeStyleTokyoNight {
 		t.Fatal("automatic style did not follow preset")
+	}
+}
+
+func TestCodeSearchContrast(t *testing.T) {
+	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack} {
+		app := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode})
+		var st codeblock.AppearanceState
+		_, code := st.ResolveAppearance(*app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+		for _, bg := range []s.Color{code.Background, themeui.Composite(code.ActiveLine, code.Background)} {
+			current := themeui.Composite(code.CurrentMatch, bg)
+			other := themeui.Composite(code.Match, bg)
+			// Compare the warm and cool washes after compositing, including
+			// on dark backgrounds where their luminance can be similar.
+			if int(current.R)-int(current.B)-(int(other.R)-int(other.B)) < 24 {
+				t.Errorf("%v search washes too similar: current %v, other %v", mode, current, other)
+			}
+			for _, hit := range []s.Color{current, other} {
+				comment := themeui.ContrastRatio(code.Tokens[editor.TokenComment].Color, hit)
+				text := themeui.ContrastRatio(code.Text, hit)
+				if hit == bg || comment < 3 || text < themeui.ContrastNormalText {
+					t.Errorf("%v search contrast on %v: comment %.2f text %.2f", mode, hit, comment, text)
+				}
+			}
+		}
 	}
 }
