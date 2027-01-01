@@ -34,7 +34,7 @@ func NewModel() *Model {
 //mila:example Split-01
 func Resizable01(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
-	ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Split(model.FirstWidth, paneA, paneB).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // Resizable02 demonstrates a vertical two-pane split with double-click reset.
@@ -42,7 +42,7 @@ func Resizable01(model *Model, paneA, paneB func()) {
 //mila:example Split-02
 func Resizable02(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
-	ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.SplitVertical(model.FirstHeight, paneA, paneB).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // Resizable03 demonstrates a proportional percentage-based horizontal split.
@@ -51,7 +51,7 @@ func Resizable02(model *Model, paneA, paneB func()) {
 func Resizable03(model *Model, paneA, paneB func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	// Initialize FirstPercent to 40 (0–100).
-	ui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.SplitPercent(model.FirstPercent, paneA, paneB).Handle(9).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // Resizable04 demonstrates a three-column split layout with minimum pane constraints.
@@ -60,8 +60,8 @@ func Resizable03(model *Model, paneA, paneB func()) {
 func Resizable04(model *Model, paneA, paneB, paneC func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.Split(model.FirstWidth, paneA, func() {
-		ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
-	}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.Split(model.SecondWidth, paneB, paneC).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // Resizable05 demonstrates a horizontal split paired with a nested vertical split.
@@ -70,8 +70,8 @@ func Resizable04(model *Model, paneA, paneB, paneC func()) {
 func Resizable05(model *Model, paneA, paneB, paneC func()) {
 	// Keep each dimension as a *ui.Signal[float32] on the window model.
 	ui.Split(model.FirstWidth, paneA, func() {
-		ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
-	}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.SplitVertical(model.FirstHeight, paneB, paneC).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+	}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // Resizable06 demonstrates split.Layout with host-controlled visibility modes and width restoration.

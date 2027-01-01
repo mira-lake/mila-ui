@@ -244,21 +244,21 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 		switch index {
 		case 0:
 			splitReadings(func() string { return fmt.Sprintf("%.0f DIP", splitShownWidth(d.First.Get(), resolvedWidth())) }, nil)
-			ui.Split(d.First, plain, plain).Reset(180).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+			ui.Split(d.First, plain, plain).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 		case 1:
-			ui.SplitVertical(d.First, a, b).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.SplitVertical(d.First, a, b).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 2:
 			pct := ui.NewMemo(func() int { return splitShownPercent(d.First.Get(), resolvedWidth()) })
 			splitReadings(func() string { return fmt.Sprintf("%d%%", pct.Get()) }, func() string { return fmt.Sprintf("%d%%", 100-pct.Get()) })
-			ui.SplitPercent(d.First, plain, plain).Reset(40).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+			ui.SplitPercent(d.First, plain, plain).Handle(9).Reset(40).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 		case 3:
 			ui.Split(d.First, a, func() {
-				ui.Split(d.Second, b, third).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
-			}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+				ui.Split(d.Second, b, third).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+			}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 4:
 			ui.Split(d.First, a, func() {
-				ui.SplitVertical(d.Second, b, third).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
-			}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+				ui.SplitVertical(d.Second, b, third).Handle(9).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+			}).Handle(9).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
 	})
 }

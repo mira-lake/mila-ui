@@ -610,8 +610,10 @@ func TestResizable01KeyboardFocusRingSymmetricAcrossBothPanes(t *testing.T) {
 		}
 		return false
 	}
-	leftOK := hasBlue(int(div.Bounds.X)-5, int(div.Bounds.X)-1)
-	rightOK := hasBlue(int(div.Bounds.X+div.Bounds.W)+1, int(div.Bounds.X+div.Bounds.W)+5)
+	// The ring surrounds the visible line, independently of the hit width.
+	center := int(div.Bounds.Center().X)
+	leftOK := hasBlue(center-8, center-4)
+	rightOK := hasBlue(center+4, center+8)
 	if !leftOK || !rightOK {
 		t.Fatalf("Split-01 keyboard focus ring clipped on one side at y=%d (divider=%+v): left=%t right=%t",
 			midY, div.Bounds, leftOK, rightOK)
@@ -689,4 +691,40 @@ func TestShellInspectorToggleKeepsKeyboardRing(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(time.Second)
 	check()
+}
+
+func TestSplitNestedHandle(t *testing.T) {
+	for _, tc := range []struct {
+		dx, dy float32
+		cursor style.CursorShape
+	}{
+		{-3.5, -6, style.CursorResizeEW}, {3.5, -6, style.CursorResizeEW},
+		{6, -3.5, style.CursorResizeNS}, {6, 3.5, style.CursorResizeNS},
+		// At the junction the nested handle starts just beyond the vertical line.
+		{0, 0, style.CursorResizeEW}, {3.5, 0, style.CursorResizeNS},
+	} {
+		t.Run(fmt.Sprintf("%g/%g", tc.dx, tc.dy), func(t *testing.T) {
+			d := newResizableDemo(4)
+			tt := newGalleryTester(t, func() { renderResizable(4, &d, func() float32 { return 720 }) }, 720, 300)
+			width, height := d.First.Peek(), d.Second.Peek()
+			p := ui.Point{X: width + 0.5 + tc.dx, Y: height + 0.5 + tc.dy}
+			tt.MoveTo(p)
+			if tt.Cursor() != tc.cursor {
+				t.Fatalf("cursor %v want %v at %+v", tt.Cursor(), tc.cursor, p)
+			}
+			tt.Press(p, 0)
+			p.X += 20
+			p.Y += 20
+			tt.MoveTo(p)
+			tt.Release(p)
+			if tc.cursor == style.CursorResizeEW {
+				width += 20
+			} else {
+				height += 20
+			}
+			if d.First.Peek() != width || d.Second.Peek() != height {
+				t.Fatalf("drag resized to (%g,%g), want (%g,%g)", d.First.Peek(), d.Second.Peek(), width, height)
+			}
+		})
+	}
 }
