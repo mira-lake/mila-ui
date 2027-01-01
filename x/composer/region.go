@@ -196,23 +196,29 @@ func (b *composerBinding) sendInset() float32 {
 	return 0
 }
 
-func (b *composerBinding) hintOutset() float32 {
-	return (b.hintWidth.Get()-toolbarControlHeight)/2 - b.sendInset()
+func (b *composerBinding) hintPlacement() (float32, s.Alignment) {
+	outset := (b.hintWidth.Get()-toolbarControlHeight)/2 - b.sendInset()
+	_, padding := b.frame.Get().padding()
+	if outset > padding {
+		return 0, s.End
+	}
+	return outset, s.Center
 }
 
 func (b *composerBinding) sendHint(face ui.Reader[*sendFace]) {
 	ui.Show(func() bool { return face.Get().sendHint != "" }, func() {
 		fade := ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}})
 		ui.Text(func() string { return face.Get().sendHint }).AccessHidden(true).IgnoreInput(true).
-			Style(s.Position(s.Absolute), s.Bottom(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.Center),
+			Style(s.Position(s.Absolute), s.Bottom(0), s.SingleLine(true), s.Ellipsis("…"),
 				s.When(func() bool { return !b.frame.Get().reduced }, s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), fade),
 				s.Dynamic(func() s.Attr {
 					tok := b.gate.Tokens.Get()
 					w, inset := b.hintWidth.Get(), b.edge.Get().scrollInset
+					outset, align := b.hintPlacement()
 					if inset == 0 {
-						inset = -b.hintOutset()
+						inset = -outset
 					}
-					return s.Of(sendHintStyle(tok), s.Width(w), s.InsetEnd(inset), s.TextColor(tok.Text.Muted))
+					return s.Of(sendHintStyle(tok), s.TextAlign(align), s.Width(w), s.InsetEnd(inset), s.TextColor(tok.Text.Muted))
 				}))
 	})
 }

@@ -528,3 +528,16 @@ func TestAttachmentLabelWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentBatchEdit(t *testing.T) {
+	p := ProjectInlinePills("a [File 1] b", []HighlightSpan{{Kind: TriggerAttachment, ByteStart: 2, ByteEnd: 10, RuneStart: 2, RuneEnd: 10}})
+	for _, tc := range []struct{ display, want string }{
+		{"x \u00a0[File\u00a012]\u00a0 y", "x [File 12] y"},
+		{"x \u00a0[File\u00a01\u00a0 y", "x [File 1 y"},
+		{"x \u00a0File\u00a01]\u00a0 y", "x File 1] y"},
+	} {
+		if got, _, _ := p.DecodeDisplayEdit(tc.display, -1, -1); got != tc.want {
+			t.Errorf("decoded %q as %q, want %q", tc.display, got, tc.want)
+		}
+	}
+}

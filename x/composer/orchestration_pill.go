@@ -327,9 +327,12 @@ func renderOrchBlockPill(
 						neutralAction.Text = tok.Text.Primary
 						action("edit-", icons.Checkout(),
 							"composerOrchCheckout", neutralAction, nil, func() {
-								// Claim focus for this explicit edit before replacing the editor.
+								if !state.CheckoutBlock(blk.ID) {
+									return
+								}
+								// Keep focus in the composer while the editor is replaced.
 								pill.Focus()
-								if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
+								if o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
 							})

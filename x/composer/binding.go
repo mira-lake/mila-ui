@@ -333,7 +333,7 @@ func Composer(state *State, o Options) ui.Element {
 				style := sendHintStyle(gate.Tokens.Get())
 				measure := func(label string) float32 { return ctx.ShapeText(label, style, 0).Width }
 				width := measure(sendModeLabelFor(locale, SendModeQueue))
-				if o.Orchestration.Enabled && prop.ReadBool(o.Orchestration.Paused) {
+				if o.Orchestration.Enabled && o.Orchestration.Paused != nil {
 					width = max(width, measure(i18n.TextFor(locale, "composerSendPausedQueue", nil)))
 				}
 				// Size for common host actions without tracking the live caption.
@@ -396,6 +396,8 @@ func Composer(state *State, o Options) ui.Element {
 		}
 		if st.orch.orchScroll == nil {
 			st.orch.orchScroll = ui.NewScrollState()
+		}
+		if st.orch.overviewScroll == nil {
 			st.orch.overviewScroll = ui.NewScrollState()
 		}
 		st.canInteract = func() bool { return b.enabled() }

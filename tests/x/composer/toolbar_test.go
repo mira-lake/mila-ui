@@ -1291,3 +1291,40 @@ func toolbarTargets(t *testing.T, h *testkit.Harness, card ui.Rect, host ui.Elem
 	}
 	return boxes
 }
+
+func TestComposerExhaustedToolbar(t *testing.T) {
+	var narrowGap float32
+	for _, width := range []float32{170, 220, 300} {
+		st := composer.NewState()
+		t.Cleanup(st.Close)
+		model := toolbarModel()
+		var card ui.Element
+		h := testkit.NewDeferred(t, func() {
+			card = composer.Composer(st, composer.Options{
+				UsageBorder: composer.UsageBorderOptions{Enabled: true},
+				Toolbar: composer.ToolbarOptions{
+					Execution: modelpicker.Options{ModelID: prop.Str(model.ID), Models: testkit.Fixed([]modelpicker.Model{model}), Effort: prop.Str("high")},
+					Context:   composer.ContextOptions{State: sampleComposerContextState()},
+				},
+				OnSubmit: func(composer.SubmitEvent) {},
+			})
+		}, width, 360, testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+		label, send := h.MustFind("0%"), h.MustFind("Send")
+		gap := h.MustFind("Context capacity 64%").X - label.X - label.W
+		if width == 170 {
+			narrowGap = gap
+		} else if gap <= narrowGap {
+			t.Errorf("quota gap did not tighten on narrow toolbar, %g vs %g at %g", narrowGap, gap, width)
+		}
+		if label.Empty() || send.X+send.W > card.Bounds().X+card.Bounds().W {
+			t.Errorf("width %g quota %v, send %v outside %v", width, label, send, card.Bounds())
+		}
+		for _, r := range toolbarTargets(t, h, card.Bounds(), ui.Element{}, false) {
+			if !label.Intersect(r).Empty() {
+				t.Errorf("quota %v overlaps control %v", label, r)
+			}
+		}
+	}
+}

@@ -103,6 +103,15 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 		return &toolbarActionSnap{items: slices.Clone(readToolbarActions(o.Toolbar))}
 	}, func(a, b *toolbarActionSnap) bool { return slices.Equal(a.items, b.items) })
 	hasPicker := ui.NewMemo(o.Toolbar.Execution.HasChoices)
+	exhausted := ui.NewMemo(func() bool {
+		u := o.UsageBorder
+		if !u.Enabled {
+			return false
+		}
+		remaining, unknown := readUsageBorder(u)
+		frac, tier := classifyUsage(remaining, unknown, u.WarnAt, u.DangerAt)
+		return tier != usageUnknown && frac == 0
+	})
 	gap := ui.NewMemo(func() float32 {
 		f := view()
 		if hasPicker.Get() {
@@ -116,6 +125,9 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 			if f.plan && !hasPinnedPlanAction(st, actionsMemo.Get().items) {
 				count++
 				labels++
+			}
+			if exhausted.Get() {
+				count++
 			}
 			if o.Toolbar.Context.State != nil {
 				count++
@@ -217,13 +229,9 @@ func toolbar(b *composerBinding, face ui.Reader[*sendFace]) {
 					Disabled(func() bool { f := view(); return f.o.disabled || f.o.readOnly })
 			})
 			if u := o.UsageBorder; u.Enabled {
-				ui.Show(func() bool {
-					remaining, unknown := readUsageBorder(u)
-					frac, tier := classifyUsage(remaining, unknown, u.WarnAt, u.DangerAt)
-					return tier != usageUnknown && frac == 0
-				}, func() {
+				ui.Show(exhausted.Get, func() {
 					tip := composerText("composerQuotaExhausted", nil)
-					ui.Text("0%").Tooltip(tip).Description(tip).Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+					ui.Text("0%").Tooltip(tip).Description(tip).Style(s.NoShrink(true), s.FontFeatures("tnum"), s.Dynamic(func() s.Attr {
 						f := view()
 						ink := f.tok.Text.Secondary
 						if u.Style == UsageBorderSemantic {

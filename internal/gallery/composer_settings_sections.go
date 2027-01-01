@@ -50,8 +50,9 @@ func renderShortcutGuidePopover(d *composerInputPreferences, showOrchestration b
 						ui.Row().Key(fmt.Sprintf("shortcut-row-%d", i)).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(12)).Children(func() {
 							ui.Text(row.Action).Style(composerCaptionSize(), paintutil.SecondaryText(tok), style.Grow(1), style.MinWidth(0))
 							ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(3)).Children(func() {
-								for i, chord := range strings.Split(row.Keys, " / ") {
-									if i > 0 {
+								for chordIndex, chord := range strings.Split(row.Keys, " / ") {
+									if chordIndex > 0 {
+										// Keep the separator audible between alternative shortcuts.
 										ui.Text("/").Style(composerCaptionSize(), paintutil.TertiaryText(tok))
 									}
 									parts := strings.Split(chord, "+")
@@ -60,7 +61,7 @@ func renderShortcutGuidePopover(d *composerInputPreferences, showOrchestration b
 											ui.Text("+").Style(style.FontSize(10), paintutil.TertiaryText(tok)).AccessHidden(true)
 										}
 
-										shortcut.Kbd(strings.TrimSpace(part), shortcut.KbdOptions{Size: shortcut.CapSmall}).Key(fmt.Sprintf("cap-%d-%d", i, j))
+										shortcut.Kbd(strings.TrimSpace(part), shortcut.KbdOptions{Size: shortcut.CapSmall}).Key(fmt.Sprintf("cap-%d-%d", chordIndex, j))
 									}
 								}
 							})

@@ -330,6 +330,17 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			continue
 		}
 		newLeft, newRight := alignedEdges(left, right)
+		// Removing one delimiter can leave the rest of an attachment
+		// between both matched pads, even when both flanks also changed.
+		if match != nil && sp.Kind == TriggerAttachment && newLeft < 0 && newRight < 0 && right-left > 2 {
+			l, r := match(left), match(right)
+			if l >= searchFrom && r-l == right-left-1 {
+				payload := newRunes[l+1 : r]
+				if runesEqual(payload, oldRunes[left+1:right-1]) || runesEqual(payload, oldRunes[left+2:right]) {
+					newLeft, newRight = l, r
+				}
+			}
+		}
 		// A duplicate in plain prose can win the payload alignment even
 		// when the original wrapper survived intact.
 		if newLeft < 0 && newRight < 0 && left >= start && right < oldEnd {
@@ -367,7 +378,7 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			budget -= newEnd - searchFrom
 			newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
 		}
-		if newLeft >= 0 && newRight-newLeft == right-left && sp.Kind == TriggerAttachment {
+		if match == nil && newLeft >= 0 && newRight-newLeft == right-left && sp.Kind == TriggerAttachment {
 			for j := left + 1; j < right; j++ {
 				k := newLeft + j - left
 				if k >= start && k < newEnd && newRunes[k] == PillInnerPad && p.HasDisplaySpace(j, j+1) {
@@ -405,6 +416,17 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 				}
 			}
 			searchFrom = min(after, newEnd)
+		}
+	}
+	// Restore matched label spaces only after wrapper lookup, which compares
+	// the original display runes even when an edit changes a label's length.
+	if match != nil {
+		for _, j := range p.nonbreaking {
+			if j >= start && j < oldEnd {
+				if k := match(j); k >= start && k < newEnd && newRunes[k] == PillInnerPad {
+					newRunes[k] = ' '
+				}
+			}
 		}
 	}
 	return mask

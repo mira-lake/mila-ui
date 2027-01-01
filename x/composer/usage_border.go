@@ -173,14 +173,14 @@ func resolveUsageBorderSpec(
 }
 
 // Lift the focused track at low quota without changing the palette or
-// arc length at normal levels. Preserve the semantic arc's separation.
+// arc length at normal levels. Preserve separation for semantic and Plan arcs.
 func (spec *usageSpec) liftLowQuota(tok *theme.Tokens, style UsageBorderStyle, tier usageTier, tint, remaining float32) {
 	rest, _ := themerecipe.UsagePerimeter(tok, semanticUsageTone(tok, tier), style == UsageBorderSemantic, false, false, false, tint)
 	canvas := tok.Surface.Canvas
 	floor := max(theme.ContrastNonText, theme.ContrastRatio(rest, canvas))
 	normalTrack := spec.TrackColor
 	spec.TrackColor = themerecipe.FitInk(normalTrack, canvas, floor, spec.ActiveColor)
-	if remaining > 0 && style == UsageBorderSemantic && spec.TrackColor != normalTrack {
+	if remaining > 0 && (style == UsageBorderSemantic || tint > 0) && spec.TrackColor != normalTrack {
 		separation := min(2.0, theme.ContrastRatio(spec.ActiveColor, normalTrack))
 		spec.ActiveColor = themerecipe.FitInk(spec.ActiveColor, canvas, separation*theme.ContrastRatio(spec.TrackColor, canvas), tok.Text.Primary)
 	}

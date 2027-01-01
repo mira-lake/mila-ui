@@ -425,3 +425,34 @@ func TestComposerDockNarrowImages(t *testing.T) {
 		t.Error("partial wheel step left no complete image")
 	}
 }
+
+func TestDockSmallReverseScroll(t *testing.T) {
+	for _, dx := range []float32{-3, -4} {
+		f, h := setupAttachments(t, 220, 460, nil)
+		png := makeTestPNG(t, 8, 8, color.RGBA{R: 180, A: 255})
+		f.files.AddPNGBytes("first.png", png)
+		f.files.AddPNGBytes("second.png", png)
+		h.SettleFrames(5)
+		click(t, h, "Show 1 more attachments")
+		h.Scroll(h.MustFind("Remove second.png").Center(), dx, 0)
+		h.Frame()
+		if h.MustAccessByRole(ui.RoleButton, "Remove first.png").Offscreen && h.MustAccessByRole(ui.RoleButton, "Remove second.png").Offscreen {
+			t.Errorf("scroll %g hid both images", dx)
+		}
+	}
+	f, h := setupAttachments(t, 360, 460, nil)
+	for i := range 5 {
+		f.files.AddCandidates([]dropzone.Candidate{{Name: fmt.Sprintf("item-%d-report-file.txt", i), Size: 1024}})
+	}
+	h.SettleFrames(5)
+	for range 2 {
+		click(t, h, "Show 4 more attachments")
+	}
+	const label = "item-2-report-file.txt"
+	before := h.MustAccessByRole(ui.RoleText, label)
+	h.Scroll(before.Bounds.Center(), -5, 0)
+	h.Frame()
+	if after := h.MustAccessByRole(ui.RoleText, label); before.Offscreen || after.Offscreen || after.Bounds.X-before.Bounds.X != 5 {
+		t.Fatalf("small scroll skipped current item %v to %v", before.Bounds, after.Bounds)
+	}
+}

@@ -259,7 +259,7 @@ func stepOrchDrag(state *State, o resolvedOptions, viewport, track ui.Element, p
 					return
 				}
 				d.lifted = true
-				state.orch.orchMoreOpen = false
+				state.orch.closeOverview()
 			}
 			pointer = ev.Window
 			update(x, !wasLifted)

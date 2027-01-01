@@ -270,7 +270,7 @@ func renderOrchestrationRail(
 		}
 	}
 	if len(blocks) == 0 {
-		state.orch.orchMoreOpen = false
+		state.orch.closeOverview()
 	}
 	if !o.Orchestration.Enabled || (len(blocks) == 0 && !showEmptyRail) {
 		state.orch.orchFocusID = ""
@@ -309,6 +309,11 @@ func renderOrchestrationRail(
 	var trackEl, scrollView ui.Element
 	pills := make([]ui.Element, len(blocks))
 	more := composerface.PopupFlag(&state.orch.orchMoreOpen)
+	ui.Watch(more.Get, func(open, _ bool) {
+		if !open {
+			state.orch.closeOverview()
+		}
+	})
 	previews := make([]func(*orchPreviewTarget), len(blocks))
 	pillW := orchPillWidth
 	if narrow {

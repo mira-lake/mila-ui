@@ -433,7 +433,7 @@ func (s *State) ClearOrchestration() {
 }
 
 func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.DraftSnapshot) {
-	s.orch.orchMoreOpen = false
+	s.orch.closeOverview()
 	s.orch.orchSelectedIDs = nil
 	s.orch.orchFocusID = ""
 	s.orch.orchPreview = orchPreviewState{}

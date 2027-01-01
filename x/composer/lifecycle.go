@@ -131,8 +131,15 @@ func (t *trayState) close() {
 	discardSlotStashes(slots)
 }
 
-func (o *orchestrationState) retireTransient() {
+func (o *orchestrationState) closeOverview() {
 	o.orchMoreOpen = false
+	if o.overviewScroll != nil {
+		o.overviewScroll.ScrollTo(0, 0)
+	}
+}
+
+func (o *orchestrationState) retireTransient() {
+	o.closeOverview()
 	o.orchSelectedIDs = nil
 	o.orchFocusID = ""
 	o.orchPreview = orchPreviewState{}

@@ -24,7 +24,7 @@ const orchPopoverWidth float32 = 320
 func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], tok theme.Tokens, open *ui.Signal[bool], hiddenCount prop.Text) {
 	c := ui.Current()
 	if o.disabled || o.readOnly {
-		state.orch.orchMoreOpen = false
+		state.orch.closeOverview()
 		state.orch.orchSelectedIDs = nil
 	}
 
@@ -95,28 +95,31 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 	if state.orch.orchSelectedIDs == nil {
 		state.orch.orchSelectedIDs = make(map[string]bool)
 	}
-	selectedCount := 0
+	initial := 0
 	for _, blk := range state.orch.orchestration.Blocks {
 		if state.orch.orchSelectedIDs[blk.ID] && !state.orch.orchestration.IsCheckedOut(blk.ID) {
-			selectedCount++
+			initial++
 		}
 	}
 
+	selectedCount := ui.NewSignal(initial)
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 		ui.Text(composerText("composerOrchOverviewTitle", nil)).
 			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
-		ui.Text(composerText("composerOrchSelectedCount", map[string]any{"count": selectedCount})).
+		ui.Text(func() string {
+			return i18n.Text("composerOrchSelectedCount", map[string]any{"count": selectedCount.Get()})
+		}).
 			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
 	})
 
 	userBlockCount := 0
-	ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(158), s.Gap(6)).TrackScroll(state.orch.overviewScroll).Children(func() {
-		userBlockCount = renderOrchOverviewRows(state, o, tok, available, act)
+	ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(158), s.PaddingEnd(12), s.Gap(6)).TrackScroll(state.orch.overviewScroll).Children(func() {
+		userBlockCount = renderOrchOverviewRows(state, o, tok, selectedCount, available, act)
 	})
 	renderOrchOverviewActions(state, o, tok, selectedCount, userBlockCount, available, act)
 }
 
-func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, available, act func() bool) int {
+func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, selectedCount *ui.Signal[int], available, act func() bool) int {
 	turnIdx := 0
 	userBlockCount := 0
 	for _, blk := range state.orch.orchestration.Blocks {
@@ -135,7 +138,6 @@ func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, a
 		curTurnIdx := turnIdx
 		blkID := blk.ID
 		isCheckedOut := state.orch.orchestration.IsCheckedOut(blkID)
-		checked := !isCheckedOut && state.orch.orchSelectedIDs[blkID]
 
 		if isBarrier {
 			barrierLabel := orchBarrierLabel(blk.Label)
@@ -195,6 +197,7 @@ func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, a
 
 		shortText := blk.ShortLabel(28)
 		rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
+		checked := ui.NewSignal(!isCheckedOut && state.orch.orchSelectedIDs[blkID])
 		rowDisabled := o.disabled || o.readOnly || isCheckedOut
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 			row := buildComposerScopeCheckRow(tok, checked, !isCheckedOut, rowDisabled, o.reduced, rowLabel, s.Grow(1), func() {
@@ -226,12 +229,15 @@ func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, a
 					state.orch.orchestration.IndexOf(blkID) < 0 || state.orch.orchestration.IsCheckedOut(blkID) {
 					return
 				}
-				if state.orch.orchSelectedIDs[blkID] {
-					delete(state.orch.orchSelectedIDs, blkID)
-				} else {
+				next := !checked.Peek()
+				if next {
 					state.orch.orchSelectedIDs[blkID] = true
+					selectedCount.Set(selectedCount.Peek() + 1)
+				} else {
+					delete(state.orch.orchSelectedIDs, blkID)
+					selectedCount.Set(selectedCount.Peek() - 1)
 				}
-				state.queueChanged()
+				checked.Set(next)
 			})
 
 			renderOrchPopoverRemoveButton(state, o, tok, blkID, prop.Str(rowLabel), available() && !isCheckedOut, act)
@@ -240,7 +246,7 @@ func renderOrchOverviewRows(state *State, o resolvedOptions, tok theme.Tokens, a
 	return userBlockCount
 }
 
-func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens, selectedCount, userBlockCount int, available, act func() bool) {
+func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens, selectedCount ui.Reader[int], userBlockCount int, available, act func() bool) {
 	divider.Divider(divider.Options{Decorative: true}).Style(s.Margin(2, 0))
 	actionsDisabled := o.disabled || o.readOnly
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
@@ -264,7 +270,7 @@ func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens
 				Size:    button.Compact,
 				Variant: button.Primary,
 			},
-		}).Disabled(actionsDisabled || selectedCount < 2).KeepFocus()
+		}).Disabled(func() bool { return actionsDisabled || selectedCount.Get() < 2 }).KeepFocus()
 		mount.BindGuardedClick(mergeBtn, func() bool {
 			return state.canInteract != nil && state.canInteract() && available() && act()
 		}, func() {
@@ -278,7 +284,7 @@ func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens
 				return
 			}
 			if state.MergeBlockRange(ids) {
-				state.orch.orchMoreOpen = false
+				state.orch.closeOverview()
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}

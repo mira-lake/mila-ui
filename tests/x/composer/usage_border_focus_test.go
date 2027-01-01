@@ -1072,3 +1072,32 @@ func TestComposerPlanFocusAndPin(t *testing.T) {
 		}
 	}
 }
+
+func TestComposerPlanLowQuota(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		tok := app.Tokens()
+		sample := func(style composer.UsageBorderStyle) (color.RGBA, color.RGBA) {
+			st := composer.NewState()
+			t.Cleanup(st.Close)
+			st.PlanMode = true
+			var card ui.Element
+			h := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					card = composer.Composer(st, composer.Options{PlanTint: tintVal(theme.TintPercent(100)), UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: func() float64 { return 8 }, Style: style}})
+				})
+			}, 640, 220, testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(2)
+			click(t, h, "Message composer")
+			ps := samplePerimeter(h.Image(), tok.Surface.Canvas, card.Bounds())
+			return ps.leftPx, ps.botPx
+		}
+		a, b := sample(composer.UsageBorderMonochrome)
+		c, d := sample(composer.UsageBorderSemantic)
+		if a != c || b != d || a == b {
+			t.Errorf("mode %v arcs %v/%v vs %v/%v", mode, a, b, c, d)
+		}
+	}
+}
