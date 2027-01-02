@@ -133,19 +133,23 @@ func (e *editor) copyActions() {
 	})
 }
 
-func (e *editor) closeImport() {
+func (e *editor) finishImport() {
 	e.state.store.CloseImport()
 	e.importing.Set(false)
 	e.pasteText.Set("")
 	e.clearImportProblem()
-	if e.writable() && e.Environment && e.paste.Valid() {
+}
+
+func (e *editor) closeImport() {
+	e.finishImport()
+	if e.writable() && e.Environment && e.paste.Valid() && !e.focusMovedOutside() {
 		e.paste.Focus()
 	}
 }
 
 func (e *editor) importError(p importProblem) {
 	e.setImportProblem(p)
-	if e.writable() && e.Environment && e.pasteInput.Valid() {
+	if e.writable() && e.Environment && e.pasteInput.Valid() && !e.focusMovedOutside() {
 		e.pasteInput.Focus()
 	}
 }

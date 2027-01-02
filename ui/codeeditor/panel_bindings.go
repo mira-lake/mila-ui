@@ -434,7 +434,7 @@ func (v *view) endComposition(restoreFocus bool) {
 		v.clearMarkSnapshot()
 	}
 	mount.Blur(v.root)
-	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
+	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusInOverlay() && !v.c.FocusTakesText() {
 		v.input.Focus(ui.FocusOptions{PreventScroll: true})
 	}
 }

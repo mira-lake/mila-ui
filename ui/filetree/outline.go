@@ -325,6 +325,7 @@ func (rt *treeRuntime) mountTreeElement() {
 		}
 		return false
 	})
+	mount.IgnoreInheritedRepeat(tr.Element)
 
 	ui.OnCleanup(func() {
 		if rt.tr == tr {
@@ -934,7 +935,7 @@ func (st *State) enterResults(owner uint64, submit, repeat bool) bool {
 			rt.tr.ScrollTo(index, 0)
 			// Focus handlers can replace the source or select another result.
 			rev := st.ensureRev().Peek()
-			rt.tr.Focus()
+			rt.tr.Focus(ui.FocusOptions{PreventScroll: true})
 			if rt.canActFor(st, m) && rev == st.rev.Peek() {
 				rt.selectRow(st, m, first)
 			}

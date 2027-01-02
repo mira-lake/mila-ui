@@ -44,24 +44,24 @@ type editor struct {
 	removals mount.RowClicks[string]
 	ctx      weak.Pointer[ui.Context]
 	Options
-	state                  *State
-	values                 func() []Variable
-	valuesLive             bool
-	tokens                 ui.Reader[*theme.Tokens]
-	effDis                 ui.Reader[bool]
-	rows                   map[string]*rowState
-	order                  *ui.Signal[[]string]
-	valid, importing       *ui.Signal[bool]
-	pasteText              *ui.Signal[string]
-	importDiag             importProblem
-	importDiagRev          *ui.Signal[int]
-	issues                 *ui.Signal[int]
-	exportRev              *ui.Signal[int]
-	export                 envcore.ExportCache
-	emitSyncedRev          *envcore.Revision
-	add, paste, pasteInput ui.Element
-	hidden                 ui.Reader[bool]
-	alive                  bool
+	state                        *State
+	values                       func() []Variable
+	valuesLive                   bool
+	tokens                       ui.Reader[*theme.Tokens]
+	effDis                       ui.Reader[bool]
+	rows                         map[string]*rowState
+	order                        *ui.Signal[[]string]
+	valid, importing             *ui.Signal[bool]
+	pasteText                    *ui.Signal[string]
+	importDiag                   importProblem
+	importDiagRev                *ui.Signal[int]
+	issues                       *ui.Signal[int]
+	exportRev                    *ui.Signal[int]
+	export                       envcore.ExportCache
+	emitSyncedRev                *envcore.Revision
+	root, add, paste, pasteInput ui.Element
+	hidden                       ui.Reader[bool]
+	alive                        bool
 }
 
 func (e *editor) locale() string {
@@ -150,6 +150,7 @@ func mountEditor(state *State, values func() []Variable, valuesLive bool, o Opti
 		importDiagRev: ui.NewSignal(0).OwnedWrite(),
 		issues:        ui.NewSignal(0).OwnedWrite(),
 		exportRev:     ui.NewSignal(0).OwnedWrite(),
+		root:          root,
 		hidden:        c.WindowHidden(),
 		alive:         true,
 	}
@@ -160,6 +161,7 @@ func mountEditor(state *State, values func() []Variable, valuesLive bool, o Opti
 	state.active = e
 	ui.OnCleanup(func() {
 		e.alive = false
+		e.root = ui.Element{}
 		e.add = ui.Element{}
 		e.paste = ui.Element{}
 		e.pasteInput = ui.Element{}
@@ -360,6 +362,14 @@ func (e *editor) applySynced(values []Variable, n int, at func(int) envcore.Vari
 	}
 }
 
+func (e *editor) focusMovedOutside() bool {
+	c := e.ctx.Value()
+	if c == nil || !e.root.Valid() {
+		return false
+	}
+	return !ui.Untrack(e.root.FocusWithin) && (ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay())
+}
+
 func (e *editor) emit(next []Variable) {
 	store := &e.state.store
 	store.MarkResync()
@@ -377,24 +387,38 @@ func (e *editor) emit(next []Variable) {
 	n, at := coreVariablesAt(values)
 	outcome := store.ReconcilePendingImport(n, at)
 	if outcome == envcore.ImportAdopted {
-		e.closeImport()
+		e.finishImport()
 	} else if outcome == envcore.ImportRejected {
-		e.importError(importProblem{kind: importProblemNotAdopted})
+		e.setImportProblem(importProblem{kind: importProblemNotAdopted})
 	}
 	focus := store.TakeFocus(e.writable(), e.valid.Peek())
-	if focus.TargetID != "" || focus.RemovedID != "" {
+	if outcome == envcore.ImportAdopted || outcome == envcore.ImportRejected || focus.TargetID != "" || focus.RemovedID != "" {
 		ui.Flush()
 		if !e.alive || !e.writable() {
 			return
 		}
-		// The host may have moved focus while accepting the removal.
-		if c := e.ctx.Value(); focus.RemovedID != "" && c != nil && (c.Root().FocusWithin() || c.FocusInOverlay()) {
-			return
+		if outcome == envcore.ImportAdopted {
+			if e.Environment && e.paste.Valid() && !e.focusMovedOutside() {
+				e.paste.Focus()
+			}
+		} else if outcome == envcore.ImportRejected {
+			if e.Environment && e.pasteInput.Valid() && !e.focusMovedOutside() {
+				e.pasteInput.Focus()
+			}
 		}
-		if r := e.rows[focus.TargetID]; r != nil && r.field.Valid() {
-			r.field.Focus()
-		} else if focus.RemovedID != "" && e.add.Valid() {
-			e.add.Focus()
+		if focus.TargetID != "" || focus.RemovedID != "" {
+			// The host may have moved focus while accepting the change.
+			if c := e.ctx.Value(); focus.RemovedID != "" && c != nil && (ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay()) {
+				return
+			}
+			if e.focusMovedOutside() {
+				return
+			}
+			if r := e.rows[focus.TargetID]; r != nil && r.field.Valid() {
+				r.field.Focus()
+			} else if focus.RemovedID != "" && e.add.Valid() {
+				e.add.Focus()
+			}
 		}
 	}
 }

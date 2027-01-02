@@ -218,12 +218,12 @@ type treeRuntime struct {
 	dragOverPayload  *filedrag.Payload
 	dragOverRev      uint64
 
-	activeSearchInput   *ui.TextInputElement
-	activeEditorInput   *ui.TextInputElement
-	activeEditorPreedit *overlay.PreeditTracker
-	editorFocusWithin   *ui.Signal[bool]
-	lastSyncedEdit      Item
-	editable            bool
+	activeSearchInput, activeEditorInput *ui.TextInputElement
+	activeEditorRow                      ui.Element
+	activeEditorPreedit                  *overlay.PreeditTracker
+	editorFocusWithin                    *ui.Signal[bool]
+	lastSyncedEdit                       Item
+	editable                             bool
 }
 
 func (rt *treeRuntime) text(key string) string {
@@ -683,7 +683,7 @@ func FileTree(st *State, o Options) ui.Element {
 		rt.reconcileScrollAndSelection(st, m)
 		// Return keyboard focus to the tree when a focused draft finishes.
 		if !initial && !swapped && prevEdit != (Item{}) && m.Edit == (Item{}) && rt.editorFocusWithin.Peek() {
-			if rt.isAvailableNow() && rt.tr != nil && rt.tr.Valid() {
+			if rt.isAvailableNow() && rt.tr != nil && rt.tr.Valid() && rt.canRestoreFocus() {
 				rt.tr.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		}

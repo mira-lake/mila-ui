@@ -33,7 +33,17 @@ func (v *view) richBody() {
 				style := button.Style{Variant: button.Neutral, Size: button.Compact}
 				bindAction(v, button.Button(v.label("SwitchToSource"), button.Options{Style: style}), func() { v.changeMode(ModeSource) })
 				style.Variant = button.Quiet
-				bindAction(v, button.IconButton(v.label("DismissNotice"), icons.X(), style), func() {
+				dismiss := button.IconButton(v.label("DismissNotice"), icons.X(), style).KeepFocus()
+				(&mount.HandoffOnRemoval{
+					PreventScroll: true,
+					Candidates: func() []ui.Element {
+						if !v.available() || v.Mode() != ModeRich || !v.input.Valid() {
+							return nil
+						}
+						return []ui.Element{v.input}
+					},
+				}).Watch(dismiss)
+				bindAction(v, dismiss, func() {
 					v.lossyNoticeDismissed = true
 					v.publish()
 				})
@@ -253,6 +263,7 @@ func (v *view) mountRich(cfg richConfig) {
 		},
 	}).Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).FocusRing(false).
 		Label(func() string { return v.editorLabel("Label") })
+	mount.IgnoreInheritedRepeat(el)
 	v.input = el
 	if v.revealCaret {
 		v.revealCaret = false

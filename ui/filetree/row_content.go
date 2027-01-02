@@ -587,6 +587,9 @@ func (rt *treeRuntime) mountRowAccessories(key string, mounted *mountedRow, supp
 							Size:    button.Small,
 						},
 					).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
+					if rt.tr != nil {
+						(&mount.HandoffOnRemoval{Target: rt.tr.Element, PreventScroll: true}).Watch(retryBtn)
+					}
 					rt.bindToolbarButton(retryBtn, nil, readAgain)
 					retryBtn.OnKey(func(k ui.KeyEvent) bool {
 						if k.Mods == 0 && k.Key == ui.KeyEnter && rt.isAvailableNow() {

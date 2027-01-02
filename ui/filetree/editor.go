@@ -15,6 +15,16 @@ import (
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 )
 
+func (rt *treeRuntime) canRestoreFocus() bool {
+	if rt.c == nil {
+		return true
+	}
+	if !ui.Untrack(rt.c.Root().FocusWithin) && !rt.c.FocusInOverlay() {
+		return true
+	}
+	return rt.activeEditorRow.Valid() && ui.Untrack(rt.activeEditorRow.FocusWithin)
+}
+
 // Native undo and redo can write the signal without firing OnChange. Only
 // the focused input may forward that write from a shared draft to the model.
 func (rt *treeRuntime) bindTextEdits(input *ui.TextInputElement, value *ui.Signal[string], text *string, valid func() bool, apply func(string)) {
@@ -240,6 +250,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		bindNameAction(confirm, model, row, preedit, isCurrent, commit)
 	})
 
+	rt.activeEditorRow = row
 	rt.activeEditorInput = inputEl
 	rt.activeEditorPreedit = preedit
 
@@ -298,6 +309,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			inputEl.SetTextSelection(0, 0)
 		}
 		if rt.activeEditorInput == inputEl {
+			rt.activeEditorRow = ui.Element{}
 			rt.activeEditorInput = nil
 			rt.activeEditorPreedit = nil
 			rt.editorFocusWithin.Set(false)
