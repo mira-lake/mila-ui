@@ -1,6 +1,8 @@
 package segmented
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
@@ -374,16 +376,17 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		return true
 	})
 
+	alive := mount.Alive()
 	slots := make(map[string]ui.Element)
 	radios := make(map[string]ui.Element)
+	triggers := make(map[string]ui.Element)
+	focusTracker := newSegFocusTracker(c, alive, group, writable, st, avail, radios, triggers)
 	if writable && options.Live != nil {
 		ui.Watch(st.tableVer.Get, func(_, _ uint64) {
-			if group.FocusWithin() && !avail.Peek().Disabled {
-				tbl := st.peekTable()
-				choiceface.HandoffDisabledRadio(tbl.order, radios, func(id string) bool { return tbl.list[tbl.byID[id]].Disabled })
-			}
+			focusTracker.beforeUpdate()
 		})
 	}
+	escGuard := newSegEscapeGuard(c, alive, group, st)
 	motionState := newThumbMotion(group, slots)
 
 	var pressCancelGen uint64
@@ -423,6 +426,8 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		tokStamp:       tokStamp,
 		avail:          avail,
 		pressCancelGen: &pressCancelGen,
+		focusTracker:   focusTracker,
+		escGuard:       escGuard,
 	}
 
 	group.Children(func() {
@@ -468,12 +473,24 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 
 		choices.Children(func() {
 			mount.ForStrings(func() []string { return st.order() }, func(id string) {
-				mount.KeyedAny(func() any {
+				ui.OnCleanup(func() {
+					delete(focusTracker.mountedKey, id)
+					delete(focusTracker.mountedEnabled, id)
+				})
+				menuKey := ui.NewMemo(func() *ui.Signal[bool] {
 					opt, _, ok := st.table().lookup(id)
 					if !ok || !opt.hasMenu() {
-						return (*ui.Signal[bool])(nil)
+						return nil
 					}
 					return opt.MenuOpen
+				})
+				if writable && options.Live != nil {
+					ui.Watch(menuKey.Get, func(_, prevKey *ui.Signal[bool]) {
+						focusTracker.confirmKeyedRetire(id, prevKey)
+					})
+				}
+				mount.KeyedAny(func() any {
+					return menuKey.Get()
 				}, func(key any) {
 					menuOpen, _ := key.(*ui.Signal[bool])
 					readOpt := func() SegmentOption {
@@ -492,26 +509,41 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 						return 0
 					}
 
-					var slotEl, radioEl ui.Element
+					var slotEl, radioEl, triggerEl ui.Element
 					if menuOpen != nil {
-						slotEl, radioEl = renderSegmentedMenuOption(optCtx, id, readOpt, menuOpen, readMinWidth)
+						slotEl, radioEl, triggerEl = renderSegmentedMenuOption(optCtx, id, readOpt, menuOpen, readMinWidth)
 					} else {
 						slotEl = renderSegmentedPlainOption(optCtx, id, readOpt, readMinWidth)
 						radioEl = slotEl
 					}
-					slots[id] = slotEl
-					radios[id] = radioEl
-					ui.OnCleanup(func() {
-						if slots[id] == slotEl {
-							delete(slots, id)
-						}
-						if radios[id] == radioEl {
-							delete(radios, id)
-						}
-					})
+					mount.IgnoreInheritedRepeat(radioEl)
+					if triggerEl.Valid() {
+						mount.IgnoreInheritedRepeat(triggerEl)
+					}
+					choiceface.RegisterSlotHandle(slots, id, slotEl)
+					choiceface.RegisterSlotHandle(radios, id, radioEl)
+					choiceface.RegisterSlotHandle(triggers, id, triggerEl)
+					if menuOpen != nil {
+						focusTracker.mountedKey[id] = weak.Make(menuOpen)
+					} else {
+						delete(focusTracker.mountedKey, id)
+					}
+					focusTracker.mountedEnabled[id] = writable && !readers.UntrackValue(readOpt).Disabled
 				})
+				if writable && options.Live != nil {
+					menuKeyAfter := ui.NewMemo(func() *ui.Signal[bool] { return menuKey.Get() })
+					ui.Watch(menuKeyAfter.Get, func(_, _ *ui.Signal[bool]) {
+						focusTracker.afterKeyed(id)
+					})
+				}
 			})
+			if writable && options.Live != nil {
+				ui.Watch(st.tableVer.Get, func(_, _ uint64) {
+					focusTracker.afterFor()
+				})
+			}
 		})
+		escGuard.mountOverlay(group)
 	})
 
 	motionState.watch(selection, stillReader, groupSize, tokStamp, thumbDimmed, st, avail)

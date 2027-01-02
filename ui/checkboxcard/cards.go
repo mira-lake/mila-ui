@@ -118,6 +118,7 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 		card.TabStop(false)
 	} else {
 		reject = mount.GuardPassiveRelease(card)
+		card.OnKey(mount.RepeatActivation)
 		if onChange != nil {
 			card.OnChange(func() { onChange(item.ID, checked.Peek()) })
 		}

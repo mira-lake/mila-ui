@@ -61,12 +61,19 @@ type CardGroup struct {
 
 	// Choose commits a keyboard selection in a writable radio group.
 	Choose           func(id string, el ui.Element)
-	radios           map[string]ui.Element
+	cards            map[string]ui.Element
+	mountedEnabled   map[string]bool
 	groupEl          ui.Element
 	disabledSentinel ui.Element
 	avail            ui.Reader[bool]
 	Tokens           ui.Reader[*theme.Tokens]
 	gap              float32
+
+	liveCtx   *ui.Context
+	liveAlive *bool
+	prevSnap  *cardOrderSnap
+	curIdx    func() *cardIndex
+	pending   *cardFocusHandoff
 
 	hoverContrast, pressContrast cardContrast
 }
@@ -101,9 +108,13 @@ func (c *Card) Input(native func(blocked ui.Reader[bool]) ui.Element) ui.Element
 	})
 }
 
+func (g *CardGroup) optionUnavailable(o CardOption) bool {
+	return o.Disabled || o.DisabledReason != "" || (!g.Radio && !readers.Writable(o.Checked))
+}
+
 func (c *Card) unavailable() bool {
 	o := c.Read()
-	return c.group.disabled() || o.Disabled || o.DisabledReason != "" || !c.group.Radio && !readers.Writable(o.Checked)
+	return c.group.disabled() || c.group.optionUnavailable(o)
 }
 
 func (g *CardGroup) attach(group ui.Element) {
@@ -158,9 +169,8 @@ func MountCards[T any](group ui.Element, g *CardGroup, list readers.List[T], opt
 
 func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLive func() []CardOption, build func(*Card)) {
 	g.attach(group)
-	if g.Choose != nil {
-		g.radios = make(map[string]ui.Element)
-	}
+	g.cards = make(map[string]ui.Element)
+	g.mountedEnabled = make(map[string]bool)
 	// Only consecutive snapshots can share a mounted checkbox. Retaining
 	// earlier owners here would keep their entire signal graphs alive.
 	var ownerIDs map[*ui.Signal[bool]]int
@@ -173,6 +183,7 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 		if live {
 			idx.keys = make([]string, 0, len(opts))
 			idx.byKey = make(map[string]string, len(opts))
+			idx.keyByID = make(map[string]string, len(opts))
 		}
 		var nextIDs map[*ui.Signal[bool]]int
 		for _, o := range opts {
@@ -202,6 +213,7 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 			}
 			idx.keys = append(idx.keys, k)
 			idx.byKey[k] = o.ID
+			idx.keyByID[o.ID] = k
 		}
 		if live {
 			ownerIDs = nextIDs
@@ -218,30 +230,219 @@ func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLi
 			}
 			return
 		}
+		g.liveCtx = ui.Current()
+		g.liveAlive = mount.Alive()
 		index := ui.NewMemoFunc(func() *cardIndex { return indexOpts(readLive(), true) }, nil)
-		if g.Choose != nil {
-			ui.Watch(index.Get, func(idx, _ *cardIndex) {
-				if group.FocusWithin() && !g.isDisabledSync() {
-					HandoffDisabledRadio(idx.ids, g.radios, func(id string) bool {
-						o := idx.byID[id]
-						return o.Disabled || o.DisabledReason != ""
-					})
-				}
-			})
-		}
+		g.curIdx = index.Peek
+		ui.Watch(index.Get, func(idx, prev *cardIndex) {
+			if prev == nil {
+				return
+			}
+			prevSnap := g.snapshotIndex(prev)
+			g.prevSnap = prevSnap
+			g.captureRemovalHandoff(prevSnap, prev, idx)
+		})
 		g.bindKeys(group, index.Peek)
-		g.mountLive(index, build)
+		g.mountLive(index, build, func() {
+			g.finishAfterFor()
+		})
 	})
 }
 
-type cardIndex struct {
-	keys  []string
-	ids   []string
-	byID  map[string]CardOption
-	byKey map[string]string
+type cardMetaSnap struct {
+	key         string
+	unavailable bool
 }
 
-func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
+type cardOrderSnap struct {
+	ids  []string
+	byID map[string]cardMetaSnap
+}
+
+func (g *CardGroup) snapshotIndex(idx *cardIndex) *cardOrderSnap {
+	if idx == nil {
+		return nil
+	}
+	ids := make([]string, len(idx.ids))
+	copy(ids, idx.ids)
+	byID := make(map[string]cardMetaSnap, len(idx.ids))
+	for _, id := range idx.ids {
+		byID[id] = cardMetaSnap{
+			key:         idx.keyByID[id],
+			unavailable: g.optionUnavailable(idx.byID[id]),
+		}
+	}
+	return &cardOrderSnap{ids: ids, byID: byID}
+}
+
+type cardFocusHandoff struct {
+	order         []string
+	oldEl         ui.Element
+	waitForEnable string
+}
+
+func (g *CardGroup) canHandoff() bool {
+	if g.liveAlive == nil || !*g.liveAlive || g.liveCtx == nil || !g.groupEl.Valid() {
+		return false
+	}
+	if g.isDisabledSync() || ui.Untrack(g.disabled) {
+		return false
+	}
+	return g.liveCtx.WindowActive().Peek() && !g.liveCtx.WindowHidden().Peek()
+}
+
+func (g *CardGroup) targetEnabling(prev *cardOrderSnap, cur *cardIndex, id string) bool {
+	if prev == nil || cur == nil {
+		return false
+	}
+	prevMeta, existed := prev.byID[id]
+	if !existed || !prevMeta.unavailable {
+		return false
+	}
+	return prevMeta.key == cur.keyByID[id] && !g.mountedEnabled[id]
+}
+
+func (g *CardGroup) captureRemovalHandoff(prevSnap *cardOrderSnap, prev, idx *cardIndex) {
+	g.pending = nil
+	if prevSnap == nil || idx == nil || !g.canHandoff() || !ui.Untrack(g.groupEl.FocusWithin) {
+		return
+	}
+	var focusedID string
+	var focusedEl ui.Element
+	focusedIdx := -1
+	for i, id := range prev.ids {
+		el := g.cards[id]
+		if el.Valid() && ui.Untrack(el.Focused) {
+			focusedID = id
+			focusedIdx = i
+			focusedEl = el
+			break
+		}
+	}
+	if focusedIdx < 0 {
+		return
+	}
+	curOpt, exists := idx.byID[focusedID]
+	if exists && prevSnap.byID[focusedID].key == idx.keyByID[focusedID] {
+		// In-place disable is confirmed at depth D+1 right before native
+		// Disabled clears focus, after depth-D host watches and ui.For.
+		return
+	}
+	order := NearestEnabledOrder(prevSnap.ids, idx.ids, focusedIdx, focusedID, exists && !g.optionUnavailable(curOpt), func(id string) bool {
+		o, ok := idx.byID[id]
+		return ok && !g.optionUnavailable(o)
+	})
+	if len(order) == 0 {
+		return
+	}
+	req := &cardFocusHandoff{order: order, oldEl: focusedEl}
+	if g.targetEnabling(prevSnap, idx, order[0]) {
+		req.waitForEnable = order[0]
+	}
+	g.pending = req
+}
+
+func (g *CardGroup) finishAfterFor() {
+	if g.pending == nil || g.pending.waitForEnable != "" {
+		return
+	}
+	req := g.pending
+	g.pending = nil
+	if !g.canHandoff() {
+		return
+	}
+	stillOnOld := req.oldEl.Valid() && ui.Untrack(req.oldEl.Focused)
+	if !stillOnOld && (g.liveCtx.FocusInOverlay() || ui.Untrack(g.liveCtx.Root().FocusWithin)) {
+		return
+	}
+	g.focusOrder(req, stillOnOld)
+}
+
+func (g *CardGroup) onCardDisabling(id string, el ui.Element) {
+	g.mountedEnabled[id] = false
+	if !el.Valid() || !ui.Untrack(el.Focused) || !g.canHandoff() || g.curIdx == nil {
+		return
+	}
+	cur := g.curIdx()
+	if cur == nil {
+		return
+	}
+	prevSnap := g.prevSnap
+	oldIDs := cur.ids
+	if prevSnap != nil {
+		oldIDs = prevSnap.ids
+	}
+	oldIdx := -1
+	for i, pid := range oldIDs {
+		if pid == id {
+			oldIdx = i
+			break
+		}
+	}
+	if oldIdx < 0 {
+		for i, cid := range cur.ids {
+			if cid == id {
+				oldIdx = i
+				break
+			}
+		}
+	}
+	order := NearestEnabledOrder(oldIDs, cur.ids, oldIdx, id, false, func(cid string) bool {
+		o, ok := cur.byID[cid]
+		return ok && !g.optionUnavailable(o)
+	})
+	if len(order) == 0 {
+		return
+	}
+	req := &cardFocusHandoff{order: order, oldEl: el}
+	if g.targetEnabling(prevSnap, cur, order[0]) {
+		req.waitForEnable = order[0]
+		g.pending = req
+		return
+	}
+	g.focusOrder(req, true)
+}
+
+func (g *CardGroup) onCardEnabled(id string) {
+	g.mountedEnabled[id] = true
+	if g.pending == nil || g.pending.waitForEnable != id {
+		return
+	}
+	req := g.pending
+	g.pending = nil
+	if !g.canHandoff() {
+		return
+	}
+	stillOnOld := req.oldEl.Valid() && ui.Untrack(req.oldEl.Focused)
+	if !stillOnOld && (g.liveCtx.FocusInOverlay() || ui.Untrack(g.liveCtx.Root().FocusWithin)) {
+		return
+	}
+	g.focusOrder(req, stillOnOld)
+}
+
+func (g *CardGroup) focusOrder(req *cardFocusHandoff, stillOnOld bool) bool {
+	for _, id := range req.order {
+		peer := g.cards[id]
+		if !peer.Valid() || peer == req.oldEl {
+			continue
+		}
+		peer.Focus(ui.FocusOptions{PreventScroll: true})
+		if ui.Untrack(peer.Focused) || (stillOnOld && !ui.Untrack(req.oldEl.Focused)) {
+			return true
+		}
+	}
+	return false
+}
+
+type cardIndex struct {
+	keys    []string
+	ids     []string
+	byID    map[string]CardOption
+	byKey   map[string]string
+	keyByID map[string]string
+}
+
+func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card), onAfterFor func()) {
 	var curKeys []string
 	var keyVer uint64
 	keys := ui.NewMemo(func() uint64 {
@@ -263,6 +464,11 @@ func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
 		}, sameCard)
 		g.mount(id, current.Get, true, build)
 	})
+	if onAfterFor != nil {
+		ui.Watch(keys.Get, func(_, _ uint64) {
+			onAfterFor()
+		})
+	}
 }
 
 func (g *CardGroup) flushDisabled() bool {
@@ -303,7 +509,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 		n := len(idx.ids)
 		at := -1
 		for i, id := range idx.ids {
-			if ui.Untrack(g.radios[id].Focused) {
+			if ui.Untrack(g.cards[id].Focused) {
 				at = i
 				break
 			}
@@ -321,7 +527,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 			at = (at + step + n) % n
 			id := idx.ids[at]
 			o := idx.byID[id]
-			el := g.radios[id]
+			el := g.cards[id]
 			if o.Disabled || o.DisabledReason != "" || !el.Valid() {
 				continue
 			}
@@ -337,7 +543,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 			if !exists || curOpt.Disabled || curOpt.DisabledReason != "" {
 				return true
 			}
-			if curEl, ok := g.radios[id]; !ok || curEl != el || !el.Valid() || !ui.Untrack(el.Focused) {
+			if curEl, ok := g.cards[id]; !ok || curEl != el || !el.Valid() || !ui.Untrack(el.Focused) {
 				return true
 			}
 			g.Choose(id, el)
@@ -368,16 +574,26 @@ func (g *CardGroup) mount(id string, read func() CardOption, live bool, build fu
 // Configure binds accessible content, geometry and focus to the native input.
 func (c *Card) Configure(el ui.Element, progress func() float32) {
 	g := c.group
-	if g.radios != nil {
-		g.radios[c.ID] = el
+	if g.cards != nil {
+		g.cards[c.ID] = el
+		if g.mountedEnabled != nil {
+			g.mountedEnabled[c.ID] = !ui.Untrack(c.unavailable)
+		}
 		ui.OnCleanup(func() {
-			if g.radios[c.ID] == el {
-				delete(g.radios, c.ID)
+			if g.cards[c.ID] == el {
+				delete(g.cards, c.ID)
+				delete(g.mountedEnabled, c.ID)
 			}
 		})
 	}
+	mount.IgnoreInheritedRepeat(el)
 	if c.live {
 		el.Label(func() string { return c.Read().Label }).Description(func() string { return c.Read().description() })
+		ui.Watch(c.unavailable, func(off, prevOff bool) {
+			if off && !prevOff {
+				g.onCardDisabling(c.ID, el)
+			}
+		})
 	} else {
 		o := c.Read()
 		el.Label(o.Label).Description(o.description())
@@ -386,6 +602,13 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 		el.Disabled(c.unavailable)
 	} else if c.unavailable() {
 		el.Disabled(true)
+	}
+	if c.live {
+		ui.Watch(c.unavailable, func(off, prevOff bool) {
+			if !off && prevOff {
+				g.onCardEnabled(c.ID)
+			}
+		})
 	}
 
 	attrs := []s.Attr{
@@ -422,19 +645,82 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 	})
 }
 
+// NearestEnabledOrder returns candidate IDs in focus-handoff priority order
+// after an option at oldIndex in oldOrder is disabled, removed, or remounted.
+// When preferSameID is true and oldID is available, oldID comes first.
+// Surviving neighbors from oldOrder are ordered outward from oldIndex before
+// any newly added options in curOrder around the clamped oldIndex.
+func NearestEnabledOrder(
+	oldOrder, curOrder []string,
+	oldIndex int,
+	oldID string,
+	preferSameID bool,
+	available func(string) bool,
+) []string {
+	out := make([]string, 0, len(curOrder))
+	seen := make(map[string]struct{}, len(curOrder))
+	add := func(id string) {
+		if _, dup := seen[id]; dup || !available(id) {
+			return
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if preferSameID && oldID != "" {
+		add(oldID)
+	}
+	if oldIndex >= 0 && oldIndex < len(oldOrder) {
+		for d := 1; d < len(oldOrder); d++ {
+			for _, j := range [2]int{oldIndex + d, oldIndex - d} {
+				if j >= 0 && j < len(oldOrder) {
+					add(oldOrder[j])
+				}
+			}
+		}
+	}
+	if len(curOrder) > 0 {
+		pos := min(max(oldIndex, 0), len(curOrder)-1)
+		add(curOrder[pos])
+		for d := 1; d < len(curOrder); d++ {
+			for _, j := range [2]int{pos + d, pos - d} {
+				if j >= 0 && j < len(curOrder) {
+					add(curOrder[j])
+				}
+			}
+		}
+	}
+	return out
+}
+
+// RegisterSlotHandle stores el under id when valid and removes that exact
+// handle on reactive cleanup without checking el.Valid(), because row disposal
+// invalidates the handle before OnCleanup runs.
+func RegisterSlotHandle(handles map[string]ui.Element, id string, el ui.Element) {
+	if handles == nil || !el.Valid() {
+		return
+	}
+	handles[id] = el
+	ui.OnCleanup(func() {
+		if cur, ok := handles[id]; ok && cur == el {
+			delete(handles, id)
+		}
+	})
+}
+
 // HandoffDisabledRadio moves focus before disabled bindings clear it.
 // Focus inherits the input modality and leaves the selection untouched.
 func HandoffDisabledRadio(ids []string, radios map[string]ui.Element, disabled func(string) bool) {
 	for i, id := range ids {
-		if !disabled(id) || !radios[id].Focused() {
+		cur := radios[id]
+		if !disabled(id) || !cur.Valid() || !ui.Untrack(cur.Focused) {
 			continue
 		}
 		for d := 1; d < len(ids); d++ {
 			for _, j := range [2]int{i + d, i - d} {
 				if j >= 0 && j < len(ids) && !disabled(ids[j]) && radios[ids[j]].Valid() {
 					peer := radios[ids[j]]
-					peer.Focus()
-					if peer.Focused() || !radios[id].Focused() {
+					peer.Focus(ui.FocusOptions{PreventScroll: true})
+					if ui.Untrack(peer.Focused) || !ui.Untrack(cur.Focused) {
 						return
 					}
 				}

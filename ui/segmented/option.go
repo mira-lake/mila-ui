@@ -21,6 +21,8 @@ type optionContext struct {
 	tokStamp       *ui.Memo[uint64]
 	avail          *overlay.AvailabilityGate
 	pressCancelGen *uint64
+	focusTracker   *segFocusTracker
+	escGuard       *segEscapeGuard
 }
 
 // bindPressCheck rejects pointer release activation if a non-primary button
@@ -361,9 +363,24 @@ func renderSegmentedPlainOption(
 	item := ctx.selection.radio(id, unavailable)
 	checkPress = bindPressCheck(item, ctx.pressCancelGen, ctx.avail, nil, nil, nil)
 
-	item.Disabled(func() bool {
+	ownDisabled := func() bool {
 		return !writable || readOpt().Disabled
-	}).DimDisabled(false)
+	}
+	if writable {
+		ui.Watch(ownDisabled, func(off, prevOff bool) {
+			if off && !prevOff {
+				ctx.focusTracker.onOptionDisabling(id, item, ui.Element{})
+			}
+		})
+	}
+	item.Disabled(ownDisabled).DimDisabled(false)
+	if writable {
+		ui.Watch(ownDisabled, func(off, prevOff bool) {
+			if !off && prevOff {
+				ctx.focusTracker.onOptionEnabled(id)
+			}
+		})
+	}
 	bindOptionMetadata(item, readOpt, ctx.o)
 
 	if writable && ctx.o.OnChange != nil {
@@ -427,7 +444,8 @@ func renderSegmentedMenuOption(
 	readOpt func() SegmentOption,
 	menuOpen *ui.Signal[bool],
 	readMinWidth func() float32,
-) (slot ui.Element, radio ui.Element) {
+) (slot ui.Element, radio ui.Element, trigger ui.Element) {
+	ctx.escGuard.ensureKeyTracking()
 	writable := ctx.selection.set != nil
 	ownDisabled := ui.NewMemo(func() bool {
 		return !writable || readOpt().Disabled
@@ -437,8 +455,16 @@ func renderSegmentedMenuOption(
 	})
 
 	// Close menu when option/group becomes disabled or window hides.
-	ui.Watch(func() bool { return menuOpen.Get() && (effDisabled.Get() || ctx.avail.Get().Hidden) }, func(closeMenu, _ bool) {
+	// Read rawVer directly so this watcher runs before the RenderMenu watcher
+	// below and never remounts an open popup for an option being disabled.
+	ui.Watch(func() bool {
+		_ = ctx.state.rawVer.Get()
+		return menuOpen.Get() && (effDisabled.Get() || ctx.avail.Get().Hidden)
+	}, func(closeMenu, _ bool) {
 		if closeMenu {
+			if ownDisabled.Peek() {
+				ctx.focusTracker.armOpenMenuDisable(id, slot)
+			}
 			menuOpen.Set(false)
 		}
 	})
@@ -452,6 +478,7 @@ func renderSegmentedMenuOption(
 	ui.Watch(menuOpen.Get, func(cur, prev bool) {
 		wasMenuOpen = cur
 		if prev && !cur {
+			ctx.escGuard.onMenuClosed()
 			justClosed = true
 			ctx.c.Post(func() {
 				if *alive {
@@ -461,9 +488,23 @@ func renderSegmentedMenuOption(
 		}
 	})
 
+	if writable {
+		ui.Watch(ownDisabled.Get, func(off, prevOff bool) {
+			if off && !prevOff {
+				ctx.focusTracker.onOptionDisabling(id, radio, trigger)
+			}
+		})
+	}
 	slot = ui.Row().
 		Disabled(ownDisabled).
 		DimDisabled(false)
+	if writable {
+		ui.Watch(ownDisabled.Get, func(off, prevOff bool) {
+			if !off && prevOff {
+				ctx.focusTracker.onOptionEnabled(id)
+			}
+		})
+	}
 	slotSize := slot.Size()
 
 	var checkPress func() bool
@@ -618,6 +659,7 @@ func renderSegmentedMenuOption(
 			},
 			Icon: icons.ChevronDown,
 		})
+		trigger = parts.Trigger
 		parts.Trigger.DimDisabled(false)
 		bindInsetFocusRing(parts.Trigger, ctx.tokens, ctx.tokStamp)
 
@@ -661,9 +703,26 @@ func renderSegmentedMenuOption(
 			)
 		}), inkAttr)
 
+		ui.Watch(menuOpen.Get, func(open, prev bool) {
+			if prev && !open {
+				ctx.focusTracker.confirmOpenMenuClosing(id, slot)
+			}
+		})
 		readers.WatchUint64(ctx.state.rawVer.Get, func(_, _ uint64) {
 			if fn := ctx.state.renderMenuOf(id); fn != nil {
 				fn(parts)
+				ui.Watch(menuOpen.Get, func(open, prev bool) {
+					if open {
+						ctx.escGuard.onMenuOpened()
+					} else if prev {
+						ctx.focusTracker.finishOpenMenuClosed(id)
+					}
+				})
+			}
+		})
+		ui.Watch(menuOpen.Get, func(open, prev bool) {
+			if prev && !open {
+				ctx.focusTracker.finishOpenMenuClosed(id)
 			}
 		})
 	})
@@ -685,7 +744,7 @@ func renderSegmentedMenuOption(
 		)
 	}))
 
-	return slot, radio
+	return slot, radio, trigger
 }
 
 func (ctx *optionContext) slotStyle(opt SegmentOption, st *segmentedMeasureStyle, tok *theme.Tokens, minWidth float32) s.Attr {

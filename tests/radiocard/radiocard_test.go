@@ -395,8 +395,9 @@ func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
 		t.Fatalf("KeyLeft from appended card failed: selected=%q focusedBeta=%t", selected.Peek(), h.Focused("Beta"))
 	}
 
-	// 3. Remove the currently focused and selected card: Tab still enters
-	// cleanly at the first remaining option as a single Tab stop and arrows work.
+	// 3. Remove the currently focused and selected card: focus hands off to the
+	// nearest remaining option, Tab re-enters cleanly at that roving stop as a
+	// single Tab stop, and arrows continue to work.
 	selected.Set("c")
 	h.Frame()
 	h.MustFocus("Gamma")
@@ -405,15 +406,18 @@ func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
 		{ID: "b", Label: "Beta"},
 	})
 	h.Frame()
+	if !h.Focused("Beta") {
+		t.Fatal("removing focused selected card Gamma did not hand off focus to Beta")
+	}
 
 	h.MustFocus("Before")
 	h.Key(0, ui.KeyTab)
-	if !h.Focused("Alpha") {
-		t.Fatal("after removing selected card, Tab did not enter remaining option Alpha")
+	if !h.Focused("Beta") {
+		t.Fatal("after removing selected card, Tab did not re-enter roving stop Beta")
 	}
-	h.Key(0, ui.KeyRight)
-	if selected.Peek() != "b" || !h.Focused("Beta") {
-		t.Fatalf("after removal, arrow key did not select Beta: selected=%q", selected.Peek())
+	h.Key(0, ui.KeyLeft)
+	if selected.Peek() != "a" || !h.Focused("Alpha") {
+		t.Fatalf("after removal, arrow key did not select Alpha: selected=%q", selected.Peek())
 	}
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("After") {
