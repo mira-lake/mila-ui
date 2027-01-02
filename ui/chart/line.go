@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -210,10 +211,14 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				mount.BindLabel(area, o.Label)
 				area.Description(func() string {
 					desc := prop.ReadText(o.Description)
-					if desc == "" && !effDisabled.Get() {
-						return i18n.TextFor(c.Locale(), "lineInspectHelp", nil)
+					if effDisabled.Get() {
+						return desc
 					}
-					return desc
+					help := i18n.TextFor(c.Locale(), "lineInspectHelp", nil)
+					if desc == "" {
+						return help
+					}
+					return desc + ". " + help
 				})
 				ui.OnCleanup(func() { area = ui.Element{} })
 				readoutTick := ui.NewSignal(uint64(0)).OwnedWrite()
@@ -249,21 +254,6 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					return s.core.SelectedIndex()
 				}
-				reading := func() string {
-					s.updates.cursor.Get()
-					d := data.Get()
-					i := readoutIndex(d)
-					if i < 0 {
-						return ""
-					}
-					loc := trendLocale(c)
-					unit := prop.ReadText(o.Unit)
-					if d.geometry != nil {
-						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, unit, loc)
-					}
-					return chartcore.FormatLineReading(&s.core, i, format, unit, loc.Missing)
-				}
-				trendInput(area, s, o, effDisabled, &paint, reading)
 				// A batched resize or theme change can request placement before
 				// the repaint effect runs. Sample motion from the same snapshot.
 				prepared := ui.NewMemo(func() *model {
@@ -320,6 +310,40 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					measured := ui.NewMemo(func() *measuredThresholds {
 						return measureFormattedThresholds(formatted.Get(), tokens.Get())
 					})
+					var budgetAxisW *ui.Memo[float32]
+					if areaOptions != nil && areaOptions.Mode != AreaNormalized {
+						dataRev := ui.NewMemo(func() uint64 { s.updates.data.Get(); return s.core.Revision() })
+						budgetAxisW = ui.NewMemo(func() float32 {
+							dataRev.Get()
+							if len(s.core.Points()) == 0 || len(s.core.Series()) == 0 {
+								return 0
+							}
+							r, has := readRange(o.Range)
+							if !chartcore.ValidRange(r, has) {
+								return 0
+							}
+							th := o.Thresholds()
+							vals := make([]float64, len(th))
+							for i, v := range th {
+								vals[i] = v.Value
+							}
+							allTicks, emptyTicks := s.core.AreaBudgetTicks(chartcore.AreaMode(areaOptions.Mode), r, has, vals, o.FormatValue)
+							t := tokens.Get()
+							tickFont := style.Of(style.Font(t.Typography.UIFont), style.FontSize(t.Typography.Micro), style.FontFeatures("tnum"))
+							var widest float32
+							for _, list := range [2][]chartcore.Tick{allTicks, emptyTicks} {
+								for _, tk := range list {
+									if w := c.ShapeText(tk.Label, tickFont, 0).Width; w > widest {
+										widest = w
+									}
+								}
+							}
+							if widest <= 0 {
+								return 0
+							}
+							return min(float32(88), float32(math.Ceil(float64(widest)))) + 8
+						})
+					}
 					// Stage 3: position pre-measured badges on resize without reshaping text.
 					placement = ui.NewMemoFunc(func() *badges {
 						d := data.Get()
@@ -327,7 +351,16 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						if d.status != "" || m == nil || len(m.items) == 0 {
 							return &badges{}
 						}
-						labels, strip, below := scratch.layoutMeasured(m.items, d.y, area.Size().Get())
+						plotSize := area.Size().Get()
+						layoutSize := plotSize
+						if budgetAxisW != nil && plotSize.Width > 0 && plotSize.Height > 0 {
+							if rootW := root.Size().Get().Width; rootW > 0 {
+								if budgetW := max(float32(0), rootW-4-plotEndPadding-budgetAxisW.Get()); budgetW > 0 {
+									layoutSize.Width = budgetW
+								}
+							}
+						}
+						labels, strip, below := scratch.layoutMeasured(m.items, d.y, layoutSize)
 						return &badges{labels, strip, below}
 					}, func(a, b *badges) bool {
 						return a.below == b.below && a.strip == b.strip && slices.Equal(a.labels, b.labels)
@@ -501,6 +534,118 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				readoutVisible := ui.NewMemo(func() bool {
 					return readoutPos.Get().visible
 				})
+				// Cache static mark, threshold, and baseline obstacles independently of
+				// readoutPos so pointer/keyboard inspection moves do not rescan all points.
+				staticNoticeObstacles := ui.NewMemoFunc(func() []chartcore.Rect {
+					d := data.Get()
+					showKeys := !effDisabled.Get() && area.FocusVisible()
+					if d.status != "" || d.marks && !showKeys {
+						return nil
+					}
+					sz := area.Size().Get()
+					plotW, plotH := sz.Width, sz.Height
+					if plotH <= 0 {
+						plotH = height
+					}
+					if plotW <= 0 {
+						plotW = c.Size().Get().Width
+					}
+					var obstacles []chartcore.Rect
+					if placement != nil {
+						a := placement.Get()
+						for _, b := range a.labels {
+							lineY := (1 - d.y.At(b.value)) * plotH
+							obstacles = append(obstacles, chartcore.Rect{X: 0, Y: lineY - plotObstacleMargin, W: plotW, H: 2 * plotObstacleMargin})
+							if !a.below {
+								obstacles = append(obstacles, chartcore.Rect{
+									X: plotW - thresholdInset - b.width - plotObstacleMargin,
+									Y: b.top - plotObstacleMargin,
+									W: b.width + 2*plotObstacleMargin,
+									H: b.height + 2*plotObstacleMargin,
+								})
+							}
+						}
+					}
+					if d.marks {
+						markMargin := plotObstacleMargin
+						if o.ShowPoints {
+							markMargin = 8
+						}
+						obstacles = chartcore.AppendTrendMarkObstacles(obstacles, &s.core, d.geometry, d.y, coreCurve(o.Curve), plotW, plotH, markMargin)
+					} else if areaOptions == nil && d.y.Lo < 0 && d.y.Hi > 0 {
+						zy := (1 - d.y.At(0)) * plotH
+						obstacles = append(obstacles, chartcore.Rect{X: 0, Y: zy - plotObstacleMargin, W: plotW, H: 2 * plotObstacleMargin})
+					}
+					return obstacles
+				}, slices.Equal)
+				plotNotice := ui.NewMemo(func() plotNoticeLayout {
+					d := data.Get()
+					showKeys := !effDisabled.Get() && area.FocusVisible()
+					if d.status != "" || d.marks && !showKeys {
+						return plotNoticeLayout{}
+					}
+					locale := c.Locale()
+					baseText := i18n.TextFor(locale, d.footer, nil)
+					helpText := i18n.TextFor(locale, "lineInspectHelp", nil)
+					var candidates [2]string
+					nCandidates := 0
+					if !d.marks {
+						if showKeys && d.footer != "lineInspectHelp" {
+							candidates[nCandidates] = baseText + " " + helpText
+							nCandidates++
+						}
+						candidates[nCandidates] = baseText
+						nCandidates++
+					} else {
+						if d.footer != "lineInspectHelp" {
+							candidates[nCandidates] = baseText + " " + helpText
+							nCandidates++
+						}
+						candidates[nCandidates] = helpText
+						nCandidates++
+					}
+					t := tokens.Get()
+					sz := area.Size().Get()
+					plotW, plotH := sz.Width, sz.Height
+					if plotH <= 0 {
+						plotH = height
+					}
+					if plotW <= 0 {
+						plotW = c.Size().Get().Width
+					}
+					obstacles := staticNoticeObstacles.Get()
+					if box := readoutPos.Get(); box.visible {
+						combined := make([]chartcore.Rect, len(obstacles)+1)
+						copy(combined, obstacles)
+						combined[len(obstacles)] = chartcore.Rect{
+							X: box.pos.X - plotObstacleMargin,
+							Y: box.pos.Y - plotObstacleMargin,
+							W: box.pos.W + 2*plotObstacleMargin,
+							H: box.pos.H + 2*plotObstacleMargin,
+						}
+						obstacles = combined
+					}
+					return computePlotNotice(c, candidates[:nCandidates], t, plotW, plotH, obstacles, d.marks, d.marks)
+				})
+				mountPlotNotice(plotNotice, tokens)
+				reading := func() string {
+					s.updates.cursor.Get()
+					d := data.Get()
+					i := readoutIndex(d)
+					if i >= 0 {
+						loc := trendLocale(c)
+						unit := prop.ReadText(o.Unit)
+						if d.geometry != nil {
+							return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, unit, loc)
+						}
+						return chartcore.FormatLineReading(&s.core, i, format, unit, loc.Missing)
+					}
+					if d.status == "" && !d.marks && plotNotice.Get().text == "" {
+						return i18n.TextFor(c.Locale(), d.footer, nil)
+					}
+					return ""
+				}
+				trendInput(area, s, o, effDisabled, &paint, reading)
 				ui.Show(readoutVisible.Get, func() {
 					layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip), style.ZIndex(2))
 					layer.Children(func() {
@@ -548,18 +693,6 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 				})
 			}
-			ui.Dynamic(func() {
-				d := data.Get()
-				showKeys := !effDisabled.Get() && area.FocusVisible()
-				if d.status != "" || d.marks && !showKeys {
-					return
-				}
-				message := i18n.TextFor(c.Locale(), d.footer, nil)
-				if showKeys && d.footer != "lineInspectHelp" {
-					message += " " + i18n.TextFor(c.Locale(), "lineInspectHelp", nil)
-				}
-				ui.Text(message).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
-			})
 		})
 	})
 }

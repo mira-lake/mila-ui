@@ -202,7 +202,7 @@ func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 	if !plot.Focused || !strings.Contains(plot.Value, "series 11: "+digits+" · 8.3%") || !strings.Contains(plot.Value, "447") {
 		t.Fatalf("full original reading with shares/total missing at focus: %+v", plot)
 	}
-	if !tt.HasText("Home") || !strings.Contains(plot.Description, "Daily usage") {
+	if (!tt.HasText("Home") && !strings.Contains(plot.Description, "Home")) || !strings.Contains(plot.Description, "Daily usage") {
 		t.Errorf("keyboard hint or caller description missing: %q, %v", plot.Description, tt.Texts())
 	}
 	v, ok := tt.Find(digits + " · 8.3%")

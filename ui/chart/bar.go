@@ -230,9 +230,26 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 			help := func() string { return i18n.TextFor(c.Locale(), helpKey, nil) }
 
 			// When help is omitted, an extra footer would move controls below
-			// the plot. Use the empty plot unless it still has target marks.
-			emptyPlot := ui.NewMemo(func() bool {
-				return o.HideHelp && data.Get().status == "" && len(state.core.Targets) == 0 && s.VisibleCount() == 0
+			// the plot. Place empty-mark notices inside the plot instead.
+			plotNoticeKey := ui.NewMemo(func() string {
+				if !o.HideHelp {
+					return ""
+				}
+				d := data.Get()
+				if d.status != "" {
+					return ""
+				}
+				visible, known := s.HasVisibleAndKnown()
+				if d.geometry != nil && d.geometry.Mode != chartcore.AreaOverlay {
+					known = d.geometry.HasComplete()
+				}
+				if !visible {
+					return "lineAllHidden"
+				}
+				if !known {
+					return "lineAllMissing"
+				}
+				return ""
 			})
 			var reading *ui.Memo[*barReading]
 			// Plot coordinates are physical. Only the readout content follows the host.
@@ -441,15 +458,76 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						box.Style(style.Dynamic(func() style.Attr { return slot.geomSig.Get().placement() }))
 					})
 				})
-				ui.Show(emptyPlot.Get, func() {
-					ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
-						ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens))
-					})
-				})
 				reading = state.bindBarReadout(area, dir, model, data, hitSeries, o, format)
+				plotNotice := ui.NewMemo(func() plotNoticeLayout {
+					key := plotNoticeKey.Get()
+					if key == "" {
+						return plotNoticeLayout{}
+					}
+					d := data.Get()
+					t := tokens.Get()
+					sz := area.Size().Get()
+					plotW, plotH := sz.Width, sz.Height
+					if plotH <= 0 {
+						plotH = o.Height
+					}
+					if plotW <= 0 {
+						plotW = c.Size().Get().Width
+					}
+					var obstacles []chartcore.Rect
+					if m := model.Get(); m != nil {
+						for i := range m.items {
+							v := &m.items[i]
+							if !v.target {
+								continue
+							}
+							b := chartcore.BarMarkBox(chartcore.Rect{W: plotW, H: plotH}, v.x, v.y, v.horizontal, 1)
+							if v.horizontal {
+								b.X -= 1 + plotObstacleMargin
+								b.W = 2 + 2*plotObstacleMargin
+								b.Y -= plotObstacleMargin
+								b.H += 2 * plotObstacleMargin
+							} else {
+								b.Y -= 1 + plotObstacleMargin
+								b.H = 2 + 2*plotObstacleMargin
+								b.X -= plotObstacleMargin
+								b.W += 2 * plotObstacleMargin
+							}
+							obstacles = append(obstacles, b)
+						}
+					}
+					if !o.HideValueAxis && d.value.Lo < 0 && d.value.Hi > 0 {
+						if o.Horizontal {
+							x := d.value.At(0) * plotW
+							obstacles = append(obstacles, chartcore.Rect{X: x - plotObstacleMargin, Y: 0, W: 2 * plotObstacleMargin, H: plotH})
+						} else {
+							y := (1 - d.value.At(0)) * plotH
+							obstacles = append(obstacles, chartcore.Rect{X: 0, Y: y - plotObstacleMargin, W: plotW, H: 2 * plotObstacleMargin})
+						}
+					}
+					if r := reading.Get(); r != nil && r.at.Fits {
+						panelH := r.at.Height
+						if panelH <= 0 {
+							panelH = r.panel.heightForWidth(r.at.Width, t.Typography)
+						}
+						if rb := chartcore.BarFloatingReadoutRect(plotW, plotH, r.at, panelH); rb.W > 0 && rb.H > 0 {
+							obstacles = append(obstacles, chartcore.Rect{
+								X: rb.X - plotObstacleMargin,
+								Y: rb.Y - plotObstacleMargin,
+								W: rb.W + 2*plotObstacleMargin,
+								H: rb.H + 2*plotObstacleMargin,
+							})
+						}
+					}
+					return computePlotNotice(c, []string{i18n.TextFor(c.Locale(), key, nil)}, t, plotW, plotH, obstacles, false, false)
+				})
+				mountPlotNotice(plotNotice, tokens)
 				state.bindBarInput(area, effDisabled, o, &positions, &pointer, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
 						return r.panel.accessibleText()
+					}
+					if key := plotNoticeKey.Get(); key != "" && plotNotice.Get().text == "" {
+						return i18n.TextFor(c.Locale(), key, nil)
 					}
 					return ""
 				})
@@ -523,21 +601,51 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					r.panel.render(ui.Column().Style(style.Width(r.panel.preferredWidth), style.MaxWidth(style.Percent(97)), style.MinWidth(0)))
 				})
 			})
+			footerMinH := ui.NewMemo(func() float32 {
+				if o.HideHelp || effDisabled.Get() {
+					return 0
+				}
+				t := tokens.Get()
+				w := root.Size().Get().Width
+				if w <= 0 {
+					w = c.Size().Get().Width
+				}
+				locale := c.Locale()
+				return max(
+					captionHeightForWidth(c, help(), t, w),
+					captionHeightForWidth(c, i18n.TextFor(locale, "lineAllHidden", nil), t, w),
+					captionHeightForWidth(c, i18n.TextFor(locale, "lineAllMissing", nil), t, w),
+				)
+			})
 			ui.Dynamic(func() {
+				if plotNoticeKey.Get() != "" {
+					return
+				}
 				d := data.Get()
 				visible, known := s.HasVisibleAndKnown()
 				if d.geometry != nil && d.geometry.Mode != chartcore.AreaOverlay {
 					known = d.geometry.HasComplete()
 				}
-				if !visible {
-					if emptyPlot.Get() {
+				minH := footerMinH.Get()
+				renderFooter := func(el func()) {
+					if minH > 0 {
+						ui.Column().Style(style.Width(style.Fill), style.MinHeight(minH)).Children(el)
 						return
 					}
-					ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
+					el()
+				}
+				if !visible {
+					renderFooter(func() {
+						ui.Text(i18n.Live(c, "lineAllHidden")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center), style.TextAlign(style.Center))
+					})
 				} else if !known {
-					ui.Text(i18n.Live(c, "lineAllMissing")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
+					renderFooter(func() {
+						ui.Text(i18n.Live(c, "lineAllMissing")).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center), style.TextAlign(style.Center))
+					})
 				} else if !effDisabled.Get() && !o.HideHelp {
-					ui.Text(help).Style(paintutil.SecondaryCaption(tokens))
+					renderFooter(func() {
+						ui.Text(help).Style(paintutil.SecondaryCaption(tokens))
+					})
 				}
 			})
 		})

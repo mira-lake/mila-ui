@@ -142,11 +142,11 @@ func (p *TrendReadout) Place(avail Rect, panelW, panelH, anchorX float32, anchor
 }
 
 // BarFloatingPlacement describes whether a bar readout fits floating inside the
-// plot and, when Fits is true, its normalized anchor coordinates and width.
+// plot and, when Fits is true, its normalized anchor coordinates and size.
 type BarFloatingPlacement struct {
 	Fits           bool
 	X, Y           float32
-	Width          float32
+	Width, Height  float32
 	HAlign, VAlign Align
 	TwoColumns     bool
 }
@@ -216,12 +216,13 @@ func PlaceBarFloatingReadout(
 	}
 	width := min(preferredWidth, plotW*0.97)
 	x, y, hAlign, vAlign := float32(0.98), float32(0.96), AlignEnd, AlignStart
+	var panelH float32
 	if horizontal {
 		width = min(width, plotW*0.96)
 		if width < minWidth {
 			return BarFloatingPlacement{}
 		}
-		panelH := heightForWidth(width)
+		panelH = heightForWidth(width)
 		if !kernelbase.IsFinite32(panelH) {
 			return BarFloatingPlacement{}
 		}
@@ -246,7 +247,6 @@ func PlaceBarFloatingReadout(
 		if width < minWidth {
 			return BarFloatingPlacement{}
 		}
-		var panelH float32
 		if plotH > 0 {
 			const vMargin = float32(0.04)
 			panelH = heightForWidth(width)
@@ -303,6 +303,7 @@ func PlaceBarFloatingReadout(
 		X:      x,
 		Y:      y,
 		Width:  width,
+		Height: panelH,
 		HAlign: hAlign,
 		VAlign: vAlign,
 	}

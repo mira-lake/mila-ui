@@ -667,6 +667,67 @@ func (g *AreaGeometry) Scale(mode AreaMode, domain Range, hasDomain bool, thresh
 	return FinishLinearScale(lo, hi, domain, hasDomain, format)
 }
 
+// AreaBudgetTicks returns Y-axis ticks computed across all series regardless of
+// visibility, alongside empty-visible ticks, so callers can reserve a visibility-
+// invariant axis width when deciding whether threshold badges fit inside the plot.
+func (s *TrendState) AreaBudgetTicks(mode AreaMode, domain Range, hasDomain bool, thresholdValues []float64, format func(float64) string) ([]Tick, []Tick) {
+	if mode == AreaNormalized {
+		_, ticks := NormalizedScale()
+		return ticks, nil
+	}
+	n := len(s.data.Points)
+	series := s.data.Series
+	var lo, hi float64
+	if mode == AreaOverlay {
+		for _, row := range series {
+			for _, v := range row.Values {
+				if !math.IsNaN(v) {
+					lo = min(lo, v)
+					hi = max(hi, v)
+				}
+			}
+		}
+	} else {
+		for i := range n {
+			var up, down compensatedSum
+			for _, row := range series {
+				v := row.Values[i]
+				if math.IsNaN(v) {
+					continue
+				}
+				if v < 0 {
+					down.add(v)
+				} else {
+					up.add(v)
+				}
+			}
+			lo = min(lo, down.value())
+			hi = max(hi, up.value())
+		}
+	}
+	finish := func(a, b float64) []Tick {
+		for _, tv := range thresholdValues {
+			if kernelbase.IsFinite64(tv) && math.Abs(tv) <= MaxDrawableValue {
+				a, b = min(a, tv), max(b, tv)
+			}
+		}
+		if a == b {
+			b = a + 1
+		} else {
+			pad := (b - a) * 0.1
+			if a < 0 {
+				a -= pad
+			}
+			if b > 0 {
+				b += pad
+			}
+		}
+		_, ticks := FinishLinearScale(a, b, domain, hasDomain, format)
+		return ticks
+	}
+	return finish(lo, hi), finish(0, 0)
+}
+
 // AppendOrderedSeriesIndices appends visible series indices at point index into dst.
 // When reverseStack is true, positive values appear top-down in reverse series order,
 // followed by non-positive and missing values in forward order.

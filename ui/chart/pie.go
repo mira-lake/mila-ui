@@ -233,6 +233,47 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				}
 			})
 
+			plotNotice := ui.NewMemo(func() plotNoticeLayout {
+				activeID, status := active.Get(), statusText()
+				if status == "" || (!o.HideReadout && activeID == "") {
+					return plotNoticeLayout{}
+				}
+				t := tokens.Get()
+				sz := area.Size().Get()
+				plotW, plotH := sz.Width, sz.Height
+				if plotH <= 0 {
+					plotH = o.Height
+				}
+				if plotW <= 0 {
+					plotW = c.Size().Get().Width
+				}
+				if plotW <= 0 {
+					plotW = plotH
+				}
+				var obstacles []chartcore.Rect
+				preferBottom := false
+				if o.Donut && o.ShowTotal {
+					if center := chartcore.PieDonutCenterLayout(plotW, plotH, innerRatio, t.Typography.Micro); center.Show {
+						preferBottom = true
+						centerH := center.ValueSize * 1.4
+						if center.ShowLabel {
+							centerH += center.LabelSize*1.4 + center.Gap
+						}
+						if center.ShowMeta {
+							centerH += center.LabelSize*1.4 + center.Gap
+						}
+						halfW := center.MaxWidth/2 + plotObstacleMargin
+						halfH := centerH/2 + plotObstacleMargin
+						obstacles = append(obstacles, chartcore.Rect{
+							X: plotW/2 - halfW,
+							Y: plotH/2 - halfH,
+							W: 2 * halfW,
+							H: 2 * halfH,
+						})
+					}
+				}
+				return computePlotNotice(c, []string{status}, t, plotW, plotH, obstacles, preferBottom, true)
+			})
 			area.Children(func() {
 				if o.Donut && o.ShowTotal {
 					ui.Dynamic(func() {
@@ -284,17 +325,35 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 						}).IgnoreInput(true)
 					})
 				}
+				mountPlotNotice(plotNotice, tokens)
+			})
+			readoutMinH := ui.NewMemo(func() float32 {
+				if o.HideReadout {
+					return 0
+				}
+				s.updates.data.Get()
+				t := tokens.Get()
+				minH := float32(26)
+				plotW := area.Size().Get().Width
+				if plotW <= 0 {
+					plotW = c.Size().Get().Width
+				}
+				if plotW > 0 && plotW < 26*t.Typography.Caption && len(s.core.Legend.Series()) > 1 {
+					minH = max(minH, 2*(t.Typography.Caption*theme.LineHeightCaption+theme.SpaceMicro))
+				}
+				if plotW > 0 && len(s.core.Legend.Series()) > 0 {
+					minH = max(minH, captionHeightForWidth(c, i18n.TextFor(c.Locale(), "lineAllHidden", nil), t, plotW))
+				}
+				return minH
 			})
 			ui.Dynamic(func() {
+				if o.HideReadout {
+					return
+				}
 				activeID, g, status := active.Get(), geometry.Get(), statusText()
 				missingText := i18n.TextFor(c.Locale(), "lineMissing", nil)
 				unit := prop.ReadText(o.Unit)
-				if !o.HideReadout {
-					pieReadoutStrip(c, s, g, area.Size(), activeID, status, format, unit, missingText)
-				}
-				if status != "" && (o.HideReadout || activeID != "") {
-					ui.Text(status).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
-				}
+				pieReadoutStrip(c, s, g, area.Size(), readoutMinH.Get(), activeID, status, format, unit, missingText)
 			})
 			mount.OptionalText(o.Description, paintutil.SecondaryCaption(tokens))
 		})
@@ -305,17 +364,12 @@ func (s *PieChartState) filteredShare(g *chartcore.PieGeometry) bool {
 	return len(g.Visible) < len(s.core.Legend.Series()) && chartcore.PieStatus(g) == chartcore.PieStatusOK
 }
 
-func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, plot ui.Reader[ui.Size], activeID, status string, format func(float64) string, unit, missingText string) {
+func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, plot ui.Reader[ui.Size], minHeight float32, activeID, status string, format func(float64) string, unit, missingText string) {
 	t := theme.TokensOf().Get()
 	filtered := s.filteredShare(g)
-	strip := ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(26))
-	// Allow room for the share, value and a readable label. Reserve both
-	// lines even at rest so inspection cannot move a centered plot.
-	if filtered && plot.Get().Width < 26*t.Typography.Caption {
-		strip.Style(style.MinHeight(2 * (t.Typography.Caption*theme.LineHeightCaption + theme.SpaceMicro)))
-		if activeID != "" {
-			strip.Style(style.Direction(style.Vertical), style.Gap(theme.SpaceMicro))
-		}
+	strip := ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(minHeight))
+	if filtered && plot.Get().Width < 26*t.Typography.Caption && activeID != "" {
+		strip.Style(style.Direction(style.Vertical), style.Gap(theme.SpaceMicro))
 	}
 	strip.Children(func() {
 		if activeID != "" {
@@ -340,7 +394,7 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, 
 			}
 		}
 		if status != "" {
-			ui.Text(status).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+			ui.Text(status).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary), style.TextAlign(style.Center))
 			return
 		}
 		totalText := chartcore.WithUnit(format(g.Total), unit)
