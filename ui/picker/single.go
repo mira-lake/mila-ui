@@ -77,8 +77,10 @@ func selectNative(
 		var hoveredOptID string
 		var typeahead motion.Typeahead
 		var available func() bool
+		var toggle popupTriggerToggle
 
-		closePopup := func(returnFocus bool) {
+		closePopup := func(returnFocus bool) bool {
+			toggle.cancelDeferred()
 			wasOpen := openSig.Peek()
 			hoveredOptID = ""
 			typeahead = motion.Typeahead{}
@@ -86,18 +88,18 @@ func selectNative(
 				openSig.Set(false)
 				activeIDSig.Set("")
 				ps.releasePopup()
-				if !returnFocus {
-					retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (dis.Peek() || !dis.gate.Peek().InView)
-					panelFocus := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
-					releasePopupFocus(c, panelFocus || retiring)
+				if returnFocus {
+					return finishPopupReturnFocus(c, trigger, dis)
 				}
+				retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (dis.Peek() || !dis.gate.Peek().InView)
+				panelFocus := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
+				releasePopupFocus(c, panelFocus || retiring)
 			}
-			if returnFocus && trigger.Valid() && !dis.Peek() {
-				trigger.Focus()
-			}
+			return false
 		}
 
 		openPopup := func() {
+			toggle.cancelDeferred()
 			if !alive || !writable || dis.Peek() || dis.syncNow() || c.WindowHidden().Peek() {
 				return
 			}
@@ -126,6 +128,16 @@ func selectNative(
 			openSig.Set(true)
 		}
 
+		toggle = popupTriggerToggle{
+			c:         c,
+			alive:     func() bool { return alive },
+			openSig:   openSig,
+			dis:       dis,
+			trigger:   func() ui.Element { return trigger },
+			openPopup: func(pickerClickSource) { openPopup() },
+			close:     func() { closePopup(true) },
+		}
+
 		confirmID := func(optID string) {
 			if !alive || !writable || !openSig.Peek() {
 				return
@@ -138,12 +150,12 @@ func selectNative(
 				closePopup(false)
 				return
 			}
+			if !closePopup(true) || !alive || !writable || dis.Peek() || c.WindowHidden().Peek() || ro.hasStatusPeek() {
+				return
+			}
 			live := readers.UntrackValue(readRaw)
 			cat := selectOptionCatalog(live)
-			cur := peekSelected()
-			next, changed := pickercore.ValidateSingleChoice(cat, cur, optID)
-			closePopup(true)
-			if changed {
+			if next, changed := pickercore.ValidateSingleChoice(cat, peekSelected(), optID); changed {
 				selected.Set(next)
 				ro.notifyChange()
 			}
@@ -165,17 +177,9 @@ func selectNative(
 			trigger = selectValueTrigger(ro, writable, dis, openSig, tokens, hasSelection, func() selectValueLabel {
 				return *valueMemo.Get()
 			})
-			togglePopup := func() {
-				if !alive || dis.Peek() {
-					return
-				}
-				if openSig.Peek() {
-					closePopup(true)
-				} else {
-					openPopup()
-				}
-			}
-			bindPickerClick(trigger, dis, true, nil, togglePopup)
+			bindPickerClickSource(trigger, dis, true, nil, func(src pickerClickSource) {
+				toggle.handle(trigger, false, src)
+			})
 			trigger.OnKey(func(k ui.KeyEvent) bool {
 				if escape.Handle(k) || mount.RepeatActivation(k) {
 					return true
@@ -202,7 +206,7 @@ func selectNative(
 				}
 			})
 
-			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
+			mountPopupDisclosure(ro, openSig, writable, tokens, dis, &toggle)
 		})
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)

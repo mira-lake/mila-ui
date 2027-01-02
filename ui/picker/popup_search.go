@@ -49,6 +49,7 @@ type popupSearchCtrl struct {
 	vscroll        *popupScroll
 	deferInit      bool
 	deferInitQuery string
+	toggle         popupTriggerToggle
 }
 
 func (st *popupSearchCtrl) clearQuery() {
@@ -58,6 +59,7 @@ func (st *popupSearchCtrl) clearQuery() {
 }
 
 func (st *popupSearchCtrl) openPopup() {
+	st.toggle.cancelDeferred()
 	if !st.alive || !st.writable || st.dis.Peek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
 		return
 	}
@@ -87,8 +89,8 @@ func (st *popupSearchCtrl) openPopup() {
 	}
 }
 
-func (st *popupSearchCtrl) closePopup(returnFocus bool) {
-	st.dismiss(returnFocus, false)
+func (st *popupSearchCtrl) closePopup(returnFocus bool) bool {
+	return st.dismiss(returnFocus, false)
 }
 
 // A synchronous disable during activation preserves the host's pending query.
@@ -96,7 +98,8 @@ func (st *popupSearchCtrl) closePopupKeepQuery() {
 	st.dismiss(false, true)
 }
 
-func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
+func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) bool {
+	st.toggle.cancelDeferred()
 	st.hoveredOptID = ""
 	st.deferInit = false
 	st.deferInitQuery = ""
@@ -108,28 +111,19 @@ func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
 			st.clearQuery()
 		}
 		st.ps.releasePopup()
-		if !returnFocus {
-			retiringFrame := false
-			if st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) {
-				disabled := st.dis.Peek() || (keepQuery && st.dis.syncNow())
-				a := st.dis.gate.Peek()
-				retiringFrame = disabled || a.Hidden || !a.InView
-			}
-			inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
-			releasePopupFocus(st.c, inPanel || retiringFrame)
+		if returnFocus {
+			return finishPopupReturnFocus(st.c, st.trigger, st.dis)
 		}
+		retiringFrame := false
+		if st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) {
+			disabled := st.dis.Peek() || (keepQuery && st.dis.syncNow())
+			a := st.dis.gate.Peek()
+			retiringFrame = disabled || a.Hidden || !a.InView
+		}
+		inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
+		releasePopupFocus(st.c, inPanel || retiringFrame)
 	}
-	if returnFocus && st.trigger.Valid() && !st.dis.Peek() {
-		st.trigger.Focus()
-	}
-}
-
-func (st *popupSearchCtrl) togglePopup() {
-	if st.openSig.Peek() {
-		st.closePopup(true)
-	} else {
-		st.openPopup()
-	}
+	return false
 }
 
 func (st *popupSearchCtrl) confirmID(id string) {
@@ -171,7 +165,15 @@ func (st *popupSearchCtrl) confirmID(id string) {
 		st.ro.notifyChange()
 		return
 	}
-	st.closePopup(true)
+	beforeGen := st.snapMemo.Peek().gen
+	if !st.closePopup(true) || !st.alive || !st.writable || st.dis.Peek() || st.c.WindowHidden().Peek() || st.ro.hasStatusPeek() {
+		return
+	}
+	if snap := st.snapMemo.Peek(); snap.gen != beforeGen {
+		if _, ok := pickercore.ValidateEnabledChoice(selectOptionCatalog(snap.list), id); !ok {
+			return
+		}
+	}
 	if st.single != nil && st.single.Peek() != id {
 		st.single.Set(id)
 		st.ro.notifyChange()
@@ -217,6 +219,15 @@ func selectPopupSearch(
 	return pickerField(ro, writable, st.openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
 		st.frame = frame
 		st.dis = dis
+		st.toggle = popupTriggerToggle{
+			c:         c,
+			alive:     func() bool { return st.alive },
+			openSig:   st.openSig,
+			dis:       dis,
+			trigger:   func() ui.Element { return st.trigger },
+			openPopup: func(pickerClickSource) { st.openPopup() },
+			close:     func() { st.closePopup(true) },
+		}
 		st.dirReader = mount.WatchDirection(c, frame)
 		st.tokens = newOptionVisuals(tokens, ro, dis, snapMemo, st.multi)
 		st.anchorLay = overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
@@ -233,7 +244,9 @@ func selectPopupSearch(
 					trigger.TabStop(!open)
 				}
 			})
-			bindPickerClick(trigger, dis, true, nil, func() { st.togglePopup() })
+			bindPickerClickSource(trigger, dis, true, nil, func(src pickerClickSource) {
+				st.toggle.handle(trigger, false, src)
+			})
 			trigger.OnKey(mount.RepeatActivation).OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
 			trigger.OnShortcut(0, ui.KeyUp, func() { st.openPopup() })
 		}
@@ -306,17 +319,21 @@ func selectPopupSearch(
 				bindTrigger(trigger)
 			}
 
-			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, st.openSig, func(_, _ bool) {
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, st.openSig, func(focused, focusVisible bool) {
 				if st.multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
 				} else if single != nil {
 					single.Set("")
 				}
-				st.closePopup(true)
+				if st.openSig.Peek() {
+					st.closePopup(true)
+				} else if focused && st.trigger.Valid() && !dis.Peek() {
+					st.trigger.Focus(ui.FocusOptions{FocusVisible: focusVisible})
+				}
 			})
 
-			mountSelectDisclosure(ro, st.openSig, writable, tokens, dis, func() { st.togglePopup() })
+			mountPopupDisclosure(ro, st.openSig, writable, tokens, dis, &st.toggle)
 		})
 
 		mountPopupSearchOverlay(st, ro.placement)

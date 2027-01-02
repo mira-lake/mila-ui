@@ -434,3 +434,48 @@ func mountSingleTreeRow(
 		}
 	})
 }
+
+func focusTreeUnavailable(
+	c *ui.Context,
+	alive *bool,
+	focusInitialized *bool,
+	openSig *ui.Signal[bool],
+	openedFromTrigger bool,
+	multi bool,
+	ro *resolvedSelectOpts,
+	dis *pickerDisabled,
+	panel, triggerEl ui.Element,
+	tagNav *treeMultiTagNav,
+) {
+	if dis.Peek() {
+		return
+	}
+	tagFocused := func() bool {
+		return !ro.hasStatusPeek() && multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin)
+	}
+	if !openedFromTrigger {
+		if panel.Valid() && !tagFocused() {
+			panel.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+		}
+		return
+	}
+	if triggerEl.Valid() {
+		c.Post(func() {
+			if *alive && panel.Valid() && openSig.Peek() && !*focusInitialized && triggerEl.Valid() && !dis.Peek() && !tagFocused() {
+				triggerEl.Focus()
+			}
+		})
+	}
+}
+
+func focusTreeTagFallback(openedFromTrigger, byKey bool, dis *pickerDisabled, panel, triggerEl ui.Element) {
+	if !openedFromTrigger && panel.Valid() {
+		panel.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+	} else if triggerEl.Valid() && !dis.Peek() {
+		if byKey {
+			triggerEl.Focus(ui.FocusOptions{FocusVisible: true})
+		} else {
+			triggerEl.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+		}
+	}
+}

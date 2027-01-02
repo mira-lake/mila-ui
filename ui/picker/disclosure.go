@@ -20,6 +20,16 @@ var disclosureSpring = ui.Animation{Spring: ui.SpringOptions{
 }}
 
 func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], dis *pickerDisabled, toggle func()) {
+	mountDisclosureAction(ro, open, writable, tokens, dis, true, func(ui.Element, pickerClickSource) { toggle() })
+}
+
+func mountPopupDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], dis *pickerDisabled, toggle *popupTriggerToggle) {
+	mountDisclosureAction(ro, open, writable, tokens, dis, false, func(btn ui.Element, src pickerClickSource) {
+		toggle.handle(btn, true, src)
+	})
+}
+
+func mountDisclosureAction(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], dis *pickerDisabled, keepFocus bool, onClick func(ui.Element, pickerClickSource)) {
 	c := ui.Current()
 	var ownDis func() bool
 	if !writable {
@@ -30,7 +40,10 @@ func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writabl
 		func() ui.Element {
 			return selectDiscloseIcon(ro, open, tokens, dis)
 		},
-		ownDis, ro, tokens, dis, false, func() bool { toggle(); return false },
+		ownDis, ro, tokens, dis, false, keepFocus, func(btn ui.Element, src pickerClickSource) bool {
+			onClick(btn, src)
+			return false
+		},
 	).TabStop(false)
 }
 

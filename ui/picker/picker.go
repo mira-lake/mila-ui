@@ -234,7 +234,7 @@ func selectAction(
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
-	clearing bool, action func() bool,
+	clearing bool, keepFocus bool, action func(ui.Element, pickerClickSource) bool,
 ) ui.Element {
 	iconSz := float32(14)
 	sz := float32(28)
@@ -251,7 +251,12 @@ func selectAction(
 				Style(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true)).
 				AccessHidden(true)
 		},
-	}).KeepFocus()
+	})
+	if keepFocus {
+		btn.KeepFocus()
+	} else {
+		btn.FocusRing(false)
+	}
 	if disabled != nil {
 		btn.Disabled(disabled)
 	}
@@ -280,11 +285,18 @@ func selectAction(
 		s.Disabled(s.Cursor(s.CursorDefault)),
 	)
 
-	onClick := func() { action() }
+	onClick := func(src pickerClickSource) { action(btn, src) }
 	if ro.clearClicks != nil {
-		onClick = ro.clearClicks.Guard(btn, clearing, action)
+		var clickSrc pickerClickSource
+		guarded := ro.clearClicks.Guard(btn, clearing, func() bool {
+			return action(btn, clickSrc)
+		})
+		onClick = func(src pickerClickSource) {
+			clickSrc = src
+			guarded()
+		}
 	}
-	bindPickerClick(btn, dis, true, func() bool {
+	bindPickerClickSource(btn, dis, true, func() bool {
 		return disabled == nil || !ui.Untrack(disabled)
 	}, onClick)
 	return btn
@@ -336,7 +348,9 @@ func mountSelectClear(
 				focusVis = ui.Untrack(clearEl.FocusVisible)
 			}
 			clearFn(focused, focusVis)
-			ro.notifyChange()
+			if dis.alive && dis.host.Valid() && !dis.Peek() {
+				ro.notifyChange()
+			}
 			return true
 		}
 		action := selectAction(
@@ -346,7 +360,7 @@ func mountSelectClear(
 			ro,
 			tokens,
 			dis,
-			true, clear,
+			true, true, func(ui.Element, pickerClickSource) bool { return clear() },
 		)
 		if ro.selectedCount != nil {
 			// IconOnly binds both name and tooltip to hint. Override just the
@@ -895,17 +909,4 @@ func styleSelectChip(chip ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Elemen
 		tok := tokens.Get()
 		return s.Of(themerecipe.Chip(tok), s.TextColor(tok.Text.Primary), themerecipe.DisabledChip(tok))
 	}))
-}
-
-func releasePopupFocus(c *ui.Context, ownsFocus bool) {
-	if c == nil {
-		return
-	}
-	root := c.Root()
-	if !root.Valid() {
-		return
-	}
-	if ownsFocus || !ui.Untrack(root.FocusWithin) {
-		root.Focusable().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
-	}
 }

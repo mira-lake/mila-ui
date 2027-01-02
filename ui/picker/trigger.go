@@ -231,10 +231,106 @@ func mountSelectedChips(summary *ui.Memo[*selectSummary], choices *ui.Memo[*sele
 		})
 		chip.Style(s.MinHeight(chipH), s.Padding(0, 8))
 		if popup != nil {
-			bindPickerClick(chip, popup.dis, true, nil, func() {
-				popup.togglePopup()
+			bindPickerClickSource(chip, popup.dis, true, nil, func(src pickerClickSource) {
+				popup.toggle.handle(chip, false, src)
 			})
 		}
 		styleSelectChip(chip, tokens)
 	})
+}
+
+type popupTriggerToggle struct {
+	c         *ui.Context
+	alive     func() bool
+	openSig   *ui.Signal[bool]
+	dis       *pickerDisabled
+	trigger   func() ui.Element
+	openPopup func(pickerClickSource)
+	close     func()
+	deferGen  uint64
+}
+
+func (t *popupTriggerToggle) cancelDeferred() {
+	t.deferGen++
+}
+
+func (t *popupTriggerToggle) handle(el ui.Element, isDisclosure bool, src pickerClickSource) {
+	if !t.alive() || t.dis.Peek() {
+		return
+	}
+	t.deferGen++
+	if t.openSig.Peek() {
+		if isDisclosure && el.Valid() && ui.Untrack(el.Focused) {
+			if trig := t.trigger(); trig.Valid() && !t.dis.Peek() {
+				trig.Focus()
+			}
+		}
+		t.close()
+		return
+	}
+	trig := t.trigger()
+	// A touch tap from a focused text input defers focus transfer until
+	// pointerUp finishes; open in the following Post so the layer captures
+	// the settled return target for both normal and KeepFocus containers.
+	if src == clickTouch && el.Valid() && !ui.Untrack(el.Focused) &&
+		(!trig.Valid() || !ui.Untrack(trig.Focused)) &&
+		(t.c.FocusTakesText() || t.c.FocusSelectsText()) {
+		gen := t.deferGen
+		t.c.Post(func() {
+			if !t.alive() || t.deferGen != gen || t.openSig.Peek() || t.dis.Peek() || t.dis.syncNow() {
+				return
+			}
+			if isDisclosure && el.Valid() && ui.Untrack(el.Focused) {
+				if tr := t.trigger(); tr.Valid() && !t.dis.Peek() {
+					tr.Focus()
+				}
+			}
+			t.openPopup(src)
+		})
+		return
+	}
+	if src == clickKeyboardOrAccess {
+		if trig.Valid() && !ui.Untrack(trig.Focused) && !t.dis.Peek() {
+			trig.Focus()
+		}
+	} else if isDisclosure && el.Valid() && ui.Untrack(el.Focused) {
+		if trig.Valid() && !t.dis.Peek() {
+			trig.Focus()
+		}
+	}
+	t.openPopup(src)
+}
+
+func windowHasFocus(c *ui.Context) bool {
+	if c == nil {
+		return false
+	}
+	root := c.Root()
+	return (root.Valid() && ui.Untrack(root.FocusWithin)) || c.FocusInOverlay()
+}
+
+func finishPopupReturnFocus(c *ui.Context, trigger ui.Element, dis *pickerDisabled) bool {
+	if dis.syncNow() {
+		return false
+	}
+	if !windowHasFocus(c) && trigger.Valid() {
+		trigger.Focus()
+		if dis.syncNow() {
+			return false
+		}
+	}
+	return c == nil || !c.WindowHidden().Peek()
+}
+
+func releasePopupFocus(c *ui.Context, ownsFocus bool) {
+	if c == nil {
+		return
+	}
+	root := c.Root()
+	if !root.Valid() {
+		return
+	}
+	if ownsFocus || (!ui.Untrack(root.FocusWithin) && !c.FocusInOverlay()) {
+		root.Focusable().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+	}
 }

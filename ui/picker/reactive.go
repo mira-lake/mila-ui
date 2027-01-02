@@ -211,25 +211,40 @@ func releaseFramePress(dis *pickerDisabled, gen *uint64) {
 	}
 }
 
+type pickerClickSource uint8
+
+const (
+	clickKeyboardOrAccess pickerClickSource = iota
+	clickPointer
+	clickTouch
+)
+
 func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extraAllow func() bool, onClick func()) {
+	if onClick == nil {
+		return
+	}
+	bindPickerClickSource(el, dis, trackInFrame, extraAllow, func(pickerClickSource) { onClick() })
+}
+
+func bindPickerClickSource(el ui.Element, dis *pickerDisabled, trackInFrame bool, extraAllow func() bool, onClick func(pickerClickSource)) {
 	if !el.Valid() || onClick == nil {
 		return
 	}
-	fire := func() {
+	fire := func(src pickerClickSource) {
 		if extraAllow != nil && !extraAllow() {
 			return
 		}
 		if dis != nil && dis.syncNow() {
 			return
 		}
-		onClick()
+		onClick(src)
 	}
 	if !trackInFrame {
 		// Leave touch drags available to the enclosing scroll view.
 		blocked := mount.GuardPassiveRelease(el)
 		el.OnClick(func() {
 			if !blocked() {
-				fire()
+				fire(clickPointer)
 			}
 		})
 		return
@@ -239,6 +254,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 
 	var (
 		pointerActive   bool
+		pressPointer    ui.PointerType
 		primaryDown     bool
 		awaitingRelease bool
 		pressCanceled   bool
@@ -268,6 +284,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			clearPosted = false
 			if alive && !awaitingRelease {
 				pointerActive = false
+				pressPointer = 0
 				primaryDown = false
 				if clearCanceled {
 					pressCanceled = false
@@ -306,6 +323,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		}
 		if !down && awaitingRelease {
 			pressCanceled = true
+			pressPointer = 0
 			primaryDown = false
 			awaitingRelease = false
 			scheduleClear(false)
@@ -316,12 +334,16 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		case ui.PointerPress:
 			pointerActive = true
 			primaryDown = ev.Button == 0
+			if primaryDown {
+				pressPointer = ev.Pointer
+			}
 			pressCanceled = false
 			if dis != nil && ev.Button == 0 {
 				framePressGen = dis.beginFramePress()
 			}
 		case ui.PointerCancel:
 			pointerActive = false
+			pressPointer = 0
 			primaryDown = false
 			awaitingRelease = false
 			pressCanceled = false
@@ -338,8 +360,12 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 				primaryDown = false
 				if !awaitingRelease {
 					pointerActive = false
+					pressPointer = 0
 				}
 			} else {
+				if ev.Pointer == ui.PointerTouch {
+					pressPointer = ui.PointerTouch
+				}
 				scheduleClear(true)
 			}
 		}
@@ -348,12 +374,20 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 		if pressCanceled {
 			pressCanceled = false
 			pointerActive = false
+			pressPointer = 0
 			primaryDown = false
 			awaitingRelease = false
 			return
 		}
+		src := clickKeyboardOrAccess
 		if pointerActive {
+			if pressPointer == ui.PointerTouch {
+				src = clickTouch
+			} else {
+				src = clickPointer
+			}
 			pointerActive = false
+			pressPointer = 0
 			ok := primaryDown && !awaitingRelease
 			primaryDown = false
 			awaitingRelease = false
@@ -361,7 +395,7 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 				return
 			}
 		}
-		fire()
+		fire(src)
 	})
 }
 

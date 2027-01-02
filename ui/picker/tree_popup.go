@@ -88,20 +88,23 @@ func mountTreeSelect(
 	return pickerField(ro, writable, openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
+		var openedFromTrigger bool
+		var toggle popupTriggerToggle
 
-		closePopup := func(returnFocus bool) {
+		closePopup := func(returnFocus bool) bool {
+			toggle.cancelDeferred()
 			if !openSig.Peek() {
-				return
+				return false
 			}
 			inPanel := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
 			inFrame := frame.Valid() && ui.Untrack(frame.FocusWithin)
 			openSig.Set(false)
 			releasePopup()
-			if returnFocus && triggerEl.Valid() && !dis.Peek() {
-				triggerEl.Focus()
-			} else if !returnFocus {
-				releasePopupFocus(c, inPanel || inFrame)
+			if returnFocus {
+				return finishPopupReturnFocus(c, triggerEl, dis)
 			}
+			releasePopupFocus(c, inPanel || inFrame)
+			return false
 		}
 
 		var available func() bool
@@ -171,19 +174,23 @@ func mountTreeSelect(
 		})
 
 		openPopup := func(byKey bool) {
+			toggle.cancelDeferred()
 			if !alive || !writable || dis.Peek() || dis.syncNow() || c.WindowHidden().Peek() {
 				return
 			}
+			openedFromTrigger = triggerEl.Valid() && ui.Untrack(triggerEl.Focused)
 			keyHighlightSig.Set(byKey)
 			openSig.Set(true)
 		}
 
-		togglePopup := func() {
-			if openSig.Peek() {
-				closePopup(true)
-			} else {
-				openPopup(!dis.pressedIn())
-			}
+		toggle = popupTriggerToggle{
+			c:         c,
+			alive:     func() bool { return alive },
+			openSig:   openSig,
+			dis:       dis,
+			trigger:   func() ui.Element { return triggerEl },
+			openPopup: func(src pickerClickSource) { openPopup(src == clickKeyboardOrAccess) },
+			close:     func() { closePopup(true) },
 		}
 
 		// A pointer edit may hit a partially visible row or remove a tag
@@ -297,7 +304,16 @@ func mountTreeSelect(
 				}
 				return
 			}
-			closePopup(true)
+			beforeGen := snapMemo.Peek().gen
+			if !closePopup(true) || !alive || !writable || dis.Peek() || c.WindowHidden().Peek() || ro.hasStatusPeek() {
+				return
+			}
+			if snap := snapMemo.Peek(); snap.gen != beforeGen {
+				info = pickercore.LookupLiveTreeNode(snap.nodes, id, inspectTreeSelectNode)
+				if !info.Found || info.Blocked || !info.Selectable {
+					return
+				}
+			}
 			if single != nil && single.Peek() != id {
 				single.Set(id)
 				ro.notifyChange()
@@ -422,11 +438,8 @@ func mountTreeSelect(
 				}),
 			)
 
-			bindPickerClick(trigger, dis, true, nil, func() {
-				togglePopup()
-				if trigger.Valid() && !openSig.Peek() {
-					trigger.Focus()
-				}
+			bindPickerClickSource(trigger, dis, true, nil, func(src pickerClickSource) {
+				toggle.handle(trigger, false, src)
 			})
 			trigger.OnFocus(func(on bool) {
 				if !alive || on || !openSig.Peek() || dis.pressedIn() {
@@ -460,7 +473,7 @@ func mountTreeSelect(
 				}
 			})
 
-			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
+			mountPopupDisclosure(ro, openSig, writable, tokens, dis, &toggle)
 		})
 
 		register := overlay.CardPanelRegistration()
@@ -504,7 +517,7 @@ func mountTreeSelect(
 					rowEls = nil
 				})
 
-				panel.Role(ui.RolePopup).KeepFocus()
+				panel.Role(ui.RolePopup).Focusable().TabStop(false).KeepFocus()
 				mount.MirrorDirection(panel, dirReader)
 				paintutil.FloatingSurface(panel, tokens)
 				panel.Style(
@@ -645,16 +658,8 @@ func mountTreeSelect(
 					focusInitialized = true
 					if cur.showStatus || cur.snap == nil || len(cur.snap.navigable) == 0 {
 						focusInitialized = false
-						// Keep popup readable while returning vanished row focus to trigger.
-						if wasInit && triggerEl.Valid() && !dis.Peek() {
-							c.Post(func() {
-								if alive && panel.Valid() && openSig.Peek() && !focusInitialized && triggerEl.Valid() && !dis.Peek() {
-									if !ro.hasStatusPeek() && multi && tagNav.region.Valid() && ui.Untrack(tagNav.region.FocusWithin) {
-										return
-									}
-									triggerEl.Focus()
-								}
-							})
+						if wasInit {
+							focusTreeUnavailable(c, &alive, &focusInitialized, openSig, openedFromTrigger, multi, ro, dis, panel, triggerEl, &tagNav)
 						}
 						return
 					}
@@ -982,13 +987,7 @@ func mountTreeSelect(
 										}
 									}
 								}
-								if triggerEl.Valid() && !dis.Peek() {
-									if byKey {
-										triggerEl.Focus(ui.FocusOptions{FocusVisible: true})
-									} else {
-										triggerEl.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
-									}
-								}
+								focusTreeTagFallback(openedFromTrigger, byKey, dis, panel, triggerEl)
 							},
 							treeBody,
 						)
