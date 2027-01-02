@@ -223,3 +223,29 @@ func TestExitFrameSampleRejectsNonFiniteCoordinates(t *testing.T) {
 		}
 	}
 }
+
+func TestExitFrameSubnormalDimensionsAndExtremePoints(t *testing.T) {
+	tiny := float32(math.SmallestNonzeroFloat32)
+
+	// Subnormal height must not overflow 1/height to +Inf and collapse ny=0*+Inf to NaN.
+	sweep := NewExitFrame(ExitSweep, 0.01, 400, tiny, 0.5, 0.5)
+	top := sweep.Sample(100, 0)
+	bot := sweep.Sample(100, tiny)
+	if top.SeamAlpha < 0.9 || bot.SeamAlpha < 0.9 {
+		t.Fatalf("subnormal ExitSweep collapsed at p=0.01: top=%+v bot=%+v", top, bot)
+	}
+
+	// Subnormal ripple dimensions must not overflow 1/maxDist to +Inf.
+	ripple := NewExitFrame(ExitRipple, 0.01, 1e-42, 1e-42, 0.5, 0.5)
+	far := ripple.Sample(1e-42, 1e-42)
+	if far.SeamAlpha < 0.9 {
+		t.Fatalf("subnormal ExitRipple far corner collapsed at p=0.01: %+v", far)
+	}
+
+	// Far finite point whose px-ox overflows float32 must still retain intact seam alpha.
+	huge := NewExitFrame(ExitRipple, 0.2, 1e38, 1e38, 0.5, 0.48)
+	outside := huge.Sample(-3e38, 0)
+	if outside.SeamAlpha < 0.99 || outside.RimGlow != 0 {
+		t.Fatalf("extreme-coordinate ExitRipple collapsed: %+v, want SeamAlpha≈1 RimGlow=0", outside)
+	}
+}

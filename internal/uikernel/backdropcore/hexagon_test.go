@@ -264,3 +264,97 @@ func TestCoreDecayIntensityHugeDurationNoOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestHexGeometryNonFiniteAndOverflowGuards(t *testing.T) {
+	nan := float32(math.NaN())
+	posInf := float32(math.Inf(1))
+	negInf := float32(math.Inf(-1))
+	m := ComputeMetrics(HexSpec{})
+
+	for _, tc := range []struct {
+		name            string
+		cx, cy, apothem float32
+	}{
+		{"nan_center", nan, 0, 20},
+		{"inf_center", 0, posInf, 20},
+		{"max_apothem_radius_overflow", 50, 50, math.MaxFloat32},
+		{"vertex_addition_overflow", 3e38, 3e38, 1e38},
+	} {
+		verts := HexVerticesForApothem(tc.cx, tc.cy, tc.apothem)
+		if verts != ([6][2]float32{}) {
+			t.Errorf("HexVerticesForApothem(%s) = %v, want zero fallback", tc.name, verts)
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		cx, cy float32
+		m      HexMetrics
+	}{
+		{"nan_inf_center", nan, posInf, m},
+		{"neg_inf_center", negInf, 0, m},
+		{"overflow_center", 3e38, 3e38, HexMetrics{PitchRadius: 1e38, PitchHalfWidth: 1e38}},
+		{"nan_metrics", 10, 10, HexMetrics{PitchRadius: nan, PitchHalfWidth: 10}},
+		{"negative_metrics", 10, 10, HexMetrics{PitchRadius: -1, PitchHalfWidth: 10}},
+	} {
+		arc := SharedSeamArc(tc.cx, tc.cy, tc.m)
+		if arc != ([4][2]float32{}) {
+			t.Errorf("SharedSeamArc(%s) = %v, want zero fallback", tc.name, arc)
+		}
+	}
+
+	if cx, cy := CellCenter(CellID{Col: 100, Row: 100}, HexMetrics{PitchX: 1e38, PitchY: 1e38}); cx != 0 || cy != 0 {
+		t.Errorf("CellCenter overflow = (%v, %v), want (0, 0)", cx, cy)
+	}
+	if cx, cy := CellCenter(CellID{Col: 1, Row: 1}, HexMetrics{PitchX: nan, PitchY: posInf}); cx != 0 || cy != 0 {
+		t.Errorf("CellCenter non-finite metrics = (%v, %v), want (0, 0)", cx, cy)
+	}
+}
+
+func TestHitTestRejectsInvalidPitchAndOverflowCenter(t *testing.T) {
+	nan := float32(math.NaN())
+	posInf := float32(math.Inf(1))
+	base := ComputeMetrics(HexSpec{})
+
+	// Genuine origin cell must still hit under valid metrics.
+	if id, ok := HitTest(0, 0, base); !ok || id != (CellID{Col: 0, Row: 0}) {
+		t.Fatalf("valid origin cell HitTest(0, 0) = (%+v, %v), want ({0 0}, true)", id, ok)
+	}
+
+	// Non-finite or non-positive lattice pitch must reject hits rather than collapsing centers to (0, 0).
+	for _, tc := range []struct {
+		name string
+		m    HexMetrics
+		x, y float32
+	}{
+		{"nan_pitch_x", func() HexMetrics { m := base; m.PitchX = nan; return m }(), 1, 1},
+		{"inf_pitch_x", func() HexMetrics { m := base; m.PitchX = posInf; return m }(), 1, 1},
+		{"zero_pitch_y", func() HexMetrics { m := base; m.PitchY = 0; return m }(), 1, 1},
+		{"neg_pitch_y", func() HexMetrics { m := base; m.PitchY = -10; return m }(), 1, 1},
+		{"finite_center_overflow", HexMetrics{PitchX: math.MaxFloat32, PitchY: 1, PitchRadius: 1, HalfWidth: 10}, 4, 0},
+	} {
+		if id, ok := HitTest(tc.x, tc.y, tc.m); ok {
+			t.Errorf("HitTest(%s, %v, %v) = (%+v, true), want miss", tc.name, tc.x, tc.y, id)
+		}
+	}
+}
+
+func BenchmarkHexGeometryHotPath(b *testing.B) {
+	m := ComputeMetrics(HexSpec{})
+	id := CellID{Col: 17, Row: 11}
+	b.Run("HexVerticesForApothem", func(b *testing.B) {
+		var sink [6][2]float32
+		for b.Loop() {
+			sink = HexVerticesForApothem(240.5, 180.25, m.HalfWidth)
+		}
+		_ = sink
+	})
+	b.Run("CellCenterAndSharedSeamArc", func(b *testing.B) {
+		var sink [4][2]float32
+		for b.Loop() {
+			cx, cy := CellCenter(id, m)
+			sink = SharedSeamArc(cx, cy, m)
+		}
+		_ = sink
+	})
+}

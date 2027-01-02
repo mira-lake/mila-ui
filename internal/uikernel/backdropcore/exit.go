@@ -130,13 +130,13 @@ type ExitFrame struct {
 	valid         bool
 	progress      float32
 	zoomAlpha     float32
-	invHeight     float32
+	invHeight     float64
 	sweepEdge     float32
 	sweepTail     float32
 	sweepEnv      float32
-	ox            float32
-	oy            float32
-	invMaxDist    float32
+	ox            float64
+	oy            float64
+	invMaxDist    float64
 	rippleLead    float32
 	rippleTail    float32
 	rippleEnv     float32
@@ -167,19 +167,20 @@ func NewExitFrame(style ExitStyle, progress, width, height, originX, originY flo
 		eased := 0.6*smoothstep(p) + 0.4*easeOutCubic(p)
 		f.zoomAlpha = 1 - eased
 	case ExitSweep:
-		f.invHeight = 1 / height
+		f.invHeight = 1 / float64(height)
 		eased := 0.35*p + 0.65*smoothstep(p)
 		f.sweepEdge = eased * (exitSweepSpan + exitSweepBand)
 		f.sweepTail = 1 - smoothstep((p-0.75)/0.25)
 		f.sweepEnv = 0.38 * smoothstep(p/0.10) * (1 - smoothstep((p-0.80)/0.20))
 	default: // ExitRipple
 		oxNorm, oyNorm := NormalizeExitOrigin(originX, originY)
-		f.ox = oxNorm * width
-		f.oy = oyNorm * height
-		maxDX := max(f.ox, width-f.ox)
-		maxDY := max(f.oy, height-f.oy)
-		maxDist := float32(math.Hypot(float64(maxDX), float64(maxDY)))
-		if finitePositive32(maxDist) {
+		w64, h64 := float64(width), float64(height)
+		f.ox = float64(oxNorm) * w64
+		f.oy = float64(oyNorm) * h64
+		maxDX := max(f.ox, w64-f.ox)
+		maxDY := max(f.oy, h64-f.oy)
+		maxDist := math.Hypot(maxDX, maxDY)
+		if kernelbase.IsFinite64(maxDist) && maxDist > 0 {
 			f.invMaxDist = 1 / maxDist
 			eased := easeOutCubic(p)
 			f.rippleLead = eased * (exitRippleSpan + exitRippleBand)
@@ -208,11 +209,11 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 	case ExitZoomFade:
 		return ExitSample{SeamAlpha: f.zoomAlpha, RimGlow: 0}
 	case ExitSweep:
-		ny := py * f.invHeight
-		if !kernelbase.IsFinite32(ny) {
-			if math.IsInf(float64(ny), 1) {
+		ny := float64(py) * f.invHeight
+		if !kernelbase.IsFinite64(ny) {
+			if math.IsInf(ny, 1) {
 				ny = 1.15
-			} else if math.IsInf(float64(ny), -1) {
+			} else if math.IsInf(ny, -1) {
 				ny = 0
 			} else {
 				return ExitSample{}
@@ -223,7 +224,7 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 		} else if ny > 1.15 {
 			ny = 1.15
 		}
-		u := (f.sweepEdge - ny) / exitSweepBand
+		u := (f.sweepEdge - float32(ny)) / exitSweepBand
 		localAlpha := 1 - smoothstep(u)
 		seamAlpha := clamp01(localAlpha * f.sweepTail)
 		var rimGlow float32
@@ -235,18 +236,18 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 		if f.invMaxDist == 0 {
 			return ExitSample{SeamAlpha: f.fallbackAlpha, RimGlow: 0}
 		}
-		dx := px - f.ox
-		dy := py - f.oy
-		d := float32(math.Hypot(float64(dx), float64(dy))) * f.invMaxDist
-		if !kernelbase.IsFinite32(d) {
+		dx := float64(px) - f.ox
+		dy := float64(py) - f.oy
+		d := math.Hypot(dx, dy) * f.invMaxDist
+		if !kernelbase.IsFinite64(d) {
 			return ExitSample{}
 		}
-		u := (f.rippleLead - d) / exitRippleBand
-		localAlpha := 1 - smoothstep(u)
+		u := (float64(f.rippleLead) - d) / float64(exitRippleBand)
+		localAlpha := float32(1 - kernelbase.Smoothstep64(0, 1, u))
 		seamAlpha := clamp01(localAlpha * f.rippleTail)
 		var rimGlow float32
 		if u > 0 && u < 1 {
-			rimGlow = float32(math.Sin(math.Pi*float64(u))) * f.rippleEnv
+			rimGlow = float32(math.Sin(math.Pi*u)) * f.rippleEnv
 		}
 		return ExitSample{SeamAlpha: seamAlpha, RimGlow: clamp01(rimGlow)}
 	}

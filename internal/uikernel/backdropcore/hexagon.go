@@ -168,15 +168,29 @@ func clampGridIndex(v float64) (int, bool) {
 	return int(v), true
 }
 
+func cellCenter(row, col int, m HexMetrics) (cx, cy float32, ok bool) {
+	if !finitePositive32(m.PitchX) || !finitePositive32(m.PitchY) {
+		return 0, 0, false
+	}
+	offset := 0.0
+	if row&1 != 0 {
+		offset = 0.5
+	}
+	cx = float32((float64(col) + offset) * float64(m.PitchX))
+	cy = float32(float64(row) * float64(m.PitchY))
+	if !finite32(cx) || !finite32(cy) {
+		return 0, 0, false
+	}
+	return cx, cy, true
+}
+
 // CellCenter returns the local center coordinate of cell id relative to the
 // container's top-left origin.
 func CellCenter(id CellID, m HexMetrics) (cx, cy float32) {
-	offset := 0.0
-	if id.Row&1 != 0 {
-		offset = 0.5
+	cx, cy, ok := cellCenter(id.Row, id.Col, m)
+	if !ok {
+		return 0, 0
 	}
-	cx = float32((float64(id.Col) + offset) * float64(m.PitchX))
-	cy = float32(float64(id.Row) * float64(m.PitchY))
 	return cx, cy
 }
 
@@ -184,18 +198,23 @@ func CellCenter(id CellID, m HexMetrics) (cx, cy float32) {
 // hexagon centered at (cx, cy) whose perpendicular center-to-edge distance is
 // apothem.
 func HexVerticesForApothem(cx, cy, apothem float32) [6][2]float32 {
-	if !finitePositive32(apothem) {
+	if !finite32(cx) || !finite32(cy) || !finitePositive32(apothem) {
 		return [6][2]float32{}
 	}
 	r := float32(float64(apothem) * 2 * invSqrt3)
+	left, right := cx-apothem, cx+apothem
+	top, bot := cy-r, cy+r
+	if !finitePositive32(r) || !finite32(left) || !finite32(right) || !finite32(top) || !finite32(bot) {
+		return [6][2]float32{}
+	}
 	hr := r * 0.5
 	return [6][2]float32{
-		{cx, cy - r},
-		{cx + apothem, cy - hr},
-		{cx + apothem, cy + hr},
-		{cx, cy + r},
-		{cx - apothem, cy + hr},
-		{cx - apothem, cy - hr},
+		{cx, top},
+		{right, cy - hr},
+		{right, cy + hr},
+		{cx, bot},
+		{left, cy + hr},
+		{left, cy - hr},
 	}
 }
 
@@ -205,13 +224,21 @@ func HexVerticesForApothem(cx, cy, apothem float32) [6][2]float32 {
 // per cell tiles the entire honeycomb with single non-overlapping seams.
 func SharedSeamArc(cx, cy float32, m HexMetrics) [4][2]float32 {
 	r := m.PitchRadius
-	hr := r * 0.5
 	hw := m.PitchHalfWidth
+	if !finite32(cx) || !finite32(cy) || !finite32(r) || !finite32(hw) || r < 0 || hw < 0 {
+		return [4][2]float32{}
+	}
+	right := cx + hw
+	top, bot := cy-r, cy+r
+	if !finite32(right) || !finite32(top) || !finite32(bot) {
+		return [4][2]float32{}
+	}
+	hr := r * 0.5
 	return [4][2]float32{
-		{cx, cy - r},
-		{cx + hw, cy - hr},
-		{cx + hw, cy + hr},
-		{cx, cy + r},
+		{cx, top},
+		{right, cy - hr},
+		{right, cy + hr},
+		{cx, bot},
 	}
 }
 
@@ -219,6 +246,7 @@ func SharedSeamArc(cx, cy float32, m HexMetrics) [4][2]float32 {
 // Points that fall on the shared inter-tile seam return ok=false.
 func HitTest(x, y float32, m HexMetrics) (CellID, bool) {
 	if !finite32(x) || !finite32(y) ||
+		!finitePositive32(m.PitchX) || !finitePositive32(m.PitchY) ||
 		!finitePositive32(m.PitchRadius) || !finitePositive32(m.HalfWidth) {
 		return CellID{}, false
 	}
@@ -246,7 +274,10 @@ func HitTest(x, y float32, m HexMetrics) (CellID, bool) {
 		return CellID{}, false
 	}
 	id := CellID{Col: col, Row: row}
-	cx, cy := CellCenter(id, m)
+	cx, cy, ok := cellCenter(row, col, m)
+	if !ok {
+		return CellID{}, false
+	}
 	lx := math.Abs(float64(x) - float64(cx))
 	ly := math.Abs(float64(y) - float64(cy))
 	hw := float64(m.HalfWidth)
@@ -419,9 +450,9 @@ func (t *Trail) upsert(id CellID, now time.Time) {
 }
 
 func finite32(v float32) bool {
-	return kernelbase.IsFinite32(v)
+	return v-v == 0
 }
 
 func finitePositive32(v float32) bool {
-	return kernelbase.PosFinite32(v)
+	return v > 0 && v-v == 0
 }
