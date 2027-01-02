@@ -15,7 +15,7 @@ import (
 )
 
 func renderTestFindBar(bar ui.Element, f *editor.FindBar) {
-	OverlayFindBar(bar, f, nil)
+	PanelRenderer{}.OverlayFindBar(bar, f, nil)
 }
 
 func newChromeTester(t testing.TB, w, h float32, mode theme.AppearanceMode, view func()) *ui.Tester {
@@ -185,7 +185,7 @@ func TestReaderLinePanelLayout(t *testing.T) {
 				return [3]ui.Rect{panel.Bounds, input.Bounds, status}
 			}
 			want := bounds(editor.DefaultGoToLine, tc.panel)
-			if got := bounds(ReaderGoToLine, tc.field); got != want {
+			if got := bounds(PanelRenderer{}.ReaderGoToLine, tc.field); got != want {
 				t.Errorf("panel, field and status bounds = %v, want %v", got, want)
 			}
 		})
@@ -297,7 +297,7 @@ func TestHiddenPanelEscapeFromButton(t *testing.T) {
 	tt := newChromeTester(t, 240, 80, theme.AppearanceLight, func() {
 		ui.Column().OnShortcut(0, ui.KeyEscape, func() { outer++ }).Children(func() {
 			bar := ui.Row()
-			bindVisiblePanelFocus(bar, func() { closes++ })
+			bindVisiblePanelFocus(bar, nil, func() { closes++ })
 			bar.Children(func() { ui.ButtonBase().Label("Next").AutoFocus() })
 		})
 	})
@@ -342,7 +342,7 @@ func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
 							}
 							return hostSize.Get().Width
 						})
-						OverlayFindBar(bar, f, widthReader)
+						PanelRenderer{}.OverlayFindBar(bar, f, widthReader)
 					}
 					host := editor.View(&st).Style(s.Size(s.Fill))
 					hostSize = host.Size()
@@ -558,7 +558,7 @@ func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
 	origCalls := 0
 	origFind := func(bar ui.Element, f *editor.FindBar) {
 		origCalls++
-		OverlayFindBar(bar, f, nil)
+		PanelRenderer{}.OverlayFindBar(bar, f, nil)
 	}
 	st.RenderFindBar = origFind
 
@@ -596,7 +596,7 @@ func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
 	hostCalls := 0
 	newHostFind := func(bar ui.Element, f *editor.FindBar) {
 		hostCalls++
-		OverlayFindBar(bar, f, nil)
+		PanelRenderer{}.OverlayFindBar(bar, f, nil)
 	}
 	st.RenderFindBar = newHostFind
 	show.Set(false)
@@ -686,7 +686,7 @@ func TestGoToLinePanelsUpdateLineCountLiveWhileOpen(t *testing.T) {
 	t.Run("reader-go-to-line", func(t *testing.T) {
 		st := editor.State{
 			Buffer:         editor.NewBuffer("l1\nl2\nl3"),
-			RenderGoToLine: ReaderGoToLine,
+			RenderGoToLine: PanelRenderer{}.ReaderGoToLine,
 		}
 		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
 			editor.View(&st).Style(s.Size(s.Fill))
@@ -749,7 +749,7 @@ func TestOverlayFindBarCapsToViewportWidthInLTRAndRTL(t *testing.T) {
 					Buffer: editor.NewBuffer("alpha beta gamma\n"),
 					RenderFindBar: func(bar ui.Element, f *editor.FindBar) {
 						barEl = bar
-						OverlayFindBar(bar, f, widthReader)
+						PanelRenderer{}.OverlayFindBar(bar, f, widthReader)
 					},
 				}
 				tt := newChromeTester(t, tc.winW, 200, theme.AppearanceLight, func() {
@@ -790,7 +790,7 @@ func TestViewWithPanelsHostDelegatingPreviousRendererAcrossRemount(t *testing.T)
 		origCalls := 0
 		st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 			origCalls++
-			OverlayFindBar(bar, f, nil)
+			PanelRenderer{}.OverlayFindBar(bar, f, nil)
 		}
 
 		gen := ui.NewSignal(0)
@@ -813,7 +813,7 @@ func TestViewWithPanelsHostDelegatingPreviousRendererAcrossRemount(t *testing.T)
 		wrapper := func(bar ui.Element, f *editor.FindBar) {
 			wrapperCalls++
 			if wrapperCalls >= 4 {
-				OverlayFindBar(bar, f, nil)
+				PanelRenderer{}.OverlayFindBar(bar, f, nil)
 				return
 			}
 			prev(bar, f)

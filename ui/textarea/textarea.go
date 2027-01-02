@@ -92,6 +92,9 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	ta := ui.TextAreaBase(value)
 	mount.StopAreaCaretOnCleanup(ta)
 	ta.Element.FocusRing(false).DimDisabled(false)
+	ta.Element.OnKey(func(k ui.KeyEvent) bool {
+		return (k.Key == ui.KeyEnter || (k.Key == ui.KeyEscape && k.Mods == 0)) && ui.Untrack(ta.Composing)
+	})
 
 	if o.Label != nil {
 		ta.Element.Label(o.Label)

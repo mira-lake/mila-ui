@@ -388,6 +388,10 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			p.FillGradient(r, ui.LinearGradient{From: s.Transparent, To: bg.Alpha(st.fade), Angle: 180}, 0)
 		})
 
+		anchor := mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0))).AccessHidden(true)
+		handoff := mount.HandoffOnRemoval{PreventScroll: true}
+		handoff.Bind(anchor)
+
 		ui.Show(func() bool { return measureMemo.Get().overflow }, func() {
 			label := func(override prop.Text, key string) *ui.Memo[string] {
 				return ui.NewMemo(func() string {
@@ -515,6 +519,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				}),
 			).Expanded(readOpen)
 
+			handoff.Watch(b)
 			mount.BindGuardedToggle(b, expanded.Peek, func() {
 				if !disabled.Peek() {
 					expanded.Set(!expanded.Peek())

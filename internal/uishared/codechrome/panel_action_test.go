@@ -111,7 +111,7 @@ func TestReadOnlyPanelInterruptedPress(t *testing.T) {
 				releases++
 			}
 		})
-		OverlayFindBar(bar, f, nil)
+		PanelRenderer{}.OverlayFindBar(bar, f, nil)
 	}
 	tt := newChromeTester(t, 720, 480, theme.AppearanceLight, func() {
 		editor.View(&st).Style(s.Size(s.Fill))

@@ -92,6 +92,7 @@ type State struct {
 	activeFind              *editor.FindBar
 	activeGoToLine          *editor.GoToLineBar
 	dockMounts              int
+	escape                  mount.EscapePress
 }
 
 func (st *State) wrapSignal() *ui.Signal[bool] {
@@ -768,7 +769,7 @@ func (st *State) renderFindBar(bar ui.Element, f *editor.FindBar) {
 		return
 	}
 	wrapPanelKeys(true, func() {
-		codechrome.OverlayFindBar(bar, f, st.hostWidthSignal())
+		codechrome.PanelRenderer{Escape: &st.escape}.OverlayFindBar(bar, f, st.hostWidthSignal())
 	})
 }
 
@@ -780,6 +781,6 @@ func (st *State) renderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 		}
 	})
 	wrapPanelKeys(false, func() {
-		codechrome.ReaderGoToLine(bar, g)
+		codechrome.PanelRenderer{Escape: &st.escape}.ReaderGoToLine(bar, g)
 	})
 }

@@ -715,9 +715,11 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 	var (
 		slot      ui.Element
 		choice    ui.Element
+		panelEl   ui.Element
 		sel       *ui.SelectParts[string]
 		slotCtx   *inputSlotCtx
 		choiceDis *ui.Memo[bool]
+		escape    mount.EscapePress
 	)
 
 	_, editor := inputControl(value, o.Input, inputControlCfg{
@@ -729,6 +731,7 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			slot.Children(func() {
 				sel = ui.SelectBaseOpen(pending, open)
 				choice = sel.Trigger
+				escape.Trigger(choice, open.Peek)
 				choice.Value(selected.Get)
 				inputframe.BindTextLabel(choice, o.SelectLabel)
 				choice.FocusRing(false).DimDisabled(false).Style(
@@ -774,7 +777,11 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			})
 			afterLoss := afterInputFocusLoss()
 			readers.WatchBool(choiceDis.Get, func(dis, _ bool) {
-				if dis && ui.Untrack(choice.Focused) && ctx.ReadOnly.Peek() {
+				inPopup := open.Peek() && panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
+				if dis && (ui.Untrack(choice.Focused) || inPopup) && ctx.ReadOnly.Peek() {
+					if inPopup {
+						sel.Close()
+					}
 					afterLoss(slot, func() {
 						if !ctx.disabledNow() && ctx.ReadOnly.Peek() {
 							ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
@@ -827,6 +834,13 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 			})
 
 			sel.Popup(func(panel ui.Element) {
+				escape.Panel(panel)
+				panelEl = panel
+				ui.OnCleanup(func() {
+					if panelEl == panel {
+						panelEl = ui.Element{}
+					}
+				})
 				if nilSelected || ctx.disabledNow() || ctx.ReadOnly.Peek() {
 					c.Post(sel.Close)
 					return

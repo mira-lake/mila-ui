@@ -10,26 +10,39 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
-// bindPanelFocus gives a press on panel whitespace a focus target before the
-// enclosing editor. Tab skips the surface and Escape returns through the
-// native panel's close action.
-func bindPanelFocus(bar ui.Element, close func()) {
+// bindVisiblePanelFocus gives a press on panel whitespace a focus target before
+// the enclosing editor. Tab skips the surface and Escape closes the panel while
+// the window is visible, tracking held Escape presses when escape is non-nil.
+func bindVisiblePanelFocus(bar ui.Element, escape *mount.EscapePress, close func()) {
 	if !bar.Valid() {
 		return
 	}
 	bar.TabStop(false)
-	if close != nil {
-		bar.OnShortcut(0, ui.KeyEscape, close)
+	if close == nil {
+		return
 	}
-}
-
-func bindVisiblePanelFocus(bar ui.Element, close func()) {
-	c := ui.Current()
-	winHidden := c.WindowHidden()
-	bindPanelFocus(bar, func() {
-		if !winHidden.Peek() && close != nil {
-			close()
+	winHidden := ui.Current().WindowHidden()
+	if escape == nil {
+		bar.OnShortcut(0, ui.KeyEscape, func() {
+			if !winHidden.Peek() {
+				close()
+			}
+		})
+		return
+	}
+	bar.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyEscape {
+			return false
 		}
+		if winHidden.Peek() {
+			return true
+		}
+		escape.Take()
+		if k.Repeat {
+			return true
+		}
+		close()
+		return true
 	})
 }
 
@@ -85,8 +98,14 @@ func (renderer PanelRenderer) bindPanelInput(
 		return false
 	})
 	if close != nil {
+		if renderer.Escape != nil {
+			field.Element.OnKey(renderer.Escape.Handle)
+		}
 		p.OnShortcut(field.Element, 0, ui.KeyEscape, func() {
 			if !winHidden.Peek() {
+				if renderer.Escape != nil {
+					renderer.Escape.Take()
+				}
 				close()
 			}
 		})

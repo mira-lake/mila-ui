@@ -42,7 +42,7 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 	panel.Style(s.Dynamic(func() s.Attr {
 		return panelSurface(tokens.Get())
 	}))
-	bindVisiblePanelFocus(panel, g.Close)
+	bindVisiblePanelFocus(panel, p.Escape, g.Close)
 
 	hub := overlay.NewInputHub()
 	panel.Children(func() {
@@ -79,7 +79,7 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 
 // ReaderGoToLine places the line field and current cursor position side by side
 // inside the current render scope, matching native DefaultGoToLine geometry.
-func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
+func (p PanelRenderer) ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	c := ui.Current()
 	if bar.Valid() {
 		bar.Style(
@@ -99,7 +99,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 		tok := tokens.Get()
 		return s.Of(panelSurface(tok), tok.Shadow.Card.Attr())
 	}))
-	bindVisiblePanelFocus(panel, g.Close)
+	bindVisiblePanelFocus(panel, p.Escape, g.Close)
 
 	hub := overlay.NewInputHub()
 	panel.Children(func() {
@@ -132,7 +132,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 					)
 				}),
 			)
-			PanelRenderer{}.bindPanelInput(field, hub, g.Input, g.Close)
+			p.bindPanelInput(field, hub, g.Input, g.Close)
 			ui.Text(func() string {
 				_ = g.Range().Get()
 				_ = g.Status().Get()

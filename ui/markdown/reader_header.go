@@ -72,16 +72,42 @@ func (m *readerBodyMount) buildHeader() {
 					i18n.Live(c, "markdownFind"),
 					icons.Search(),
 				).Checked(open).Expanded(open)
-				handoff := mount.HandoffOnRemoval{PreventScroll: true, Candidates: func() []ui.Element {
-					if m.find.canFocus() && ui.Untrack(m.readStreaming) {
-						if v := st.viewSignal().Peek(); v != nil {
-							return []ui.Element{readerFocusTarget(v.Element)}
-						}
+				active, hidden := c.WindowActive(), c.WindowHidden()
+				focused := ui.Untrack(findBtn.Focused)
+				findBtn.OnFocus(func(on bool) { focused = on })
+				ui.OnCleanup(func() {
+					if !focused || !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+						return
 					}
-					return nil
-				}}
-				handoff.Watch(findBtn)
+					if !m.find.canFocus() || (!ui.Untrack(m.readStreaming) && !ui.Untrack(m.readPaused)) {
+						return
+					}
+					if root, _ := m.currentView(); root.Valid() {
+						readerFocusTarget(root).Focus(ui.FocusOptions{PreventScroll: true})
+						return
+					}
+					holder := m.view.frame
+					if !holder.Valid() {
+						return
+					}
+					holder.TabStop(false).FocusRing(false).Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+					c.Post(func() {
+						if !m.gate.alive || !holder.Valid() || !ui.Untrack(holder.Focused) {
+							return
+						}
+						if active.Peek() && !hidden.Peek() && !c.FocusInOverlay() && m.find.canFocus() &&
+							(ui.Untrack(m.readStreaming) || ui.Untrack(m.readPaused)) {
+							if root, _ := m.currentView(); root.Valid() {
+								readerFocusTarget(root).Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						}
+						if holder.Valid() && ui.Untrack(holder.Focused) {
+							c.Blur()
+						}
+					})
+				})
 				codechrome.StyleActiveToolWhen(findBtn, open, 0.1)
+				findBtn.OnKey(mount.RepeatActivation)
 				bindGuardedClick(findBtn, m.guards.isInactiveNow, m.guards.actionStamp, func() { m.find.toggle() })
 			})
 		}
@@ -93,6 +119,7 @@ func (m *readerBodyMount) buildHeader() {
 				icons.WrapText(),
 			).Checked(wrap.Get)
 			codechrome.StyleActiveToolWhen(wrapBtn, wrap.Get, 0.1)
+			wrapBtn.OnKey(mount.RepeatActivation)
 			bindGuardedClick(wrapBtn, m.guards.isInactiveNow, m.guards.actionStamp, func() {
 				if !m.gate.alive {
 					return

@@ -12,6 +12,8 @@ type PanelRenderer struct {
 	Generation func() uint64
 	// TrackField registers each mounted panel input for composition tracking.
 	TrackField func(*ui.TextInputElement)
+	// Escape tracks held Escape presses across panel dismissal when non-nil.
+	Escape *mount.EscapePress
 }
 
 func (p PanelRenderer) generation() uint64 {

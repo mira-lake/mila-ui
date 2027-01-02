@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -291,11 +292,6 @@ func (p *PanelParts) Bind(st *editor.State, find, replace, line ui.Element) {
 // OverlayFindBar builds the shared find controls anchored to the host's
 // top-end corner, clear of the vertical scrollbar gutter and capped to the
 // smaller of hostWidth (when positive) and the window width.
-func OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
-	PanelRenderer{}.OverlayFindBar(bar, f, hostWidth)
-}
-
-// OverlayFindBar renders the anchored find panel with document-bound actions.
 func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
 	c := ui.Current()
 	winSize := c.Size()
@@ -472,7 +468,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	if closeFind == nil {
 		closeFind = f.Close
 	}
-	bindVisiblePanelFocus(panel, closeFind)
+	bindVisiblePanelFocus(panel, p.Escape, closeFind)
 
 	hub := overlay.NewInputHub()
 	var queryEl *ui.TextInputElement
@@ -589,6 +585,9 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				queryEl = panelField(f.Query(), "codeBlockQuery").Placeholder(i18n.Live(c, "codeFindPlaceholder"))
 				queryEl.Element.Style(s.Grow(1))
 				queryKeys = p.bindPanelInput(queryEl, hub, f.QueryInput, closeFind)
+				if p.Escape != nil {
+					mount.IgnoreInheritedRepeat(queryEl.Element)
+				}
 				if layout.strip {
 					queryEl.Element.Style(field)
 				}

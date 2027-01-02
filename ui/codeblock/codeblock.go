@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -315,6 +316,7 @@ func mountBlockBody(d blockBodyDeps) {
 	ui.OnCleanup(func() {
 		alive = false
 		st.dockMounts--
+		st.escape = mount.EscapePress{}
 	})
 
 	appMemo := newBlockAppearanceMemo(d.parentTokens, st, o, styleSig, colorModeSig)
@@ -408,9 +410,10 @@ func mountBlockBody(d blockBodyDeps) {
 					effectiveDis:   d.effectiveDisabled,
 					isDisNow:       d.isDisabledNow,
 					bodyFocused:    func() bool { return body.FocusWithin() },
+					latestFallback: func() ui.Element { return viewEl },
 					onJumpLatest: func(restore bool) {
 						if restore {
-							viewEl.Focus()
+							viewEl.Focus(ui.FocusOptions{PreventScroll: true})
 						}
 						end := st.view.Buffer.Len()
 						st.view.Select(end, end)
@@ -629,6 +632,10 @@ func mountBlockViewport(vd blockViewportDeps) (ui.Element, ui.Element, *codechro
 
 		viewEl, panels = codechrome.ViewWithPanels(&st.view)
 		viewEl.Key("cb-view").Direction(ui.LeftToRight)
+		mount.IgnoreInheritedRepeat(viewEl)
+		st.escape.Trigger(viewEl, func() bool {
+			return st.activeFind != nil || st.activeGoToLine != nil
+		})
 		inViewReader := viewEl.InView(ui.InViewOptions{})
 		ui.Watch(inViewReader.Get, func(iv, _ bool) {
 			if *vd.alive {
@@ -703,12 +710,15 @@ func mountBlockViewport(vd blockViewportDeps) (ui.Element, ui.Element, *codechro
 				if f == nil {
 					return
 				}
-				codechrome.PanelRenderer{Generation: func() uint64 {
-					if !*vd.alive || vd.collapsedMemo.Peek() || vd.isDisabledNow() {
-						return 0
-					}
-					return 1
-				}}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
+				codechrome.PanelRenderer{
+					Generation: func() uint64 {
+						if !*vd.alive || vd.collapsedMemo.Peek() || vd.isDisabledNow() {
+							return 0
+						}
+						return 1
+					},
+					Escape: &st.escape,
+				}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
 				barSize := findSlot.Size()
 				ui.Watch(func() float32 { return barSize.Get().Height }, func(h, _ float32) {
 					if *vd.alive && math.Abs(float64(h-barHeightSig.Peek())) > 0.5 {

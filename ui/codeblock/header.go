@@ -21,6 +21,7 @@ import (
 
 func installToolPressGuard(b ui.Element, isDisabled func() bool) func() bool {
 	blocked := mount.GuardSelfRelease(b)
+	b.OnKey(mount.RepeatActivation)
 	return func() bool {
 		return !blocked() && b.Valid() && (isDisabled == nil || !isDisabled())
 	}
@@ -108,6 +109,7 @@ type headerDeps struct {
 	effectiveDis   *ui.Memo[bool]
 	isDisNow       func() bool
 	onJumpLatest   func(bool)
+	latestFallback func() ui.Element
 	bodyFocused    func() bool
 }
 
@@ -149,7 +151,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 	var collapse ui.Element
 	restoreFocus := func(pointer bool) {
 		if hd.bodyFocused() || find.Focused() {
-			collapse.Focus(ui.FocusOptions{NoRing: pointer})
+			collapse.Focus(ui.FocusOptions{NoRing: pointer, PreventScroll: true})
 		}
 	}
 	if o.Collapsible {
@@ -160,7 +162,11 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 			}
 		})
 	}
+	var latestHolder ui.Element
 	row.Children(func() {
+		if o.Collapsible {
+			latestHolder = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0))).AccessHidden(true)
+		}
 		if o.Compact {
 			collapse = buildCompactBlockTitle(hd, readTitle)
 		} else if o.Embedded {
@@ -311,10 +317,58 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockLatest", nil)
 				}
 				b := actionTool("latest", latestLabel, icons.ArrowDownToLine(), nil, nil)
+				active, hidden := c.WindowActive(), c.WindowHidden()
+				focused := ui.Untrack(b.Focused)
+				b.OnFocus(func(on bool) { focused = on })
+				ui.OnCleanup(func() {
+					if !focused || !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+						return
+					}
+					if hd.isDisNow != nil && hd.isDisNow() {
+						return
+					}
+					if hd.collapsed.Peek() {
+						if collapse.Valid() {
+							collapse.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+						return
+					}
+					if hd.latestFallback != nil {
+						if v := hd.latestFallback(); v.Valid() {
+							v.Focus(ui.FocusOptions{PreventScroll: true})
+							if ui.Untrack(v.Focused) || ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay() {
+								return
+							}
+							if !latestHolder.Valid() {
+								return
+							}
+							// Hold focus on a surviving header anchor while body.Hidden clears
+							// so a subsequent host Blur or focus change cancels the transfer.
+							latestHolder.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+							c.Post(func() {
+								if !latestHolder.Valid() || !ui.Untrack(latestHolder.Focused) {
+									return
+								}
+								if active.Peek() && !hidden.Peek() && !c.FocusInOverlay() && (hd.isDisNow == nil || !hd.isDisNow()) {
+									if hd.collapsed.Peek() {
+										if collapse.Valid() {
+											collapse.Focus(ui.FocusOptions{PreventScroll: true})
+										}
+									} else if target := hd.latestFallback(); target.Valid() {
+										target.Focus(ui.FocusOptions{PreventScroll: true})
+									}
+								}
+								if latestHolder.Valid() && ui.Untrack(latestHolder.Focused) {
+									c.Blur()
+								}
+							})
+						}
+					}
+				})
 				bindToolClick(b, hd.isDisNow, func() {
 					focused, collapsed := b.Focused(), hd.collapsed.Peek()
 					if focused && collapsed {
-						collapse.Focus()
+						collapse.Focus(ui.FocusOptions{PreventScroll: true})
 					}
 					hd.onJumpLatest(focused && !collapsed)
 				})
@@ -383,6 +437,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 					},
 				}).Key("collapse").KeepFocus()
 				collapse = b
+				mount.IgnoreInheritedRepeat(b)
 				applyQuietTint(b, nil)
 				bindToolClick(b, hd.isDisNow, func() {
 					if !st.collapsed {
@@ -477,6 +532,7 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) ui.Element {
 		tip.Hidden(hidden).IgnoreInput(hidden).AccessHidden(hidden)
 	})
 	codechrome.BindTruncatedTooltip(b, titleTxt, readTitle)
+	mount.IgnoreInheritedRepeat(b)
 	bindToolClick(b, hd.isDisNow, func() {
 		st.SetCollapsed(!st.collapsed)
 	})

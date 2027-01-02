@@ -89,20 +89,21 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 	if !o.DisableEscapeClear {
 		hub = overlay.NewInputHub()
 	}
-	clearQuery := func(ctx *inputSlotCtx, fromKey bool) {
+	clearQuery := func(ctx *inputSlotCtx, fromKey bool) bool {
 		if fromKey && !mount.FocusedEnabled(ctx.editor.Element, ctx.Disabled) {
-			return
+			return false
 		}
 		if ctx.disabledNow() || ctx.ReadOnly.Peek() || ctx.value.Peek() == "" {
-			return
+			return false
 		}
 		ctx.value.Set("")
 		if ctx.editor.Valid() {
-			ctx.editor.Focus()
+			ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 		if o.OnClear != nil {
 			o.OnClear()
 		}
+		return true
 	}
 
 	canClear := func(ctx *inputSlotCtx) bool {
@@ -115,10 +116,15 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		needDisabledSync: true,
 		onEditor: func(ed *ui.TextInputElement, ctx *inputSlotCtx) {
 			ed.Search()
+			mount.IgnoreInheritedRepeat(ed.Element)
 			if o.DisableEscapeClear {
 				return
 			}
 			keys := overlay.TrackPreedit(ed, hub)
+			var esc mount.EscapePress
+			esc.Trigger(ed.Element, func() bool {
+				return !ctx.disabledNow() && !ctx.ReadOnly.Peek() && ctx.value.Peek() != ""
+			})
 			var cancelEsc func()
 			ui.OnCleanup(func() {
 				if cancelEsc != nil {
@@ -133,7 +139,9 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 				}
 				if on && ed.Valid() {
 					cancelEsc = keys.OnShortcut(ed.Element, 0, ui.KeyEscape, func() {
-						clearQuery(ctx, true)
+						if clearQuery(ctx, true) {
+							esc.Take()
+						}
 					})
 				}
 			})
@@ -148,7 +156,24 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 					Variant: button.Quiet,
 					Size:    button.Mini,
 					Pill:    o.Pill,
-				}).Disabled(retiring).IgnoreInput(retiring).PassThrough(retiring).AccessHidden(retiring).DimDisabled(false).Style(
+				})
+				active, hidden := c.WindowActive(), c.WindowHidden()
+				focused := ui.Untrack(clearBtn.Focused)
+				clearBtn.OnFocus(func(on bool) { focused = on })
+				ui.OnCleanup(func() {
+					if !focused || !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+						return
+					}
+					if !ctx.disabledNow() && ctx.editor.Valid() {
+						ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+				readers.WatchBool(retiring, func(off, _ bool) {
+					if off && clearBtn.Valid() && ui.Untrack(clearBtn.Focused) && !ctx.disabledNow() && ctx.editor.Valid() {
+						ctx.editor.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+				clearBtn.Disabled(retiring).IgnoreInput(retiring).PassThrough(retiring).AccessHidden(retiring).DimDisabled(false).Style(
 					ui.LiveOpacity(func() float32 { return min(1, max(0, progress.Get())) }),
 					ui.LivePose(func() s.Transform { return s.Transform{Scale: 0.95 + 0.05*progress.Get()} }),
 					s.Margin(s.Pad(0, 3, 0, 2).Logical()),
@@ -161,6 +186,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 				if o.Pill {
 					clearBtn.Style(s.Radius(func() float32 { return ctx.Tokens.Get().Radius.Pill }))
 				}
+				clearBtn.OnKey(mount.RepeatActivation)
 				mount.BindGuardedClick(clearBtn, nil, func() {
 					clearQuery(ctx, false)
 				})
