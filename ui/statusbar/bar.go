@@ -132,6 +132,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 	var (
 		colors     barColorMotion
 		filter     barFilterMotion
+		plotEl     ui.Element
 		plotCanvas ui.Element
 		plotInView = ui.NewSignal(false).OwnedWrite()
 		alive      = true
@@ -144,9 +145,11 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		hasWinPtr      bool
 		hoverSuspended bool
 
-		// Geometry state synced from Draw (via c.Post) & plot.Size().
-		plotRectSig = ui.NewSignal(ui.Rect{}).OwnedWrite()
-		scaleSig    = ui.NewSignal[float32](1).OwnedWrite()
+		// Local layout geometry (for hit-testing & segment centers) and
+		// visual window bounds (for tooltip positioning under transforms).
+		plotRectSig   = ui.NewSignal(ui.Rect{}).OwnedWrite()
+		plotBoundsSig = ui.NewSignal(ui.Rect{}).OwnedWrite()
+		scaleSig      = ui.NewSignal[float32](1).OwnedWrite()
 
 		anchorLeftSig = ui.NewSignal[float32](0).OwnedWrite()
 	)
@@ -170,6 +173,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 
 	ui.OnCleanup(func() {
 		alive = false
+		plotEl = ui.Element{}
 		plotCanvas = ui.Element{}
 
 		insp.releaseOwner(ownerID)
@@ -244,6 +248,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		rtl := rtlReader.Get()
 
 		rect := plotRectSig.Get()
+		bounds := plotBoundsSig.Get()
 
 		if n == 0 {
 			tooltip.resetImmediate()
@@ -374,7 +379,13 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		)
 
 		if activeTooltipIdx >= 0 {
-			anchorLeftSig.Set(geom.AnchorX(rect.W, activeTooltipIdx, n, rtl))
+			localX := geom.AnchorX(rect.W, activeTooltipIdx, n, rtl)
+			anchorX := localX
+			if plotEl.Valid() {
+				wx, _ := plotEl.LocalToWindow(localX, rect.H/2)
+				anchorX = wx - bounds.X
+			}
+			anchorLeftSig.Set(anchorX)
 		}
 
 		if (!avail || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !tooltip.showingSig.Peek())) && prefer == ownerID {
@@ -404,6 +415,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		// Top strip: empty placeholder OR interactive segment plot.
 		ui.DynamicOn(isEmptyMemo.Get, func(empty bool) {
 			if empty {
+				plotEl = ui.Element{}
 				plotCanvas = ui.Element{}
 
 				root.Role(ui.RoleGroup)
@@ -449,16 +461,19 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					return base
 				}).
 				Description(i18n.Live(c, "statusBarInspectHint"))
+			plotEl = plot
 
 			gate := overlay.TrackAvailability(plot, effDisabled, nil)
 			ui.Watch(func() bool { return gate.Get().InView }, func(in, _ bool) { plotInView.Set(in) })
 			ui.OnCleanup(func() {
+				plotEl = ui.Element{}
 				plotInView.Set(false)
 				pointerOverSig.Set(false)
 				lastLocalPtr, lastWinPtr, hasWinPtr = ui.Point{}, ui.Point{}, false
 				plotFocusBitsSig.Set(0)
 				dismissedHover.Set(-1)
 				plotRectSig.Set(ui.Rect{})
+				plotBoundsSig.Set(ui.Rect{})
 			})
 			plotAvailableNow := func() bool { return alive && barAvailable(gate.Peek()) }
 			dismissInspection := func() bool {
@@ -500,8 +515,8 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				plotFocusBitsSig.Set(bits)
 			})
 
-			syncRect := func(r ui.Rect) {
-				if plotRectSig.Peek() == r {
+			syncGeometry := func(r, bounds ui.Rect) {
+				if plotRectSig.Peek() == r && plotBoundsSig.Peek() == bounds {
 					return
 				}
 				if hasWinPtr && pointerOverSig.Peek() {
@@ -512,18 +527,23 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 						pointerOverSig.Set(false)
 					}
 				}
-				plotRectSig.Set(r)
+				if plotRectSig.Peek() != r {
+					plotRectSig.Set(r)
+				}
+				if plotBoundsSig.Peek() != bounds {
+					plotBoundsSig.Set(bounds)
+				}
 			}
 
-			// Sync plot size changes into plotRectSig so resize updates geometry immediately.
+			// Sync plot size changes into local and visual bounds immediately.
 			var plotSz ui.Size
 			mount.WatchSize(plot, &plotSz, func(_, _ bool) {
 				if plotSz.Width <= 0 || plotSz.Height <= 0 || !plot.Valid() {
 					return
 				}
-				pwx, pwy := plot.LocalToWindow(0, 0)
-				r := ui.Rect{X: pwx, Y: pwy, W: plotSz.Width, H: plotSz.Height}
-				syncRect(r)
+				cur := plotRectSig.Peek()
+				r := ui.Rect{X: cur.X, Y: cur.Y, W: plotSz.Width, H: plotSz.Height}
+				syncGeometry(r, plot.Bounds())
 			})
 
 			plot.OnHover(func(in bool) {
@@ -676,7 +696,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 			tooltip.mountOverlay(
 				ownerID,
 				tokens,
-				plotRectSig,
+				plotBoundsSig,
 				anchorLeftSig,
 				reducedMemo,
 				func() []statuscore.Rect {
@@ -705,12 +725,16 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				}
 				rtl := rtlReader.Peek()
 
-				// Keep reactive geometry synced with exact painted DPR & full window-space
-				// rect (including Y) via one coalesced c.Post (never writing signals
-				// synchronously inside Draw).
+				// Keep reactive geometry synced with exact painted DPR, local rect,
+				// and visual window bounds (including ancestor transforms) via one
+				// coalesced c.Post (never writing signals synchronously inside Draw).
+				visualBounds := r
+				if plot.Valid() {
+					visualBounds = plot.Bounds()
+				}
 				pendingScale = drawScale
 				pendingRect = r
-				if (drawScale != scaleSig.Peek() || r != plotRectSig.Peek()) && !rectPostQueued {
+				if (drawScale != scaleSig.Peek() || r != plotRectSig.Peek() || visualBounds != plotBoundsSig.Peek()) && !rectPostQueued {
 					rectPostQueued = true
 					c.Post(func() {
 						rectPostQueued = false
@@ -720,7 +744,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 						if pendingScale > 0 && scaleSig.Peek() != pendingScale {
 							scaleSig.Set(pendingScale)
 						}
-						syncRect(pendingRect)
+						syncGeometry(pendingRect, plot.Bounds())
 					})
 				}
 

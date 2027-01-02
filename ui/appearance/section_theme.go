@@ -83,6 +83,9 @@ func (p *panel) themeSection() {
 	o := p.opts
 	p.section("appearanceSecTheme", ThemeModifiedCount, func() {
 		p.resetThemeDrafts()
+		if !p.enabled() {
+			return
+		}
 		if o.OnTintCommit != nil {
 			o.OnTintCommit(theme.Tint{})
 		}

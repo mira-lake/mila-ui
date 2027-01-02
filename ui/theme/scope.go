@@ -1,7 +1,9 @@
 package theme
 
 import (
+	"runtime"
 	"sync"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -25,12 +27,22 @@ type windowScope struct {
 	rootGen       uint64
 	initialNative *ui.Theme
 	hasInitial    bool
-	rootReader    rootTokensReader
+	rootReader    *rootTokensReader
+	probe         *ui.Signal[uint64]
+	cycleReset    *ui.Signal[uint64]
 	byNative      map[*ui.Theme]ui.Reader[*Tokens]
 	detached      *ui.Signal[bool]
 
 	// UI-thread only, shared by aliases of this window's reader.
-	reading, cycled bool
+	reading, cycled  bool
+	probeBump        uint64
+	probeClearEpoch  uint64
+	probeClearPosted bool
+	lastCleanTok     weak.Pointer[Tokens]
+	lastSourceTok    weak.Pointer[Tokens]
+	lastProbeTok     weak.Pointer[Tokens]
+	lastProbeSig     weak.Pointer[ui.Signal[uint64]]
+	lastProbeEpoch   uint64
 }
 
 // Copy these fields together under scopesMu before sampling a window.
@@ -49,12 +61,15 @@ func (sc *windowScope) empty() bool {
 // adoption via AdoptTokens (or clearing it via AdoptTokens(nil)) updates every
 // previously mounted subscriber without writing any signal during mount.
 type rootTokensReader struct {
-	c *ui.Context
+	c weak.Pointer[ui.Context]
 }
 
 // Each valid root link visits a distinct registered window. Reactive
 // reads and adoption run on the UI thread, including cross-window reads.
 func (r *rootTokensReader) scope(hops int) (*windowScope, rootBinding) {
+	if r.c.Value() == nil {
+		return nil, rootBinding{}
+	}
 	scopesMu.Lock()
 	defer scopesMu.Unlock()
 	sc := scopes[r.c]
@@ -79,64 +94,29 @@ func windowTheme(c *ui.Context, read func() *ui.Theme) *ui.Theme {
 	return window
 }
 
-// Guard the call into a host reader, which may itself delegate to TokensOf.
-// The initial Peek rejects an indirect cycle before replacing the old source.
-// A delegate that starts looping later falls back to the native palette.
-func (sc *windowScope) sample(src ui.Reader[*Tokens], track bool) *Tokens {
-	sc.reading, sc.cycled = true, false
-	defer func() { sc.reading = false }()
-	if track {
-		return src.Get()
-	}
-	return src.Peek()
-}
-
-func (r *rootTokensReader) source(hops int, read func() *ui.Theme, track bool) (*windowScope, ui.Reader[*Tokens], *ui.Theme) {
-	var native *ui.Theme
-	if track {
-		native = read()
-	} else {
-		native = ui.Untrack(read)
-	}
-	sc, binding := r.scope(hops)
-	if sc == nil || native != binding.rootNative {
-		native = windowTheme(r.c, read)
-	}
-	if sc == nil {
-		return nil, nil, native
-	}
-	if sc.reading {
-		sc.cycled = true
-		return sc, nil, native
-	}
-	if binding.root == nil || !binding.matches(native) {
-		return sc, nil, native
-	}
-	if track && native != binding.rootNative {
-		// The host owns this equal copy. Cleanup must keep its pointer,
-		// so it cannot rely on a SetTheme notification to wake readers.
-		scopesMu.Lock()
-		if sc.detached == nil {
-			sc.detached = ui.NewSignal(false).OwnedWrite()
-		}
-		detached := sc.detached
-		scopesMu.Unlock()
-		detached.Get()
-	}
-	return sc, binding.root, native
-}
-
 // Get reads the tokens for the current window and tracks dependencies.
 func (r *rootTokensReader) Get() *Tokens {
+	var bumpSig *ui.Signal[uint64]
+	var bumpEpoch uint64
 	for hops := 0; ; hops++ {
-		sc, source, native := r.source(hops, r.c.Theme, true)
+		c := r.c.Value()
+		if c == nil {
+			return fallbackTokensPtr
+		}
+		sc, source, native := r.source(hops, c.Theme, true)
+		if b := probeBumpEpoch(sc); b > bumpEpoch {
+			bumpSig = probeSignalFor(sc)
+			bumpEpoch = b
+		}
 		switch src := source.(type) {
 		case *rootTokensReader:
 			r = src
 		case nil:
-			return TokensPtrForPreferences(native, r.c.Preferences())
+			tok := TokensPtrForPreferences(native, c.Preferences())
+			recordRootDelivery(sc, tok, bumpSig, bumpEpoch)
+			return tok
 		default:
-			return sc.sample(src, true)
+			return sampleRootSource(sc, src, bumpSig, bumpEpoch)
 		}
 	}
 }
@@ -144,48 +124,44 @@ func (r *rootTokensReader) Get() *Tokens {
 // Peek reads the tokens for the current window without subscribing.
 func (r *rootTokensReader) Peek() *Tokens {
 	for hops := 0; ; hops++ {
-		sc, source, native := r.source(hops, r.c.Theme, false)
+		c := r.c.Value()
+		if c == nil {
+			return fallbackTokensPtr
+		}
+		sc, source, native := r.source(hops, c.Theme, false)
 		switch src := source.(type) {
 		case *rootTokensReader:
 			r = src
 		case nil:
-			return TokensPtrForPreferences(native, ui.Untrack(r.c.Preferences))
+			return TokensPtrForPreferences(native, ui.Untrack(c.Preferences))
 		default:
-			return sc.sample(src, false)
+			tok, _ := sc.sample(src, false)
+			return tok
 		}
 	}
 }
 
-type normalizedTokensReader struct {
-	src ui.Reader[*Tokens]
-}
-
-// Get reads the source tokens or the fallback set and tracks dependencies.
-func (r *normalizedTokensReader) Get() *Tokens {
-	if tok := r.src.Get(); tok != nil {
-		return tok
-	}
-	return fallbackTokensPtr
-}
-
-// Peek reads the source tokens or the fallback set without subscribing.
-func (r *normalizedTokensReader) Peek() *Tokens {
-	if tok := r.src.Peek(); tok != nil {
-		return tok
-	}
-	return fallbackTokensPtr
-}
-
 var (
-	scopesMu sync.Mutex
-	scopes   = map[*ui.Context]*windowScope{}
+	scopesMu         sync.Mutex
+	scopes           = map[weak.Pointer[ui.Context]]*windowScope{}
+	probeBypassReset = ui.NewSignal[uint64](0).OwnedWrite()
+	probingCycle     bool // UI-thread only: bypass temporary native overrides while probing cycles.
 )
 
 // ActiveScopeCount returns the number of windows currently holding active
 // theme scope registrations (from Adopt or WithTokens).
 func ActiveScopeCount() int {
 	scopesMu.Lock()
-	n := len(scopes)
+	n := 0
+	for k, sc := range scopes {
+		if k.Value() == nil {
+			delete(scopes, k)
+			continue
+		}
+		if sc != nil && !sc.empty() {
+			n++
+		}
+	}
 	scopesMu.Unlock()
 	return n
 }
@@ -197,63 +173,48 @@ func HasScope() bool {
 }
 
 func lookupScope(c *ui.Context) *windowScope {
+	if c == nil {
+		return nil
+	}
 	scopesMu.Lock()
-	sc := scopes[c]
+	sc := scopes[weak.Make(c)]
+	if sc != nil && sc.empty() {
+		sc = nil
+	}
 	scopesMu.Unlock()
 	return sc
 }
 
 func getOrCreateScopeLocked(c *ui.Context) *windowScope {
-	sc := scopes[c]
+	key := weak.Make(c)
+	sc := scopes[key]
 	if sc == nil {
-		sc = &windowScope{}
-		sc.rootReader = rootTokensReader{c: c}
-		scopes[c] = sc
+		sc = &windowScope{
+			rootReader: &rootTokensReader{c: key},
+			probe:      ui.NewSignal[uint64](0).OwnedWrite(),
+			cycleReset: ui.NewSignal[uint64](0).OwnedWrite(),
+		}
+		scopes[key] = sc
+		runtime.AddCleanup(c, func(k weak.Pointer[ui.Context]) {
+			scopesMu.Lock()
+			if k.Value() == nil {
+				delete(scopes, k)
+			}
+			scopesMu.Unlock()
+		}, key)
 	}
 	return sc
 }
 
-func normalizeTokensReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
-	if readers.IsNil(r) {
-		return nil
+func retireEmptyScopeLocked(sc *windowScope) {
+	if sc == nil || !sc.empty() {
+		return
 	}
-	switch r.(type) {
-	case *normalizedTokensReader, *rootTokensReader:
-		return r
-	default:
-		return &normalizedTokensReader{src: r}
-	}
-}
-
-func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
-	for hops := 0; ; hops++ {
-		switch x := r.(type) {
-		case *normalizedTokensReader:
-			r = x.src
-		case *rootTokensReader:
-			if mounted == nil {
-				return r
-			}
-			var src ui.Reader[*Tokens]
-			if _, binding := x.scope(hops); binding.matches(mounted) {
-				src = binding.root
-			}
-			if src == nil {
-				return r
-			}
-			r = src
-		default:
-			return r
-		}
-	}
-}
-
-func sameReader(a, b ui.Reader[*Tokens], mounted *ui.Theme) bool {
-	// A normalized reader can be shared even if its source cannot be compared.
-	if readers.Same(a, b) {
-		return true
-	}
-	return readers.Same(unwrapReader(a, mounted), unwrapReader(b, mounted))
+	sc.initialNative = nil
+	sc.hasInitial = false
+	sc.detached = nil
+	sc.byNative = nil
+	clearScopeProbeState(sc)
 }
 
 func nativeOf(tok *Tokens) *ui.Theme {
@@ -357,7 +318,8 @@ func mountAppearance(app any) *ui.Memo[*Tokens] {
 // Frame-1 flash and keeping it updated via ui.Watch until superseded or the
 // owner disposes. Passing a nil (or typed-nil) reader clears the root adoption,
 // restores the window's native theme to system-appearance following, and
-// releases the window registry entry when no scoped subtrees remain.
+// releases the active root scope registration (retaining only a weak-keyed
+// dormant probe shell until the window context is garbage-collected).
 // Replacing the native palette with an equal copy preserves this reader's
 // semantic colors. A window may follow another window's root reader. An
 // adoption that would close a cycle leaves the existing binding intact.
@@ -368,41 +330,44 @@ func AdoptTokens(tokens ui.Reader[*Tokens]) {
 	adoptTokens(tokens, true)
 }
 
-// Check registered links under scopesMu, including those temporarily hidden
-// by a native theme override. Restoring the override can reactivate them.
-func cyclesToWindowLocked(c *ui.Context, root *rootTokensReader) bool {
-	seen := map[*ui.Context]bool{c: true}
-	for root != nil {
-		if seen[root.c] {
-			return true
-		}
-		seen[root.c] = true
-		sc := scopes[root.c]
-		if sc == nil {
-			break
-		}
-		root, _ = sc.root.(*rootTokensReader)
-	}
-	return false
-}
-
 func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	c := ui.Current()
+	key := weak.Make(c)
+	prevProbing := probingCycle
+	probingCycle = false
+	defer func() { probingCycle = prevProbing }()
+
+	scopesMu.Lock()
+	outerSC := scopes[key]
+	scopesMu.Unlock()
+	if outerSC != nil {
+		prevReading, prevCycled := outerSC.reading, outerSC.cycled
+		outerSC.reading, outerSC.cycled = false, false
+		defer func() {
+			outerSC.reading, outerSC.cycled = prevReading, prevCycled
+		}()
+	}
+
 	norm := normalizeTokensReader(tokens)
 	if norm == nil {
 		var restore *ui.Theme
 		var detached *ui.Signal[bool]
+		var retiredProbe *ui.Signal[uint64]
 		scopesMu.Lock()
-		if sc := scopes[c]; sc != nil {
+		if sc := scopes[key]; sc != nil {
+			hadRoot := sc.root != nil
 			restore = sc.initialNative
 			detached, sc.detached = sc.detached, nil
 			sc.rootBinding = rootBinding{}
+			clearScopeProbeState(sc)
 			sc.rootGen++
-			if sc.empty() {
-				delete(scopes, c)
+			retireEmptyScopeLocked(sc)
+			if hadRoot && sc.empty() {
+				retiredProbe = sc.probe
 			}
 		}
 		scopesMu.Unlock()
+		bumpProbeSignal(retiredProbe)
 		if restore != nil {
 			c.SetTheme(restore)
 		}
@@ -421,50 +386,61 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 		return
 	}
 	sc := getOrCreateScopeLocked(c)
+	startGen := sc.rootGen
+	probe := sc.probe
 	scopesMu.Unlock()
-	// Sampling can call host code. Drop any provisional registration
-	// if the candidate is rejected or the host panics.
+
+	// Sampling can call host code, which may re-entrantly clear or supersede
+	// this window's adoption or panic. Only commit or clean up when this scope
+	// and generation are still current, and never touch c.SetTheme before commit.
 	committed := false
-	var previous *ui.Theme
+	probed := false
+	stale := func() bool {
+		scopesMu.Lock()
+		changed := scopes[key] != sc || sc.rootGen != startGen
+		scopesMu.Unlock()
+		return changed
+	}
 	defer func() {
 		if !committed {
 			scopesMu.Lock()
-			if sc.empty() && scopes[c] == sc {
-				delete(scopes, c)
+			stillCurrent := scopes[key] == sc && sc.rootGen == startGen
+			if stillCurrent && !probed && sc.empty() {
+				retireEmptyScopeLocked(sc)
 			}
 			scopesMu.Unlock()
-			if previous != nil {
-				c.SetTheme(previous)
+			if stillCurrent && probed {
+				scheduleProbeClear(c, sc, probeEpoch)
 			}
 		}
 	}()
-	initial := sc.sample(norm, false)
-	if sc.cycled {
+
+	initial, cycled := sampleInitialTokens(c, sc, norm, startGen)
+	if stale() {
 		return
 	}
+	if cycled {
+		bumpCycleResetOnly(sc)
+		return
+	}
+	probed = true
+	if detectIndirectCycle(c, sc, probe, norm, startGen) || stale() {
+		return
+	}
+
 	cp := *nativeOf(initial)
 	rootNative := &cp
 	captureInitial := windowTheme(c, c.Theme)
 
-	// A clean memo can answer Peek without running its root-dependent
-	// computation. Publish the native pointer during mount to invalidate
-	// such memos, then check again before replacing their semantic source.
-	if root == nil {
-		previous = captureInitial
-		c.SetTheme(rootNative)
-		sc.sample(norm, false)
-		if sc.cycled {
-			return
-		}
-	}
-
 	scopesMu.Lock()
-	if root != nil && cyclesToWindowLocked(c, root) {
+	if scopes[key] != sc || sc.rootGen != startGen || (root != nil && cyclesToWindowLocked(c, root)) {
 		scopesMu.Unlock()
 		return
 	}
 	committed = true
 	sc.detached = nil
+	clearScopeProbeState(sc)
+	sc.lastSourceTok = weak.Make(initial)
 	if !sc.hasInitial {
 		sc.initialNative = captureInitial
 		sc.hasInitial = true
@@ -477,17 +453,21 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	ui.OnCleanup(func() {
 		var restore, adopted *ui.Theme
 		var detached *ui.Signal[bool]
+		var retiredProbe *ui.Signal[uint64]
 		scopesMu.Lock()
 		if sc.rootGen == gen {
 			restore, adopted = sc.initialNative, sc.rootNative
 			detached, sc.detached = sc.detached, nil
 			sc.rootBinding = rootBinding{}
+			clearScopeProbeState(sc)
 			sc.rootGen++
+			retireEmptyScopeLocked(sc)
 			if sc.empty() {
-				delete(scopes, c)
+				retiredProbe = sc.probe
 			}
 		}
 		scopesMu.Unlock()
+		bumpProbeSignal(retiredProbe)
 		// Do not overwrite a host replacement or a successor's palette.
 		if adopted != nil && ui.Untrack(c.Theme) == adopted {
 			if restore != nil {
@@ -498,30 +478,46 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 			detached.Set(true)
 		}
 	})
-	if root != nil {
-		c.SetTheme(rootNative)
-	}
+	c.SetTheme(rootNative)
 
+	var seenProbe map[weak.Pointer[ui.Signal[uint64]]]uint64
+	consumeSeen := func(sig *ui.Signal[uint64], epoch uint64) bool {
+		return consumeProbeForSeen(&seenProbe, sig, epoch)
+	}
+	var readProbeSig weak.Pointer[ui.Signal[uint64]]
+	var readProbeEpoch uint64
 	readers.WatchSnapshot(func() *Tokens {
 		scopesMu.Lock()
 		src, active := sc.root, sc.rootGen == gen
 		scopesMu.Unlock()
 		if !active {
+			seenProbe = nil
+			readProbeSig, readProbeEpoch = weak.Pointer[ui.Signal[uint64]]{}, 0
 			return nil
 		}
 		// Subscribe to c.Theme() so (1) static readers never trip StaticEffects
 		// and (2) a successor AdoptTokens calling c.SetTheme wakes this watch
 		// once to unlink the superseded source immediately.
 		_ = c.Theme()
-		tok := sc.sample(src, true)
-		if sc.cycled {
+		tok, cycled, state := sampleWatchSource(sc, src, consumeSeen)
+		scopesMu.Lock()
+		stillActive := sc.rootGen == gen
+		scopesMu.Unlock()
+		if cycled || !stillActive {
+			if !stillActive {
+				seenProbe = nil
+			}
+			readProbeSig, readProbeEpoch = weak.Pointer[ui.Signal[uint64]]{}, 0
 			return nil
 		}
+		readProbeSig, readProbeEpoch = resolveWatchProbe(sc, tok, state, consumeSeen)
 		return tok
-	}, func(tokens, _ *Tokens) {
+	}, func(tokens, prev *Tokens) {
 		if tokens == nil {
 			return
 		}
+		probeSig, probeEp := readProbeSig, readProbeEpoch
+		readProbeSig, readProbeEpoch = weak.Pointer[ui.Signal[uint64]]{}, 0
 		next := nativeOf(tokens)
 		current := c.Theme()
 		scopesMu.Lock()
@@ -529,6 +525,18 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 			scopesMu.Unlock()
 			return
 		}
+		if probeEp != 0 && prev != nil && tokens.EqualValues(*prev) {
+			sc.lastSourceTok = weak.Make(tokens)
+			sc.lastProbeTok = weak.Make(tokens)
+			sc.lastProbeSig = probeSig
+			sc.lastProbeEpoch = probeEp
+			scopesMu.Unlock()
+			return
+		}
+		sc.lastSourceTok = weak.Make(tokens)
+		sc.lastProbeTok = weak.Pointer[Tokens]{}
+		sc.lastProbeSig = weak.Pointer[ui.Signal[uint64]]{}
+		sc.lastProbeEpoch = 0
 		// An equal native palette can still be an external replacement.
 		// The next token publication must restore the window binding.
 		if sc.rootNative != nil && *sc.rootNative == *next && current == sc.rootNative {
@@ -602,9 +610,7 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 			delete(sc.byNative, lastClone)
 			lastClone = nil
 		}
-		if sc != nil && sc.empty() {
-			delete(scopes, c)
-		}
+		retireEmptyScopeLocked(sc)
 		scopesMu.Unlock()
 	})
 	if build != nil {
@@ -770,7 +776,7 @@ func enclosingRegisteredReader(c *ui.Context) (ui.Reader[*Tokens], *ui.Theme) {
 		scopesMu.Lock()
 		scoped := sc.byNative[mounted]
 		if sc.root != nil {
-			root = &sc.rootReader
+			root = sc.rootReader
 		}
 		isRoot := mounted == sc.rootNative
 		scopesMu.Unlock()

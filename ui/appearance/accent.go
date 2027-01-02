@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
@@ -73,6 +74,7 @@ func (p *panel) accentPicker() {
 		return snap
 	}, func(a, b *accentPalette) bool { return slices.Equal(a.choices, b.choices) })
 
+	tokens := theme.TokensOf()
 	ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
 		p.accentDefaultButton(currentAccent)
 		mount.ForStrings(func() []string { return accents.Get().order }, func(id string) {
@@ -80,7 +82,7 @@ func (p *panel) accentPicker() {
 			name := func() string { return choice().Label }
 			mount.KeyedAny(func() any { return choice().Color }, func(v any) {
 				color := v.(s.Color)
-				p.accentSwatchButton(currentAccent, color, name)
+				p.accentSwatchButton(tokens, currentAccent, color, name)
 			})
 		})
 		p.customColor(currentAccent, accents)
@@ -109,7 +111,7 @@ func (p *panel) accentDefaultButton(current ui.Reader[s.Color]) {
 	btn.Style(s.Height(24), s.Padding(0, 8), microFont()).Tooltip(label)
 }
 
-func (p *panel) accentSwatchButton(current ui.Reader[s.Color], color s.Color, name func() string) {
+func (p *panel) accentSwatchButton(tokens ui.Reader[*theme.Tokens], current ui.Reader[s.Color], color s.Color, name func() string) {
 	label := func() string { return p.locale().text("appearanceAccentTitle") + " · " + name() }
 	// Swatches have an accessible label but paint their own contents.
 	selected, btn := p.mountAccentToggle(func() bool {
@@ -119,17 +121,28 @@ func (p *panel) accentSwatchButton(current ui.Reader[s.Color], color s.Color, na
 		Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: true, IconOnly: true},
 	})
 	btn.Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
+	type swatchChrome struct {
+		focus, canvas, border s.Color
+	}
+	paintutil.Bind(func() swatchChrome {
+		t := tokens.Get()
+		return swatchChrome{t.Focus.Ring, t.Surface.Canvas, t.Border.Hairline}
+	}, btn)
 	btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		t := theme.TokensPtrFor(pt.Theme())
+		winActive := true
+		if c := p.context(); c != nil {
+			winActive = c.WindowActive().Peek()
+		}
+		t, _ := paintutil.LiveTokens(pt, tokens.Peek(), nil, winActive)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		if selected.Peek() {
 			strokeCircle(pt, cx, cy, 10.5, t.Focus.Ring, 1.5)
 			strokeCircle(pt, cx, cy, 8.5, t.Surface.Canvas, 1.5)
 		}
-		fillCircle(pt, cx, cy, 7, pt.Theme().Resolve(color))
+		fillCircle(pt, cx, cy, 7, paintutil.PainterColor(pt, t, color))
 		strokeCircle(pt, cx, cy, 7, t.Border.Hairline, theme.BorderWidthBase)
 	})
 }

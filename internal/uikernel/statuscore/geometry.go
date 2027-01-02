@@ -225,50 +225,63 @@ func PlaceBarTooltip(
 	if panelW <= 0 {
 		w = maxW
 	}
-	left := plotR.X + anchorX - w/2
+	left := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(plotR.X, anchorX), w/2)
 	if plotR.W > 0 {
 		if plotR.W <= w {
-			left = plotR.X + (plotR.W-w)/2
+			left = kernelbase.FiniteAdd32(plotR.X, kernelbase.FiniteSub32(plotR.W, w)/2)
 		} else {
-			left = max(plotR.X, min(plotR.X+plotR.W-w, left))
+			maxLeft := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(plotR.X, plotR.W), w)
+			left = max(plotR.X, min(maxLeft, left))
 		}
 	}
 	if winW > 0 {
-		left = max(edge, min(max(edge, winW-edge-w), left))
+		maxLeft := max(edge, kernelbase.FiniteSub32(kernelbase.FiniteSub32(winW, edge), w))
+		left = max(edge, min(maxLeft, left))
 	}
 
-	belowTop := plotR.Y + plotR.H + gap
+	belowTop := kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(plotR.Y, plotR.H), gap)
 	if panelH <= 0 {
 		return BarTooltipPlacement{Left: left, Top: belowTop, MaxWidth: maxW}
 	}
-	aboveTop := plotR.Y - gap - panelH
+	aboveTop := kernelbase.FiniteSub32(kernelbase.FiniteSub32(plotR.Y, gap), panelH)
 
 	// Prefer the side without a linked legend, even when a spacer currently
 	// separates it from the plot. A moving legend can close that gap without
 	// resizing either view or delivering another pointer event.
+	plotRight := kernelbase.FiniteAdd32(plotR.X, plotR.W)
+	plotBottom := kernelbase.FiniteAdd32(plotR.Y, plotR.H)
+	leftRight := kernelbase.FiniteAdd32(left, w)
 	var hasAbove, hasBelow bool
 	var aboveOverlap, belowOverlap float32
 	for _, r := range avoidRects {
-		if !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 || r.X >= plotR.X+plotR.W || r.X+r.W <= plotR.X {
+		if !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 {
 			continue
 		}
+		rRight := kernelbase.FiniteAdd32(r.X, r.W)
+		if r.X >= plotRight || rRight <= plotR.X {
+			continue
+		}
+		rBottom := kernelbase.FiniteAdd32(r.Y, r.H)
 		hasAbove = hasAbove || r.Y < plotR.Y
-		hasBelow = hasBelow || r.Y+r.H > plotR.Y+plotR.H
-		if r.X >= left+w || r.X+r.W <= left {
+		hasBelow = hasBelow || rBottom > plotBottom
+		if r.X >= leftRight || rRight <= left {
 			continue
 		}
 		overlap := func(top float32) float32 {
-			return max(0, min(top+panelH, r.Y+r.H+gap)-max(top, r.Y-gap))
+			hi := min(kernelbase.FiniteAdd32(top, panelH), kernelbase.FiniteAdd32(rBottom, gap))
+			lo := max(top, kernelbase.FiniteSub32(r.Y, gap))
+			return max(0, kernelbase.FiniteSub32(hi, lo))
 		}
-		aboveOverlap += overlap(aboveTop)
-		belowOverlap += overlap(belowTop)
+		aboveOverlap = kernelbase.FiniteAdd32(aboveOverlap, overlap(aboveTop))
+		belowOverlap = kernelbase.FiniteAdd32(belowOverlap, overlap(belowTop))
 	}
 	above := hasBelow && !hasAbove
 	if hasBelow && hasAbove {
 		above = aboveOverlap < belowOverlap
 	}
 	if winH > 0 {
-		belowRoom, aboveRoom := winH-edge-belowTop, plotR.Y-gap-edge
+		belowRoom := kernelbase.FiniteSub32(kernelbase.FiniteSub32(winH, edge), belowTop)
+		aboveRoom := kernelbase.FiniteSub32(kernelbase.FiniteSub32(plotR.Y, gap), edge)
 		if min(belowRoom, aboveRoom) < panelH && belowRoom != aboveRoom {
 			above = aboveRoom > belowRoom
 		}
@@ -279,7 +292,8 @@ func PlaceBarTooltip(
 		top = aboveTop
 	}
 	if winH > 0 {
-		top = max(edge, min(max(edge, winH-edge-panelH), top))
+		maxTop := max(edge, kernelbase.FiniteSub32(kernelbase.FiniteSub32(winH, edge), panelH))
+		top = max(edge, min(maxTop, top))
 	}
 	return BarTooltipPlacement{Left: left, Top: top, MaxWidth: maxW, AbovePlot: above}
 }

@@ -42,9 +42,13 @@ func (p *panel) initDrafts() {
 		prevLayoutReset = next.layoutReset
 		if resetChanged {
 			f.draft.Set("")
-		}
-		if resetChanged || next.font != f.shared {
 			f.sync(next.font)
+		} else if next.font != f.shared {
+			if f.id.Peek() == "custom" && readingFontEquivalent(next.font, f.draft.Peek()) {
+				f.shared = next.font
+			} else {
+				f.sync(next.font)
+			}
 		}
 		prev = next
 		committed = true

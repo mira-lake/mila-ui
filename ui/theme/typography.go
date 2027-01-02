@@ -2,10 +2,9 @@ package theme
 
 import (
 	"math"
-	"strings"
-	"unicode"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -37,7 +36,7 @@ type TextStyle struct {
 }
 
 // DefaultMonoFont selects the platform monospace family.
-const DefaultMonoFont = "monospace"
+const DefaultMonoFont = designcore.DefaultMonoFont
 const (
 	// BaseSizeMin is the smallest interface body size.
 	BaseSizeMin float32 = 12
@@ -121,41 +120,6 @@ const (
 	TextMono
 )
 
-func normalizeFontStack(raw string, mono bool) string {
-	var items []string
-	generic := false
-	for item := range strings.SplitSeq(raw, ",") {
-		name := strings.TrimSpace(strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) || r == ';' || r == '\'' || r == '"' {
-				return -1
-			}
-			return r
-		}, item))
-		if name == "" {
-			continue
-		}
-		switch strings.ToLower(name) {
-		case "system-ui", "ui-sans-serif", "-apple-system", "blinkmacsystemfont", "sans-serif", "serif", "ui-serif":
-			if mono {
-				continue
-			}
-			generic = true
-		case "monospace", "ui-monospace":
-			if mono {
-				continue
-			}
-			generic = true
-		}
-		items = append(items, name)
-	}
-	if mono {
-		items = append(items, DefaultMonoFont)
-	} else if len(items) > 0 && !generic {
-		items = append(items, "system-ui")
-	}
-	return strings.Join(items, ", ")
-}
-
 func clampSize(v, d, lo, hi float32) float32 {
 	if v <= 0 || !uimath.IsFinite(v) {
 		return d
@@ -170,11 +134,11 @@ func (o TypographyOptions) normalizedSizes() TypographyOptions {
 }
 
 func (o TypographyOptions) normalized() TypographyOptions {
-	o.UIFont = normalizeFontStack(o.UIFont, false)
+	o.UIFont = designcore.NormalizeFontStack(o.UIFont, false)
 	if o.MonoFont != "" {
-		o.MonoFont = normalizeFontStack(o.MonoFont, true)
+		o.MonoFont = designcore.NormalizeFontStack(o.MonoFont, true)
 	}
-	o.ReadingFont = normalizeFontStack(o.ReadingFont, false)
+	o.ReadingFont = designcore.NormalizeFontStack(o.ReadingFont, false)
 	return o.normalizedSizes()
 }
 

@@ -174,3 +174,82 @@ func TestBarGeometryAtAndTooltipRejectNonFiniteInputs(t *testing.T) {
 		t.Fatalf("PlaceBarTooltip leaked non-finite values: %+v", tp)
 	}
 }
+
+func TestPlaceBarTooltipSaturatesExtremeFiniteCoordinates(t *testing.T) {
+	big := float32(math.MaxFloat32 * 0.75)
+	half := float32(math.MaxFloat32 * 0.5)
+	cases := []struct {
+		name      string
+		plot      Rect
+		winW      float32
+		winH      float32
+		anchorX   float32
+		panelW    float32
+		panelH    float32
+		edge      float32
+		gap       float32
+		avoidRect []Rect
+	}{
+		{
+			name:    "positive-overflow-unbounded",
+			plot:    Rect{X: big, Y: big, W: half, H: half},
+			anchorX: half,
+			panelW:  160,
+			panelH:  40,
+			edge:    8,
+			gap:     half,
+			avoidRect: []Rect{
+				{X: big, Y: big, W: half, H: half},
+			},
+		},
+		{
+			name:    "positive-overflow-panelH-zero",
+			plot:    Rect{X: big, Y: big, W: half, H: half},
+			anchorX: half,
+			panelW:  160,
+			panelH:  0,
+			edge:    8,
+			gap:     half,
+		},
+		{
+			name:    "negative-overflow-above",
+			plot:    Rect{X: -big, Y: -big, W: half, H: 20},
+			anchorX: -half,
+			panelW:  160,
+			panelH:  half,
+			edge:    8,
+			gap:     half,
+			avoidRect: []Rect{
+				{X: -big, Y: -big + 30, W: half, H: half},
+			},
+		},
+		{
+			name:    "large-viewport-and-avoid-overlap",
+			plot:    Rect{X: big, Y: big, W: half, H: half},
+			winW:    big,
+			winH:    big,
+			anchorX: half,
+			panelW:  160,
+			panelH:  half,
+			edge:    half,
+			gap:     half,
+			avoidRect: []Rect{
+				{X: big, Y: -big, W: half, H: half},
+				{X: big, Y: big, W: half, H: half},
+			},
+		},
+	}
+
+	isFinite := func(v float32) bool {
+		f := float64(v)
+		return !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PlaceBarTooltip(tc.plot, tc.winW, tc.winH, tc.anchorX, tc.panelW, tc.panelH, tc.edge, tc.gap, tc.avoidRect)
+			if !isFinite(got.Left) || !isFinite(got.Top) || !isFinite(got.MaxWidth) {
+				t.Fatalf("PlaceBarTooltip(%s) returned non-finite placement: %+v", tc.name, got)
+			}
+		})
+	}
+}

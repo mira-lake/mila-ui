@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -268,12 +269,22 @@ func (f *readingFont) sync(shared string) {
 	}
 }
 
+func readingFontEquivalent(a, b string) bool {
+	return a == b || designcore.NormalizeFontStack(a, false) == designcore.NormalizeFontStack(b, false)
+}
+
 func (p *panel) setReadingFontChecked(stack string) {
 	p.font.shared = stack
 	p.applyTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingFont = stack })
-	if *p.alive && p.value.Peek().Theme.Typography.ReadingFont != stack {
-		p.font.sync(p.value.Peek().Theme.Typography.ReadingFont)
+	if !*p.alive {
+		return
 	}
+	got := p.value.Peek().Theme.Typography.ReadingFont
+	if readingFontEquivalent(got, stack) {
+		p.font.shared = got
+		return
+	}
+	p.font.sync(got)
 }
 
 func (p *panel) advancedTypography(sc *settings.Scope) {

@@ -51,6 +51,106 @@ type barTooltipSnap struct {
 	periodLabel string
 }
 
+type barTooltipCopyKey struct {
+	statusLabel string
+	periodLabel string
+	description string
+}
+
+type barTooltipEstimate struct {
+	width  float32
+	height float32
+	lines  int
+}
+
+type barTooltipSize struct {
+	size  ui.Size
+	est   barTooltipEstimate
+	valid bool
+}
+
+func (m barTooltipSize) matches(est barTooltipEstimate) bool {
+	if !m.valid || m.est.lines != est.lines {
+		return false
+	}
+	dw := m.est.width - est.width
+	if dw < 0 {
+		dw = -dw
+	}
+	dh := m.est.height - est.height
+	if dh < 0 {
+		dh = -dh
+	}
+	return dw <= 1 && dh <= 1
+}
+
+func measureBarTooltipEstimate(c *ui.Context, tok *theme.Tokens, copyKey barTooltipCopyKey, maxW float32) barTooltipEstimate {
+	const (
+		padX   = 2 * theme.SpaceControl
+		padY   = 2 * theme.SpaceTight
+		border = 2 * theme.BorderWidthBase
+	)
+	var caption float32
+	var font string
+	if tok != nil {
+		caption = tok.Typography.Caption
+		if tok.Native != nil {
+			font = tok.Native.Font
+		}
+	}
+	if caption <= 0 {
+		caption = 12
+	}
+	minW := min(float32(136), maxW)
+	innerMaxW := max(float32(1), maxW-padX-border)
+	if c == nil {
+		capH := caption * 1.4
+		h := padY + border + capH
+		lines := 0
+		if copyKey.description != "" {
+			lines = 1
+			h += theme.SpaceMicro + caption*1.45
+		}
+		return barTooltipEstimate{width: maxW, height: h, lines: lines}
+	}
+	fontAttr := s.Attr{}
+	if font != "" {
+		fontAttr = s.Font(font)
+	}
+	statusLayout := c.ShapeText(copyKey.statusLabel, s.Of(fontAttr, s.FontSize(caption), s.FontWeight(s.Semibold)), 0)
+	periodLayout := c.ShapeText(copyKey.periodLabel, s.Of(fontAttr, s.FontSize(caption), s.FontFeatures("tnum")), 0)
+	var statusW, statusH, periodW, periodH float32
+	if statusLayout != nil {
+		statusW, statusH = statusLayout.Width, statusLayout.Height
+	}
+	if periodLayout != nil {
+		periodW, periodH = periodLayout.Width, periodLayout.Height
+	}
+	headerW := float32(7) + theme.SpaceInline + statusW + theme.SpaceInline + periodW
+	headerH := max(float32(7), max(statusH, periodH))
+	contentW := headerW
+	totalH := padY + border + headerH
+	lines := 0
+	if copyKey.description != "" {
+		descLayout := c.ShapeText(copyKey.description, s.Of(
+			fontAttr,
+			s.FontSize(caption),
+			s.LineHeight(1.45),
+			s.MaxLines(3),
+		), innerMaxW)
+		if descLayout != nil {
+			lines = len(descLayout.Lines)
+			contentW = max(contentW, descLayout.Width)
+			totalH += theme.SpaceMicro + descLayout.Height
+		} else {
+			lines = 1
+			totalH += theme.SpaceMicro + caption*1.45
+		}
+	}
+	estW := min(maxW, max(minW, contentW+padX+border))
+	return barTooltipEstimate{width: estW, height: totalH, lines: lines}
+}
+
 func (ctrl *barTooltipController) ctx() *ui.Context {
 	return ctrl.ctxWeak.Value()
 }
@@ -229,10 +329,40 @@ func (ctrl *barTooltipController) mountOverlay(
 	onEscape func(),
 ) {
 	c := ctrl.ctx()
-	panelSizeSig := ui.NewSignal(ui.Size{}).OwnedWrite()
+	panelSizeSig := ui.NewSignal(barTooltipSize{}).OwnedWrite()
 
 	ui.Show(ctrl.mountedSig, func() {
+		ui.OnCleanup(func() {
+			if panelSizeSig.Peek().valid {
+				panelSizeSig.Set(barTooltipSize{})
+			}
+		})
 		overlay.Owner(overlay.AnchorKey(ownerID), func(_ ui.Element) {
+			copyMemo := ui.NewMemo(func() barTooltipCopyKey {
+				snap := ctrl.lastSnapSig.Get()
+				return barTooltipCopyKey{
+					statusLabel: snap.statusLabel,
+					periodLabel: snap.periodLabel,
+					description: snap.seg.Description,
+				}
+			})
+			estMemo := ui.NewMemo(func() barTooltipEstimate {
+				const edge = theme.SpaceTight
+				plotR := plotRectReader.Get()
+				winSz := c.Size().Get()
+				maxW := float32(260)
+				if plotR.W > 0 {
+					maxW = min(maxW, plotR.W)
+				}
+				if winSz.Width > 0 {
+					maxW = min(maxW, max(0, winSz.Width-2*edge))
+				}
+				if c != nil {
+					_ = c.Locale()
+					_ = c.Zoom()
+				}
+				return measureBarTooltipEstimate(c, tokens.Get(), copyMemo.Get(), maxW)
+			})
 			panel := ui.Column().Key("bar-tooltip-panel").
 				Role(ui.RoleTooltip).
 				PassThrough(true).
@@ -261,26 +391,23 @@ func (ctrl *barTooltipController) mountOverlay(
 				s.Dynamic(func() s.Attr {
 					plotR := plotRectReader.Get()
 					winSz := c.Size().Get()
-					pSz := panelSizeSig.Get()
+					est := estMemo.Get()
+					measured := panelSizeSig.Get()
 					anchorX := anchorLeftReader.Get()
+
+					pSz := ui.Size{Width: est.width, Height: est.height}
+					if measured.matches(est) {
+						pSz = measured.size
+					}
 
 					const edge = theme.SpaceTight
 					const gap = theme.SpaceInline
 
-					h := pSz.Height
-					if h <= 0 {
-						tok := tokens.Get()
-						capH := tok.Typography.Caption * 1.4
-						h = 2*theme.SpaceTight + capH + 2*theme.BorderWidthBase
-						if snap := ui.Untrack(ctrl.lastSnapSig.Get); snap.valid && snap.seg.Description != "" {
-							h += theme.SpaceMicro + capH*2.2
-						}
-					}
 					placed := statuscore.PlaceBarTooltip(
 						statuscore.Rect(plotR),
 						winSz.Width, winSz.Height,
 						anchorX,
-						pSz.Width, h,
+						pSz.Width, pSz.Height,
 						edge, gap,
 						avoidRects(),
 					)
@@ -310,10 +437,10 @@ func (ctrl *barTooltipController) mountOverlay(
 			var panelSz ui.Size
 			mount.WatchSize(panel, &panelSz, func(_, _ bool) {
 				if panelSz.Width > 0 && panelSz.Height > 0 {
-					if panelSizeSig.Peek() != panelSz {
-						panelSizeSig.Set(panelSz)
+					next := barTooltipSize{size: panelSz, est: estMemo.Peek(), valid: true}
+					if panelSizeSig.Peek() != next {
+						panelSizeSig.Set(next)
 					}
-
 				}
 			})
 

@@ -45,6 +45,9 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 	}
 	state.init()
 
+	if !isFinite32(o.ViewportHeight) || o.ViewportHeight <= 0 {
+		o.ViewportHeight = 0
+	}
 	bounded := o.FillHeight || o.ViewportHeight > 0
 	var fillStyle s.Attr
 	if o.FillHeight {
@@ -263,6 +266,9 @@ func microFont() s.Attr {
 // remaining parts of a reset to that profile.
 func (p *panel) resetAll() {
 	p.state.ResetDrafts()
+	if !p.enabled() {
+		return
+	}
 	o := p.opts
 	if o.OnResetAll != nil {
 		o.OnResetAll()
