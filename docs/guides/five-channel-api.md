@@ -43,6 +43,8 @@ button.Button("Deploy", button.Options{
     OnClick(runDeploy)
 ```
 
+**Concrete element chaining order**: Constructors that return a concrete element pointer—such as `*ui.TableElement[T, string]` (`table.Table`), `*ui.TextInputElement` (`input.Input`), or `*ui.TextAreaElement` (`textarea.TextArea`)—return `ui.Element` once you call a generic embedded `ui.Element` modifier (such as `.Key(...)`, `.Disabled(...)`, or, on `*ui.TextInputElement` / `*ui.TextAreaElement`, `.Style(...)`; `*ui.TableElement.Style(...)` preserves the concrete table pointer). Chain concrete methods (`.RowLabel`, `.SelectMany`, `.KeepOffset`, editor methods, etc.) before calling modifiers that return `ui.Element`.
+
 **Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `todo.Popover`) own their own click slot.
 
 ## Channel 3 — `ui/prop` Type Aliases
@@ -54,6 +56,8 @@ Optional reactive fields inside `Options` structs use the zero-cost type aliases
 - `prop.Int` (`type Int = func() int`), `prop.Float32` (`type Float32 = func() float32`), and `prop.Float64` (`type Float64 = func() float64`): nil means unset (use the component's documented default). Use `prop.IntVal(n)`, `prop.Float32Val(x)`, `prop.Float64Val(x)` for static values (zero-alloc for `0`, distinct from `nil`), or pass `sig.Get` directly.
 
 Every optional property has a single field—there are no `*Func` twin fields or `*Func` twin constructors.
+
+**Icon field types (`func() *ui.SVG` vs `*ui.SVG`)**: Reactive icon fields on action options such as `button.Options.Icon` / `button.Options.EndIcon` take `func() *ui.SVG`—pass the icon constructor function value directly (for example `icons.Command`, without parentheses). By contrast, data-item structs and direct icon constructors such as `commandpalette.Item.Icon`, `segmented.SegmentOption.Icon`, `settings.SubNavItem.Icon`, `filetree.FileNode.Icon`, and `button.IconButton` take `*ui.SVG` (call `icons.Command()`).
 
 ```go
 checkbox.Checkbox(agreedSig, checkbox.Options{

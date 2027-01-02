@@ -191,13 +191,26 @@ Run the read-only MCP server directly from any Go project that depends on `githu
 }
 ```
 
+Outside a Go project (or in a global MCP config without a local `go.mod`), run the standalone `@latest` binary directly (the Go module proxy download is ~9.0 MiB with no third-party dependencies) — it resolves its own downloaded module from `GOMODCACHE` while still honoring any project `go.mod` pin when launched inside a consumer repo:
+
+```json
+{
+  "mcpServers": {
+    "mila-ui-mcp": {
+      "command": "go",
+      "args": ["run", "github.com/mira-lake/mila-ui/cmd/mila-ui-mcp@latest"]
+    }
+  }
+}
+```
+
 Available read-only tools:
 
-- `search_components` — find Gallery forms by code, copied form link, name, group, or package.
-- `get_component_guide` — read the matching English Skill guide by form code, guide slug, or package.
-- `get_component_api` — read exported Go declarations and GoDoc comments.
-- `get_component_example` — return a Gallery form's default Go usage, route, and source locations (for example `PixelButton-01`).
-- `list_theme_tokens` — return semantic tokens, appearances, and syntax styles.
+- `search_components` (`query`, optional `group`, `limit`) — find Gallery forms by code, copied form link, name, group, or package.
+- `get_component_guide` (`target`) — read the matching English Skill guide by form code, guide slug, or package.
+- `get_component_api` (`pkg`) — read exported Go declarations and GoDoc comments (for example `ui/button` or `x/composer`).
+- `get_component_example` (`target`) — return a Gallery form's Go usage, route, and source locations by form code (for example `PixelButton-01`, falling back to package-level examples when a form has no inline snippet), or aggregated examples and source locations by package (for example `ui/table`).
+- `list_theme_tokens` (optional `section`: `appearances`, `syntax`, `tokens`, or `all`) — return semantic tokens, appearances, and syntax styles; pass a specific `section` to avoid pulling the full `all` payload (~112 KiB).
 
 To run against a local checkout instead, pass `-C /absolute/path/to/mila-ui run ./cmd/mila-ui-mcp`, or pass `--root /absolute/path/to/mila-ui` to a compiled binary.
 

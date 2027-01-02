@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -9,7 +10,9 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -793,4 +796,335 @@ func TestOfflineProjectSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEscapeModuleString(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"github.com/mira-lake/mila-ui", "github.com/mira-lake/mila-ui"},
+		{"github.com/Mira-Lake/Mila-UI", "github.com/!mira-!lake/!mila-!u!i"},
+		{"v0.2.1-RC1", "v0.2.1-!r!c1"},
+		{"", ""},
+	} {
+		if got := escapeModuleString(tc.in); got != tc.want {
+			t.Errorf("escapeModuleString(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestFindRootBuildInfoFallback(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOFLAGS", "")
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "modcache")
+	emptyCwd := filepath.Join(dir, "empty")
+	if err := os.MkdirAll(emptyCwd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOMODCACHE", cache)
+
+	writeMod := func(root string) {
+		t.Helper()
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module "+modulePath+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cachedV2 := filepath.Join(cache, filepath.FromSlash(modulePath+"@v0.2.1"))
+	writeMod(cachedV2)
+
+	t.Run("main-module-hit", func(t *testing.T) {
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err != nil || got != cachedV2 || ver != "v0.2.1" {
+			t.Fatalf("got (%q, %q, %v), want (%q, %q, nil)", got, ver, err, cachedV2, "v0.2.1")
+		}
+	})
+
+	t.Run("deps-module-hit", func(t *testing.T) {
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{
+				Main: debug.Module{Path: "example.org/wrapper", Version: "v1.0.0"},
+				Deps: []*debug.Module{{Path: modulePath, Version: "v0.2.1"}},
+			}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err != nil || got != cachedV2 || ver != "v0.2.1" {
+			t.Fatalf("got (%q, %q, %v), want (%q, %q, nil)", got, ver, err, cachedV2, "v0.2.1")
+		}
+	})
+
+	t.Run("uppercase-escaped-replace", func(t *testing.T) {
+		upperCache := filepath.Join(cache, filepath.FromSlash("github.com/!mira-!lake/!mila-!u!i@v0.2.1-!r!c1"))
+		writeMod(upperCache)
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{
+				Main: debug.Module{
+					Path:    modulePath,
+					Version: "v0.2.1",
+					Replace: &debug.Module{Path: "github.com/Mira-Lake/Mila-UI", Version: "v0.2.1-RC1"},
+				},
+			}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err != nil || got != upperCache || ver != "v0.2.1-RC1" {
+			t.Fatalf("got (%q, %q, %v), want (%q, %q, nil)", got, ver, err, upperCache, "v0.2.1-RC1")
+		}
+	})
+
+	for _, skipVer := range []string{"", "(devel)"} {
+		t.Run("skip-"+skipVer, func(t *testing.T) {
+			read := func() (*debug.BuildInfo, bool) {
+				return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: skipVer}}, true
+			}
+			if got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read); err == nil || !strings.Contains(err.Error(), "--root") {
+				t.Fatalf("version %q yielded (%q, %q, %v), want --root error", skipVer, got, ver, err)
+			}
+		})
+	}
+
+	t.Run("missing-cache-dir", func(t *testing.T) {
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.9.9"}}, true
+		}
+		if got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read); err == nil || !strings.Contains(err.Error(), "--root") {
+			t.Fatalf("missing cache yielded (%q, %q, %v), want --root error", got, ver, err)
+		}
+	})
+
+	t.Run("project-pin-precedence", func(t *testing.T) {
+		projectDir := filepath.Join(dir, "consumer")
+		pinnedRoot := filepath.Join(dir, "pinned")
+		writeMod(pinnedRoot)
+		if err := os.MkdirAll(projectDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		mod := "module example.org/app\n\ngo 1.24\nrequire " + modulePath + " v0.1.0\nreplace " + modulePath + " => ../pinned\n"
+		if err := os.WriteFile(filepath.Join(projectDir, "go.mod"), []byte(mod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", projectDir, "", read)
+		if err != nil || got != pinnedRoot || ver != "dev" {
+			t.Fatalf("project pin lost to build info: got (%q, %q, %v), want (%q, dev, nil)", got, ver, err, pinnedRoot)
+		}
+	})
+
+	t.Run("project-missing-go-no-fallback", func(t *testing.T) {
+		projectDir := filepath.Join(dir, "consumer-missing-go")
+		nestedDir := filepath.Join(projectDir, "sub")
+		if err := os.MkdirAll(nestedDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		mod := "module example.org/app\n\ngo 1.24\nrequire " + modulePath + " v0.1.1\n"
+		if err := os.WriteFile(filepath.Join(projectDir, "go.mod"), []byte(mod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", filepath.Join(dir, "no-such-bin"))
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", nestedDir, "", read)
+		if err == nil || got != "" || ver != "" || !strings.Contains(err.Error(), "go list:") || !strings.Contains(err.Error(), "--root") {
+			t.Fatalf("project with missing go unexpectedly fell back: got (%q, %q, %v)", got, ver, err)
+		}
+	})
+
+	t.Run("explicit-gowork-missing-go-no-fallback", func(t *testing.T) {
+		t.Setenv("GOWORK", filepath.Join(dir, "go.work"))
+		t.Setenv("PATH", filepath.Join(dir, "no-such-bin"))
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err == nil || got != "" || ver != "" || !strings.Contains(err.Error(), "go list:") || !strings.Contains(err.Error(), "--root") {
+			t.Fatalf("explicit GOWORK with missing go unexpectedly fell back: got (%q, %q, %v)", got, ver, err)
+		}
+	})
+
+	t.Run("no-project-missing-go-uses-gopath", func(t *testing.T) {
+		gopath := filepath.Join(dir, "gopath")
+		gopathMod := filepath.Join(gopath, "pkg", "mod", filepath.FromSlash(modulePath+"@v0.2.1"))
+		writeMod(gopathMod)
+		t.Setenv("PATH", filepath.Join(dir, "no-such-bin"))
+		t.Setenv("GOMODCACHE", "")
+		t.Setenv("GOPATH", gopath)
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err != nil || got != gopathMod || ver != "v0.2.1" {
+			t.Fatalf("no-project missing go GOPATH fallback: got (%q, %q, %v), want (%q, v0.2.1, nil)", got, ver, err, gopathMod)
+		}
+	})
+
+	t.Run("no-project-gowork-auto-missing-go-uses-gopath", func(t *testing.T) {
+		gopath := filepath.Join(dir, "gopath-auto")
+		gopathMod := filepath.Join(gopath, "pkg", "mod", filepath.FromSlash(modulePath+"@v0.2.1"))
+		writeMod(gopathMod)
+		t.Setenv("GOWORK", "auto")
+		t.Setenv("PATH", filepath.Join(dir, "no-such-bin"))
+		t.Setenv("GOMODCACHE", "")
+		t.Setenv("GOPATH", gopath)
+		read := func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.2.1"}}, true
+		}
+		got, ver, err := findRootWithBuildInfo("", emptyCwd, "", read)
+		if err != nil || got != gopathMod || ver != "v0.2.1" {
+			t.Fatalf("no-project GOWORK=auto missing go GOPATH fallback: got (%q, %q, %v), want (%q, v0.2.1, nil)", got, ver, err, gopathMod)
+		}
+	})
+}
+
+func TestStandaloneCompiledBinaryColdStartInitialize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping standalone module build test in short mode")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot, _, err := findRoot("", cwd, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const testVer = "v0.99.0"
+	tmp := t.TempDir()
+	proxyDir := filepath.Join(tmp, "proxy")
+	modVerDir := filepath.Join(proxyDir, filepath.FromSlash(modulePath+"/@v"))
+	if err := os.MkdirAll(modVerDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	goDirective := "go 1.27.3"
+	if rawMod, err := os.ReadFile(filepath.Join(repoRoot, "go.mod")); err == nil {
+		for line := range strings.Lines(string(rawMod)) {
+			if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "go" {
+				goDirective = "go " + fields[1]
+				break
+			}
+		}
+	}
+	modContent := "module " + modulePath + "\n\n" + goDirective + "\n"
+	if err := os.WriteFile(filepath.Join(modVerDir, "list"), []byte(testVer+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modVerDir, testVer+".info"), []byte(`{"Version":"`+testVer+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modVerDir, testVer+".mod"), []byte(modContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	addZipFile := func(rel string, data []byte) {
+		t.Helper()
+		w, err := zw.Create(modulePath + "@" + testVer + "/" + rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addZipFile("go.mod", []byte(modContent))
+	for _, pattern := range []string{
+		"cmd/mila-ui-mcp/*.go",
+		"internal/catalogref/*.go",
+		"cmd/mila-ui-mcp/gallery-snapshot.json",
+		"cmd/mila-ui-mcp/gallery-examples.json",
+		"ui/button/doc.go",
+	} {
+		matches, err := filepath.Glob(filepath.Join(repoRoot, filepath.FromSlash(pattern)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range matches {
+			if strings.HasSuffix(match, "_test.go") {
+				continue
+			}
+			rel, err := filepath.Rel(repoRoot, match)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(match)
+			if err != nil {
+				t.Fatal(err)
+			}
+			addZipFile(filepath.ToSlash(rel), data)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modVerDir, testVer+".zip"), zipBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	emptyDir := filepath.Join(tmp, "empty")
+	modCache := filepath.Join(tmp, "modcache")
+	if err := os.MkdirAll(emptyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = filepath.WalkDir(modCache, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				_ = os.Chmod(p, 0o700)
+			} else {
+				_ = os.Chmod(p, 0o600)
+			}
+			return nil
+		})
+	})
+	proxyURL := "file://" + filepath.ToSlash(proxyDir)
+	if !strings.HasPrefix(proxyURL, "file:///") {
+		proxyURL = "file:///" + filepath.ToSlash(proxyDir)
+	}
+
+	cmd := exec.Command("go", "run", modulePath+"/cmd/mila-ui-mcp@"+testVer)
+	cmd.Dir = emptyDir
+	cmd.Env = append(os.Environ(),
+		"GOMODCACHE="+modCache,
+		"GOWORK=off",
+		"GOFLAGS=",
+		"GOPROXY="+proxyURL,
+		"GONOPROXY=none",
+		"GOSUMDB=off",
+		"GOTOOLCHAIN=local",
+	)
+	cmd.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}` + "\n")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("standalone cold start failed: %v\nstderr:\n%s\nstdout:\n%s", err, stderr.String(), stdout.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, `"name":"mila-ui-mcp"`) || !strings.Contains(out, `"version":"`+testVer+`"`) {
+		t.Fatalf("unexpected initialize output: %s", out)
+	}
+}
+
+func TestListThemeTokensDescriptionRecommendsSection(t *testing.T) {
+	for _, def := range toolDefinitions {
+		if def.Name == "list_theme_tokens" {
+			for _, want := range []string{"section", "appearances", "syntax", "tokens"} {
+				if !strings.Contains(def.Description, want) {
+					t.Errorf("list_theme_tokens description missing %q: %q", want, def.Description)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("missing list_theme_tokens tool definition")
 }

@@ -59,6 +59,12 @@ table.Table(rows, key, columns, func(r project, col int) {
 	SelectMany(selected).KeepOffset(true).Style(s.Height(318))
 ```
 
+`table.Table` returns `*ui.TableElement[T, string]`. Its `.Style(...)` method
+preserves the concrete `*ui.TableElement[T, string]` pointer, whereas generic
+embedded `ui.Element` modifiers such as `.Key(...)` return `ui.Element`—chain
+table-specific methods (`.RowLabel(...)`, `.SelectMany(...)`, `.KeepOffset(...)`)
+before calling `.Key(...)` or other `ui.Element` modifiers.
+
 A click chooses a row, Ctrl/Cmd-click changes one choice, and Shift-click
 extends the choice. Up/Down, Home/End and native range shortcuts remain MyGo's.
 Column headers request sorting through `Sort`/`SortBy`; the host then supplies

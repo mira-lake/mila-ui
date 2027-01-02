@@ -281,3 +281,56 @@ func TestActivateFallbackScope(t *testing.T) {
 		t.Fatalf("state %q callback %q", s.Scope.Peek(), got)
 	}
 }
+
+func TestPaletteScopesCoexistWithHostKeysAndEmptyAllID(t *testing.T) {
+	s := commandpalette.State{Open: ui.NewSignal(true)}
+	hostClicks := 0
+	var scopeChanges []string
+	scopes := []commandpalette.Scope{
+		{ID: "", Label: "All"},
+		{ID: "appearance", Label: "Appearance"},
+		{ID: "actions", Label: "Actions"},
+	}
+	items := []commandpalette.Item{
+		{ID: "theme-dark", Label: "Dark Mode", Scope: "appearance"},
+		{ID: "act-run", Label: "Run Task", Scope: "actions"},
+	}
+
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Button("Host Appearance").Key("appearance").OnClick(func() { hostClicks++ })
+		commandpalette.Palette(&s, items, commandpalette.Options{
+			Title:         prop.Str("Search"),
+			Scopes:        func() []commandpalette.Scope { return scopes },
+			OnScopeChange: func(id string) { scopeChanges = append(scopeChanges, id) },
+		})
+	}, 800, 640)
+
+	allTab, ok := tt.AccessByRole(ui.RoleTab, "All")
+	if !ok {
+		t.Fatal("missing All scope tab")
+	}
+	appTab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+	if !ok {
+		t.Fatal("missing Appearance scope tab")
+	}
+	if allTab.ID == appTab.ID {
+		t.Fatalf("All and Appearance scope tabs collided on ID %d", allTab.ID)
+	}
+	tt.ClickAt(appTab.Bounds.Center())
+	tt.Frame()
+	if s.Scope.Peek() != "appearance" || len(scopeChanges) != 1 || scopeChanges[0] != "appearance" {
+		t.Fatalf("clicking Appearance scope failed: scope=%q changes=%v", s.Scope.Peek(), scopeChanges)
+	}
+	if hostClicks != 0 {
+		t.Fatalf("clicking palette Appearance scope triggered host control: clicks=%d", hostClicks)
+	}
+	if !tt.HasText("Dark Mode") || tt.HasText("Run Task") {
+		t.Fatal("Appearance scope did not filter items cleanly")
+	}
+	tt.ClickAt(allTab.Bounds.Center())
+	tt.Frame()
+	if s.Scope.Peek() != "" || !tt.HasText("Run Task") || !tt.HasText("Dark Mode") {
+		t.Fatalf("returning to All scope failed: scope=%q", s.Scope.Peek())
+	}
+}

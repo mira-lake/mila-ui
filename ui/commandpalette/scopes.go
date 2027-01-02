@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -48,6 +49,10 @@ func resolveScopes(raw []Scope) *scopeSnapshot {
 	return result
 }
 
+func scopeKey(id string) string {
+	return keyutil.HashKey("palette-scope-", id)
+}
+
 func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot], scope ui.Reader[string], o Options, live func() bool) {
 	c := ui.Current()
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Wrap(true), s.BorderWidth(1, 0, 0, 0),
@@ -61,7 +66,7 @@ func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot],
 		ui.Show(func() bool { return len(scopes.Get().ids) > 0 }, func() {
 			ui.Row().Style(s.Shrink(1), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Wrap(true), s.Align(s.Center)).
 				Role(ui.RoleTabList).Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paletteScopesLabel", nil) }).FocusGroup(ui.Horizontal).Children(func() {
-				ui.For(func() []string { return scopes.Get().ids }, func(id string) string { return id }, func(id string) {
+				ui.For(func() []string { return scopes.Get().ids }, scopeKey, func(id string) {
 					readScope := func() Scope {
 						if sc, ok := scopes.Get().byID[id]; ok {
 							return sc

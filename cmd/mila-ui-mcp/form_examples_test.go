@@ -95,8 +95,11 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 		t.Run(tc.code, func(t *testing.T) {
 			var got componentExample
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.code), &got)
-			if got.AssetStatus != "" || len(got.Examples) != 0 || got.GalleryPath != "#components/"+tc.code {
-				t.Fatalf("unexpected composition result: %+v", got)
+			if got.AssetStatus != "" || len(got.Examples) == 0 || got.ExamplesFallback != "package" || got.GalleryPath != "#components/"+tc.code {
+				t.Fatalf("unexpected composition fallback result: %+v", got)
+			}
+			if !strings.Contains(strings.Join(got.Examples, "\n"), "toolcall.ToolCall(") {
+				t.Errorf("fallback examples missing toolcall usage: %v", got.Examples)
 			}
 			if !slices.ContainsFunc(got.Controls, func(control string) bool { return strings.HasPrefix(control, "x/toolcall.") }) {
 				t.Errorf("missing toolcall control in %s: %v", tc.code, got.Controls)
@@ -108,6 +111,104 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFormExamplesFallbackToPackage(t *testing.T) {
+	source := checkout(t)
+	for _, tc := range []struct{ code, pkg, snippet string }{
+		{"Settings-01", "ui/settings", "settings."},
+		{"Settings-02", "ui/settings", "settings."},
+		{"FileTree-01", "ui/filetree", "filetree."},
+		{"ToolCall-01", "x/toolcall", "toolcall.ToolCall("},
+		{"ToolCall-08", "x/toolcall", "toolcall.Thinking("},
+	} {
+		t.Run("fallback/"+tc.code, func(t *testing.T) {
+			var got componentExample
+			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.code), &got)
+			if got.Code != tc.code || got.Package != tc.pkg || got.AssetStatus != "" {
+				t.Fatalf("unexpected identity for %s: %+v", tc.code, got)
+			}
+			if len(got.Examples) == 0 || got.ExamplesFallback != "package" {
+				t.Fatalf("%s did not fall back to package examples: fallback=%q count=%d", tc.code, got.ExamplesFallback, len(got.Examples))
+			}
+			if !strings.Contains(strings.Join(got.Examples, "\n"), tc.snippet) {
+				t.Errorf("%s fallback examples missing %q", tc.code, tc.snippet)
+			}
+		})
+	}
+
+	for _, code := range []string{"Table-01", "FileTree-02", "PixelButton-01"} {
+		t.Run("inline/"+code, func(t *testing.T) {
+			raw, rpcErr := callTestTool(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, code))
+			if rpcErr != nil {
+				t.Fatalf("RPC error: %+v", rpcErr)
+			}
+			res := raw.(toolResult)
+			if res.IsError || len(res.Content) != 1 {
+				t.Fatalf("tool error: %+v", res)
+			}
+			if strings.Contains(res.Content[0].Text, `"examples_fallback"`) {
+				t.Fatalf("%s unexpectedly set examples_fallback: %s", code, res.Content[0].Text)
+			}
+			var got componentExample
+			if err := json.Unmarshal([]byte(res.Content[0].Text), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Code != code || len(got.Examples) == 0 || got.ExamplesFallback != "" {
+				t.Fatalf("%s inline example mismatch: %+v", code, got)
+			}
+		})
+	}
+
+	t.Run("missing", func(t *testing.T) {
+		raw, rpcErr := callTestTool(t, source, "get_component_example", `{"target":"DoesNotExist-99"}`)
+		if rpcErr != nil || !raw.(toolResult).IsError {
+			t.Fatalf("expected tool error for unknown target, got %+v, %+v", raw, rpcErr)
+		}
+	})
+}
+
+func TestPackageExampleFileFallbackTruncationAndLimit(t *testing.T) {
+	t.Run("oversized-single-file-marks-truncated", func(t *testing.T) {
+		source := sampleCatalog()
+		source[galleryExamplesPath] = &fstest.MapFile{Data: []byte(`{"Sample-01":[]}`)}
+		oversized := "package sampleexamples\nimport _ \"" + modulePath + "/ui/sample\"\n// " + strings.Repeat("x", maxExampleBytes+128) + "\n"
+		source["examples/sample/big.go"] = &fstest.MapFile{Data: []byte(oversized)}
+
+		var pkgGot componentExample
+		readToolResult(t, source, "get_component_example", `{"target":"ui/sample"}`, &pkgGot)
+		if len(pkgGot.Examples) != 0 || !pkgGot.Truncated {
+			t.Fatalf("ui/sample oversized file: len=%d truncated=%v", len(pkgGot.Examples), pkgGot.Truncated)
+		}
+
+		var formGot componentExample
+		readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &formGot)
+		if len(formGot.Examples) != 0 || !formGot.Truncated || formGot.ExamplesFallback != "" {
+			t.Fatalf("Sample-01 oversized fallback: len=%d truncated=%v fallback=%q", len(formGot.Examples), formGot.Truncated, formGot.ExamplesFallback)
+		}
+	})
+
+	t.Run("more-than-five-files-capped-and-truncated", func(t *testing.T) {
+		source := sampleCatalog()
+		source[galleryExamplesPath] = &fstest.MapFile{Data: []byte(`{"Sample-01":[]}`)}
+		for i := range 6 {
+			name := fmt.Sprintf("examples/sample/ex%d.go", i)
+			body := fmt.Sprintf("package sampleexamples\nimport _ %q\nfunc Ex%d() {}\n", modulePath+"/ui/sample", i)
+			source[name] = &fstest.MapFile{Data: []byte(body)}
+		}
+
+		var pkgGot componentExample
+		readToolResult(t, source, "get_component_example", `{"target":"ui/sample"}`, &pkgGot)
+		if len(pkgGot.Examples) != maxPackageExamples || !pkgGot.Truncated {
+			t.Fatalf("ui/sample >5 files: len=%d truncated=%v", len(pkgGot.Examples), pkgGot.Truncated)
+		}
+
+		var formGot componentExample
+		readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &formGot)
+		if len(formGot.Examples) != maxPackageExamples || !formGot.Truncated || formGot.ExamplesFallback != "package" {
+			t.Fatalf("Sample-01 >5 files: len=%d truncated=%v fallback=%q", len(formGot.Examples), formGot.Truncated, formGot.ExamplesFallback)
+		}
+	})
 }
 
 func TestCustomRenderFormsIndexControlsAndRenderSource(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 )
 
@@ -62,6 +63,10 @@ func openRootSource(root *os.Root) fs.FS {
 }
 
 func findRoot(explicit, cwd, executable string) (string, string, error) {
+	return findRootWithBuildInfo(explicit, cwd, executable, debug.ReadBuildInfo)
+}
+
+func findRootWithBuildInfo(explicit, cwd, executable string, readBuildInfo func() (*debug.BuildInfo, bool)) (string, string, error) {
 	if explicit != "" {
 		root, err := filepath.Abs(explicit)
 		if err != nil {
@@ -75,9 +80,12 @@ func findRoot(explicit, cwd, executable string) (string, string, error) {
 	if root := checkoutRoot(cwd); root != "" {
 		return root, "dev", nil
 	}
-	// A project pin takes precedence over the checkout that houses a binary.
+	// A project pin takes precedence over the binary's own module cache or checkout.
 	if dir, version, err := projectModule(cwd); err != nil || dir != "" {
 		return dir, version, err
+	}
+	if dir, version := buildInfoModule(cwd, readBuildInfo); dir != "" {
+		return dir, version, nil
 	}
 	if executable != "" {
 		if resolved, err := filepath.EvalSymlinks(executable); err == nil {
@@ -88,6 +96,102 @@ func findRoot(explicit, cwd, executable string) (string, string, error) {
 		}
 	}
 	return "", "", fmt.Errorf("run from a Go project with %s downloaded or pass --root pointing to a Mila UI checkout", modulePath)
+}
+
+func buildInfoModule(cwd string, readBuildInfo func() (*debug.BuildInfo, bool)) (string, string) {
+	if readBuildInfo == nil {
+		return "", ""
+	}
+	info, ok := readBuildInfo()
+	if !ok || info == nil {
+		return "", ""
+	}
+	var mod *debug.Module
+	if info.Main.Path == modulePath {
+		m := info.Main
+		mod = &m
+	} else {
+		for _, dep := range info.Deps {
+			if dep != nil && dep.Path == modulePath {
+				mod = dep
+				break
+			}
+		}
+	}
+	if mod == nil {
+		return "", ""
+	}
+	cachePath, version := mod.Path, mod.Version
+	if mod.Replace != nil {
+		if mod.Replace.Path != "" {
+			cachePath = mod.Replace.Path
+		}
+		version = mod.Replace.Version
+		if (version == "" || version == "(devel)") && filepath.IsAbs(cachePath) && isModuleRoot(cachePath) {
+			return cachePath, "dev"
+		}
+	}
+	if version == "" || version == "(devel)" {
+		return "", ""
+	}
+	cacheDir := goModCache(cwd)
+	if cacheDir == "" {
+		return "", ""
+	}
+	dir := filepath.Join(cacheDir, filepath.FromSlash(escapeModuleString(cachePath)+"@"+escapeModuleString(version)))
+	if !isModuleRoot(dir) {
+		return "", ""
+	}
+	return dir, version
+}
+
+func goModCache(cwd string) string {
+	if dir := strings.TrimSpace(os.Getenv("GOMODCACHE")); dir != "" {
+		return filepath.Clean(dir)
+	}
+	cmd := exec.Command("go", "env", "GOMODCACHE")
+	if cwd != "" {
+		cmd.Dir = cwd
+	}
+	cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local")
+	if out, err := cmd.Output(); err == nil {
+		if dir := strings.TrimSpace(string(out)); dir != "" {
+			return filepath.Clean(dir)
+		}
+	}
+	if gopath := os.Getenv("GOPATH"); gopath != "" {
+		for _, entry := range filepath.SplitList(gopath) {
+			if entry = strings.TrimSpace(entry); entry != "" {
+				return filepath.Join(entry, "pkg", "mod")
+			}
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, "go", "pkg", "mod")
+	}
+	return ""
+}
+
+// escapeModuleString encodes uppercase ASCII letters as !lowercase per the Go module cache layout.
+func escapeModuleString(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			if b.Len() == 0 {
+				b.Grow(len(s) + 4)
+				b.WriteString(s[:i])
+			}
+			b.WriteByte('!')
+			b.WriteByte(c - 'A' + 'a')
+		} else if b.Len() > 0 {
+			b.WriteByte(c)
+		}
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	return b.String()
 }
 
 func checkoutRoot(dir string) string {
@@ -146,6 +250,8 @@ func projectModule(cwd string) (string, string, error) {
 			if !strings.Contains(msg, "go.mod file not found") {
 				return "", "", fmt.Errorf("go list: %s; use --root to select a checkout", msg)
 			}
+		} else if hasProjectContext(cwd) {
+			return "", "", fmt.Errorf("go list: %w; use --root to select a checkout", err)
 		}
 		return "", "", nil
 	}
@@ -190,6 +296,39 @@ func isModuleRoot(dir string) bool {
 		}
 	}
 	return false
+}
+
+func hasProjectContext(cwd string) bool {
+	gowork := strings.TrimSpace(os.Getenv("GOWORK"))
+	if gowork != "" && gowork != "off" && gowork != "auto" {
+		return true
+	}
+	if projectModfile(cwd) != "" {
+		return true
+	}
+	if cwd == "" {
+		return false
+	}
+	dir := filepath.Clean(cwd)
+	for {
+		if isRegularFile(filepath.Join(dir, "go.mod")) {
+			return true
+		}
+		if gowork != "off" && isRegularFile(filepath.Join(dir, "go.work")) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return false
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 func isProductionGo(entry fs.DirEntry) bool {

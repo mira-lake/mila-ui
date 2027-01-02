@@ -51,8 +51,13 @@ var toolDefinitions = []toolDefinition{
 		map[string]any{"pkg": stringProperty("Public package under ui/ or x/, for example ui/button or button.")}, "pkg")},
 	{"get_component_example", "Read Gallery Go examples and source locations by form code or topic, or find examples using a public Go package.", objectSchema(
 		map[string]any{"target": stringProperty("Gallery form code, topic, or public package (ui/<pkg> or x/<pkg>, such as ui/button).")}, "target")},
-	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order.", objectSchema(
-		map[string]any{"section": map[string]any{"type": "string", "enum": []string{"all", "tokens", "appearances", "syntax"}, "default": "all"}})},
+	{"list_theme_tokens", "Read the semantic token and appearance contracts and the built-in syntax styles in display order. Pass section (\"appearances\", \"syntax\", or \"tokens\") to fetch only what you need instead of the default \"all\" payload (~112 KiB).", objectSchema(
+		map[string]any{"section": map[string]any{
+			"type":        "string",
+			"enum":        []string{"all", "tokens", "appearances", "syntax"},
+			"default":     "all",
+			"description": "Subset to return; prefer \"appearances\", \"syntax\", or \"tokens\" over \"all\" to keep responses compact.",
+		}})},
 }
 
 func stringProperty(description string) map[string]any {

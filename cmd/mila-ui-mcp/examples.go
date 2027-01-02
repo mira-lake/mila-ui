@@ -4,32 +4,38 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
 type componentExample struct {
-	Topic       string           `json:"topic,omitempty"`
-	Package     string           `json:"package,omitempty"`
-	DocPath     string           `json:"doc_path"`
-	SourcePath  string           `json:"source_path,omitempty"`
-	GuidePaths  []string         `json:"guide_paths,omitempty"`
-	Overview    string           `json:"overview"`
-	Controls    []string         `json:"controls,omitempty"`
-	Examples    []string         `json:"examples"`
-	Truncated   bool             `json:"truncated,omitempty"`
-	Code        string           `json:"code,omitempty"`
-	GalleryPath string           `json:"gallery_path,omitempty"`
-	Sources     []sourceLocation `json:"sources,omitempty"`
-	AssetStatus string           `json:"asset_status,omitempty"`
+	Topic            string           `json:"topic,omitempty"`
+	Package          string           `json:"package,omitempty"`
+	DocPath          string           `json:"doc_path"`
+	SourcePath       string           `json:"source_path,omitempty"`
+	GuidePaths       []string         `json:"guide_paths,omitempty"`
+	Overview         string           `json:"overview"`
+	Controls         []string         `json:"controls,omitempty"`
+	Examples         []string         `json:"examples"`
+	ExamplesFallback string           `json:"examples_fallback,omitempty"`
+	Truncated        bool             `json:"truncated,omitempty"`
+	Code             string           `json:"code,omitempty"`
+	GalleryPath      string           `json:"gallery_path,omitempty"`
+	Sources          []sourceLocation `json:"sources,omitempty"`
+	AssetStatus      string           `json:"asset_status,omitempty"`
 }
 
 const (
 	maxExampleOverview  = 1000
 	maxExampleBytes     = 16 << 10
+	maxPackageExamples  = 5
 	galleryExamplesPath = "cmd/mila-ui-mcp/gallery-examples.json"
 )
 
@@ -76,7 +82,16 @@ func (catalog componentCatalog) example(target string) (componentExample, error)
 	for _, module := range catalog.modules {
 		for _, f := range module.forms {
 			if strings.EqualFold(f.Code, target) || f.Topic == target || f.SourcePath == target {
-				return f.example(catalog.packages, catalog.guides), nil
+				result := f.example(catalog.packages, catalog.guides)
+				if len(result.Examples) == 0 && result.AssetStatus == "" && f.Package != "" {
+					pkgEx := catalog.packageExample(f.Package, "")
+					result.Truncated = result.Truncated || pkgEx.Truncated
+					if len(pkgEx.Examples) > 0 {
+						result.Examples = pkgEx.Examples
+						result.ExamplesFallback = "package"
+					}
+				}
+				return result, nil
 			}
 		}
 	}
@@ -156,24 +171,82 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 					if slices.Contains(result.Examples, example.code) {
 						continue
 					}
-					if len(result.Examples) == 5 || len(example.code) > remaining {
-						result.Truncated = true
+					if !addPackageExample(&result.Examples, &remaining, &result.Truncated, example.code) {
 						continue
 					}
-					result.Examples = append(result.Examples, example.code)
 					registration := f.sources[0]
 					if !slices.Contains(result.Sources, registration) {
 						result.Sources = append(result.Sources, registration)
 					}
-					remaining -= len(example.code)
 				}
 			}
+		}
+	}
+	if len(result.Examples) == 0 && result.AssetStatus == "" {
+		files, truncated := readPackageExampleFiles(c.source, pkg, maxExampleBytes)
+		result.Truncated = result.Truncated || truncated
+		if len(files) > 0 {
+			result.Examples = files
 		}
 	}
 	if len(result.Sources) == 0 {
 		result.Sources = fallback
 	}
 	return result
+}
+
+func addPackageExample(examples *[]string, remaining *int, truncated *bool, code string) bool {
+	if len(*examples) == maxPackageExamples || len(code) > *remaining {
+		*truncated = true
+		return false
+	}
+	*examples = append(*examples, code)
+	*remaining -= len(code)
+	return true
+}
+
+func readPackageExampleFiles(source fs.FS, pkg string, limit int) ([]string, bool) {
+	if source == nil || !isPublicPackagePath(pkg) {
+		return nil, false
+	}
+	dir := "examples/" + trimPublicPackageRoot(pkg)
+	entries, err := fs.ReadDir(source, dir)
+	if err != nil {
+		return nil, false
+	}
+	wantImport := modulePath + "/" + pkg
+	var examples []string
+	remaining := limit
+	truncated := false
+	for _, entry := range entries {
+		if !isProductionGo(entry) {
+			continue
+		}
+		name := path.Join(dir, entry.Name())
+		data, err := fs.ReadFile(source, name)
+		if err != nil {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), name, data, parser.ImportsOnly)
+		if err != nil || !importsPackage(parsed, wantImport) {
+			continue
+		}
+		code := strings.TrimSpace(string(data))
+		if code == "" {
+			continue
+		}
+		addPackageExample(&examples, &remaining, &truncated, code)
+	}
+	return examples, truncated
+}
+
+func importsPackage(file *ast.File, target string) bool {
+	for _, spec := range file.Imports {
+		if p, err := strconv.Unquote(spec.Path.Value); err == nil && p == target {
+			return true
+		}
+	}
+	return false
 }
 
 var publicPackageRoots = [...]string{"ui", "x"}

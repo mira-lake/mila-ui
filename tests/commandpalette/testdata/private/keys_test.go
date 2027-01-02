@@ -24,3 +24,16 @@ func TestResultKeysSeparateHeadingsAndOptions(t *testing.T) {
 		seen[got] = true
 	}
 }
+
+func TestScopeKeysUseStablePrefixedHashes(t *testing.T) {
+	valid := regexp.MustCompile(`^palette-scope-h-[0-9a-f]{16}$`)
+	ids := []string{"", "appearance", "actions", strings.Repeat("scope\x00\n", 32)}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		got := scopeKey(id)
+		if !valid.MatchString(got) || got == "" || got == id || seen[got] || got != scopeKey(id) {
+			t.Errorf("invalid, colliding, or unstable scope key for %q: %q", id, got)
+		}
+		seen[got] = true
+	}
+}

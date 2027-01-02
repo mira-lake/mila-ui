@@ -156,6 +156,7 @@ func (c *catalogCache) refresh(source fs.FS, codeHit, guideHit bool) error {
 	if err != nil {
 		return err
 	}
+	catalog.source = source
 	c.catalog, c.version = &catalog, version
 	return nil
 }

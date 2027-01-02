@@ -42,6 +42,7 @@ type componentCatalog struct {
 	assetStatus string
 	guides      guideCatalog
 	byCode      map[string]form
+	source      fs.FS
 }
 
 func readCatalog(source fs.FS) (componentCatalog, error) {
@@ -49,7 +50,9 @@ func readCatalog(source fs.FS) (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	return inputs.build()
+	catalog, err := inputs.build()
+	catalog.source = source
+	return catalog, err
 }
 
 func (in catalogInputs) build() (componentCatalog, error) {
