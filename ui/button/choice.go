@@ -24,6 +24,7 @@ func buildToggleControl(on *ui.Signal[bool], busy prop.Bool) (ui.Element, bool) 
 		Sample: func() bool { return blocked() || readers.PeekBool(busy) },
 	}
 	b := choiceinput.Toggle(on, unavailable)
+	b.OnKey(mount.RepeatActivation)
 	blocked = mount.GuardTargetRelease(b, func() func() bool {
 		before := on.Peek()
 		return func() bool { return on.Peek() == before }

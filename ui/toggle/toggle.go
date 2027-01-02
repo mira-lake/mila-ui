@@ -496,6 +496,9 @@ func (g *switchGesture) bind() {
 		if readers.PeekBool(g.inert) {
 			return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
 		}
+		if mount.RepeatEnter(ev) {
+			return true
+		}
 		if g.phase == gestureIdle && ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
 			g.clearSuppressedClick()
 		}

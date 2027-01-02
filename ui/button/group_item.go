@@ -23,9 +23,19 @@ func mountToggleGroupItem(
 	reduced, groupDis, rtlReader ui.Reader[bool],
 	pace ui.Reader[motion.FramePace],
 	lookupEntry, peekEntry func(string) toggleIndexedItem,
+	itemSlots map[string]toggleItemSlot,
+	onRemoveFocus func(key string, pos int),
+	onItemDisabled func(key string, dis bool),
 ) {
 	initEntry := peekEntry(key)
-	readEntry := func() toggleIndexedItem { return lookupEntry(key) }
+	lastPos := initEntry.index
+	readEntry := func() toggleIndexedItem {
+		e := lookupEntry(key)
+		if e.present {
+			lastPos = e.index
+		}
+		return e
+	}
 
 	readOn := func() bool {
 		return readToggleReader(readEntry().item.On)
@@ -69,6 +79,36 @@ func mountToggleGroupItem(
 	}
 
 	disProbe := paintutil.DisabledProbe(btn)
+	btn.OnKey(mount.RepeatActivation)
+	mount.IgnoreInheritedRepeat(btn)
+	if itemSlots != nil {
+		itemSlots[key] = toggleItemSlot{el: btn, probe: disProbe, disabled: peekItemDisabled()}
+		if onItemDisabled != nil {
+			disMemo := ui.NewMemo(readItemDisabled)
+			disMounted := false
+			ui.Watch(disMemo.Get, func(dis, _ bool) {
+				if !disMounted {
+					disMounted = true
+					return
+				}
+				if slot, ok := itemSlots[key]; ok && slot.el == btn {
+					slot.disabled = dis
+					itemSlots[key] = slot
+					onItemDisabled(key, dis)
+				}
+			})
+		}
+		focused := ui.Untrack(btn.Focused)
+		btn.OnFocus(func(on bool) { focused = on })
+		ui.OnCleanup(func() {
+			if itemSlots[key].el == btn {
+				delete(itemSlots, key)
+			}
+			if focused && onRemoveFocus != nil {
+				onRemoveFocus(key, lastPos)
+			}
+		})
+	}
 	var capture func() func() bool
 	if itemsDyn {
 		capture = func() func() bool {

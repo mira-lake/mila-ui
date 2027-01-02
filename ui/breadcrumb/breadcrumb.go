@@ -141,6 +141,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 	}
 	dirReader := mount.WatchDirection(c, root)
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	var winHideEpoch uint64
 
 	// Build only the visible path positions (bounded by MaxItems when folding)
@@ -220,34 +221,201 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 			closeAll()
 		}
 	})
+	entryKind := func(ve visibleEntry) itemKind {
+		switch {
+		case ve.current:
+			return itemKindCurrent
+		case len(ve.item.Children) > 0:
+			return itemKindMenu
+		case ve.item.URL != "":
+			if o.Router == nil && isPathURL(ve.item.URL) {
+				return itemKindNativeLink
+			}
+			return itemKindRowLink
+		default:
+			return itemKindText
+		}
+	}
+	isInteractiveKind := func(k itemKind) bool {
+		return k == itemKindMenu || k == itemKindNativeLink || k == itemKindRowLink
+	}
+	type slotTarget struct {
+		el       ui.Element
+		kind     itemKind
+		disabled bool
+	}
+	type slotFocusReq struct {
+		el           ui.Element
+		current      bool
+		focusVisible bool
+		disabled     func() bool
+	}
+	slotTargets := make(map[string]slotTarget)
+	var parkAnchor ui.Element
+	occupied := func() bool {
+		return !winActive.Peek() || winHidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)
+	}
+	ownsHandoff := func() bool {
+		return parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused)
+	}
+	clearPark := func() {
+		if parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused) {
+			mount.Blur(parkAnchor)
+		}
+	}
+	slotNeedsUpdate := func(ck string, ve visibleEntry) bool {
+		st, ok := slotTargets[ck]
+		if !ok {
+			return true
+		}
+		if st.kind != entryKind(ve) {
+			return true
+		}
+		return isInteractiveKind(st.kind) && st.disabled != ve.item.Disabled
+	}
+	var (
+		pendingSlot    *slotFocusReq
+		pendingHandoff *int
+		waitKey        string
+	)
+	applyPendingSlot := func() {
+		req := pendingSlot
+		if req == nil {
+			return
+		}
+		pendingSlot = nil
+		if alive && !occupied() && !isRootDisabledSync() && req.el.Valid() && (req.disabled == nil || !req.disabled()) {
+			if req.current {
+				req.el.TabStop(false).KeepFocus().FocusRing(false)
+			}
+			req.el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: req.focusVisible})
+		}
+	}
+	tryHandoff := func(pos int) {
+		waitKey = ""
+		if !alive || !winActive.Peek() || winHidden.Peek() || !ownsHandoff() || isRootDisabledSync() {
+			pendingHandoff = nil
+			clearPark()
+			return
+		}
+		sn := snapMemo.Peek()
+		if sn == nil || len(sn.keys) == 0 {
+			pendingHandoff = nil
+			clearPark()
+			return
+		}
+		handed := walkNearestBreadcrumbIndices(len(sn.keys), pos, func(idx int) bool {
+			ck := sn.keys[idx]
+			ve := sn.byKey[ck]
+			if !isInteractiveKind(entryKind(ve)) || ve.item.Disabled {
+				return false
+			}
+			if slotNeedsUpdate(ck, ve) {
+				waitKey = ck
+				return true
+			}
+			st := slotTargets[ck]
+			if !st.el.Valid() {
+				return false
+			}
+			st.el.Focus(ui.FocusOptions{PreventScroll: true})
+			if ui.Untrack(st.el.Focused) || !ownsHandoff() {
+				pendingHandoff = nil
+				return true
+			}
+			return false
+		})
+		if handed {
+			if waitKey == "" {
+				pendingHandoff = nil
+			}
+			return
+		}
+		for i := len(sn.keys) - 1; i >= 0; i-- {
+			ck := sn.keys[i]
+			ve := sn.byKey[ck]
+			if !ve.current {
+				continue
+			}
+			if slotNeedsUpdate(ck, ve) {
+				waitKey = ck
+				return
+			}
+			st := slotTargets[ck]
+			if st.el.Valid() {
+				st.el.TabStop(false).KeepFocus().FocusRing(false).Focus(ui.FocusOptions{PreventScroll: true})
+				if ui.Untrack(st.el.Focused) || !ownsHandoff() {
+					pendingHandoff = nil
+					return
+				}
+			}
+			break
+		}
+		pendingHandoff = nil
+		clearPark()
+	}
+	notifySlotReady := func(ck string) {
+		applyPendingSlot()
+		if pendingHandoff != nil && waitKey == ck {
+			tryHandoff(*pendingHandoff)
+		}
+	}
+
 	ui.OnCleanup(func() {
 		alive = false
+		pendingSlot = nil
+		pendingHandoff = nil
+		waitKey = ""
 		closeAll()
 		clear(openMenus)
+		clear(slotTargets)
 		rootSentinel = ui.Element{}
+		parkAnchor = ui.Element{}
 	})
 
 	root.Children(func() {
+		parkAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+		mount.IgnoreInheritedRepeat(parkAnchor)
 		mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
+			lastPos := 0
+			if ve, ok := snapMemo.Peek().byKey[rowKey]; ok {
+				lastPos = ve.index
+			}
 			readEntry := ui.NewMemoFunc(func() *visibleEntry {
-				value := snapMemo.Get().byKey[rowKey]
-				return &value
+				if ve, ok := snapMemo.Get().byKey[rowKey]; ok {
+					lastPos = ve.index
+					return &ve
+				}
+				return &visibleEntry{}
 			}, sameVisibleEntry)
 
 			readKind := func() int {
-				ve := readEntry.Get()
-				switch {
-				case ve.current:
-					return int(itemKindCurrent)
-				case len(ve.item.Children) > 0:
-					return int(itemKindMenu)
-				case ve.item.URL != "":
-					if o.Router == nil && isPathURL(ve.item.URL) {
-						return int(itemKindNativeLink)
+				return int(entryKind(*readEntry.Get()))
+			}
+
+			var (
+				link        ui.Element
+				slotFocused bool
+			)
+			ui.OnCleanup(func() {
+				delete(slotTargets, rowKey)
+				link = ui.Element{}
+				_, stillInSnap := snapMemo.Peek().byKey[rowKey]
+				if slotFocused && !stillInSnap && alive && winActive.Peek() && !winHidden.Peek() &&
+					!isRootDisabledSync() && !occupied() && parkAnchor.Valid() {
+					parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+					if ui.Untrack(parkAnchor.Focused) {
+						p := lastPos
+						pendingHandoff = &p
+						waitKey = ""
 					}
-					return int(itemKindRowLink)
-				default:
-					return int(itemKindText)
+				}
+			})
+			onDisabledReady := func(dis bool) {
+				if st, ok := slotTargets[rowKey]; ok {
+					st.disabled = dis
+					slotTargets[rowKey] = st
+					notifySlotReady(rowKey)
 				}
 			}
 
@@ -263,29 +431,59 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 
 				// MyGo builds the replacement before retiring the focused link.
 				// Track it on the stable slot across both kind and URL changes.
-				var link ui.Element
 				bindLink := func(el ui.Element) {
-					el.OnKey(func(k ui.KeyEvent) bool {
-						return k.Key == ui.KeyEnter && k.Mods == 0 && k.Repeat
-					})
+					el.OnKey(mount.RepeatEnter)
+					mount.IgnoreInheritedRepeat(el)
 					old := link
+					wasFocused := old.Valid() && ui.Untrack(old.Focused)
+					wasFocusVisible := wasFocused && ui.Untrack(old.FocusVisible)
 					link = el
-					if old.Valid() && ui.Untrack(old.Focused) && !readEntry.Peek().item.Disabled &&
-						!isRootDisabledSync() && !winHidden.Peek() {
-						el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: ui.Untrack(old.FocusVisible)})
+					ve := readEntry.Peek()
+					isDis := func() bool { return readEntry.Peek().item.Disabled }
+					slotTargets[rowKey] = slotTarget{
+						el:       el,
+						kind:     entryKind(*ve),
+						disabled: ve.item.Disabled,
 					}
+					el.OnFocus(func(on bool) {
+						if link == el {
+							slotFocused = on
+						}
+					})
+					if wasFocused && !isDis() && !isRootDisabledSync() && !winHidden.Peek() {
+						pendingSlot = &slotFocusReq{
+							el:           el,
+							focusVisible: wasFocusVisible,
+							disabled:     isDis,
+						}
+					}
+					slotFocused = ui.Untrack(el.Focused)
 				}
-				mount.KeyedInt(readKind, func(kind int) {
+				kindMemo := ui.NewMemo(readKind)
+				ui.DynamicOn(kindMemo.Get, func(kind int) {
 					switch itemKind(kind) {
 					case itemKindCurrent:
 						page := breadcrumbText(readEntry, true, tokens)
-						// Anchor traversal on the named page, never its separator.
-						if link.Valid() && ui.Untrack(link.Focused) && !isRootDisabledSync() && !winHidden.Peek() {
-							page.TabStop(false).KeepFocus().FocusRing(false).Focus(ui.FocusOptions{
-								PreventScroll: true, FocusVisible: ui.Untrack(link.FocusVisible),
-							})
-						}
+						prev := link
+						wasFocused := prev.Valid() && ui.Untrack(prev.Focused)
+						wasFocusVisible := wasFocused && ui.Untrack(prev.FocusVisible)
 						link = page
+						mount.IgnoreInheritedRepeat(page)
+						slotTargets[rowKey] = slotTarget{el: page, kind: itemKindCurrent}
+						page.OnFocus(func(on bool) {
+							if link == page {
+								slotFocused = on
+							}
+						})
+						// Anchor traversal on the named page, never its separator.
+						if wasFocused && !isRootDisabledSync() && !winHidden.Peek() {
+							pendingSlot = &slotFocusReq{
+								el:           page,
+								current:      true,
+								focusVisible: wasFocusVisible,
+							}
+						}
+						slotFocused = ui.Untrack(page.Focused)
 					case itemKindMenu:
 						breadcrumbMenuSlot(
 							c,
@@ -301,20 +499,59 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 							openMenus,
 							closeOthers,
 							&alive,
+							bindLink,
+							onDisabledReady,
 						)
 					case itemKindNativeLink:
-						breadcrumbNativeLink(c, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive, bindLink)
+						breadcrumbNativeLink(c, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive, bindLink, applyPendingSlot, onDisabledReady)
 					case itemKindRowLink:
-						breadcrumbRowLink(c, readEntry, isRootDisabledSync, winHidden, &winHideEpoch, o.Router, tokens, &alive, bindLink)
+						breadcrumbRowLink(c, readEntry, isRootDisabledSync, winHidden, &winHideEpoch, o.Router, tokens, &alive, bindLink, onDisabledReady)
 					default:
-						breadcrumbText(readEntry, false, tokens)
+						textEl := breadcrumbText(readEntry, false, tokens)
+						link = ui.Element{}
+						slotFocused = false
+						slotTargets[rowKey] = slotTarget{el: textEl, kind: itemKindText}
 					}
 				})
+				kindAfter := ui.NewMemo(kindMemo.Get)
+				kindMounted := false
+				ui.Watch(kindAfter.Get, func(_, _ int) {
+					if !kindMounted {
+						kindMounted = true
+						return
+					}
+					notifySlotReady(rowKey)
+				})
 			})
+		})
+		ui.Watch(snapMemo.Get, func(_, _ *visibleSnapshot) {
+			applyPendingSlot()
+			if pendingHandoff != nil {
+				tryHandoff(*pendingHandoff)
+			}
 		})
 	})
 
 	return root
+}
+
+func walkNearestBreadcrumbIndices(n, pos int, visit func(idx int) bool) bool {
+	if n <= 0 {
+		return false
+	}
+	start := min(max(pos, 0), n-1)
+	if visit(start) {
+		return true
+	}
+	for d := 1; d < n; d++ {
+		if start+d < n && visit(start+d) {
+			return true
+		}
+		if start-d >= 0 && visit(start-d) {
+			return true
+		}
+	}
+	return false
 }
 
 func sameVisibleEntry(a, b *visibleEntry) bool {
@@ -409,6 +646,21 @@ func applyBreadcrumbFace(el ui.Element, open ui.Reader[bool], disabled ui.Reader
 	}))
 }
 
+func watchBreadcrumbDisabledReady(itemDisabled *ui.Memo[bool], onDisabledReady func(bool)) {
+	if onDisabledReady == nil {
+		return
+	}
+	disAfter := ui.NewMemo(itemDisabled.Get)
+	mounted := false
+	ui.Watch(disAfter.Get, func(dis, _ bool) {
+		if !mounted {
+			mounted = true
+			return
+		}
+		onDisabledReady(dis)
+	})
+}
+
 func breadcrumbRowLink(
 	c *ui.Context,
 	readEntry *ui.Memo[*visibleEntry],
@@ -419,6 +671,7 @@ func breadcrumbRowLink(
 	tokens ui.Reader[*theme.Tokens],
 	alive *bool,
 	bindLink func(ui.Element),
+	onDisabledReady func(bool),
 ) {
 	readItemLabel := func() string { return readEntry.Get().item.Label }
 	itemDisabled := ui.NewMemo(func() bool { return readEntry.Get().item.Disabled })
@@ -439,6 +692,7 @@ func breadcrumbRowLink(
 			s.Align(s.Center),
 			s.Overflow(s.Clip),
 		)
+	watchBreadcrumbDisabledReady(itemDisabled, onDisabledReady)
 	applyBreadcrumbFace(el, nil, itemDisabled, tokens)
 
 	check := linkPressCheck{
@@ -481,6 +735,8 @@ func breadcrumbNativeLink(
 	dirReader ui.Reader[ui.Direction],
 	alive *bool,
 	bindLink func(ui.Element),
+	onReplaced func(),
+	onDisabledReady func(bool),
 ) {
 	readURL := ui.NewMemo(func() string { return readEntry.Get().item.URL })
 	readItemLabel := func() string { return readEntry.Get().item.Label }
@@ -500,6 +756,7 @@ func breadcrumbNativeLink(
 			Label(readItemLabel).
 			Disabled(func() bool { return itemDisabled.Get() || suppressRelease.Get() }).
 			DimDisabled(false)
+		watchBreadcrumbDisabledReady(itemDisabled, onDisabledReady)
 
 		el.Style(
 			s.MinWidth(0),
@@ -644,6 +901,17 @@ func breadcrumbNativeLink(
 
 		bindLink(el)
 	})
+	if onReplaced != nil {
+		urlAfter := ui.NewMemo(readURL.Get)
+		mounted := false
+		ui.Watch(urlAfter.Get, func(_, _ string) {
+			if !mounted {
+				mounted = true
+				return
+			}
+			onReplaced()
+		})
+	}
 }
 
 func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.Reader[*theme.Tokens]) ui.Element {

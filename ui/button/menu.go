@@ -50,6 +50,8 @@ func mountMenuButton(open *ui.Signal[bool], label buttonface.TextLabel, o Option
 	})
 }
 
+type menuEscapeGuardKey uint64
+
 func styleMenuButton(
 	p *ui.MenuParts,
 	open *ui.Signal[bool],
@@ -66,7 +68,47 @@ func styleMenuButton(
 		cfg.OverrideFace = buttonface.DisabledFaceOverride(face.IconOnly)
 	} else {
 		c := ui.Current()
+		alive := mount.Alive()
 		p.Trigger.OnKey(mount.RepeatActivation)
+		var escape mount.EscapePress
+		holdGen := ui.NewSignal(uint64(0)).OwnedWrite()
+		ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) })
+		escape.Trigger(p.Trigger, open.Peek)
+		ui.OnCleanup(func() {
+			holdGen.Set(0)
+			escape = mount.EscapePress{}
+		})
+		openMemo := ui.NewMemo(open.Get)
+		readers.WatchBool(openMemo.Get, func(isOpen, wasOpen bool) {
+			if isOpen == wasOpen || !*alive {
+				return
+			}
+			if ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+				escape.Take()
+				holdGen.Set(holdGen.Peek() + 1)
+			}
+		})
+		readers.WatchBool(func() bool {
+			return holdGen.Get() > 0 && (!c.KeyDown(ui.KeyEscape) || !c.WindowActive().Get() || c.WindowHidden().Get())
+		}, func(release, _ bool) {
+			if release {
+				holdGen.Set(0)
+				escape = mount.EscapePress{}
+			}
+		})
+		mount.KeyedUint64(holdGen.Get, func(gen uint64) {
+			if gen == 0 {
+				return
+			}
+			overlay.Owner(menuEscapeGuardKey(p.Trigger.ID()), func(layer ui.Element) {
+				layer.AccessHidden(true).OverlayShortcut(0, ui.KeyEscape, func() {
+					if !ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) || !c.ShortcutRepeated() {
+						holdGen.Set(0)
+						escape = mount.EscapePress{}
+					}
+				})
+			})
+		})
 		effDis := buttonface.ObserveDisabled(p.Trigger)
 		probe := paintutil.DisabledProbe(p.Trigger)
 		// Layout changes wake the watcher. A fresh press can arrive before

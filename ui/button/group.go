@@ -88,17 +88,44 @@ type ToggleGroupOptions struct {
 }
 
 type toggleIndexedItem struct {
-	item   ToggleItem
-	prevID string
-	prevOn ui.Reader[bool]
-	nextID string
-	nextOn ui.Reader[bool]
-	nextOk bool
+	item    ToggleItem
+	index   int
+	present bool
+	prevID  string
+	prevOn  ui.Reader[bool]
+	nextID  string
+	nextOn  ui.Reader[bool]
+	nextOk  bool
 }
 
 type toggleGroupIndex struct {
 	keys  []string
 	byKey map[string]toggleIndexedItem
+}
+
+type toggleItemSlot struct {
+	el       ui.Element
+	probe    ui.Element
+	disabled bool
+}
+
+func walkNearestToggleIndices(n, pos int, visit func(idx int) bool) bool {
+	if n <= 0 {
+		return false
+	}
+	start := min(max(pos, 0), n-1)
+	if visit(start) {
+		return true
+	}
+	for d := 1; d < n; d++ {
+		if start+d < n && visit(start+d) {
+			return true
+		}
+		if start-d >= 0 && visit(start-d) {
+			return true
+		}
+	}
+	return false
 }
 
 func toggleItemWritable(r ui.Reader[bool]) bool {
@@ -136,7 +163,7 @@ func buildToggleGroupIndex(items []ToggleItem) *toggleGroupIndex {
 		keys[i] = k
 	}
 	for i, it := range items {
-		entry := toggleIndexedItem{item: it}
+		entry := toggleIndexedItem{item: it, index: i, present: true}
 		if i > 0 {
 			entry.prevID = keys[i-1]
 			entry.prevOn = items[i-1].On
@@ -182,8 +209,10 @@ func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []
 		BaseStyle(toggleGroupBaseStyle).
 		Role(ui.RoleGroup).
 		Orientation(ui.Horizontal).
-		FocusGroup(ui.Horizontal).
 		DimDisabled(false)
+	if !itemsDyn {
+		group.FocusGroup(ui.Horizontal)
+	}
 
 	if o.Label != nil {
 		group.Label(o.Label)
@@ -235,21 +264,144 @@ func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []
 		return staticIndex.byKey[key]
 	}
 
+	var (
+		alive          *bool
+		groupProbe     ui.Element
+		parkAnchor     ui.Element
+		itemSlots      map[string]toggleItemSlot
+		pendingHandoff *int
+		waitKey        string
+		onRemoveFocus  func(key string, pos int)
+		onItemDisabled func(key string, dis bool)
+	)
+	if itemsDyn {
+		alive = mount.Alive()
+		groupProbe = paintutil.DisabledProbe(group)
+		itemSlots = make(map[string]toggleItemSlot)
+		active, hidden := c.WindowActive(), c.WindowHidden()
+		occupied := func() bool {
+			return !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)
+		}
+		ownsHandoff := func() bool {
+			return parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused)
+		}
+		clearPark := func() {
+			if parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused) {
+				mount.Blur(parkAnchor)
+			}
+		}
+		ui.OnCleanup(func() {
+			clear(itemSlots)
+			pendingHandoff = nil
+			waitKey = ""
+			groupProbe = ui.Element{}
+			parkAnchor = ui.Element{}
+		})
+		tryHandoff := func(pos int) {
+			waitKey = ""
+			if !*alive || !active.Peek() || hidden.Peek() || !ownsHandoff() || mount.DisabledSync(group, groupProbe) {
+				pendingHandoff = nil
+				clearPark()
+				return
+			}
+			sn := indexMemo.Peek()
+			if sn == nil || len(sn.keys) == 0 {
+				pendingHandoff = nil
+				clearPark()
+				return
+			}
+			handed := walkNearestToggleIndices(len(sn.keys), pos, func(idx int) bool {
+				ck := sn.keys[idx]
+				entry := sn.byKey[ck]
+				if entry.item.Disabled || !toggleItemWritable(entry.item.On) {
+					return false
+				}
+				slot, ok := itemSlots[ck]
+				if !ok || !slot.el.Valid() {
+					return false
+				}
+				if slot.disabled {
+					waitKey = ck
+					return true
+				}
+				if mount.DisabledSync(slot.el, slot.probe) {
+					return false
+				}
+				slot.el.Focus(ui.FocusOptions{PreventScroll: true})
+				if ui.Untrack(slot.el.Focused) || !ownsHandoff() {
+					pendingHandoff = nil
+					return true
+				}
+				return false
+			})
+			if !handed {
+				pendingHandoff = nil
+				clearPark()
+			} else if waitKey == "" {
+				pendingHandoff = nil
+			}
+		}
+		onRemoveFocus = func(key string, pos int) {
+			if !*alive || !active.Peek() || hidden.Peek() || mount.DisabledSync(group, groupProbe) {
+				return
+			}
+			if _, stillInList := indexMemo.Peek().byKey[key]; stillInList {
+				return
+			}
+			if occupied() || !parkAnchor.Valid() {
+				return
+			}
+			parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+			if ui.Untrack(parkAnchor.Focused) {
+				p := pos
+				pendingHandoff = &p
+				waitKey = ""
+			}
+		}
+		onItemDisabled = func(key string, dis bool) {
+			if !dis && pendingHandoff != nil && waitKey == key {
+				tryHandoff(*pendingHandoff)
+			}
+		}
+
+		renderItem := func(key string) {
+			mountToggleGroupItem(
+				c, key, o, itemsDyn, itemHeight, iconSize,
+				tokens, reduced, groupDis, rtlReader, pace,
+				lookupEntry, peekEntry, itemSlots, onRemoveFocus, onItemDisabled,
+			)
+		}
+
+		group.Children(func() {
+			parkAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+			mount.IgnoreInheritedRepeat(parkAnchor)
+			ui.Row().
+				Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Gap(toggleGroupGap), s.Shrink(1)).
+				FocusGroup(ui.Horizontal).
+				DimDisabled(false).
+				Children(func() {
+					mount.ForStrings(func() []string { return indexMemo.Get().keys }, renderItem)
+				})
+			ui.Watch(indexMemo.Get, func(_, _ *toggleGroupIndex) {
+				if pendingHandoff != nil {
+					tryHandoff(*pendingHandoff)
+				}
+			})
+		})
+		return group
+	}
+
 	renderItem := func(key string) {
 		mountToggleGroupItem(
 			c, key, o, itemsDyn, itemHeight, iconSize,
 			tokens, reduced, groupDis, rtlReader, pace,
-			lookupEntry, peekEntry,
+			lookupEntry, peekEntry, nil, nil, nil,
 		)
 	}
 
 	group.Children(func() {
-		if itemsDyn {
-			mount.ForStrings(func() []string { return indexMemo.Get().keys }, renderItem)
-		} else {
-			for _, key := range staticIndex.keys {
-				renderItem(key)
-			}
+		for _, key := range staticIndex.keys {
+			renderItem(key)
 		}
 	})
 

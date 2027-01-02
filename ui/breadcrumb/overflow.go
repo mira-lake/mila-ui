@@ -30,6 +30,8 @@ func breadcrumbMenuSlot(
 	openMenus map[string]*ui.Signal[bool],
 	closeOthers func(keep string),
 	alive *bool,
+	bindLink func(ui.Element),
+	onDisabledReady func(bool),
 ) {
 	openSig := ui.NewSignal(false).OwnedWrite()
 	openMenus[rowKey] = openSig
@@ -138,6 +140,10 @@ func breadcrumbMenuSlot(
 	}
 
 	applyBreadcrumbFace(parts.Trigger, openSig, slotDisabled, tokens)
+	if bindLink != nil {
+		bindLink(parts.Trigger)
+	}
+	watchBreadcrumbDisabledReady(itemDisabled, onDisabledReady)
 
 	// Dynamic destination projection: project only the visible level, track
 	// active slice ancestors to reject back-edges without breaking shared DAG

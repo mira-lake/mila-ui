@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,7 +68,27 @@ func Group[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
 		// predicates on that tree can still expire between publications.
 		list.Live = ui.NewMemoFunc(func() []Item { return cloneItems(read()) }, nil).Get
 	}
-	return mountCheckboxGroup(list, o, nil)
+	el, _ := mountCheckboxGroup(list, o, nil, nil)
+	return el
+}
+
+func walkNearestIndices(n, pos int, visit func(idx int) bool) bool {
+	if n <= 0 {
+		return false
+	}
+	start := min(max(pos, 0), n-1)
+	if visit(start) {
+		return true
+	}
+	for d := 1; d < n; d++ {
+		if start+d < n && visit(start+d) {
+			return true
+		}
+		if start-d >= 0 && visit(start-d) {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneItems(items []Item) []Item {
@@ -131,7 +152,35 @@ func hasLiveItemDisabled(items []Item) bool {
 	return false
 }
 
-func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions, revision *ui.Signal[uint64]) ui.Element {
+func hasEligibleLeaf(items []Item) bool {
+	for _, item := range items {
+		if prop.ReadBool(item.Disabled) {
+			continue
+		}
+		if len(item.Children) > 0 {
+			if hasEligibleLeaf(item.Children) {
+				return true
+			}
+			continue
+		}
+		if sig, ok := item.Checked.(*ui.Signal[bool]); ok && sig != nil {
+			return true
+		}
+	}
+	return false
+}
+
+type groupFocusStatus uint8
+
+const (
+	groupFocusNone groupFocusStatus = iota
+	groupFocusReady
+	groupFocusPending
+)
+
+type groupFocusResolver func(wantItems []Item, onReady func()) (ui.Element, groupFocusStatus)
+
+func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions, revision *ui.Signal[uint64], parentFallback func() ui.Element) (ui.Element, groupFocusResolver) {
 	readItems := list.Getter()
 	itemsDynamic := list.Live != nil || hasLiveItemDisabled(list.Static)
 	var (
@@ -196,6 +245,8 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions, revisio
 	if o.Label != nil {
 		group.Label(o.Label)
 	}
+	groupProbe := paintutil.DisabledProbe(group)
+	alive := mount.Alive()
 
 	if leavesMemo != nil {
 		// Disabled rows receive no press. The group still observes a tap
@@ -206,12 +257,62 @@ func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions, revisio
 			}
 		})
 	}
+
+	var (
+		allBox         ui.Element
+		allBoxProbe    ui.Element
+		parkAnchor     ui.Element
+		firstLiveFocus groupFocusResolver
+	)
+	ui.OnCleanup(func() {
+		groupProbe = ui.Element{}
+		allBox = ui.Element{}
+		allBoxProbe = ui.Element{}
+		parkAnchor = ui.Element{}
+	})
+	allBoxEligible := func() bool {
+		if !*alive || !allBox.Valid() || mount.DisabledSync(group, groupProbe) || mount.DisabledSync(allBox, allBoxProbe) {
+			return false
+		}
+		if leavesMemo != nil {
+			return len(leavesMemo.Peek()) > 0
+		}
+		return len(staticLeaves) > 0
+	}
+	selfFallback := func() ui.Element {
+		if allBoxEligible() {
+			return allBox
+		}
+		if parentFallback != nil {
+			return parentFallback()
+		}
+		return ui.Element{}
+	}
 	group.Children(func() {
-		mountSelectAllBox(aggregateReader, leavesMemo, current, o)
-		mountGroupChoices(list, o, revision)
+		if list.Live != nil {
+			parkAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+			mount.IgnoreInheritedRepeat(parkAnchor)
+		}
+		allBox = mountSelectAllBox(aggregateReader, leavesMemo, current, o)
+		allBoxProbe = paintutil.DisabledProbe(allBox)
+		firstLiveFocus = mountGroupChoices(list, o, revision, group, groupProbe, parkAnchor, selfFallback)
 	})
 
-	return group
+	focusEntry := func(wantItems []Item, onReady func()) (ui.Element, groupFocusStatus) {
+		if !*alive || mount.DisabledSync(group, groupProbe) {
+			return ui.Element{}, groupFocusNone
+		}
+		if firstLiveFocus != nil {
+			if target, st := firstLiveFocus(wantItems, onReady); st != groupFocusNone {
+				return target, st
+			}
+		}
+		if allBoxEligible() {
+			return allBox, groupFocusReady
+		}
+		return ui.Element{}, groupFocusNone
+	}
+	return group, focusEntry
 }
 
 func mountSelectAllBox(
@@ -219,7 +320,7 @@ func mountSelectAllBox(
 	leavesMemo *ui.Memo[[]groupLeaf],
 	current func() []groupLeaf,
 	o CheckboxGroupOptions,
-) {
+) ui.Element {
 	var targets []groupLeaf
 	var capture func() func() bool
 	if leavesMemo != nil {
@@ -260,9 +361,16 @@ func mountSelectAllBox(
 			o.OnChange()
 		}
 	})
+	return allBox
 }
 
-func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
+func mountGroupChoices(
+	list readers.List[Item],
+	o CheckboxGroupOptions,
+	revision *ui.Signal[uint64],
+	group, groupProbe, parkAnchor ui.Element,
+	fallback func() ui.Element,
+) groupFocusResolver {
 	var choices ui.Element
 	if o.Inline {
 		choices = ui.Row().Style(
@@ -283,15 +391,17 @@ func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions, revision
 		)
 	}
 
+	var firstFocus groupFocusResolver
 	choices.Children(func() {
 		if list.Live != nil {
-			mountLiveItems(list.Live, o, revision)
+			firstFocus = mountLiveItems(list.Live, o, revision, group, groupProbe, parkAnchor, fallback)
 			return
 		}
 		for _, item := range list.Static {
 			renderStaticItem(item, o, revision)
 		}
 	})
+	return firstFocus
 }
 
 func renderStaticItem(item Item, o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
@@ -302,12 +412,12 @@ func renderStaticItem(item Item, o CheckboxGroupOptions, revision *ui.Signal[uin
 		}
 	}
 	if len(item.Children) > 0 {
-		el := mountCheckboxGroup(readers.List[Item]{Static: item.Children}, CheckboxGroupOptions{
+		el, _ := mountCheckboxGroup(readers.List[Item]{Static: item.Children}, CheckboxGroupOptions{
 			Label:       item.Label,
 			Description: item.Description,
 			Color:       o.Color,
 			OnChange:    o.OnChange,
-		}, revision)
+		}, revision, nil)
 		if item.Disabled != nil {
 			el.Disabled(item.Disabled)
 		}
@@ -326,26 +436,187 @@ func renderStaticItem(item Item, o CheckboxGroupOptions, revision *ui.Signal[uin
 	}
 }
 
-func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions, revision *ui.Signal[uint64]) {
+type groupSlotTarget struct {
+	el          ui.Element
+	probe       ui.Element
+	focusTarget groupFocusResolver
+	writable    bool
+	branch      bool
+	checked     ui.Reader[bool]
+	disabled    bool
+}
+
+func mountLiveItems(
+	readItems func() []Item,
+	o CheckboxGroupOptions,
+	revision *ui.Signal[uint64],
+	group, groupProbe, parkAnchor ui.Element,
+	fallback func() ui.Element,
+) groupFocusResolver {
+	c := ui.Current()
+	alive := mount.Alive()
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	occupied := func() bool {
+		return !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)
+	}
+	ownsHandoff := func() bool {
+		return parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused)
+	}
+	clearPark := func() {
+		if parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused) {
+			mount.Blur(parkAnchor)
+		}
+	}
+
 	// Index dynamic items by collision-safe sibling key so reorder
 	// and text updates preserve checkbox identity and focus, while
 	// leaf/branch or signal-identity changes rebuild the inner control.
 	type itemSnapshot struct {
-		keys  []string
-		byKey map[string]Item
+		keys       []string
+		byKey      map[string]Item
+		indexByKey map[string]int
 	}
 	itemIndex := ui.NewMemoFunc(func() *itemSnapshot {
 		list := readItems()
-		idx := &itemSnapshot{make([]string, len(list)), make(map[string]Item, len(list))}
+		idx := &itemSnapshot{
+			keys:       make([]string, len(list)),
+			byKey:      make(map[string]Item, len(list)),
+			indexByKey: make(map[string]int, len(list)),
+		}
 		for i, it := range list {
 			k := keyutil.SafeKey("item-", it.ID)
 			idx.keys[i] = k
 			if _, exists := idx.byKey[k]; !exists {
 				idx.byKey[k] = it
+				idx.indexByKey[k] = i
 			}
 		}
 		return idx
 	}, nil)
+
+	slotTargets := make(map[string]groupSlotTarget)
+	var (
+		pendingHandoff     *int
+		waitKey            string
+		pendingParentReady func()
+		parentWaitKey      string
+	)
+	ui.OnCleanup(func() {
+		clear(slotTargets)
+		pendingHandoff = nil
+		waitKey = ""
+		pendingParentReady = nil
+		parentWaitKey = ""
+	})
+
+	itemHasEligible := func(it Item) bool {
+		if prop.ReadBool(it.Disabled) {
+			return false
+		}
+		if len(it.Children) > 0 {
+			return hasEligibleLeaf(it.Children)
+		}
+		sig, ok := it.Checked.(*ui.Signal[bool])
+		return ok && sig != nil
+	}
+	slotNeedsUpdate := func(ck string, it Item) bool {
+		slot, ok := slotTargets[ck]
+		if !ok {
+			return true
+		}
+		wantBranch := len(it.Children) > 0
+		if slot.branch != wantBranch {
+			return true
+		}
+		if !wantBranch && !readers.Same(slot.checked, it.Checked) {
+			return true
+		}
+		return slot.disabled != prop.ReadBool(it.Disabled)
+	}
+	resolveSlotFocus := func(ck string, it Item, onReady func()) (ui.Element, groupFocusStatus) {
+		if !itemHasEligible(it) {
+			return ui.Element{}, groupFocusNone
+		}
+		if slotNeedsUpdate(ck, it) {
+			return ui.Element{}, groupFocusPending
+		}
+		slot := slotTargets[ck]
+		if !slot.branch {
+			if slot.writable && slot.el.Valid() && !mount.DisabledSync(slot.el, slot.probe) {
+				return slot.el, groupFocusReady
+			}
+			return ui.Element{}, groupFocusNone
+		}
+		if slot.focusTarget != nil {
+			return slot.focusTarget(it.Children, onReady)
+		}
+		return ui.Element{}, groupFocusNone
+	}
+
+	var tryHandoff func(pos int)
+	tryHandoff = func(pos int) {
+		waitKey = ""
+		if !*alive || !active.Peek() || hidden.Peek() || !ownsHandoff() || mount.DisabledSync(group, groupProbe) {
+			pendingHandoff = nil
+			clearPark()
+			return
+		}
+		sn := itemIndex.Peek()
+		if sn != nil && len(sn.keys) > 0 {
+			handed := walkNearestIndices(len(sn.keys), pos, func(idx int) bool {
+				ck := sn.keys[idx]
+				it := sn.byKey[ck]
+				onDescReady := func() {
+					if pendingHandoff != nil && waitKey == ck {
+						tryHandoff(*pendingHandoff)
+					}
+				}
+				target, st := resolveSlotFocus(ck, it, onDescReady)
+				switch st {
+				case groupFocusPending:
+					waitKey = ck
+					return true
+				case groupFocusReady:
+					if !target.Valid() {
+						return false
+					}
+					target.Focus(ui.FocusOptions{PreventScroll: true})
+					if ui.Untrack(target.Focused) || !ownsHandoff() {
+						pendingHandoff = nil
+						return true
+					}
+				}
+				return false
+			})
+			if handed {
+				if waitKey == "" {
+					pendingHandoff = nil
+				}
+				return
+			}
+		}
+		pendingHandoff = nil
+		if fallback != nil {
+			if target := fallback(); target.Valid() {
+				target.Focus(ui.FocusOptions{PreventScroll: true})
+				if ui.Untrack(target.Focused) || !ownsHandoff() {
+					return
+				}
+			}
+		}
+		clearPark()
+	}
+	notifySlotReady := func(ck string) {
+		if pendingHandoff != nil && (waitKey == "" || waitKey == ck) {
+			tryHandoff(*pendingHandoff)
+		}
+		if pendingParentReady != nil && (parentWaitKey == "" || parentWaitKey == ck) {
+			cb := pendingParentReady
+			pendingParentReady = nil
+			parentWaitKey = ""
+			cb()
+		}
+	}
 
 	type itemShape struct {
 		branch  bool
@@ -353,10 +624,26 @@ func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions, revision *u
 	}
 
 	ui.For(func() []string { return itemIndex.Get().keys }, func(k string) string { return k }, func(k string) {
-		readItem := func() Item { return itemIndex.Get().byKey[k] }
+		lastPos := 0
+		if sn := itemIndex.Peek(); sn != nil {
+			if idx, ok := sn.indexByKey[k]; ok {
+				lastPos = idx
+			}
+		}
+		readItem := func() Item {
+			sn := itemIndex.Get()
+			if idx, ok := sn.indexByKey[k]; ok {
+				lastPos = idx
+			}
+			return sn.byKey[k]
+		}
 		lastShape := &itemShape{}
 		shapeMemo := ui.NewMemoFunc(func() *itemShape {
-			if it, ok := itemIndex.Get().byKey[k]; ok {
+			sn := itemIndex.Get()
+			if idx, ok := sn.indexByKey[k]; ok {
+				lastPos = idx
+			}
+			if it, ok := sn.byKey[k]; ok {
 				lastShape = &itemShape{branch: len(it.Children) > 0, checked: it.Checked}
 			}
 			return lastShape
@@ -376,21 +663,81 @@ func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions, revision *u
 		itemLabel := func() string { return prop.ReadText(readItem().Label) }
 		itemDesc := func() string { return prop.ReadText(readItem().Description) }
 
+		var (
+			currentEl   ui.Element
+			slotFocused bool
+		)
+		ui.OnCleanup(func() {
+			delete(slotTargets, k)
+			currentEl = ui.Element{}
+			_, stillInList := itemIndex.Peek().byKey[k]
+			if slotFocused && !stillInList && *alive && active.Peek() && !hidden.Peek() &&
+				!mount.DisabledSync(group, groupProbe) && !occupied() && parkAnchor.Valid() {
+				parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+				if ui.Untrack(parkAnchor.Focused) {
+					p := lastPos
+					pendingHandoff = &p
+					waitKey = ""
+				}
+			}
+		})
+
+		watchSlotDisabled := func(el ui.Element) {
+			disAfter := ui.NewMemo(itemDis)
+			disMounted := false
+			ui.Watch(disAfter.Get, func(dis, _ bool) {
+				if !disMounted {
+					disMounted = true
+					return
+				}
+				if st, ok := slotTargets[k]; ok && st.el == el {
+					st.disabled = dis
+					slotTargets[k] = st
+					notifySlotReady(k)
+				}
+			})
+		}
+
 		ui.DynamicOn(shapeMemo.Get, func(*itemShape) {
 			cur, ok := itemIndex.Peek().byKey[k]
 			if !ok {
 				return
 			}
+			initDis := prop.ReadBool(cur.Disabled)
 			if len(cur.Children) > 0 {
-				el := mountCheckboxGroup(readers.List[Item]{
+				el, focusEntry := mountCheckboxGroup(readers.List[Item]{
 					Live: func() []Item { return readItem().Children },
 				}, CheckboxGroupOptions{
 					Label:       itemLabel,
 					Description: itemDesc,
 					Color:       o.Color,
 					OnChange:    o.OnChange,
-				}, revision)
+				}, revision, fallback)
 				el.Disabled(itemDis)
+				currentEl = el
+				slotFocused = ui.Untrack(el.FocusWithin)
+				ui.Effect(func() {
+					if currentEl == el {
+						slotFocused = el.FocusWithin()
+					}
+				})
+				el.OnFocusLeave(func() {
+					if currentEl == el {
+						slotFocused = false
+					}
+				})
+				slotTargets[k] = groupSlotTarget{
+					el:          el,
+					focusTarget: focusEntry,
+					branch:      true,
+					disabled:    initDis,
+				}
+				watchSlotDisabled(el)
+				ui.OnCleanup(func() {
+					if slotTargets[k].el == el {
+						delete(slotTargets, k)
+					}
+				})
 				return
 			}
 			el, _ := buildCheckboxBool(cur.Checked, Options{
@@ -402,6 +749,80 @@ func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions, revision *u
 			if o.OnChange != nil {
 				el.OnChange(o.OnChange)
 			}
+			sig, isSig := cur.Checked.(*ui.Signal[bool])
+			writable := isSig && sig != nil
+			var probe ui.Element
+			if writable {
+				probe = paintutil.DisabledProbe(el)
+			}
+			currentEl = el
+			slotFocused = ui.Untrack(el.Focused)
+			el.OnFocus(func(on bool) {
+				if currentEl == el {
+					slotFocused = on
+				}
+			})
+			slotTargets[k] = groupSlotTarget{
+				el:       el,
+				probe:    probe,
+				writable: writable,
+				checked:  cur.Checked,
+				disabled: initDis,
+			}
+			watchSlotDisabled(el)
+			ui.OnCleanup(func() {
+				if slotTargets[k].el == el {
+					delete(slotTargets, k)
+				}
+				probe = ui.Element{}
+			})
+		})
+		shapeAfter := ui.NewMemoFunc(func() *itemShape {
+			return shapeMemo.Get()
+		}, func(*itemShape, *itemShape) bool { return false })
+		shapeMounted := false
+		ui.Watch(shapeAfter.Get, func(_, _ *itemShape) {
+			if !shapeMounted {
+				shapeMounted = true
+				return
+			}
+			notifySlotReady(k)
 		})
 	})
+
+	ui.Watch(itemIndex.Get, func(_, _ *itemSnapshot) {
+		if pendingHandoff != nil {
+			tryHandoff(*pendingHandoff)
+		}
+		if pendingParentReady != nil {
+			cb := pendingParentReady
+			pendingParentReady = nil
+			parentWaitKey = ""
+			cb()
+		}
+	})
+
+	return func(wantItems []Item, onReady func()) (ui.Element, groupFocusStatus) {
+		if !*alive || mount.DisabledSync(group, groupProbe) {
+			return ui.Element{}, groupFocusNone
+		}
+		for _, it := range wantItems {
+			if !itemHasEligible(it) {
+				continue
+			}
+			ck := keyutil.SafeKey("item-", it.ID)
+			target, st := resolveSlotFocus(ck, it, onReady)
+			switch st {
+			case groupFocusReady:
+				return target, groupFocusReady
+			case groupFocusPending:
+				if onReady != nil {
+					pendingParentReady = onReady
+					parentWaitKey = ck
+				}
+				return ui.Element{}, groupFocusPending
+			}
+		}
+		return ui.Element{}, groupFocusNone
+	}
 }

@@ -325,6 +325,9 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 	})
 	var escape mount.EscapePress
 	root.OnKey(func(ev ui.KeyEvent) bool {
+		if mount.RepeatActivation(ev) {
+			return true
+		}
 		if escape.Handle(ev) {
 			return true
 		}

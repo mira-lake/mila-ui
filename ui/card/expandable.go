@@ -198,11 +198,19 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		})
 	}
 
-	var trigger ui.Element
+	var (
+		trigger          ui.Element
+		clip             ui.Element
+		parkAnchor       ui.Element
+		escapeWantReturn bool
+	)
 	ui.OnCleanup(func() {
 		alive = false
+		escapeWantReturn = false
 		root = ui.Element{}
 		trigger = ui.Element{}
+		clip = ui.Element{}
+		parkAnchor = ui.Element{}
 	})
 
 	if disclosable {
@@ -214,11 +222,13 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			if syncUnavailable() || !expanded.Peek() {
 				return false
 			}
+			if ev.Repeat {
+				return true
+			}
+			escapeWantReturn = true
+			c.Post(func() { escapeWantReturn = false })
 			escape.Take()
 			expanded.Set(false)
-			if trigger.Valid() {
-				trigger.Focus()
-			}
 			return true
 		})
 		escape.Bind(root)
@@ -430,9 +440,13 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		}
 
 		if hasContent {
+			if disclosable {
+				parkAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+				mount.IgnoreInheritedRepeat(parkAnchor)
+			}
 			// Details stay mounted while folded so child native state is preserved,
 			// while Disabled + AccessHidden prevent focus and input.
-			clip := ui.Column().Style(
+			clip = ui.Column().Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.NoShrink(true),
@@ -440,12 +454,64 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 				s.Overflow(s.ClipY),
 			).DimDisabled(false)
 
+			var clipFocusedWithoutLeave bool
+			clearPark := func() {
+				if parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused) {
+					mount.Blur(parkAnchor)
+				}
+			}
+			finishFoldFocus := func() {
+				if !alive || !closedMemo.Peek() {
+					clearPark()
+					return
+				}
+				fromEscape := escapeWantReturn
+				escapeWantReturn = false
+				parked := parkAnchor.Valid() && ui.Untrack(parkAnchor.Focused)
+				if !trigger.Valid() || syncUnavailable() || !winActive.Peek() || winHidden.Peek() {
+					if parked {
+						mount.Blur(parkAnchor)
+					}
+					return
+				}
+				if parked {
+					trigger.Focus(ui.FocusOptions{PreventScroll: true})
+					return
+				}
+				if root.Valid() && ui.Untrack(root.FocusWithin) &&
+					(fromEscape || (clip.Valid() && ui.Untrack(clip.FocusWithin))) {
+					trigger.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+
 			if disclosable {
-				clip.AccessHidden(closedMemo.Get).Hidden(func() bool {
-					return cardcore.ResolveExpandableDetail(true, closedMemo.Get(), progressAnim.Get(), 0).HideDetails
+				clip.OnFocusLeave(func() {
+					clipFocusedWithoutLeave = false
 				})
-				mount.RestoreDisclosureFocus(expanded, clip, trigger, readers.Func[bool](syncUnavailable))
-				clip.Disabled(closedMemo.Get)
+				withinMounted := false
+				ui.WatchFunc(clip.FocusWithin, func(within, prev bool) {
+					if !withinMounted {
+						withinMounted = true
+						clipFocusedWithoutLeave = within
+						return
+					}
+					if !alive {
+						return
+					}
+					if within {
+						clipFocusedWithoutLeave = true
+						return
+					}
+					had := clipFocusedWithoutLeave
+					clipFocusedWithoutLeave = false
+					if !prev || !had || expanded.Peek() {
+						return
+					}
+					if !syncUnavailable() && winActive.Peek() && !winHidden.Peek() &&
+						!c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) && parkAnchor.Valid() {
+						parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				}, nil)
 			}
 
 			var inner ui.Element
@@ -470,6 +536,67 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					bindTokenRepaint(inner, &alive, tokens)
 				}
 				inner.Children(content)
+				if disclosable {
+					openAfterMounted := false
+					ui.Watch(expanded.Get, func(next, prev bool) {
+						if !openAfterMounted {
+							openAfterMounted = true
+							return
+						}
+						if !alive {
+							return
+						}
+						if next {
+							clearPark()
+							return
+						}
+						if prev && clipFocusedWithoutLeave && clip.Valid() && !ui.Untrack(clip.FocusWithin) &&
+							!syncUnavailable() && winActive.Peek() && !winHidden.Peek() &&
+							!c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) && parkAnchor.Valid() {
+							clipFocusedWithoutLeave = false
+							parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+					})
+					// Run fold disabling and focus return in a child reactive owner
+					// so content Watches observe live focus before fold settlement
+					// while user content preserves outer Dynamic signal tracking.
+					ui.Show(func() bool { return true }, func() {
+						preCloseMounted := false
+						ui.Watch(planMemo.Get, func(plan, prev *cardcore.ExpandablePlan) {
+							if !preCloseMounted {
+								preCloseMounted = true
+								return
+							}
+							if !alive || plan == nil {
+								return
+							}
+							if !plan.Closed {
+								clearPark()
+								return
+							}
+							if (prev == nil || !prev.Closed) && clip.Valid() && ui.Untrack(clip.FocusWithin) &&
+								!syncUnavailable() && winActive.Peek() && !winHidden.Peek() && parkAnchor.Valid() {
+								parkAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+							}
+						})
+						clip.AccessHidden(closedMemo.Get).Hidden(func() bool {
+							return cardcore.ResolveExpandableDetail(true, closedMemo.Get(), progressAnim.Get(), 0).HideDetails
+						}).Disabled(closedMemo.Get)
+						closedAfter := ui.NewMemo(closedMemo.Get)
+						closedMounted := false
+						ui.Watch(closedAfter.Get, func(closed, prevClosed bool) {
+							if !closedMounted {
+								closedMounted = true
+								return
+							}
+							if !alive || !closed || prevClosed {
+								clearPark()
+								return
+							}
+							finishFoldFocus()
+						})
+					})
+				}
 			})
 			if disclosable {
 				innerSize := inner.Size()

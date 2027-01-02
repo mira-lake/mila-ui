@@ -229,29 +229,40 @@ func buildCheckbox(
 	pressed := ui.NewSignal(false).OwnedWrite()
 
 	var (
+		e              ui.Element
 		effDis         ui.Reader[bool]
+		disProbe       ui.Element
 		consumeBlocked func() bool
 	)
+	sampleUnavailable := func() bool {
+		if forceUnavailable {
+			return true
+		}
+		blocked := consumeBlocked != nil && consumeBlocked()
+		return blocked || mount.DisabledSync(e, disProbe)
+	}
 	unavailable := readers.Pair[bool]{
 		Read: func() bool {
 			return forceUnavailable || (effDis != nil && effDis.Get())
 		},
-		Sample: func() bool {
-			if forceUnavailable || (effDis != nil && effDis.Peek()) {
-				return true
-			}
-			return consumeBlocked != nil && consumeBlocked()
-		},
+		Sample: sampleUnavailable,
 	}
 
-	e := makeEl(unavailable)
+	e = makeEl(unavailable)
 	tokens := paintutil.ObserveTheme(e)
 	if forceUnavailable {
 		effDis = choiceinput.Static(true)
 	} else {
 		effDis = paintutil.EffectiveDisabled(e)
+		disProbe = paintutil.DisabledProbe(e)
 		consumeBlocked = mount.GuardTargetRelease(e, capture)
 		mount.ObservePress(e, pressed.Set)
+		e.OnKey(mount.RepeatEnter)
+		mount.IgnoreInheritedRepeat(e)
+		ui.OnCleanup(func() {
+			disProbe = ui.Element{}
+			e = ui.Element{}
+		})
 	}
 	e.DimDisabled(false)
 
@@ -275,7 +286,7 @@ func buildCheckbox(
 
 	// The native click and release guard check current enablement. A group
 	// can unlock on this very press, before the painted state catches up.
-	isUnavailable := func() bool { return forceUnavailable || consumeBlocked() }
+	isUnavailable := sampleUnavailable
 	hoverLayer := paintutil.HoverLayer(e, 0, hovered.Set, nil)
 	if forceUnavailable {
 		// A group or caller can replace the row's Disabled binding.
