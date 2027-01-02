@@ -329,3 +329,151 @@ func TestRecorderWaveformPreservesEscape(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderPhaseTransitionRespectsHostFocus(t *testing.T) {
+	for _, mode := range []string{"watcher-focus", "flush-then-focus", "overlay-focus", "normal-keyboard"} {
+		t.Run(mode, func(t *testing.T) {
+			initPhase := recorder.Recording
+			if mode == "normal-keyboard" {
+				initPhase = recorder.Idle
+			}
+			phase := ui.NewSignal(initPhase)
+			dlgOpen := ui.NewSignal(false)
+			var composer, dlgBtn ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(420), s.Gap(8)).Children(func() {
+					recorder.Recorder(recorder.Options{
+						Phase: phase.Get,
+						OnStart: func() {
+							phase.Set(recorder.Recording)
+						},
+						OnCancel: func() {
+							phase.Set(recorder.Idle)
+						},
+						OnConfirm: func() {
+							if mode == "normal-keyboard" {
+								phase.Set(recorder.Processing)
+								return
+							}
+							phase.Set(recorder.Idle)
+							switch mode {
+							case "flush-then-focus":
+								ui.Flush()
+								composer.Focus()
+							case "overlay-focus":
+								ui.Flush()
+								dlgOpen.Set(true)
+								ui.Flush()
+								dlgBtn.Focus()
+							}
+						},
+					})
+					composer = ui.TextInput(ui.NewSignal("")).Label("Composer")
+					if mode == "watcher-focus" {
+						ui.Watch(phase.Get, func(next, prev recorder.Phase) {
+							if prev == recorder.Recording && next == recorder.Idle {
+								composer.Focus()
+							}
+						})
+					}
+					ui.DialogBase(dlgOpen, func(_, panel ui.Element) {
+						panel.Children(func() {
+							dlgBtn = ui.Button("ReviewTranscript")
+						})
+					})
+				})
+			}, testkit.WithSize(460, 180))
+			h.SetLocale("en")
+			h.Advance(time.Second)
+
+			if mode == "normal-keyboard" {
+				if err := h.Focus("Start recording"); err != nil {
+					t.Fatal(err)
+				}
+				h.Key(0, ui.KeyEnter)
+				h.Advance(300 * time.Millisecond)
+				if !h.Focused("Cancel recording") {
+					t.Fatal("Idle -> Recording did not hand off focus to Cancel recording")
+				}
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Finish recording") {
+					t.Fatal("Tab did not reach Finish recording")
+				}
+				h.Key(0, ui.KeyEnter)
+				h.Advance(300 * time.Millisecond)
+				if !h.Focused("Cancel recording") {
+					t.Fatal("Recording -> Processing did not hand off focus to Cancel recording")
+				}
+				h.Key(0, ui.KeyEnter)
+				h.Advance(300 * time.Millisecond)
+				if !h.Focused("Start recording") {
+					t.Fatal("Processing -> Idle did not hand off focus to Start recording")
+				}
+				return
+			}
+
+			if err := h.Focus("Finish recording"); err != nil {
+				t.Fatal(err)
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Advance(300 * time.Millisecond)
+
+			if mode == "overlay-focus" {
+				if !dlgBtn.Focused() || h.Focused("Start recording") {
+					t.Fatalf("recorder stole focus from overlay: dlgFocused=%v micFocused=%v", dlgBtn.Focused(), h.Focused("Start recording"))
+				}
+				return
+			}
+			if !composer.Focused() || h.Focused("Start recording") {
+				t.Fatalf("recorder stole focus from %s: composerFocused=%v micFocused=%v", mode, composer.Focused(), h.Focused("Start recording"))
+			}
+		})
+	}
+}
+
+func TestRecorderPhaseTransitionPreservesOuterScroll(t *testing.T) {
+	phase := ui.NewSignal(recorder.Recording)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().TrackScroll(scroll).Style(s.Width(400), s.Height(160)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				recorder.Recorder(recorder.Options{
+					Phase:     phase.Get,
+					OnStart:   func() { phase.Set(recorder.Recording) },
+					OnConfirm: func() { phase.Set(recorder.Processing) },
+					OnCancel:  func() { phase.Set(recorder.Idle) },
+				})
+				ui.Box().Style(s.Width(s.Fill), s.Height(500))
+			})
+		})
+	}, testkit.WithSize(420, 200))
+	h.SetLocale("en")
+	h.Advance(time.Second)
+
+	if err := h.Focus("Cancel recording"); err != nil {
+		t.Fatal(err)
+	}
+	scroll.ScrollTo(0, 300)
+	h.Frame()
+	if scroll.Y() != 300 {
+		t.Fatalf("expected outer scroll y=300 before transition, got %v", scroll.Y())
+	}
+
+	phase.Set(recorder.Idle)
+	h.Advance(300 * time.Millisecond)
+	if scroll.Y() != 300 {
+		t.Fatalf("Recording -> Idle transition jumped outer ScrollView from 300 to %v", scroll.Y())
+	}
+	if !h.Focused("Start recording") {
+		t.Fatal("Recording -> Idle did not hand off focus to Start recording")
+	}
+
+	phase.Set(recorder.Recording)
+	h.Advance(300 * time.Millisecond)
+	if scroll.Y() != 300 {
+		t.Fatalf("Idle -> Recording transition jumped outer ScrollView from 300 to %v", scroll.Y())
+	}
+	if !h.Focused("Cancel recording") {
+		t.Fatal("Idle -> Recording did not hand off focus to Cancel recording")
+	}
+}

@@ -241,7 +241,7 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 						return
 					}
 					h.jump(targetPath, style)
-					h.focus()
+					h.focusAfterAction()
 				})
 			}
 		})

@@ -22,6 +22,7 @@ type binding struct {
 	opts                InputOptions
 	onConfirm           func(ConfirmEvent)
 	gate                *gate
+	root                ui.Element
 	reduced             ui.Reader[bool]
 	homePath            ui.Reader[string]
 	shortcuts           ui.Reader[[]Place]
@@ -151,6 +152,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 		guard:     guard,
 		opts:      o,
 		gate:      g,
+		root:      g.host,
 		reduced:   reduced,
 		alive:     true,
 		text:      ui.NewSignal(state.inputText),
@@ -177,6 +179,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			h.editor.SetTextSelection(0, 0)
 		}
 		h.editor = nil
+		h.root = ui.Element{}
 		if state.generation == generation {
 			state.mounted = nil
 			state.retire()
@@ -315,10 +318,58 @@ func (h *binding) editable() bool {
 	return h.allowed() && !readers.PeekBool(h.opts.ReadOnly)
 }
 
+func (h *binding) focusOutside() bool {
+	if h.c == nil || !h.root.Valid() {
+		return false
+	}
+	if ui.Untrack(h.root.FocusWithin) {
+		return false
+	}
+	return ui.Untrack(h.c.Root().FocusWithin) || h.c.FocusInOverlay()
+}
+
 func (h *binding) focus() {
 	if h.allowed() && h.editor != nil && !h.editor.Focused() {
-		h.editor.Focus()
+		h.editor.Focus(ui.FocusOptions{PreventScroll: true})
 	}
+}
+
+func (h *binding) focusAfterAction() {
+	if !h.focusOutside() {
+		h.focus()
+	}
+}
+
+func (h *binding) focusAndJump(dir string, style pathcore.Style, valid func() bool) {
+	state := h.state
+	beforeDir := state.currentDir
+	beforeText := state.inputText
+	beforeStyle := state.style
+	gen := state.generation
+	h.focus()
+	if !h.editable() || !state.canActivate() || state.generation != gen ||
+		state.currentDir != beforeDir || state.inputText != beforeText || state.style != beforeStyle ||
+		(valid != nil && !valid()) {
+		return
+	}
+	h.jump(dir, style)
+	h.focusAfterAction()
+}
+
+func (h *binding) dirEntryStillSelectable(targetPath string, style pathcore.Style, beforeListing *listing) bool {
+	state := h.state
+	if state.dir.Status != pathcore.LoadReady {
+		return false
+	}
+	if beforeListing != nil && state.listing == beforeListing {
+		return true
+	}
+	for _, e := range state.entries {
+		if e.IsDir && !e.Disabled && pathcore.EqualPath(e.Path, targetPath, style) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *binding) commit() {

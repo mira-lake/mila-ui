@@ -250,10 +250,7 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 
 	var m recorderMotion
 	var anchorSlot, cancelSlot handlepool.Slot
-
 	alive := true
-	ui.OnCleanup(func() { alive = false })
-
 	tokens := paintutil.ObserveTheme(root)
 	effDis := paintutil.EffectiveDisabled(root)
 	disProbe := paintutil.DisabledProbe(root)
@@ -264,6 +261,17 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 		}
 		return effDis.Peek()
 	}
+	focus := stripFocus{
+		c:        c,
+		root:     root,
+		alive:    &alive,
+		disabled: isDisabledSync,
+		slots:    [2]*handlepool.Slot{&cancelSlot, &anchorSlot},
+	}
+	ui.OnCleanup(func() {
+		alive = false
+		focus.cancel()
+	})
 
 	metrics := metricsFor(o.Size)
 
@@ -537,18 +545,18 @@ func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element
 				showCancelTip.Set(false)
 				anchorFocusSuppr = false
 				showAnchorTip.Set(allowHoverTip)
-				anchorSlot.CancelFocus()
-				cancelSlot.RequestFocus()
+				focus.request(&cancelSlot, func() { showCancelTip.Set(true) })
 			case recordercore.FocusAnchor:
 				anchorFocusSuppr = true
 				showAnchorTip.Set(false)
-				cancelSlot.CancelFocus()
-				anchorSlot.RequestFocus()
+				focus.request(&anchorSlot, func() {
+					anchorFocusSuppr = false
+					showAnchorTip.Set(m.core.SyncAnchorTooltip(false, anchorSlot.Bounds().W > 0, anchorHovered))
+				})
 			default:
 				anchorFocusSuppr = false
 				showAnchorTip.Set(allowHoverTip)
-				cancelSlot.CancelFocus()
-				anchorSlot.CancelFocus()
+				focus.cancel()
 			}
 		}
 

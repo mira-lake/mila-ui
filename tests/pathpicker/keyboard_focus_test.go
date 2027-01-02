@@ -384,3 +384,347 @@ func TestCompletionTabSkipsHiddenFilesToggle(t *testing.T) {
 		t.Fatal("Tab did not reach Browse")
 	}
 }
+
+func TestPathInputPopoverSelectRespectsHostFocus(t *testing.T) {
+	cases := []string{"dest-focus", "dialog-open", "normal-no-redirect", "mode-file-drill-redirect"}
+	for _, tc := range cases {
+		t.Run(tc, func(t *testing.T) {
+			st := loadedWork(t, pathpicker.Entry{Name: "backend-api", IsDir: true})
+			value := ui.NewSignal("/work/")
+			dlgOpen := ui.NewSignal(false)
+			var dest, dlgBtn ui.Element
+			var confirmed string
+
+			mode := pathpicker.ModeDirectory
+			if tc == "mode-file-drill-redirect" {
+				mode = pathpicker.ModeFile
+			}
+			opts := pathpicker.InputOptions{
+				Options: pathpicker.Options{
+					Mode: mode,
+					OnConfirm: func(ev pathpicker.ConfirmEvent) {
+						confirmed = ev.Path
+						switch tc {
+						case "dest-focus":
+							dest.Focus()
+						case "dialog-open":
+							dlgOpen.Set(true)
+							ui.Flush()
+							dlgBtn.Focus()
+						}
+					},
+				},
+			}
+			if tc == "mode-file-drill-redirect" {
+				opts.OnLoadDirectory = func(req pathpicker.LoadRequest) {
+					st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: req.RequestID,
+						Status:    pathpicker.LoadReady,
+					})
+					if req.Path == "/work/backend-api" {
+						dest.Focus()
+					}
+				}
+			}
+
+			h := newEnTester(t, func() {
+				ui.Column().Children(func() {
+					pathpicker.PathInput(value, st, opts)
+					dest = ui.Button("NextField")
+					ui.DialogBase(dlgOpen, func(_, panel ui.Element) {
+						panel.Children(func() {
+							dlgBtn = ui.Button("ConfirmDialogBtn")
+						})
+					})
+				})
+			}, 800, 600)
+
+			focusOmnibar(t, h)
+			if err := h.Click("backend-api"); err != nil {
+				t.Fatalf("click completion item: %v", err)
+			}
+			h.Frame()
+
+			ed, _ := h.AccessByRole(ui.RoleComboBox, "")
+			switch tc {
+			case "dest-focus":
+				if confirmed != "/work/backend-api" {
+					t.Fatalf("expected confirm /work/backend-api, got %q", confirmed)
+				}
+				if !dest.Focused() || ed.Focused {
+					t.Fatalf("popover select stole focus from OnConfirm dest.Focus(): destFocused=%v editorFocused=%v", dest.Focused(), ed.Focused)
+				}
+			case "dialog-open":
+				if confirmed != "/work/backend-api" {
+					t.Fatalf("expected confirm /work/backend-api, got %q", confirmed)
+				}
+				if !dlgBtn.Focused() || ed.Focused {
+					t.Fatalf("popover select stole focus from OnConfirm dialog: dlgFocused=%v editorFocused=%v", dlgBtn.Focused(), ed.Focused)
+				}
+			case "normal-no-redirect":
+				if confirmed != "/work/backend-api" {
+					t.Fatalf("expected confirm /work/backend-api, got %q", confirmed)
+				}
+				if !ed.Focused {
+					t.Fatal("normal popover select without redirect lost editor focus")
+				}
+			case "mode-file-drill-redirect":
+				if !dest.Focused() || ed.Focused {
+					t.Fatalf("popover folder drill stole focus from OnLoadDirectory dest.Focus(): destFocused=%v editorFocused=%v", dest.Focused(), ed.Focused)
+				}
+			}
+		})
+	}
+}
+
+func TestPathPickerBlurSourceSwapBlocksStaleJump(t *testing.T) {
+	cases := []string{"setpath-without-flush", "replace-place-and-flush", "no-redirect-focuses-editor"}
+	for _, tc := range cases {
+		t.Run(tc, func(t *testing.T) {
+			st := loadedWork(t)
+			placesSig := ui.NewSignalFunc([]pathpicker.Place{{Label: "JumpPlace", Path: "/old"}}, nil)
+			var reqs []string
+			var outside ui.Element
+
+			h := newEnTester(t, func() {
+				ui.Column().Children(func() {
+					outside = ui.Button("Outside")
+					outside.OnFocus(func(on bool) {
+						if on {
+							return
+						}
+						switch tc {
+						case "setpath-without-flush":
+							st.SetPath("/host")
+						case "replace-place-and-flush":
+							placesSig.Set([]pathpicker.Place{{Label: "JumpPlace", Path: "/replacement"}})
+							st.SetPath("/host")
+							ui.Flush()
+						}
+					})
+					pathpicker.Browser(st, pathpicker.Options{
+						Shortcuts: placesSig.Get,
+						OnLoadDirectory: func(req pathpicker.LoadRequest) {
+							reqs = append(reqs, req.Path)
+							st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+								RequestID: req.RequestID,
+								Status:    pathpicker.LoadReady,
+							})
+						},
+					})
+				})
+			}, 900, 700)
+
+			outside.Focus()
+			h.Frame()
+			if !outside.Focused() {
+				t.Fatal("failed to focus Outside button")
+			}
+
+			if err := h.Click("JumpPlace"); err != nil {
+				t.Fatalf("click JumpPlace: %v", err)
+			}
+			h.Frame()
+
+			ed, _ := h.AccessByRole(ui.RoleComboBox, "")
+			switch tc {
+			case "setpath-without-flush", "replace-place-and-flush":
+				if st.CurrentPath() != "/host" {
+					t.Fatalf("stale jump overwrote host path: current=%q reqs=%v", st.CurrentPath(), reqs)
+				}
+				for _, r := range reqs {
+					if r == "/old" {
+						t.Fatalf("stale /old directory load fired after blur source swap: reqs=%v", reqs)
+					}
+				}
+			case "no-redirect-focuses-editor":
+				if st.CurrentPath() != "/old" || !ed.Focused {
+					t.Fatalf("expected navigation to /old and editor focused: current=%q focused=%v reqs=%v", st.CurrentPath(), ed.Focused, reqs)
+				}
+			}
+		})
+	}
+}
+
+func TestPathPickerBlurListingUpdateBlocksStaleDrill(t *testing.T) {
+	const baseDir = "/a/b/c/d/e/work"
+	mounts := []string{"standalone", "dialog"}
+	cases := []struct {
+		name    string
+		summary bool
+		disable bool
+		flush   bool
+	}{
+		{"summary-delete-no-flush", true, false, false},
+		{"summary-disable-no-flush", true, true, false},
+		{"row-disable-no-flush", false, true, false},
+		{"row-disable-with-flush", false, true, true},
+	}
+	for _, mountMode := range mounts {
+		for _, tc := range cases {
+			t.Run(mountMode+"/"+tc.name, func(t *testing.T) {
+				st := pathpicker.NewState(baseDir)
+				t.Cleanup(st.Close)
+				if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+					Path:    baseDir,
+					Status:  pathpicker.LoadReady,
+					Entries: []pathpicker.Entry{{Name: "sub", IsDir: true}},
+				}) {
+					t.Fatal("failed to preload baseDir")
+				}
+				open := ui.NewSignal(true)
+				var reqs []string
+				var origin ui.Element
+				armed := false
+				blurCount := 0
+
+				body := func() {
+					ui.Column().Children(func() {
+						origin = ui.Button("Origin")
+						origin.OnFocus(func(on bool) {
+							if on || !armed {
+								return
+							}
+							blurCount++
+							entries := []pathpicker.Entry{{Name: "other", IsDir: true}}
+							if tc.disable {
+								entries = []pathpicker.Entry{{Name: "sub", IsDir: true, Disabled: true}}
+							}
+							if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+								Path:    baseDir,
+								Status:  pathpicker.LoadReady,
+								Entries: entries,
+							}) {
+								t.Error("ApplyDirectoryResult returned false in blur")
+							}
+							if tc.flush {
+								ui.Flush()
+							}
+						})
+						pathpicker.Browser(st, pathpicker.Options{
+							OnLoadDirectory: func(req pathpicker.LoadRequest) {
+								reqs = append(reqs, req.Path)
+								st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+									RequestID: req.RequestID,
+									Status:    pathpicker.LoadReady,
+								})
+							},
+						})
+					})
+				}
+
+				h := newEnTester(t, func() {
+					if mountMode == "dialog" {
+						ui.DialogBase(open, func(_, panel ui.Element) {
+							panel.Children(body)
+						})
+						return
+					}
+					body()
+				}, 900, 700)
+
+				// Select "sub" so both summary and row "Open directory sub" buttons exist.
+				if err := h.Click("sub"); err != nil {
+					t.Fatalf("select sub row: %v", err)
+				}
+				h.Frame()
+
+				var summaryBtn, rowBtn ui.Rect
+				found := 0
+				for _, n := range h.AccessAll() {
+					if n.Role == ui.RoleButton && n.Name == "Open directory sub" && n.Bounds.W > 0 && n.Bounds.H > 0 {
+						if found == 0 {
+							summaryBtn = n.Bounds
+						} else if found == 1 {
+							rowBtn = n.Bounds
+						}
+						found++
+					}
+				}
+				if found != 2 {
+					t.Fatalf("expected 2 'Open directory sub' buttons (summary + row), got %d", found)
+				}
+				if summaryBtn.Y > rowBtn.Y {
+					summaryBtn, rowBtn = rowBtn, summaryBtn
+				}
+
+				origin.Focus()
+				h.Frame()
+				if !origin.Focused() {
+					t.Fatal("failed to focus Origin")
+				}
+				armed = true
+
+				btn := rowBtn
+				if tc.summary {
+					btn = summaryBtn
+				}
+				h.ClickAt(btn.Center())
+				h.Frame()
+
+				if blurCount != 1 {
+					t.Fatalf("expected 1 blur invocation, got %d", blurCount)
+				}
+				if st.CurrentPath() != baseDir || len(reqs) != 0 {
+					t.Fatalf("stale drill entered deleted/disabled sub: current=%q reqs=%v", st.CurrentPath(), reqs)
+				}
+			})
+		}
+	}
+}
+
+func TestPathPickerBlurReplacingDefaultHomeBlocksStaleJump(t *testing.T) {
+	st := loadedWork(t)
+	placesSig := ui.NewSignalFunc([]pathpicker.Place(nil), nil)
+	var reqs []string
+	var outside ui.Element
+
+	h := newEnTester(t, func() {
+		ui.Column().Children(func() {
+			outside = ui.Button("Outside")
+			outside.OnFocus(func(on bool) {
+				if !on {
+					placesSig.Set([]pathpicker.Place{{Label: "JumpPlace", Path: "/replacement"}})
+				}
+			})
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:  func() string { return "/old" },
+				Shortcuts: placesSig.Get,
+				OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					reqs = append(reqs, req.Path)
+					st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+						RequestID: req.RequestID,
+						Status:    pathpicker.LoadReady,
+					})
+				},
+			})
+		})
+	}, 900, 700)
+
+	var quickHome ui.Rect
+	homeCount := 0
+	for _, n := range h.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "Go to home directory" && n.Bounds.W > 0 && n.Bounds.H > 0 {
+			if homeCount == 0 || n.Bounds.Y > quickHome.Y {
+				quickHome = n.Bounds
+			}
+			homeCount++
+		}
+	}
+	if homeCount < 2 {
+		t.Fatalf("expected omnibar + quick-access home buttons, got %d", homeCount)
+	}
+
+	outside.Focus()
+	h.Frame()
+	if !outside.Focused() {
+		t.Fatal("failed to focus Outside")
+	}
+
+	h.ClickAt(quickHome.Center())
+	h.Frame()
+
+	if st.CurrentPath() != "/work" || len(reqs) != 0 {
+		t.Fatalf("replaced default home still jumped to stale target: current=%q reqs=%v", st.CurrentPath(), reqs)
+	}
+}

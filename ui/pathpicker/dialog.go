@@ -93,6 +93,7 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 			}
 		}
 		h := bind(g, state, nil, open, guard, InputOptions{Options: opts})
+		h.root = panel
 		// Route Escape from every dialog control through the same layer order.
 		panel.OnKey(func(k ui.KeyEvent) bool {
 			if k.Mods != 0 || k.Key != ui.KeyEscape || state.helpOpen || !state.create.Open || state.create.Pending || !h.editable() {

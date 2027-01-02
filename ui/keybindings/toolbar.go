@@ -17,6 +17,7 @@ import (
 
 func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot]) {
 	c := env.c
+	resetFocus := mount.HandoffOnRemoval{PreventScroll: true}
 
 	headingMemo := ui.NewMemo(func() string {
 		if h := prop.ReadText(env.o.Heading); h != "" {
@@ -82,7 +83,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 					if narrow {
 						resetBtn.Style(s.Width(28), s.Height(28)).Tooltip(resetLabel)
 					}
-					bindResetAll(resetBtn, env, st, &st.searchEl)
+					bindResetAll(resetBtn, env, st, &resetFocus)
 				})
 			})
 		})
@@ -127,6 +128,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 					ClearLabel:  kbText(c, "ClearSearch"),
 				})
 				st.searchEl = ed.Element
+				resetFocus.Bind(ed.Element)
 			})
 
 			if showAdd || showJSON {

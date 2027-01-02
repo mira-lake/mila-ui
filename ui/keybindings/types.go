@@ -297,7 +297,6 @@ type State struct {
 
 	recorders       map[rowSlotKey]*rowRecorder
 	searchEl        ui.Element
-	jsonCloseEl     ui.Element
 	boundCtx        weak.Pointer[ui.Context]
 	mountGen        uint64
 	releaseOnDetach bool
@@ -745,7 +744,6 @@ func (s *State) Reset() {
 	}
 	s.releaseRecorders()
 	s.searchEl = ui.Element{}
-	s.jsonCloseEl = ui.Element{}
 }
 
 func (s *State) releaseRecorders() {

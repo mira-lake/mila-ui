@@ -55,7 +55,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			}
 			if parentPath, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style); canGoUp {
 				h.jumpUp(parentPath, v.sess.parts.Dir, v.sess.style)
-				h.focus()
+				h.focusAfterAction()
 			}
 		})
 
@@ -87,7 +87,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 				v := h.view.Peek()
 				if v.homePath != "" {
 					h.jump(v.homePath, v.sess.style)
-					h.focus()
+					h.focusAfterAction()
 				}
 			})
 		})
@@ -224,8 +224,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 							Variant: button.Quiet, Size: button.Compact, NoTabStop: true,
 						}).Disabled(func() bool { return h.navigationDisabled() }).Tooltip(parentTarget).KeepFocus()
 						h.click(elBtn, func() {
-							h.jump(parentTarget, sess.style)
-							h.focus()
+							h.focusAndJump(parentTarget, sess.style, elBtn.Valid)
 						})
 						ui.Icon(forwardChevron(h.gate.dir.Peek())).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
 					}
@@ -255,8 +254,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					}
 					if !isLast {
 						h.click(btn, func() {
-							h.jump(segCopy.Path, sess.style)
-							h.focus()
+							h.focusAndJump(segCopy.Path, sess.style, btn.Valid)
 						})
 					}
 				}
@@ -337,8 +335,11 @@ func renderDirectorySummary(h *binding, k dirSummaryKey) {
 			if !h.state.canActivate() || h.state.activeRowPath != folder {
 				return
 			}
-			h.jump(folder, style)
-			h.focus()
+			beforeListing := h.state.listing
+			h.focusAndJump(folder, style, func() bool {
+				return btn.Valid() && h.state.activeRowPath == folder &&
+					h.dirEntryStillSelectable(folder, style, beforeListing)
+			})
 		})
 		return
 	}

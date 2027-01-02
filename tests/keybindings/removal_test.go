@@ -114,3 +114,131 @@ func TestExternalResetReturnsToRecorder(t *testing.T) {
 		t.Fatal("external reset lost recorder focus")
 	}
 }
+
+func TestResetAllFocusBehavior(t *testing.T) {
+	cases := []struct {
+		name     string
+		inDialog bool
+		action   string // "dest", "overlay", "declined", "accepted"
+	}{
+		{"toolbar-dest", false, "dest"},
+		{"json-dialog-dest", true, "dest"},
+		{"json-dialog-overlay", true, "overlay"},
+		{"toolbar-declined", false, "declined"},
+		{"json-dialog-declined", true, "declined"},
+		{"toolbar-accepted", false, "accepted"},
+		{"json-dialog-accepted", true, "accepted"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			host := newTestHost()
+			defer host.state.Reset()
+			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+			host.sync()
+
+			var dest, dlgBtn ui.Element
+			confirmOpen := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					dest = ui.Button("ExternalDest")
+					opts := host.options()
+					baseReset := opts.OnResetAll
+					opts.OnResetAll = func() {
+						switch tc.action {
+						case "dest":
+							baseReset()
+							dest.Focus()
+						case "overlay":
+							baseReset()
+							confirmOpen.Set(true)
+							ui.Flush()
+							dlgBtn.Focus()
+						case "declined":
+							host.resetAllCalls++
+						case "accepted":
+							baseReset()
+						}
+					}
+					keybindings.Panel(&host.state, host.dataSig, opts)
+					ui.DialogBase(confirmOpen, func(_, panel ui.Element) {
+						panel.Children(func() {
+							dlgBtn = ui.Button("ConfirmReset")
+						})
+					})
+				})
+			}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+
+			if tc.inDialog {
+				host.state.OpenJSONDialog()
+				h.SettleFrames(3)
+			}
+			h.MustFocus("Reset modified")
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(4)
+
+			switch tc.action {
+			case "dest":
+				if !dest.Focused() {
+					t.Fatalf("expected focus on ExternalDest, searchFocused=%v", h.Focused("Search keybindings"))
+				}
+			case "overlay":
+				if !dlgBtn.Focused() {
+					t.Fatalf("expected focus on ConfirmReset overlay button, closeFocused=%v", h.Focused("Close"))
+				}
+			case "declined":
+				if host.resetAllCalls != 1 {
+					t.Fatalf("declined OnResetAll expected 1 invocation, got %d", host.resetAllCalls)
+				}
+				if !h.Focused("Reset modified") {
+					t.Fatalf("declined OnResetAll moved focus off Reset modified, searchFocused=%v closeFocused=%v", h.Focused("Search keybindings"), h.Focused("Close"))
+				}
+			case "accepted":
+				if tc.inDialog {
+					if !h.Focused("Close") {
+						t.Fatal("accepted JSON dialog Reset modified did not hand off focus to Close")
+					}
+				} else {
+					if search, ok := h.AccessByRole(ui.RoleTextField, "Search keybindings"); !ok || !search.Focused {
+						t.Fatalf("accepted toolbar Reset modified did not hand off focus to Search keybindings: ok=%v focused=%v", ok, search.Focused)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAddDialogClearShortcutReturnsFocusToRecorder(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		t.Run(shortcut.KeySpoken(key), func(t *testing.T) {
+			host := newTestHost()
+			defer host.state.Reset()
+			h := panelHarness(t, host)
+			host.state.OpenAddDialog("nav", "Always")
+			host.state.SetAddChord(shortcut.NewChord(ui.Cmd, ui.KeyB))
+			h.SettleFrames(3)
+
+			h.MustFocus("Clear shortcut")
+			h.KeyPress(0, key)
+			h.KeyRepeat(0, key)
+			h.KeyRelease(0, key)
+			h.SettleFrames(4)
+
+			if !host.state.AddChord().IsZero() {
+				t.Fatal("AddDialog Clear shortcut did not clear draft chord")
+			}
+			if _, ok := h.AccessByRole(ui.RoleButton, "Clear shortcut"); ok {
+				t.Fatal("Clear shortcut button remained mounted after clearing")
+			}
+			rec, ok := findRolePrefix(h, ui.RoleButton, "Shortcut:")
+			if !ok || !rec.Focused || host.state.AddRecorder.Recording() {
+				t.Fatalf("expected idle AddDialog recorder trigger focused after Clear shortcut: ok=%v focused=%v recording=%v", ok, rec.Focused, host.state.AddRecorder.Recording())
+			}
+			h.Key(0, key)
+			if !host.state.AddRecorder.Recording() {
+				t.Fatal("fresh key press on AddDialog recorder trigger did not start recording")
+			}
+		})
+	}
+}

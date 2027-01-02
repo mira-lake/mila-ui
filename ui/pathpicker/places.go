@@ -176,6 +176,19 @@ func renderPlacesRail(h *binding, p *placesSnapshot, kind listingKind) {
 	})
 }
 
+func (h *binding) placeValid(btn ui.Element, section placeSectionKind, idx int, slot placeSlot) func() bool {
+	src := h.placesOf(section)
+	return func() bool {
+		if !btn.Valid() {
+			return false
+		}
+		if slot.defaultHome {
+			return len(ui.Untrack(src.Get)) == 0 && ui.Untrack(h.homePath.Get) == slot.path
+		}
+		return placeAt(ui.Untrack(src.Get), idx).Path == slot.path
+	}
+}
+
 func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, titleKey string, section placeSectionKind, places []placeSlot, defaultIcon *ui.SVG, tone uint8) {
 	tokens := h.gate.tokens
 	disabled := h.navDisabled.Get
@@ -218,10 +231,10 @@ func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, tit
 					}
 				}), s.Overflow(s.Clip))
 			}
+			idx := i
 			h.click(btn, func() {
 				v := h.view.Peek()
-				h.jump(slot.path, v.sess.style)
-				h.focus()
+				h.focusAndJump(slot.path, v.sess.style, h.placeValid(btn, section, idx, slot))
 			})
 		}
 	})
@@ -277,8 +290,7 @@ func renderPlacesStrip(h *binding, p *placesSnapshot) {
 				chip.Disabled(disabled).AccessSelected(active).Tooltip(func() string { return placeTip(slot.path, placeAt(src.Get(), entry.idx).GitBranch) }).KeepFocus()
 				h.click(chip, func() {
 					v := h.view.Peek()
-					h.jump(slot.path, v.sess.style)
-					h.focus()
+					h.focusAndJump(slot.path, v.sess.style, h.placeValid(chip, entry.section, entry.idx, slot))
 				})
 			}
 		})

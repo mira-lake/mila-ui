@@ -317,7 +317,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			spec.secondLabel = i18n.Live(c, "pathPickerGoParent")
 			spec.secondAction = func() {
 				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
-				h.focus()
+				h.focusAfterAction()
 			}
 		}
 		if o.OnLoadDirectory != nil {
@@ -325,7 +325,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			spec.primaryAction = func() {
 				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
 				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
-				h.focus()
+				h.focusAfterAction()
 			}
 		}
 		showStatus(spec)
@@ -356,7 +356,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 				spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
 				spec.primaryAction = func() {
 					h.jumpUp(parentPath, sess.parts.Dir, sess.style)
-					h.focus()
+					h.focusAfterAction()
 				}
 			}
 		case canExplicitCreate:
@@ -370,13 +370,13 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 					return
 				}
 				state.submitCreate(parentPath, baseName, sess.parts.Dir, sess.style, o.OnCreateDirectory)
-				h.focus()
+				h.focusAfterAction()
 			}
 			spec.secondLabel = i18n.Live(c, "pathPickerGoParent")
 			spec.secondDisabled = state.create.Pending
 			spec.secondAction = func() {
 				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
-				h.focus()
+				h.focusAfterAction()
 			}
 		default:
 			if state.dir.ErrorMessage == "" && canGoUp {
@@ -386,7 +386,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 				spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
 				spec.primaryAction = func() {
 					h.jumpUp(parentPath, sess.parts.Dir, sess.style)
-					h.focus()
+					h.focusAfterAction()
 				}
 			}
 		}
@@ -409,7 +409,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			spec.primaryAction = func() {
 				needHidden := pathcore.ShouldRevealHidden(state.showHidden, sess.parts.Query)
 				state.requestDirectory(sess.parts.Dir, sess.style, needHidden, true, o.OnLoadDirectory)
-				h.focus()
+				h.focusAfterAction()
 			}
 		}
 		showStatus(spec)
@@ -447,11 +447,11 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 				// chevron drills into folders while keeping completion open.
 				if h.opts.Mode == ModeFile && item.Entry.IsDir {
 					h.jump(item.Entry.Path, sess.style)
-					h.focus()
+					h.focusAfterAction()
 					return
 				}
 				confirmItem(h, sess.style, item.Entry.Path, item.Entry.IsDir, false, true)
-				h.focus()
+				h.focusAfterAction()
 				return
 			}
 			state.activeRowPath = item.Entry.Path
@@ -462,8 +462,12 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 		},
 		onDrill: func(item rankedItem) {
 			sess := &h.view.Peek().sess
-			h.jump(item.Entry.Path, sess.style)
-			h.focus()
+			targetPath := item.Entry.Path
+			beforeListing := state.listing
+			h.focusAndJump(targetPath, sess.style, func() bool {
+				return (avail == nil || avail()) &&
+					h.dirEntryStillSelectable(targetPath, sess.style, beforeListing)
+			})
 		},
 		onConfirm: func(item rankedItem) {
 			sess := &h.view.Peek().sess

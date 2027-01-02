@@ -108,7 +108,10 @@ func sameResetTargets(before, after *dataMeta) bool {
 	return true
 }
 
-func bindResetAll(btn ui.Element, env *panelEnv, st *State, returnFocus *ui.Element) {
+func bindResetAll(btn ui.Element, env *panelEnv, st *State, handoff *mount.HandoffOnRemoval) {
+	if handoff != nil {
+		handoff.Watch(btn)
+	}
 	bindPanelAction(btn, env, nil, func() func() bool {
 		before := env.meta.Peek()
 		return func() bool { return sameResetTargets(before, env.meta.Peek()) }
@@ -118,9 +121,6 @@ func bindResetAll(btn ui.Element, env *panelEnv, st *State, returnFocus *ui.Elem
 		}
 		st.CancelAll()
 		env.o.OnResetAll()
-		if returnFocus.Valid() {
-			returnFocus.Focus()
-		}
 	})
 }
 
@@ -271,7 +271,6 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 				st.releaseRecorders()
 			}
 			st.searchEl = ui.Element{}
-			st.jsonCloseEl = ui.Element{}
 		}
 	})
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -158,5 +159,45 @@ func bindRecorderPress(
 		if act := peekAction(); act != 0 {
 			onActivate(act)
 		}
+	})
+}
+
+type stripFocus struct {
+	c        *ui.Context
+	root     ui.Element
+	alive    *bool
+	disabled func() bool
+	slots    [2]*handlepool.Slot
+	gen      uint64
+}
+
+func (f *stripFocus) cancel() {
+	f.gen++
+	for _, sl := range f.slots {
+		sl.CancelFocus()
+	}
+}
+
+func (f *stripFocus) movedOutside() bool {
+	if !f.root.Valid() || ui.Untrack(f.root.FocusWithin) {
+		return false
+	}
+	return ui.Untrack(f.c.Root().FocusWithin) || f.c.FocusInOverlay()
+}
+
+func (f *stripFocus) request(slot *handlepool.Slot, onSkip func()) {
+	f.cancel()
+	gen := f.gen
+	f.c.Post(func() {
+		if !*f.alive || f.gen != gen || f.disabled() {
+			return
+		}
+		if f.movedOutside() {
+			if onSkip != nil {
+				onSkip()
+			}
+			return
+		}
+		slot.Focus(ui.FocusOptions{PreventScroll: true})
 	})
 }

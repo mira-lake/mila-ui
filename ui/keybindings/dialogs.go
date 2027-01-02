@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -189,6 +190,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				})
 
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
+					clearFocus := mount.HandoffOnRemoval{PreventScroll: true}
 					policy := shortcutcore.PanelFor(&st.AddRecorder)
 					policy.Enabled, policy.Transfer = true, env.o.ReplaceOnConflict
 					shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
@@ -225,6 +227,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							st.SetAddError("")
 						},
 					}).Disabled(dialogDisabled).Style(s.Grow(1), s.MinWidth(0))
+					clearFocus.Bind(policy.Trigger)
 
 					ui.Show(func() bool {
 						return !env.effDisabled.Get() && !st.AddRecorder.Recording() && !st.AddChord().IsZero()
@@ -243,6 +246,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							s.Height(26),
 							kbMutedActionStyle(),
 						)
+						clearFocus.Watch(clearBtn)
 						bindPanelAction(clearBtn, env, nil, captureChord, func() {
 							st.AddRecorder.Cancel()
 							st.AddRecorder.DismissNotice()
@@ -337,6 +341,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 			})
 		})
 	}, func() {
+		resetFocus := mount.HandoffOnRemoval{PreventScroll: true}
 		ui.Show(func() bool {
 			return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
 		}, func() {
@@ -346,7 +351,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 					Variant: button.Quiet,
 				},
 			}).Disabled(env.effDisabled.Get)
-			bindResetAll(resetBtn, env, st, &st.jsonCloseEl)
+			bindResetAll(resetBtn, env, st, &resetFocus)
 		})
 
 		button.CopyButton(
@@ -364,12 +369,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 				Variant: button.Neutral,
 			},
 		}).Disabled(env.effDisabled.Get)
-		st.jsonCloseEl = closeBtn
-		ui.OnCleanup(func() {
-			if st.jsonCloseEl == closeBtn {
-				st.jsonCloseEl = ui.Element{}
-			}
-		})
+		resetFocus.Bind(closeBtn)
 		closeBtn.AutoFocus()
 		bindButtonClick(closeBtn, env, nil, func() {
 			st.SetJSONOpen(false)
