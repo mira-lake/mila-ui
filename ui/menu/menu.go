@@ -305,6 +305,15 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 			if !state.alive || !anchorAvail() {
 				return
 			}
+			// Preserve existing focus (such as a toolbar editor), but seed the
+			// trigger as the native layer's return target when the window has no
+			// live focus so keyboard typeahead and activation restore focus there.
+			if (!c.Root().Valid() || !ui.Untrack(c.Root().FocusWithin)) && !c.FocusInOverlay() {
+				trigger.Focus(ui.FocusOptions{PreventScroll: true})
+				if !state.alive || !anchorAvail() {
+					return
+				}
+			}
 			hover.core.MarkOpened()
 			state.set(true)
 			if !open.Peek() {

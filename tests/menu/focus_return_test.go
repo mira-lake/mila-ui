@@ -117,6 +117,77 @@ func TestDropdownMenuHoverPreservesEditorFocus(t *testing.T) {
 			t.Fatalf("trigger focus not restored: open=%t triggerFocused=%t", open.Peek(), trigger.Focused())
 		}
 	})
+
+	t.Run("unfocused_typeahead_returns_to_trigger", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		activated := ""
+		var trigger ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(24)).Children(func() {
+				trigger = menu.DropdownMenu(open, []menu.MenuGroup{{
+					Items: []menu.Entry{
+						{ID: "rename", Label: "Rename"},
+						{ID: "export", Label: "Export session"},
+					},
+				}}, menu.Options{
+					Label: prop.Str("Actions"),
+					Hover: true,
+					OnAction: func(id string) {
+						activated = id
+					},
+				})
+				ui.Button("Parking")
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true)).Tester
+
+		if err := tt.Hover("Actions"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(600 * time.Millisecond)
+		if !open.Peek() {
+			t.Fatal("hover dwell did not open menu")
+		}
+		tt.Key(0, ui.KeyE)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if open.Peek() || activated != "export" || !trigger.Focused() {
+			t.Fatalf("unfocused hover typeahead activation failed: open=%t activated=%q triggerFocused=%t", open.Peek(), activated, trigger.Focused())
+		}
+	})
+
+	t.Run("unfocused_hover_focus_unmount_skips_open", func(t *testing.T) {
+		mounted := ui.NewSignal(true)
+		open := ui.NewSignal(false)
+		var trigger ui.Element
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(24)).Children(func() {
+				ui.Show(mounted.Get, func() {
+					trigger = menu.DropdownMenu(open, []menu.MenuGroup{{
+						Items: []menu.Entry{{ID: "one", Label: "One"}},
+					}}, menu.Options{
+						Label: prop.Str("Actions"),
+						Hover: true,
+					})
+					trigger.OnFocus(func(focused bool) {
+						if focused {
+							mounted.Set(false)
+							ui.Flush()
+						}
+					})
+				})
+				ui.Button("Parking")
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true)).Tester
+
+		if err := tt.Hover("Actions"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(600 * time.Millisecond)
+		tt.Frame()
+		if mounted.Peek() || trigger.Valid() || open.Peek() {
+			t.Fatalf("unmounted hover trigger reopened menu: mounted=%t triggerValid=%t open=%t", mounted.Peek(), trigger.Valid(), open.Peek())
+		}
+	})
 }
 
 func TestSubmenuSearchRootCloseRestoresFocus(t *testing.T) {
