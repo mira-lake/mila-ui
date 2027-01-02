@@ -557,3 +557,156 @@ func TestScrollWheelMotionPolicy(t *testing.T) {
 		t.Fatal("expected smooth scrolling after restoring motion")
 	}
 }
+
+func TestScrollForwardNonFiniteWheelDeltaIgnored(t *testing.T) {
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{
+			HideScrollbar: true,
+			Bar: scrollprogress.BarOptions{
+				Position: scrollprogress.Top,
+				Scrub:    true,
+				Label:    prop.Str("Top scrub"),
+			},
+			ShowRing: true,
+			Ring: scrollprogress.RingOptions{
+				Label:   prop.Str("Back to top"),
+				OnClick: func() {},
+			},
+			NoSpring: true,
+		}, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(1000), s.NoShrink(true))
+		}).Style(s.Width(200), s.Height(200))
+	}, testkit.WithSize(400, 230), testkit.WithMode(theme.AppearanceDark))
+	h.SettleFrames(2)
+
+	ringBounds := h.MustAccessByRole(ui.RoleButton, "Back to top").Bounds
+	targets := []ui.Point{
+		{X: 40, Y: 4},
+		{X: ringBounds.X + ringBounds.W/2, Y: ringBounds.Y + ringBounds.H/2},
+	}
+	badEvents := []ui.ScrollEvent{
+		{DY: float32(math.NaN()), Precise: true},
+		{DY: float32(math.NaN()), Precise: false},
+		{DX: float32(math.NaN()), DY: 40, Precise: true},
+		{DY: float32(math.Inf(1)), Precise: true},
+		{DY: float32(math.Inf(-1)), Precise: true},
+		{DY: float32(math.NaN()), Mods: ui.Shift, Precise: true},
+	}
+	for _, pt := range targets {
+		h.MoveTo(pt)
+		for _, ev := range badEvents {
+			h.SendScroll(pt, ev)
+			h.Frame()
+			if y := ui.Untrack(scroll.Y); y != 0 || math.IsNaN(float64(y)) || math.IsInf(float64(y), 0) {
+				t.Fatalf("non-finite scroll event %+v mutated scroll Y to %v", ev, y)
+			}
+		}
+	}
+
+	// Normal wheel scrolling still works after rejecting non-finite events.
+	h.MoveTo(targets[0])
+	h.SendScroll(targets[0], ui.ScrollEvent{DY: 120, Precise: true})
+	h.Frame()
+	if y := ui.Untrack(scroll.Y); y < 100 {
+		t.Fatalf("normal wheel scroll after non-finite rejection moved to Y=%v, want >= 100", y)
+	}
+
+	t.Run("nested-non-finite-consumed-not-propagated", func(t *testing.T) {
+		outerScroll := ui.NewScrollState()
+		innerScroll := ui.NewScrollState()
+		var innerEl ui.Element
+		nh := testkit.New(t, func() {
+			ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(260), s.Height(220)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(900), s.NoShrink(true)).Children(func() {
+					innerEl = scrollprogress.Scroll(innerScroll, scrollprogress.ScrollOptions{
+						HideScrollbar: true,
+						Bar: scrollprogress.BarOptions{
+							Position: scrollprogress.Top,
+							Scrub:    true,
+						},
+						NoSpring: true,
+					}, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(400), s.NoShrink(true))
+					}).Style(s.Width(200), s.Height(200), s.NoShrink(true))
+				})
+			})
+		}, testkit.WithSize(260, 220), testkit.WithMode(theme.AppearanceDark))
+		nh.SettleFrames(2)
+
+		ib := innerEl.LayoutBounds()
+		barPt := ui.Point{X: ib.X + 40, Y: ib.Y + 4}
+		nh.MoveTo(barPt)
+		for _, ev := range []ui.ScrollEvent{
+			{DY: float32(math.Inf(1)), Precise: true},
+			{DY: float32(math.Inf(-1)), Precise: true},
+			{DY: float32(math.NaN()), Precise: true},
+			{DX: float32(math.NaN()), DY: 20, Precise: true},
+		} {
+			nh.SendScroll(barPt, ev)
+			nh.Advance(100 * time.Millisecond)
+			if inY, outY := ui.Untrack(innerScroll.Y), ui.Untrack(outerScroll.Y); inY != 0 || outY != 0 {
+				t.Fatalf("non-finite scroll %+v leaked to scroll container: innerY=%v outerY=%v", ev, inY, outY)
+			}
+		}
+
+		// Finite wheel at inner boundary still propagates to outer ScrollView.
+		innerScroll.ScrollTo(0, ui.Untrack(innerScroll.MaxY))
+		nh.SettleFrames(2)
+		nh.MoveTo(barPt)
+		nh.SendScroll(barPt, ui.ScrollEvent{DY: 40, Precise: true})
+		nh.Frame()
+		if outY := ui.Untrack(outerScroll.Y); outY < 30 {
+			t.Fatalf("finite boundary scroll did not propagate after rejecting non-finite wheel: outerY=%v", outY)
+		}
+	})
+}
+
+func TestBarScrubRejectsNonFinitePointerCoordinates(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		name := "ltr"
+		if dir == ui.RightToLeft {
+			name = "rtl"
+		}
+		t.Run(name, func(t *testing.T) {
+			var seeks []float32
+			h := testkit.New(t, func() {
+				ui.Box().Direction(dir).Style(s.Width(200), s.Height(60)).Children(func() {
+					scrollprogress.Bar(scrollprogress.BarOptions{
+						Position: scrollprogress.Top,
+						Scrub:    true,
+						Progress: func() float32 { return 0.5 },
+						NoSpring: true,
+						OnSeek: func(f float32) {
+							seeks = append(seeks, f)
+						},
+					})
+				})
+			}, testkit.WithSize(200, 60), testkit.WithMode(theme.AppearanceDark))
+			h.SettleFrames(2)
+
+			barBounds := h.MustAccessByRole(ui.RoleProgress, "").Bounds
+			mid := ui.Point{X: barBounds.X + barBounds.W/2, Y: barBounds.Y + barBounds.H/2}
+			h.Press(mid, 0)
+			h.Frame()
+			if len(seeks) != 1 || math.Abs(float64(seeks[0]-0.5)) > 0.05 {
+				t.Fatalf("initial scrub press seeks = %v, want ~[0.5]", seeks)
+			}
+
+			for _, bad := range []ui.Point{
+				{X: float32(math.NaN()), Y: mid.Y},
+				{X: float32(math.Inf(1)), Y: mid.Y},
+				{X: float32(math.Inf(-1)), Y: mid.Y},
+				{X: mid.X, Y: float32(math.NaN())},
+			} {
+				h.MoveTo(bad)
+				h.Frame()
+			}
+			h.Release(ui.Point{X: float32(math.NaN()), Y: mid.Y})
+			h.Frame()
+			if len(seeks) != 1 {
+				t.Fatalf("non-finite pointer coordinates triggered scrub seek: seeks=%v", seeks)
+			}
+		})
+	}
+}

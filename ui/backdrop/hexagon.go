@@ -183,7 +183,7 @@ func (st *hexState) resetPointerTrail() {
 	st.hasLocalPos = false
 }
 
-func (st *hexState) observeDisabled(disabled bool, sched *mount.Scheduler, scheduleExitComplete func()) {
+func (st *hexState) observeDisabled(disabled, visible bool, sched *mount.Scheduler, scheduleExitComplete func()) {
 	st.lastDisabled = disabled
 	st.disabledUnknown = false
 	if disabled {
@@ -199,7 +199,7 @@ func (st *hexState) observeDisabled(disabled bool, sched *mount.Scheduler, sched
 		}
 		return
 	}
-	if st.exitNotifyPending && !st.exitNotified && !st.exiting {
+	if visible && st.exitNotifyPending && !st.exitNotified && !st.exiting {
 		scheduleExitComplete()
 	}
 }
@@ -275,6 +275,8 @@ func (st *hexState) applyWatch(
 	exitStyle backdropcore.ExitStyle,
 	exitDuration time.Duration,
 	sched *mount.Scheduler,
+	gridTimer *paintutil.RepaintTimer,
+	trailTimer *paintutil.RepaintTimer,
 	scheduleExitComplete func(),
 	onExitDeadline func(),
 	next, prev backdropWatchSnap,
@@ -302,8 +304,8 @@ func (st *hexState) applyWatch(
 
 	st.lastReduced = next.red
 
-	canDeliverNow := next.inView && !next.hidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
-	instantExit := next.red || st.lastDisabled || next.hidden || c.Instant()
+	canDeliverNow := next.inView && !next.hidden && next.active && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
+	instantExit := next.red || st.lastDisabled || next.hidden || !next.active || !next.inView || c.Instant()
 
 	if !st.initialized {
 		st.initialized = true
@@ -316,10 +318,16 @@ func (st *hexState) applyWatch(
 	} else if next.dis != st.lastDismissed {
 		st.lastDismissed = next.dis
 		st.cancelExitTimer()
+		if gridTimer != nil {
+			gridTimer.Cancel()
+		}
 		if sched != nil {
 			sched.CancelAll()
 		}
 		if next.dis {
+			if trailTimer != nil {
+				trailTimer.Cancel()
+			}
 			st.resetPointerTrail()
 			st.hovered = false
 			st.pressing = false
@@ -350,12 +358,21 @@ func (st *hexState) applyWatch(
 		}
 	} else if st.exiting && instantExit {
 		st.cancelExitTimer()
+		if gridTimer != nil {
+			gridTimer.Cancel()
+		}
 		st.exiting = false
 		if !st.exitNotified {
 			st.exitNotifyPending = true
 			if canDeliverNow {
 				scheduleExitComplete()
 			}
+		}
+	}
+
+	if !next.active || !next.inView || next.hidden {
+		if trailTimer != nil {
+			trailTimer.Cancel()
 		}
 	}
 
@@ -469,6 +486,8 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	var (
 		gridLayer  ui.Element
 		trailLayer ui.Element
+		gridTimer  *paintutil.RepaintTimer
+		trailTimer *paintutil.RepaintTimer
 		sched      *mount.Scheduler
 	)
 
@@ -525,6 +544,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			s.MinWidth(0),
 			s.MinHeight(0),
 		)
+		gridTimer = paintutil.NewRepaintTimer(gridLayer)
 		sched = mount.NewScheduler(gridLayer)
 
 		// Capture-phase presses and raw touches across both open backdrop space
@@ -546,7 +566,14 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			if p == nil {
 				return
 			}
-			st.observeDisabled(p.Disabled(), sched, scheduleExitComplete)
+			moving := false
+			defer func() {
+				if !moving {
+					gridTimer.Cancel()
+				}
+			}()
+			visible := paintutil.VisibleOverlap(r, p.Visible())
+			st.observeDisabled(p.Disabled(), visible, sched, scheduleExitComplete)
 			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 			if !st.lastDismissed {
 				paintRestingGrid(p, r, st, st.spec, st.metrics, resolveHexPalette(tok))
@@ -555,11 +582,12 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			if !st.exiting {
 				return
 			}
-			paintExitingGrid(p, r, st, resolveHexPalette(tok), pace.Peek(), winHidden.Peek(), scheduleExitComplete)
+			moving = paintExitingGrid(p, r, st, resolveHexPalette(tok), pace.Peek(), winHidden.Peek(), winActive.Peek(), gridTimer, scheduleExitComplete)
 		})
 
 		gridLayer.Children(func() {
 			trailLayer = ui.Box().Style(paintutil.CanvasStyle)
+			trailTimer = paintutil.NewRepaintTimer(trailLayer)
 			if o.Dismissed != nil {
 				trailLayer.IgnoreInput(o.Dismissed)
 			}
@@ -580,13 +608,20 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 				if p == nil {
 					return
 				}
+				moving := false
+				defer func() {
+					if !moving {
+						trailTimer.Cancel()
+					}
+				}()
 				disabled := p.Disabled()
-				st.observeDisabled(disabled, sched, scheduleExitComplete)
+				visible := paintutil.VisibleOverlap(r, p.Visible())
+				st.observeDisabled(disabled, visible, sched, scheduleExitComplete)
 				if st.lastDismissed {
 					return
 				}
 				tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
-				paintActiveTrail(p, r, trailLayer, st, resolveHexPalette(tok), pace.Peek(), disabled, winHidden.Peek())
+				moving = paintActiveTrail(p, r, trailLayer, st, resolveHexPalette(tok), pace.Peek(), disabled, winHidden.Peek(), winActive.Peek(), trailTimer)
 			})
 
 			if body != nil {
@@ -616,7 +651,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		}
 		next := nextRaw.(backdropWatchSnap)
 		prev, hasPrev := prevRaw.(backdropWatchSnap)
-		if !st.applyWatch(c, o, exitStyle, exitDuration, sched, scheduleExitComplete, onExitDeadline, next, prev, hasPrev) {
+		if !st.applyWatch(c, o, exitStyle, exitDuration, sched, gridTimer, trailTimer, scheduleExitComplete, onExitDeadline, next, prev, hasPrev) {
 			return
 		}
 		if gridLayer.Valid() {
@@ -643,22 +678,26 @@ func paintExitingGrid(
 	pal theme.BackdropPalette,
 	pace motion.FramePace,
 	winHidden bool,
+	winActive bool,
+	timer *paintutil.RepaintTimer,
 	scheduleComplete func(),
-) {
+) bool {
 	if p == nil || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) {
-		return
+		return false
 	}
 	if st.lastDisabled {
-		return
+		return false
 	}
-	if st.lastReduced || p.ReduceMotion() || winHidden {
+	if st.lastReduced || p.ReduceMotion() || winHidden || !winActive {
 		st.cancelExitTimer()
 		st.exiting = false
 		if !st.exitNotified {
 			st.exitNotifyPending = true
-			scheduleComplete()
+			if !winHidden && paintutil.VisibleOverlap(r, p.Visible()) {
+				scheduleComplete()
+			}
 		}
-		return
+		return false
 	}
 
 	now := p.Now()
@@ -673,13 +712,13 @@ func paintExitingGrid(
 			st.exitNotifyPending = true
 			scheduleComplete()
 		}
-		return
+		return false
 	}
 
 	progress := backdropcore.ExitProgress(st.exitStart, now, st.exitDuration)
 	vis := p.Visible()
 	if !paintutil.VisibleOverlap(r, vis) {
-		return
+		return false
 	}
 
 	rowMin, rowMax, colMin, colMax := backdropcore.VisibleRangeIn(
@@ -695,7 +734,8 @@ func paintExitingGrid(
 		draw()
 	}
 
-	motion.RequestFrame(p, pace)
+	timer.Request(p, motion.BoundedFrameDelay(pace.EffectiveFPS(p.Accelerated()), 0))
+	return true
 }
 
 func paintActiveTrail(
@@ -707,9 +747,11 @@ func paintActiveTrail(
 	pace motion.FramePace,
 	disabled bool,
 	winHidden bool,
-) {
+	winActive bool,
+	timer *paintutil.RepaintTimer,
+) bool {
 	if p == nil || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) {
-		return
+		return false
 	}
 
 	now := p.Now()
@@ -719,7 +761,7 @@ func paintActiveTrail(
 		st.lastRect = r
 		st.lastBounds = layer.Bounds()
 		st.hasRect = true
-		return
+		return false
 	}
 
 	// Reproject a stationary pointer if layout bounds, ancestor poses, or a
@@ -740,7 +782,7 @@ func paintActiveTrail(
 	needsFrame := st.trail.Prune(now, st.spec.FadeDuration)
 	vis := p.Visible()
 	if !paintutil.VisibleOverlap(r, vis) {
-		return
+		return false
 	}
 
 	m := st.metrics
@@ -785,7 +827,9 @@ func paintActiveTrail(
 		}
 	}
 
-	if needsFrame && !winHidden {
-		motion.RequestFrame(p, pace)
+	if needsFrame && !winHidden && winActive {
+		timer.Request(p, motion.BoundedFrameDelay(pace.EffectiveFPS(p.Accelerated()), 0))
+		return true
 	}
+	return false
 }

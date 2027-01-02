@@ -23,12 +23,20 @@ type DragSamples struct {
 	head    int
 }
 
-// Push records every sample, including stationary updates, and returns the
-// displacement since the previous sample (zero for the first).
+// Push records every finite sample, including stationary updates, and returns
+// the displacement since the previous sample (zero for the first or when the
+// float32 difference overflows, while still storing the finite position).
+// Non-finite positions are ignored without altering stored samples.
 func (d *DragSamples) Push(at time.Time, position float32) float32 {
+	if !uimath.IsFinite(position) {
+		return 0
+	}
 	var delta float32
 	if d.n != 0 {
 		delta = position - d.latest().position
+		if !uimath.IsFinite(delta) {
+			delta = 0
+		}
 	}
 	d.samples[d.head] = dragSample{at, position}
 	d.head = (d.head + 1) % len(d.samples)
@@ -89,7 +97,11 @@ func (d *DragSamples) travel(now time.Time, maxRest time.Duration) (float32, flo
 	if dt <= 0 {
 		return 0, 0
 	}
-	return last.position - first.position, dt
+	delta := last.position - first.position
+	if !uimath.IsFinite(delta) {
+		return 0, 0
+	}
+	return delta, dt
 }
 
 // Typeahead accumulates a keyboard prefix while successive keys arrive

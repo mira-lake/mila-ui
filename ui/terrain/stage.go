@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -44,29 +45,88 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		return *alive && stage.Valid() && shown.Peek() && !unavailablePeek() && c.WindowActive().Peek()
 	}
 	m.bindInput(stage, s, o, ready, reduced)
-	visible := false
-	still := func() bool {
+	afterFirstLayout := ui.NewSignal(shown.Peek()).OwnedWrite()
+	if !afterFirstLayout.Peek() {
+		overlay.AfterLayout(c, func() {
+			if *alive {
+				afterFirstLayout.Set(true)
+			}
+		})
+	}
+	offscreen := ui.NewMemo(func() bool {
 		if shown.Get() {
-			visible = true
+			return false
 		}
-		return effDisabled.Get() || ownUnavailable() || !c.WindowActive().Get() || reduced.Get() || visible && !shown.Get()
+		return afterFirstLayout.Get()
+	})
+	stillReactive := func() bool {
+		return effDisabled.Get() || ownUnavailable() || !c.WindowActive().Get() || reduced.Get() || offscreen.Get()
+	}
+	still := func() bool {
+		return stillReactive() || c.Instant()
 	}
 	rtl := mount.WatchRTL(c, stage)
 	wave := ui.NewSignal(uint64(0)).OwnedWrite()
+	hasAnn := ui.NewSignal(false).OwnedWrite()
+	annRev := ui.NewSignal(uint64(0)).OwnedWrite()
+	readoutEpoch := ui.NewSignal(uint64(0)).OwnedWrite()
 	var (
 		accelerated bool
 		pacer       *mount.FramePacer
 	)
+	riseGuard := ui.NewAnimated(0, ui.Animation{Duration: terrainRiseDuration, Ease: ui.Linear})
+	startRiseGuard := func(rem time.Duration) {
+		riseGuard.Jump(0)
+		riseGuard.Animate(1, ui.Animation{Duration: rem, Ease: ui.Linear})
+	}
+	settleRise := func(instant bool) {
+		wasRising := !m.Started.IsZero()
+		if wasRising {
+			m.from, m.Started = m.To, time.Time{}
+			m.render.valid = false
+		}
+		pacer.Cancel()
+		riseGuard.Stop()
+		if wasRising {
+			wave.Set(wave.Peek() + 1)
+		}
+		if instant && hasAnn.Peek() {
+			readoutEpoch.Set(readoutEpoch.Peek() + 1)
+		}
+	}
+	ui.Watch(riseGuard.Settled, func(settled, _ bool) {
+		if !*alive || !settled || m.Started.IsZero() {
+			return
+		}
+		if c.Instant() {
+			settleRise(true)
+			return
+		}
+		if c.Now().Sub(m.Started) >= terrainRiseDuration {
+			settleRise(false)
+		}
+	})
 	pacer = mount.NewFrameWake(c, func() {
-		if !*alive || !ready() || reduced.Peek() {
+		if !*alive {
+			return
+		}
+		if c.Instant() {
+			settleRise(true)
+			return
+		}
+		if !ready() || reduced.Peek() {
+			return
+		}
+		if !m.Started.IsZero() {
+			if rem := terrainRiseDuration - c.Now().Sub(m.Started); rem > 0 {
+				wave.Set(wave.Peek() + 1)
+				pacer.Schedule(pace.Peek(), accelerated, rem)
+			} else {
+				settleRise(false)
+			}
 			return
 		}
 		wave.Set(wave.Peek() + 1)
-		if !m.Started.IsZero() {
-			if rem := terrainRiseDuration - c.Now().Sub(m.Started); rem > 0 {
-				pacer.Schedule(pace.Peek(), accelerated, rem)
-			}
-		}
 	})
 	var springs [6]*ui.Animated
 	parts := func(cam terrainCamera) [6]float32 {
@@ -124,29 +184,31 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 		m.fly.Set(m.Fly)
 		if snap {
-			m.from, m.Started = m.To, time.Time{}
-			pacer.Cancel()
+			settleRise(c.Instant())
 		} else if shown.Peek() && !m.Started.IsZero() {
 			if rem := terrainRiseDuration - c.Now().Sub(m.Started); rem > 0 {
 				pacer.Schedule(p, accelerated, rem)
+				if changed || ui.Untrack(riseGuard.Settled) {
+					startRiseGuard(rem)
+				}
 			} else {
-				pacer.Cancel()
+				settleRise(false)
 			}
 		}
 		for i, v := range parts(m.Target) {
-			if reset || snap || m.pressing && m.dragTravel > dragThreshold {
+			if reset || snap || w <= 0 {
+				paintutil.Snap(springs[i], v)
+			} else if m.pressing && m.dragTravel > dragThreshold {
 				springs[i].Jump(v)
 			} else {
 				springs[i].Set(v)
 			}
 		}
-		if stage.Valid() {
+		if stage.Valid() && shown.Peek() {
 			stage.Repaint()
 		}
 	})
 	m.currentAnn = terrainAnnotations{Cell: -1}
-	hasAnn := ui.NewSignal(false).OwnedWrite()
-	annRev := ui.NewSignal(uint64(0)).OwnedWrite()
 	var sampledUnit string
 	// The control row follows the inherited writing direction.
 	ui.AfterFrame(func() {
@@ -193,10 +255,16 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 				pacer.Cancel()
 				if rem := terrainRiseDuration - now.Sub(m.Started); rem > 0 {
 					pacer.Schedule(pace.Peek(), accelerated, rem)
+					if ui.Untrack(riseGuard.Settled) {
+						startRiseGuard(rem)
+					}
+				} else {
+					m.from, m.Started = m.To, time.Time{}
+					riseGuard.Stop()
 				}
 			}
 		}
-		if stage.Valid() {
+		if stage.Valid() && shown.Peek() {
 			stage.Repaint()
 		}
 	})
@@ -207,6 +275,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		m.currentAnn = terrainAnnotations{Cell: -1}
 		m.render.valid = false
 		m.Sized = false
+		m.Started = time.Time{}
 		m.cancelDrag()
 		m.pointerKnown, m.hovering = false, false
 		m.returnToWeek()
@@ -289,7 +358,14 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 				}
 				return fmt.Sprintf("%02d:00", m.currentAnn.Cell%24)
 			}).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Hour })).PassThrough(true)
-			mount.KeyedBool(reduced.Get, func(red bool) {
+			mount.KeyedUint64(func() uint64 {
+				key := readoutEpoch.Get() << 1
+				if stillReactive() {
+					key |= 1
+				}
+				return key
+			}, func(key uint64) {
+				noMotion := key&1 != 0
 				readout := ui.Text(func() string { annRev.Get(); return m.currentAnn.label }).Role(ui.RoleStatus).Style(
 					place(func(a terrainAnnotations) ui.Rect { return a.Readout }),
 					st.MinWidth(0),
@@ -301,7 +377,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 						return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Primary), st.Background(t.Surface.Overlay), st.Radius(t.Radius.Control), st.BorderColor(t.Border.Floating))
 					}),
 				).PassThrough(true)
-				if !red {
+				if !noMotion {
 					readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Animation{Duration: theme.DurationNormal}})
 				}
 			})

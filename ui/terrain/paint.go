@@ -134,6 +134,9 @@ type terrainTickCache struct {
 }
 
 func (tc *terrainTickCache) layoutFor(c *ui.Context, key terrainTickStyleKey, slot int, text string) *ui.TextLayout {
+	if c == nil || c.TextSystem() == nil {
+		return nil
+	}
 	if tc.style != key {
 		tc.style = key
 		tc.attr = mygostyle.Of(mygostyle.Font(key.font), mygostyle.FontSize(key.size))

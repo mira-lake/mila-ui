@@ -361,13 +361,16 @@ func barFillGeometry(edge ui.Rect, pos Position, rtl bool, shown float32) (ui.Re
 }
 
 func scrubFraction(px, py float32, bounds ui.Rect, pos Position, rtl bool) (float32, bool) {
+	if !uimath.IsFinite(px) || !uimath.IsFinite(py) {
+		return 0, false
+	}
 	if pos.vertical() {
-		if bounds.H <= 0 || math.IsNaN(float64(bounds.H)) || math.IsInf(float64(bounds.H), 0) {
+		if !uimath.FinitePositive(bounds.H) {
 			return 0, false
 		}
 		return uimath.Clamp01Finite(py / bounds.H), true
 	}
-	if bounds.W <= 0 || math.IsNaN(float64(bounds.W)) || math.IsInf(float64(bounds.W), 0) {
+	if !uimath.FinitePositive(bounds.W) {
 		return 0, false
 	}
 	frac := uimath.Clamp01Finite(px / bounds.W)

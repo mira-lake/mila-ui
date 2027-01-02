@@ -13,10 +13,11 @@ import (
 // target sample applies immediately. Later samples animate, with non-finite
 // samples falling back to init (zero if init itself is non-finite).
 //
-// With a nil target the caller drives the animation with Set, starting at
-// init. In either mode scoped reduced motion or a hidden window settles the
-// animation at its target on the reactive flush, including new manual starts.
-// Owner cleanup stops the animation.
+// With a nil target the caller drives the animation with Set or Animate using
+// finite target values, starting at init (non-finite manual targets panic in
+// the underlying ui.Animated). In either mode scoped reduced motion or a hidden
+// window settles the animation at its target on the reactive flush, including
+// new manual starts. Owner cleanup stops the animation.
 func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui.Animated {
 	if !uimath.IsFinite(init) {
 		init = 0
@@ -27,10 +28,18 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 	if target == nil {
 		ui.OnCleanup(x.Stop)
 		readers.WatchBool(func() bool {
-			return !x.Settled() && (reduced.Get() || hidden.Get() || extremeRange(x.Peek(), x.Target()))
+			if x.Settled() {
+				return false
+			}
+			v := x.Get()
+			return reduced.Get() || hidden.Get() || !uimath.IsFinite(v) || extremeRange(v, x.Target())
 		}, func(stop, _ bool) {
 			if stop {
-				paintutil.Snap(x, x.Target())
+				to := x.Target()
+				if !uimath.IsFinite(to) {
+					to = init
+				}
+				paintutil.Snap(x, to)
 			}
 		})
 		return x

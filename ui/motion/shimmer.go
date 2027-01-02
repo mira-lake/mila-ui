@@ -233,14 +233,14 @@ func (sc *shimmerCache) drawGeometry(r ui.Rect, align s.Alignment, dir ui.Direct
 
 func resolveShimmerColors(t *ui.Theme, baseOpt, hiOpt s.Color) (base, hi s.Color) {
 	base = baseOpt
-	if base.A == 0 && t != nil {
+	if !base.IsSet() && base.A == 0 && t != nil {
 		base = t.TextMuted
-		if base.A == 0 {
+		if !base.IsSet() && base.A == 0 {
 			base = t.Text
 		}
 	}
 	hi = hiOpt
-	if hi.A == 0 && t != nil {
+	if !hi.IsSet() && hi.A == 0 && t != nil {
 		hi = t.Text
 	}
 	if t != nil {

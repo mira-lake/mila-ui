@@ -432,6 +432,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
+	inView := el.InView(ui.InViewOptions{})
 
 	// Keep native rolling armed between updates. Text bindings can run
 	// before the value watcher, especially when both use the same signal.
@@ -459,13 +460,15 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	type applyNumericSnap struct {
 		value     float64
 		available bool
+		inView    bool
 	}
 	readers.WatchAny(func() any {
 		v := readVal()
-		if !finiteFloat64(v) || reduced.Get() || winHidden.Get() || !winActive.Get() {
-			return applyNumericSnap{}
+		iv := inView.Get()
+		if !finiteFloat64(v) || reduced.Get() || winHidden.Get() || !winActive.Get() || !iv {
+			return applyNumericSnap{inView: iv}
 		}
-		return applyNumericSnap{value: v, available: true}
+		return applyNumericSnap{value: v, available: true, inView: iv}
 	}, func(raw, prev any) {
 		if !el.Valid() {
 			return
@@ -475,11 +478,23 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 		switch {
 		case !available:
 			rollUntil = time.Time{}
+			wasArmed := armed
 			configure(false)
-			el.Repaint()
+			if wasArmed && next.inView {
+				el.Repaint()
+			}
 		case prev == nil:
 			configure(true)
 		case !armed:
+			prevSnap := prev.(applyNumericSnap)
+			if !prevSnap.inView && next.inView {
+				// InView updates after the frame that already painted the
+				// settled text, so re-arming here avoids an extra mount paint.
+				if !disabled {
+					configure(true)
+				}
+				return
+			}
 			// Commit the settled label first, even if this node skips paint.
 			c.Post(rearm)
 			el.Repaint()
@@ -489,7 +504,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 			if duration == 0 {
 				duration = anim.Spring.SettleTime()
 			}
-			rollUntil = c.Now().Add(anim.Delay + duration)
+			rollUntil = c.Now().Add(saturatingAddDuration(anim.Delay, duration))
 		}
 	})
 	// Plain Text cannot host a child disabled probe. Draw runs before

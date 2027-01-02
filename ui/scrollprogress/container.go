@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -83,6 +84,9 @@ func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element 
 	})
 	forwardScroll := func(ev ui.ScrollEvent) bool {
 		dx, dy := ev.Distance()
+		if !uimath.IsFinite(dx) || !uimath.IsFinite(dy) {
+			return true
+		}
 		if ev.Mods&ui.Shift != 0 && dx == 0 {
 			dx, dy = dy, 0
 		}
@@ -96,6 +100,9 @@ func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element 
 		curY := ui.Untrack(vpScroll.Y)
 		maxX := ui.Untrack(vpScroll.MaxX)
 		maxY := ui.Untrack(vpScroll.MaxY)
+		if !uimath.IsFinite(curX) || !uimath.IsFinite(curY) || !uimath.IsFinite(maxX) || !uimath.IsFinite(maxY) {
+			return false
+		}
 		if maxX <= 0 {
 			dx = 0
 		}
@@ -124,6 +131,9 @@ func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element 
 
 		nextX := min(max(baseX+dx, 0), maxX)
 		nextY := min(max(baseY+dy, 0), maxY)
+		if !uimath.IsFinite(nextX) || !uimath.IsFinite(nextY) {
+			return true
+		}
 		if nextX == baseX && nextY == baseY {
 			if hasPending && (pendingX != curX || pendingY != curY) &&
 				((pendingX-curX)*dx < 0 || (pendingY-curY)*dy < 0) {

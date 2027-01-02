@@ -62,8 +62,14 @@ func TestGeometryAndScrubFractionNonFiniteGuards(t *testing.T) {
 	if f, ok := scrubFraction(50, 4, ui.Rect{W: 200, H: 10}, Top, true); !ok || math.Abs(float64(f-0.75)) > 1e-5 {
 		t.Fatalf("RTL scrubFraction = (%v, %t), want (0.75, true)", f, ok)
 	}
-	if f, ok := scrubFraction(nan, 4, ui.Rect{W: 200, H: 10}, Top, false); !ok || f != 0 {
-		t.Fatalf("NaN pointer X gave (%v, %t), want (0, true)", f, ok)
+	if f, ok := scrubFraction(nan, 4, ui.Rect{W: 200, H: 10}, Top, false); ok || f != 0 {
+		t.Fatalf("NaN pointer X gave (%v, %t), want (0, false)", f, ok)
+	}
+	if f, ok := scrubFraction(inf, 4, ui.Rect{W: 200, H: 10}, Top, false); ok || f != 0 {
+		t.Fatalf("+Inf pointer X gave (%v, %t), want (0, false)", f, ok)
+	}
+	if f, ok := scrubFraction(10, nan, ui.Rect{W: 10, H: 200}, Right, false); ok || f != 0 {
+		t.Fatalf("NaN pointer Y gave (%v, %t), want (0, false)", f, ok)
 	}
 	if got := finiteClamped(nan, DefaultBarThickness, minBarThickness, maxBarThickness); got != DefaultBarThickness {
 		t.Fatalf("finiteClamped(NaN) = %v, want %v", got, DefaultBarThickness)

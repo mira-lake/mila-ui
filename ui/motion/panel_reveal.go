@@ -264,7 +264,7 @@ func buildPushPanelReveal(
 		})
 	}
 
-	// Track whether the slot has reached a visible >=1 DIP box; once it does,
+	// Track whether the slot has reached a visible box; once it does,
 	// verify after that frame commits whether a hidden ancestor kept InView false.
 	hasVisibleBox := ui.NewMemo(func() bool {
 		f := ctrl.frame.Get()
@@ -275,7 +275,14 @@ func buildPushPanelReveal(
 			return true
 		}
 		target, _ := targetFor(f.Edge)
-		return target > 0 && target*f.Progress >= 1
+		if target <= 0 {
+			return false
+		}
+		extent := target * f.Progress
+		if target >= 1 {
+			return extent >= 1
+		}
+		return extent > 0
 	})
 	visWatchInit := false
 	ui.Watch(hasVisibleBox.Get, func(vis, _ bool) {

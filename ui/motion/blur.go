@@ -15,6 +15,7 @@ import (
 
 const (
 	blurOutUpDefaultDuration  = 560 * time.Millisecond
+	blurOutUpMaxDuration      = 24 * time.Hour
 	blurOutUpDefaultStagger   = 28 * time.Millisecond
 	blurOutUpMaxStaggerSpan   = 240 * time.Millisecond
 	blurMaxSegments           = 64
@@ -53,7 +54,8 @@ type BlurOutUpOptions struct {
 	// RevealOnMount plays the reveal once when the element first becomes
 	// visible. When false (default), initial mount renders settled immediately.
 	RevealOnMount bool
-	// Duration overrides the per-unit reveal duration (default 560ms).
+	// Duration overrides the per-unit reveal duration (default 560ms, capped at
+	// 24h; staggered modes add up to 240ms of stagger span to total duration).
 	Duration time.Duration
 	// Stagger overrides the delay between consecutive segments in staggered
 	// modes (default 28ms, auto-compressed on long text to stay responsive).
@@ -68,9 +70,19 @@ type BlurOutUpOptions struct {
 	Ellipsis prop.Text
 }
 
+func saturatingAddDuration(a, b time.Duration) time.Duration {
+	if a > 0 && b > math.MaxInt64-a {
+		return math.MaxInt64
+	}
+	if a < 0 && b < math.MinInt64-a {
+		return math.MinInt64
+	}
+	return a + b
+}
+
 func blurDuration(o BlurOutUpOptions) time.Duration {
 	if o.Duration > 0 {
-		return o.Duration
+		return min(o.Duration, blurOutUpMaxDuration)
 	}
 	return blurOutUpDefaultDuration
 }
@@ -276,7 +288,8 @@ func buildBlurPlan(text string, mode BlurOutUpMode, dur, stagger time.Duration) 
 	} else {
 		step = 0
 	}
-	totalDur := dur + step*time.Duration(max(segCount-1, 0))
+	span := step * time.Duration(max(segCount-1, 0))
+	totalDur := saturatingAddDuration(dur, span)
 	return blurPlan{
 		text:     text,
 		segs:     segs,
@@ -301,7 +314,8 @@ func blurSegmentEase(elapsed time.Duration, order int, step, dur time.Duration) 
 // or optional mount reveals while keeping native shaping, bidi/RTL ordering,
 // text selection across same-text replays, and accessibility intact. In
 // BlurOutUpStaggered and BlurOutUpGrapheme modes, segments reveal sequentially
-// in pure paint frames without rebuilding views or laying out. Typography,
+// in pure paint frames without rebuilding views or laying out, capping per-unit
+// Duration at 24h plus up to 240ms of total stagger span. Typography,
 // color, and custom Draw modifiers chain on the returned element without
 // interfering with disabled-state observation. Reduced motion, disabled
 // ancestors, hidden or inactive windows, and offscreen clipped routes settle

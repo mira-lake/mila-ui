@@ -39,12 +39,22 @@ func clampBox(b, area Rect) Rect {
 }
 
 func overlap(a, b Rect, gap float32) float32 {
-	if a.W <= 0 || a.H <= 0 || b.W <= 0 || b.H <= 0 {
+	if !(a.W > 0 && a.H > 0 && b.W > 0 && b.H > 0) {
 		return 0
 	}
 	w := min(a.X+a.W+gap, b.X+b.W) - max(a.X-gap, b.X)
 	h := min(a.Y+a.H+gap, b.Y+b.H) - max(a.Y-gap, b.Y)
-	return max(0, w) * max(0, h)
+	if !(w > 0 && h > 0) {
+		return 0
+	}
+	return w * h
+}
+
+func finiteHeight(h float32) float32 {
+	if math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
+		return 0
+	}
+	return h
 }
 
 func capBox(p Projection, cell int, height float32) Rect {
@@ -201,11 +211,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		var alongDay, alongHour Point
 		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, metrics.Day, true, 0)
 		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, metrics.Hour, false, 0)
-		h := heights[cell]
-		if math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
-			h = 0
-		}
-		cap = capBox(p, cell, h)
+		cap = capBox(p, cell, finiteHeight(heights[cell]))
 		if overlap(a.Day, a.Hour, 4) > 0 {
 			if h, ok := slideBadge(a.Hour, alongHour, a.Day, cap); ok {
 				a.Hour = h
@@ -246,7 +252,7 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		}
 		column := cap
 		for day := range 7 {
-			box := capBox(p, day*24+hour, heights[day*24+hour])
+			box := capBox(p, day*24+hour, finiteHeight(heights[day*24+hour]))
 			right, bottom := max(column.X+column.W, box.X+box.W), max(column.Y+column.H, box.Y+box.H)
 			column.X, column.Y = min(column.X, box.X), min(column.Y, box.Y)
 			column.W, column.H = right-column.X, bottom-column.Y

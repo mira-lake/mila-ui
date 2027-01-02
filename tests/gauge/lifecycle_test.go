@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -131,4 +132,165 @@ func TestGaugeRapidRetargetsPreservePaintContinuity(t *testing.T) {
 	}
 	h.Advance(time.Second)
 	assertGaugeSettled(t, h)
+}
+
+func TestGaugeInactiveWindowSnapsMountUpdateAndMidFlight(t *testing.T) {
+	thresholds := constThresholds([]gauge.GaugeThreshold{
+		{From: 0, Label: "Normal", Tone: gauge.Success},
+		{From: 70, Label: "High", Tone: gauge.Danger},
+	})
+	settledInactiveRef := func(t *testing.T, val float64) []byte {
+		t.Helper()
+		h := testkit.New(t, func() {
+			gauge.Gauge(val, gauge.Options{
+				Label:      prop.Str("Usage"),
+				Thresholds: thresholds,
+			})
+		}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
+		h.SetWindowActive(false)
+		h.Frame()
+		return bytes.Clone(h.Image().Pix)
+	}
+
+	t.Run("mount-while-inactive", func(t *testing.T) {
+		want75 := settledInactiveRef(t, 75)
+		mounted := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Show(mounted, func() {
+				gauge.Gauge(75.0, gauge.Options{
+					Label:      prop.Str("Usage"),
+					Thresholds: thresholds,
+				})
+			})
+		}, testkit.WithSize(240, 240))
+		h.SetWindowActive(false)
+		h.Frame()
+
+		mounted.Set(true)
+		h.Frame()
+		if gaugeScheduled(h) {
+			t.Fatalf("inactive mounted gauge scheduled animation: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		if !bytes.Equal(h.Image().Pix, want75) {
+			t.Fatal("gauge mounted while WindowActive==false froze visually instead of snapping to 75%")
+		}
+		h.AssertClean()
+	})
+
+	t.Run("update-while-inactive", func(t *testing.T) {
+		want85 := settledInactiveRef(t, 85)
+		value := ui.NewSignal(20.0)
+		h := testkit.New(t, func() {
+			gauge.Gauge(value, gauge.Options{
+				Label:      prop.Str("Usage"),
+				Thresholds: thresholds,
+			})
+		}, testkit.WithSize(240, 240))
+		h.Advance(time.Second)
+		assertGaugeSettled(t, h)
+
+		h.SetWindowActive(false)
+		h.Frame()
+		value.Set(85)
+		h.Frame()
+		if gaugeScheduled(h) {
+			t.Fatalf("inactive updated gauge scheduled animation: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		if !bytes.Equal(h.Image().Pix, want85) {
+			t.Fatal("gauge updated while WindowActive==false froze visually on old value")
+		}
+		h.AssertClean()
+	})
+
+	t.Run("deactivate-mid-flight", func(t *testing.T) {
+		want90 := settledInactiveRef(t, 90)
+		value := ui.NewSignal(10.0)
+		h := testkit.New(t, func() {
+			gauge.Gauge(value, gauge.Options{
+				Label:      prop.Str("Usage"),
+				Thresholds: thresholds,
+			})
+		}, testkit.WithSize(240, 240))
+		h.Advance(time.Second)
+		assertGaugeSettled(t, h)
+
+		value.Set(90)
+		h.Frame()
+		h.Advance(64 * time.Millisecond)
+		if !gaugeScheduled(h) {
+			t.Fatal("expected gauge animating mid-flight before window deactivation")
+		}
+
+		h.SetWindowActive(false)
+		if gaugeScheduled(h) {
+			t.Fatalf("gauge deactivated mid-flight left pending timer/frame immediately: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		h.Frame()
+		if gaugeScheduled(h) {
+			t.Fatalf("gauge deactivated mid-flight left pending timer/frame before drain: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		if !bytes.Equal(h.Image().Pix, want90) {
+			t.Fatal("gauge deactivated mid-flight froze partway instead of snapping to 90%")
+		}
+		assertGaugeSettled(t, h)
+
+		// Reactivating must not replay stale motion; subsequent updates still animate.
+		h.SetWindowActive(true)
+		h.Frame()
+		if gaugeScheduled(h) {
+			t.Fatal("reactivating settled gauge replayed stale animation")
+		}
+		value.Set(35)
+		h.Frame()
+		if !gaugeScheduled(h) {
+			t.Fatal("reactivated gauge did not animate next update")
+		}
+		h.Advance(time.Second)
+		assertGaugeSettled(t, h)
+		h.AssertClean()
+	})
+
+	t.Run("low-maxfps-deactivate-cancels-timer", func(t *testing.T) {
+		value := ui.NewSignal(20.0)
+		h := testkit.New(t, func() {
+			motion.Adopt(motion.Policy{MaxFPS: 2})
+			gauge.Gauge(value, gauge.Options{
+				Label:      prop.Str("Usage"),
+				Thresholds: thresholds,
+			})
+		}, testkit.WithSize(240, 240))
+		h.Advance(2 * time.Second)
+		assertGaugeSettled(t, h)
+
+		value.Set(90)
+		h.Frame()
+		if !gaugeScheduled(h) {
+			t.Fatal("expected paced timer while animating under MaxFPS=2")
+		}
+
+		h.SetWindowActive(false)
+		if gaugeScheduled(h) {
+			t.Fatalf("deactivating under MaxFPS=2 left pending timer: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		h.SetWindowActive(true)
+		h.Advance(200 * time.Millisecond)
+		if gaugeScheduled(h) {
+			t.Fatalf("reactivating under MaxFPS=2 kept stale timer: animating=%v frame=%v timers=%d",
+				h.Animating(), h.FrameRequested(), h.Timers())
+		}
+
+		value.Set(35)
+		h.Frame()
+		if !gaugeScheduled(h) {
+			t.Fatal("gauge under MaxFPS=2 did not animate next update after reactivation")
+		}
+		h.Advance(2 * time.Second)
+		assertGaugeSettled(t, h)
+		h.AssertClean()
+	})
 }

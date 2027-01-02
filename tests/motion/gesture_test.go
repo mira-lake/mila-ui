@@ -60,6 +60,41 @@ func TestDragSamplesContinuous(t *testing.T) {
 	}
 }
 
+func TestDragSamplesPushIgnoresNonFinite(t *testing.T) {
+	var samples motion.DragSamples
+	at := time.Unix(0, 0)
+	if d := samples.Push(at, 10); d != 0 {
+		t.Fatalf("first Push delta = %v, want 0", d)
+	}
+	at = at.Add(20 * time.Millisecond)
+	if d := samples.Push(at, 30); d != 20 {
+		t.Fatalf("second Push delta = %v, want 20", d)
+	}
+
+	for _, bad := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		if d := samples.Push(at.Add(5*time.Millisecond), bad); d != 0 {
+			t.Fatalf("Push(%v) = %v, want 0", bad, d)
+		}
+	}
+	if dy, dt := samples.Travel(at); dy != 20 || dt != 0.02 {
+		t.Fatalf("Travel after non-finite Push = (%v, %v), want (20, 0.02)", dy, dt)
+	}
+	if v := samples.FlingVelocity(at); v != 1000 {
+		t.Fatalf("FlingVelocity after non-finite Push = %v, want 1000", v)
+	}
+
+	// Opposite extreme finite values must not produce non-finite displacement.
+	var wide motion.DragSamples
+	t0 := time.Unix(0, 0)
+	wide.Push(t0, -math.MaxFloat32)
+	if d := wide.Push(t0.Add(10*time.Millisecond), math.MaxFloat32); math.IsInf(float64(d), 0) || math.IsNaN(float64(d)) {
+		t.Fatalf("extreme Push delta = %v, want finite", d)
+	}
+	if dy, _ := wide.Travel(t0.Add(10 * time.Millisecond)); math.IsInf(float64(dy), 0) || math.IsNaN(float64(dy)) {
+		t.Fatalf("extreme Travel displacement = %v, want finite", dy)
+	}
+}
+
 func TestDisclosureAnimations(t *testing.T) {
 	reveal, turn := motion.DisclosureReveal(), motion.DisclosureTurn()
 	if reveal.Duration != 200*time.Millisecond || turn.Duration != 150*time.Millisecond {

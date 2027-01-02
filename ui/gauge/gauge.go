@@ -319,7 +319,10 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 	known := ui.NewMemo(func() bool { return source.bounds().valid && uimath.IsFinite(readValue()) })
 	dynamicKnown := valDyn || o.Min != nil || o.Max != nil || o.Unknown != nil
 
-	var dial ui.Element
+	var (
+		dial  ui.Element
+		timer *paintutil.RepaintTimer
+	)
 	root.Children(func() {
 		// Dedicated semantic overlay swaps cleanly between RoleMeter (with
 		// Range) and RoleGroup (without any Range property) when availability
@@ -402,9 +405,15 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 		}
 
 		dial = ui.Box().Style(dialAttrs...).AccessHidden(true)
-		paintutil.RepaintOnWindowState(dial)
+		timer = paintutil.NewRepaintTimer(dial)
 
 		dial.Draw(func(p *ui.Painter, r ui.Rect) {
+			moving := false
+			defer func() {
+				if !moving {
+					timer.Cancel()
+				}
+			}()
 			disabled := p.Disabled()
 
 			clip := p.Visible()
@@ -412,7 +421,8 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 				return
 			}
 
-			freeze := reduced.Peek() || p.ReduceMotion() || disabled || c.Instant()
+			paintActive := paintutil.PaintActive(c, r, clip)
+			freeze := reduced.Peek() || p.ReduceMotion() || disabled || c.Instant() || !paintActive
 			now := p.Now()
 			if st.known {
 				if !st.anim.Ready {
@@ -428,8 +438,9 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 			}
 
 			fraction, active := st.anim.Sample(now)
-			if active && st.known && !freeze && paintutil.PaintActive(c, r, clip) {
-				motion.RequestFrame(p, interactivePace.Peek())
+			if active && st.known && !freeze {
+				moving = true
+				timer.Request(p, motion.BoundedFrameDelay(interactivePace.Peek().EffectiveFPS(p.Accelerated()), 0))
 			}
 
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
@@ -537,14 +548,20 @@ func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 		prev := st.reading
 		st.reading = next
 		st.thresholds = thresholds
-		freeze := isReduced || c.Instant() || c.WindowHidden().Peek()
+		freeze := isReduced || c.Instant() || c.WindowHidden().Peek() || !c.WindowActive().Peek()
 		if !next.known {
+			if timer != nil {
+				timer.Cancel()
+			}
 			st.anim = gaugecore.Motion{}
 			st.atEndpoint = false
 			st.hasPending = false
 		} else if st.anim.Ready {
 			// A fraction from a different domain no longer represents this reading.
 			if freeze || prev.lo != next.lo || prev.hi != next.hi {
+				if freeze && timer != nil {
+					timer.Cancel()
+				}
 				st.anim.Retarget(c.Now(), next.target, true)
 				st.endpoint, st.endpointValue, st.atEndpoint = next.target, next.value, true
 				st.hasPending = false

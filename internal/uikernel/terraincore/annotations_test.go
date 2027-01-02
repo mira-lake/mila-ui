@@ -547,3 +547,50 @@ func TestHourTicksStayOutsideReversedTerrain(t *testing.T) {
 		t.Fatalf("15:00 at %+v overlaps the grid ending at %+v", tick, front)
 	}
 }
+
+func TestLayoutAnnotationsIgnoresSiblingNonFiniteHeights(t *testing.T) {
+	const cell = 2*24 + 12
+	var clean [168]float32
+	for i := range clean {
+		clean[i] = float32(i%7) * 0.6
+	}
+	clean[cell] = 5
+
+	p := NewProjection(Camera{Yaw: -.48, Pitch: .78, Zoom: 1}, 800, 420)
+	p.FitHeights(&clean)
+	metrics := terrainCaptionMetrics(45, 150)
+	want := LayoutAnnotations(p, &clean, metrics, cell)
+
+	sibling := ((cell/24+1)%7)*24 + cell%24
+	for _, tc := range []struct {
+		name string
+		val  float32
+	}{
+		{"nan", float32(math.NaN())},
+		{"pos-inf", float32(math.Inf(1))},
+		{"neg-inf", float32(math.Inf(-1))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			poisoned := clean
+			poisoned[sibling] = tc.val
+			cleanZero := clean
+			cleanZero[sibling] = 0
+			expected := LayoutAnnotations(p, &cleanZero, metrics, cell)
+			got := LayoutAnnotations(p, &poisoned, metrics, cell)
+			if got != expected {
+				t.Fatalf("sibling %s height corrupted LayoutAnnotations:\n  want: %+v\n   got: %+v",
+					tc.name, expected.Readout, got.Readout)
+			}
+			_ = want
+		})
+	}
+
+	nanRect := Rect{X: float32(math.NaN()), Y: 10, W: float32(math.NaN()), H: 20}
+	validRect := Rect{X: 0, Y: 0, W: 100, H: 100}
+	if got := overlap(validRect, nanRect, 6); got != 0 || math.IsNaN(float64(got)) {
+		t.Fatalf("overlap with NaN rect = %v, want 0", got)
+	}
+	if got := overlap(nanRect, validRect, 6); got != 0 || math.IsNaN(float64(got)) {
+		t.Fatalf("overlap with NaN first rect = %v, want 0", got)
+	}
+}
