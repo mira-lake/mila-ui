@@ -280,7 +280,7 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		host.syncProbe = ui.Element{}
 	})
 
-	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
+	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true, setBeforeClose: state.setBeforeClose}, hover, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 
 	// MenuButton owns its anchor watcher. Identity triggers are bare MenuBase
 	// triggers, so only they need a watcher here.
@@ -304,9 +304,6 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		hover.bind(trigger, unavailMemo, popupOpen, func() {
 			if !state.alive || !anchorAvail() {
 				return
-			}
-			if trigger.Valid() {
-				trigger.Focus()
 			}
 			hover.core.MarkOpened()
 			state.set(true)
@@ -348,11 +345,12 @@ func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, 
 }
 
 type popupNavigation struct {
-	escape     *mount.EscapePress
-	drag       *overlay.MenuDrag
-	isButton   bool
-	focusFirst bool
-	navigate   func(ui.Element, bool)
+	escape         *mount.EscapePress
+	drag           *overlay.MenuDrag
+	isButton       bool
+	focusFirst     bool
+	navigate       func(ui.Element, bool)
+	setBeforeClose func(func())
 }
 
 func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isButton bool, navigate func(ui.Element, bool)) {

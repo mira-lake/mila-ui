@@ -48,12 +48,12 @@ func fallbackLabel(c *ui.Context, text prop.Text, key string) prop.Text {
 }
 
 type bodyHooks struct {
-	scrollKey       func(ui.KeyEvent) bool
-	footer          ui.Element
-	link, spaceHeld bool
-	beginClose      func() func()
-	sessionGen      func() uint64
-	available       func(commit bool) bool
+	scrollKey         func(ui.KeyEvent) bool
+	footer            ui.Element
+	link, spaceHeld   bool
+	closeBeforeAction func() bool
+	sessionGen        func() uint64
+	available         func(commit bool) bool
 }
 
 // Enter activates a focused link or button on press. Only a button
@@ -313,15 +313,11 @@ func HelpTip(o Options) ui.Element {
 		}
 	}
 
-	beginClose := func() func() {
+	closeBeforeAction := func() bool {
 		oGen := openGen
-		return func() {
-			ui.Flush()
-			if !alive || openGen != oGen {
-				return
-			}
-			emitOpen(false)
-		}
+		emitOpen(false)
+		ui.Flush()
+		return alive && openGen == oGen
 	}
 
 	readers.WatchInt(func() int {
@@ -446,9 +442,9 @@ func HelpTip(o Options) ui.Element {
 		dlgLabel := fallbackLabel(c, o.Title, "helpTipDialogLabel")
 
 		hooks := &bodyHooks{
-			beginClose: beginClose,
-			sessionGen: func() uint64 { return openGen },
-			available:  checkAvailable,
+			closeBeforeAction: closeBeforeAction,
+			sessionGen:        func() uint64 { return openGen },
+			available:         checkAvailable,
 		}
 		btn.OnKey(func(k ui.KeyEvent) bool {
 			return popOpen.Peek() && btn.Focused() && hooks.scrollKey != nil && hooks.scrollKey(k)

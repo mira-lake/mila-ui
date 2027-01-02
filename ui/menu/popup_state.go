@@ -5,16 +5,61 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
+type menuTreeFocus struct {
+	rootPanel ui.Element
+	layers    []ui.Element
+}
+
+func (t *menuTreeFocus) track(el ui.Element) {
+	if t == nil || !el.Valid() {
+		return
+	}
+	t.layers = append(t.layers, el)
+	ui.OnCleanup(func() {
+		for i, cur := range t.layers {
+			if cur == el {
+				t.layers = append(t.layers[:i], t.layers[i+1:]...)
+				return
+			}
+		}
+	})
+}
+
+func (t *menuTreeFocus) prepareRootClose() {
+	if t == nil || !t.rootPanel.Valid() || ui.Untrack(t.rootPanel.FocusWithin) {
+		return
+	}
+	for _, layer := range t.layers {
+		if layer.Valid() && ui.Untrack(layer.FocusWithin) {
+			t.rootPanel.Focus(ui.FocusOptions{PreventScroll: true})
+			return
+		}
+	}
+}
+
 // popupState distinguishes external open requests from native dismissals.
 // Dropdowns may own a hover session and context menus track keyboard entry.
 type popupState struct {
 	open, popup                    *ui.Signal[bool]
 	hover                          *menuHoverState
+	beforeClose                    func()
 	alive, desired, closedByAction bool
 }
 
 func newPopupState(open *ui.Signal[bool], hover *menuHoverState) *popupState {
 	return &popupState{open: open, popup: ui.NewSignal(false).OwnedWrite(), hover: hover, alive: true}
+}
+
+func (s *popupState) setBeforeClose(fn func()) {
+	if s != nil {
+		s.beforeClose = fn
+	}
+}
+
+func (s *popupState) prepareClose() {
+	if s.beforeClose != nil {
+		s.beforeClose()
+	}
 }
 
 // Publish the native close before calling into the host. A synchronous
@@ -28,6 +73,9 @@ func (s *popupState) set(v bool) {
 	s.closedByAction = false
 	s.desired = v
 	if s.popup.Peek() != v {
+		if !v {
+			s.prepareClose()
+		}
 		s.popup.Set(v)
 	}
 }
@@ -36,6 +84,9 @@ func (s *popupState) set(v bool) {
 func (s *popupState) discard() {
 	if !s.alive {
 		return
+	}
+	if s.popup.Peek() {
+		s.prepareClose()
 	}
 	s.desired = false
 	s.closedByAction = false
@@ -58,6 +109,7 @@ func (s *popupState) close() {
 		s.open.Set(false)
 	}
 	if s.popup.Peek() {
+		s.prepareClose()
 		s.popup.Set(false)
 	}
 }

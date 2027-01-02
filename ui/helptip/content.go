@@ -99,7 +99,7 @@ func renderCardBody(
 	}
 
 	renderFooter := func() {
-		hooks.footer = renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
+		hooks.footer = renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.closeBeforeAction, captureFooterPress, isBodyAvailableCommit)
 	}
 
 	nonEmptySections := make([]Section, 0, len(cfg.sections))
@@ -430,7 +430,7 @@ func renderFooterAction(
 	rtl ui.Reader[bool],
 	act *Action,
 	readOnlyHover bool,
-	beginClose func() func(),
+	closeBeforeAction func() bool,
 	capturePress func() func() bool,
 	commitAvailable func() bool,
 ) ui.Element {
@@ -502,7 +502,7 @@ func renderFooterAction(
 		})
 
 		targetURL := act.URL
-		bindFooterClick(linkEl.OnKey(mount.RepeatEnter), act.KeepOpen, beginClose, capturePress, commitAvailable, func() {
+		bindFooterClick(linkEl.OnKey(mount.RepeatEnter), act.KeepOpen, closeBeforeAction, capturePress, commitAvailable, func() {
 			c.OpenURL(targetURL)
 		})
 		return linkEl
@@ -528,14 +528,14 @@ func renderFooterAction(
 		s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
 	)
 
-	bindFooterClick(btn.OnKey(mount.RepeatActivation), act.KeepOpen, beginClose, capturePress, commitAvailable, act.OnClick)
+	bindFooterClick(btn.OnKey(mount.RepeatActivation), act.KeepOpen, closeBeforeAction, capturePress, commitAvailable, act.OnClick)
 	return btn
 }
 
 func bindFooterClick(
 	el ui.Element,
 	keepOpen bool,
-	beginClose func() func(),
+	closeBeforeAction func() bool,
 	capturePress func() func() bool,
 	commitAvailable func() bool,
 	action func(),
@@ -545,15 +545,11 @@ func bindFooterClick(
 		if blocked() || (commitAvailable != nil && !commitAvailable()) {
 			return
 		}
-		var closeIfSame func()
-		if !keepOpen && beginClose != nil {
-			closeIfSame = beginClose()
+		if !keepOpen && closeBeforeAction != nil && !closeBeforeAction() {
+			return
 		}
 		if action != nil {
 			action()
-		}
-		if closeIfSame != nil {
-			closeIfSame()
 		}
 	})
 }

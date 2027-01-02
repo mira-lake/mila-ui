@@ -17,6 +17,7 @@ type actionAnchor struct {
 	open           *ui.Signal[bool]
 	byKey          *ui.Signal[bool]
 	desired        bool
+	mounted        bool
 	closedByAction bool
 	unavailable    ui.Reader[bool]
 	available      func() bool
@@ -38,8 +39,15 @@ func (a *actionAnchor) set(open bool) {
 
 // Keep the host scope while open, but retire the old popup and its input
 // even if a close and synchronous reopen leave Show seeing the same true.
-func (a *actionAnchor) showPopup(st *ActionMenuState, intent func() *ui.Signal[bool], mount func()) {
+func (a *actionAnchor) showPopup(st *ActionMenuState, intent func() *ui.Signal[bool], onClosed func(), mount func()) {
 	ui.Show(a.open, func() {
+		a.mounted = true
+		ui.OnCleanup(func() {
+			a.mounted = false
+			if onClosed != nil {
+				onClosed()
+			}
+		})
 		// The host can close and reopen in one batch without changing a.open.
 		readers.WatchFunc(func() bool { return a.open.Get() && intent().Get() }, func(open, prev bool) {
 			// A second true in this scope is a new session that ReconcileOpen
@@ -171,7 +179,7 @@ func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.
 	// Publish Open before the popup reads the list for keyboard focus.
 	intent := func() *ui.Signal[bool] { return sess.boundOpen }
 	a.watchNative(sess, func() bool { return sess.current() }, intent, onDismiss)
-	a.showPopup(sess.st, intent, func() {
+	a.showPopup(sess.st, intent, sess.finishPendingContext, func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(host.tokens), func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
 		})
@@ -229,7 +237,7 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	// A right click can follow a synchronous reopen from OnDismiss. The
 	// menu is then already open, but its source has changed.
 	catcher.OnMenuPress(func(ui.Point) { gen.byKey.Set(false) })
-	gen.showPopup(sess.st, intent, func() {
+	gen.showPopup(sess.st, intent, sess.finishPendingButton, func() {
 		ui.Watch(gen.byKey.Get, func(keyboard, _ bool) {
 			parts := pointer
 			if keyboard {

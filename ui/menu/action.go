@@ -254,7 +254,9 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 		return ui.Element{}
 	}
 	st.ensureSignals()
+	c := ui.Current()
 	s := &actionSession{
+		ctx:      c,
 		st:       st,
 		objectID: func() string { return prop.ReadText(o.ObjectID) },
 		actions: func() []ActionItem {
@@ -264,7 +266,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 			return o.Actions()
 		},
 		disabled:     o.Disabled,
-		hidden:       ui.Current().WindowHidden(),
+		hidden:       c.WindowHidden(),
 		boundOpen:    st.Open,
 		revision:     st.rev,
 		boundContext: st.ContextOpen,
@@ -348,6 +350,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 
 // An actionSession belongs to one mounted row.
 type actionSession struct {
+	ctx         *ui.Context
 	st          *ActionMenuState
 	objectID    func() string
 	actions     func() []ActionItem
@@ -362,6 +365,8 @@ type actionSession struct {
 	buttonFocus                   func()
 	context                       *actionAnchor
 	buttonWasOpen, contextWasOpen bool
+	pendingButton, pendingContext bool
+	pendingContextKey             bool
 }
 
 // The host may reset its form between reactive reads and the next input.
@@ -407,12 +412,50 @@ func (s *actionSession) contextEnabled() bool {
 }
 
 func (s *actionSession) closePopups() {
+	s.pendingButton, s.pendingContext, s.pendingContextKey = false, false, false
 	if s.button != nil {
 		s.button.set(false)
 	}
 	if s.context != nil {
 		s.context.set(false)
 	}
+}
+
+func (s *actionSession) ensureSwitchFocus() {
+	if s.buttonFocus == nil || s.ctx == nil {
+		return
+	}
+	if !ui.Untrack(s.ctx.Root().FocusWithin) && !s.ctx.FocusInOverlay() {
+		s.buttonFocus()
+	}
+}
+
+func (s *actionSession) finishPendingButton() {
+	if !s.pendingButton {
+		return
+	}
+	s.pendingButton = false
+	if !s.current() || s.button == nil || !s.st.Open.Peek() || s.button.unavailable.Peek() {
+		return
+	}
+	s.ensureSwitchFocus()
+	s.button.set(true)
+}
+
+func (s *actionSession) finishPendingContext() {
+	if !s.pendingContext {
+		return
+	}
+	byKey := s.pendingContextKey
+	s.pendingContext, s.pendingContextKey = false, false
+	if !s.current() || s.context == nil || !s.st.ContextOpen.Peek() || !s.contextEnabled() {
+		return
+	}
+	s.ensureSwitchFocus()
+	if byKey && s.context.byKey != nil {
+		s.context.byKey.Set(true)
+	}
+	s.context.set(true)
 }
 
 func (s *actionSession) publishOpen(op, cop bool) {
@@ -445,15 +488,33 @@ func (s *actionSession) syncIntent() {
 	if prevArmed != st.core.ArmedID() || prevDisp != st.core.DispatchedID() {
 		st.bump()
 	}
+	wantButton := s.button != nil && op && !s.button.unavailable.Peek()
+	wantContext := s.context != nil && cop && plan.ContextEnabled
+	// Close the outgoing entry point first so its layer returns the real
+	// pre-open focus before the replacement layer mounts, falling back to the
+	// trigger only if no element retains focus afterward.
+	if focusButton && wantButton && s.context != nil && s.context.mounted {
+		s.pendingButton, s.pendingContext, s.pendingContextKey = true, false, false
+		s.button.set(false)
+		s.context.set(false)
+		return
+	}
+	if focusButton && wantContext && s.button != nil && s.button.mounted {
+		s.pendingButton, s.pendingContext = false, true
+		s.pendingContextKey = s.context.byKey != nil && s.context.byKey.Peek()
+		s.context.set(false)
+		s.button.set(false)
+		return
+	}
+	s.pendingButton, s.pendingContext, s.pendingContextKey = false, false, false
+	if focusButton {
+		s.ensureSwitchFocus()
+	}
 	if s.button != nil {
-		// Give the new overlay a surviving opener before switching entry points.
-		if focusButton && s.buttonFocus != nil {
-			s.buttonFocus()
-		}
-		s.button.set(op && !s.button.unavailable.Peek())
+		s.button.set(wantButton)
 	}
 	if s.context != nil {
-		s.context.set(cop && plan.ContextEnabled)
+		s.context.set(wantContext)
 	}
 }
 

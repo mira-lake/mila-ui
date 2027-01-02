@@ -343,7 +343,22 @@ func buildPopupInternal(
 	}
 
 	mountPopup := func(place ui.Placement) {
+		rootOpen := ui.NewSignal(false).OwnedWrite()
+		var prepareUnmount func()
 		m.Popup(func(panel ui.Element) {
+			tree := &menuTreeFocus{rootPanel: panel}
+			prepareUnmount = tree.prepareRootClose
+			rootOpen.Set(true)
+			if nav.setBeforeClose != nil {
+				nav.setBeforeClose(tree.prepareRootClose)
+			}
+			ui.OnCleanup(func() {
+				prepareUnmount = nil
+				rootOpen.Set(false)
+				if nav.setBeforeClose != nil {
+					nav.setBeforeClose(nil)
+				}
+			})
 			nav.escape.Panel(panel)
 			readGroups := readers.Replacement(source.Static, source.Live)
 			slot := captured
@@ -531,6 +546,7 @@ func buildPopupInternal(
 			var buildLevel func(
 				parts *ui.MenuParts,
 				levelPanel ui.Element,
+				subOpen *ui.Signal[bool],
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
 				parent *kbRevealGuard,
@@ -542,6 +558,7 @@ func buildPopupInternal(
 			buildLevel = func(
 				parts *ui.MenuParts,
 				levelPanel ui.Element,
+				subOpen *ui.Signal[bool],
 				restoreParent func(),
 				levelTokens ui.Reader[*theme.Tokens],
 				parent *kbRevealGuard,
@@ -572,7 +589,9 @@ func buildPopupInternal(
 				var hasSearch *ui.Memo[bool]
 				var level ui.Reader[*menuLevelSnapshot]
 				var groupFocus map[rowSlot]func() bool
+				var subClosing bool
 				if !root {
+					tree.track(levelPanel)
 					groupFocus = make(map[rowSlot]func() bool)
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
 					initialSearch := hasSearch.Peek()
@@ -587,7 +606,7 @@ func buildPopupInternal(
 						search.focus.SyncAnchor(parts.Trigger.ID())
 						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
 						query := search.query
-						renderSubmenuSearchBar(c, levelPanel, parts.Trigger, m.Trigger, hover, nav.drag, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
+						renderSubmenuSearchBar(c, levelPanel, parent.panel, parts.Trigger, m.Trigger, &subClosing, tree, hover, nav.drag, &search.focus, query, focus, levelTokens, readSearchPlaceholder, func() {
 							for _, group := range level.Peek().groups.order {
 								if focus := groupFocus[group]; focus != nil && focus() {
 									return
@@ -823,7 +842,7 @@ func buildPopupInternal(
 
 										hover.observePanel(subPanel)
 										buildLevel(
-											subParts, subPanel, restore, subTokens,
+											subParts, subPanel, subOpen, restore, subTokens,
 											kbGuard, subPlaceholderFn, func() float32 { metrics.Get(); return commandPrefix }, nextPrefix,
 										)
 									})
@@ -858,10 +877,19 @@ func buildPopupInternal(
 						menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, kbGuard)
 					}
 				})
+				if !root && subOpen != nil {
+					// Owned children dispose in reverse order, so registering this
+					// watch last marks subClosing before the search Show disposes.
+					ui.Watch(subOpen.Get, func(on, _ bool) {
+						if on {
+							ui.OnCleanup(func() { subClosing = true })
+						}
+					})
+				}
 			}
 
 			buildLevel(
-				m, panel, func() { restorePanelFocus(c, panel) }, panelTokens,
+				m, panel, nil, func() { restorePanelFocus(c, panel) }, panelTokens,
 				nil, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil,
 			)
 
@@ -869,6 +897,18 @@ func buildPopupInternal(
 				nav.navigate(panel, false)
 			}
 		}, place)
+		// Owned children dispose in reverse order, so registering this watch
+		// after m.Popup moves focus from descendant layers back to rootPanel
+		// before native showLayer pops the root layer on unmount.
+		ui.Watch(rootOpen.Get, func(open, _ bool) {
+			if open {
+				ui.OnCleanup(func() {
+					if prepareUnmount != nil {
+						prepareUnmount()
+					}
+				})
+			}
+		})
 	}
 
 	// The native side is fixed at registration. Reposition the mounted

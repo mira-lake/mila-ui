@@ -135,7 +135,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 					return
 				}
 			}
-			buildPopupInternal(c, parts, source, opts, popupNavigation{escape: &escape, focusFirst: keyboard, drag: drag}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
+			buildPopupInternal(c, parts, source, opts, popupNavigation{escape: &escape, focusFirst: keyboard, drag: drag, setBeforeClose: state.setBeforeClose}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 		})
 
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{

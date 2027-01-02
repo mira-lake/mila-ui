@@ -257,7 +257,9 @@ func renderMenuVisibilityIcon(
 // refocus the field from the panel without intercepting typing inside the input.
 func renderSubmenuSearchBar(
 	c *ui.Context,
-	panel, opener, trigger ui.Element,
+	panel, parentPanel, opener, trigger ui.Element,
+	subClosing *bool,
+	tree *menuTreeFocus,
 	hover *menuHoverState,
 	drag *overlay.MenuDrag,
 	search *menucore.SubmenuSearchState,
@@ -271,9 +273,25 @@ func renderSubmenuSearchBar(
 	var hadFocus bool
 	ui.OnCleanup(func() {
 		alive = false
+		if !hadFocus {
+			return
+		}
+		if subClosing != nil && *subClosing {
+			// The submenu itself is closing. Leave focus in the parent menu
+			// so an enclosing root close still observes focus within it.
+			if parentPanel.Valid() && !ui.Untrack(parentPanel.FocusWithin) {
+				if opener.Valid() {
+					opener.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+				if !ui.Untrack(parentPanel.FocusWithin) {
+					parentPanel.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+			return
+		}
 		// The attached layer returns focus to its original opener, which
 		// may be in the parent menu. Keep navigation in this submenu.
-		if hadFocus && panel.Valid() {
+		if panel.Valid() {
 			panel.Focus()
 		}
 	})
@@ -297,6 +315,7 @@ func renderSubmenuSearchBar(
 		height := buttonpkg.Small.Height()
 		slot := ui.Box().Style(s.Width(s.Fill), s.Height(height)).AccessHidden(true)
 		ui.AttachTo(slot, ui.Placement{MatchWidth: true, Offset: -height}, func(field ui.Element) {
+			tree.track(field)
 			ui.OnCleanup(func() {
 				// Sample before the layer retires, including the clear button.
 				hadFocus = field.Valid() && ui.Untrack(field.FocusWithin)
