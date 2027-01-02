@@ -718,3 +718,90 @@ func TestSurfaceDragEdgeHideFades(t *testing.T) {
 		}
 	}
 }
+
+func TestCancelAndCutPreserveRawOriginWhileNormalReleaseClamps(t *testing.T) {
+	cases := []struct {
+		origin    float64
+		wantShown float64
+	}{
+		{-14, 0},
+		{16, 1},
+		{math.NaN(), 0.5},
+		{math.Inf(-1), 0},
+		{math.Inf(1), 1},
+	}
+
+	for _, tc := range cases {
+		initPos := tc.origin
+		// PressCanceled restores exact raw origin without committing; PlanMotion clamps target.
+		st := initStateAt(initPos, comparecore.SurfaceDrag, comparecore.EdgePeek, true)
+		f1 := st.BeginFrame(comparecore.FrameInput{RawPos: initPos, InView: true, Step: 0.05})
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: 10, Clicks: 1})
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: 790})
+		ed1 := st.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: initPos, Current: f1.Current, Width: 800, RTL: true, Reduced: true,
+			Interaction: comparecore.SurfaceDrag, DisableFlick: true, SpringDuration: 1,
+			DragDX: 780, HeldPrimary: true,
+		})
+		if !ed1.Pending || !ed1.WriteValue || ed1.NextPos < 0 || ed1.NextPos > 1 || math.IsNaN(ed1.NextPos) {
+			t.Fatalf("origin=%v drag preview edit = %+v", initPos, ed1)
+		}
+		st.ApplyEdit(ed1)
+		st.RecordLastValue(ed1.NextPos)
+
+		f2 := st.BeginFrame(comparecore.FrameInput{RawPos: ed1.NextPos, InView: true, Reduced: true})
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerUp, X: 790, Canceled: true})
+		ed2 := st.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: ed1.NextPos, Current: f2.Current, Width: 800, RTL: true, Reduced: true,
+			Interaction: comparecore.SurfaceDrag, DisableFlick: true, SpringDuration: 1,
+			PressCanceled: true, DragVX: 500, DragEnded: true,
+		})
+		if !ed2.Pending || !ed2.WriteValue || !ed2.FireChange || ed2.FireCommit || !comparecore.SameFloat(ed2.NextPos, initPos) {
+			t.Fatalf("origin=%v cancel edit = %+v, want restore to %v", initPos, ed2, initPos)
+		}
+		st.ApplyEdit(ed2)
+		mp := st.PlanMotion(ed2.NextPos, true)
+		if mp.Target != float32(tc.wantShown) {
+			t.Fatalf("origin=%v PlanMotion target = %v, want %v", initPos, mp.Target, float32(tc.wantShown))
+		}
+
+		// Cut restores exact raw origin in RestoredPos while setting Current to the clamped origin.
+		stCut := initStateAt(initPos, comparecore.SurfaceDrag, comparecore.EdgePeek, false)
+		fc1 := stCut.BeginFrame(comparecore.FrameInput{RawPos: initPos, InView: true})
+		stCut.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: 10})
+		stCut.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: 300})
+		edc := stCut.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: initPos, Current: fc1.Current, Width: 800, DragDX: 290, HeldPrimary: true,
+		})
+		stCut.ApplyEdit(edc)
+		stCut.RecordLastValue(edc.NextPos)
+
+		fc2 := stCut.BeginFrame(comparecore.FrameInput{RawPos: edc.NextPos, InView: true, Disabled: true})
+		if !fc2.Cut || !fc2.RestorePos || !comparecore.SameFloat(fc2.RestoredPos, initPos) {
+			t.Fatalf("origin=%v cut frame = %+v, want RestoredPos=%v", initPos, fc2, initPos)
+		}
+		if fc2.Current != tc.wantShown {
+			t.Fatalf("origin=%v cut Current = %v, want %v", initPos, fc2.Current, tc.wantShown)
+		}
+
+		// Normal non-canceled release always emits clamped finite NextPos in [0,1].
+		stRel := initStateAt(initPos, comparecore.SurfaceDrag, comparecore.EdgePeek, false)
+		fr1 := stRel.BeginFrame(comparecore.FrameInput{RawPos: initPos, InView: true})
+		stRel.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: 10})
+		stRel.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: 300})
+		edr1 := stRel.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: initPos, Current: fr1.Current, Width: 800, DragDX: 290, HeldPrimary: true,
+		})
+		stRel.ApplyEdit(edr1)
+		stRel.RecordLastValue(edr1.NextPos)
+
+		fr2 := stRel.BeginFrame(comparecore.FrameInput{RawPos: edr1.NextPos, InView: true})
+		stRel.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerUp, X: 320})
+		edr2 := stRel.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: edr1.NextPos, Current: fr2.Current, Width: 800, DisableFlick: true, DragEnded: true,
+		})
+		if !edr2.Pending || !edr2.WriteValue || !edr2.FireCommit || math.IsNaN(edr2.NextPos) || edr2.NextPos < 0 || edr2.NextPos > 1 {
+			t.Fatalf("origin=%v normal release edit = %+v, want clamped commit in [0,1]", initPos, edr2)
+		}
+	}
+}

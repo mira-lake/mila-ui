@@ -2,6 +2,7 @@ package toolbarcore
 
 import (
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func decodeFuzzFloat32(b byte) float32 {
 }
 
 // FuzzPartitionAndPriorityCollapse compares Layout.Partition against an
-// independent O(N^2) float64 reference partitioner across extreme, negative,
+// independent exact-rational reference partitioner across extreme, negative,
 // non-finite, and MaxFloat32 widths and budgets.
 func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 	f.Add([]byte{3, 12, 1, 20, 2, 30, 3, 40, 0}, uint8(50), uint8(22))
@@ -49,6 +50,9 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 	f.Add([]byte{4, 4, 0, 5, 1, 6, 2, 2, 3}, uint8(4), uint8(5))
 	f.Add([]byte{1, 10, 3, 10, 3, 10, 3}, uint8(30), uint8(15))
 	f.Add([]byte{}, uint8(0), uint8(0))
+	f.Add([]byte("2\a00000"), byte('\a'), byte('a'))
+	f.Add([]byte{3, 8, 1, 0, 15, 1, 0, 7, 0, 0}, uint8(7), uint8(8))
+	f.Add([]byte{2, 15, 1, 0, 7, 0, 0}, uint8(7), uint8(7))
 
 	f.Fuzz(func(t *testing.T, data []byte, budgetByte, moreByte uint8) {
 		budget := decodeFuzzFloat32(budgetByte)
@@ -61,8 +65,13 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 			}
 			return v
 		}
-		refBudget := float64(san(budget))
-		refMore := float64(san(moreW))
+		rat32 := func(v float32) *big.Rat {
+			return new(big.Rat).SetFloat64(float64(v))
+		}
+		refBudget := rat32(san(budget))
+		refMore := rat32(san(moreW))
+		ratItemGap := rat32(ItemGap)
+		ratGroupExtra := rat32(groupGap - ItemGap)
 
 		type immutableSpec struct {
 			group, inGroup int
@@ -94,7 +103,7 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 			gCounts = append(gCounts, actual)
 		}
 
-		// Independent reference oracle (recomputes exact sum from scratch each step).
+		// Independent exact-rational reference oracle (recomputes sum from scratch each step).
 		oracleKept := make([]bool, len(specs))
 		oracleCompact := make([]bool, len(specs))
 		oracleW := make([]float32, len(specs))
@@ -102,8 +111,8 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 			oracleKept[i] = true
 			oracleW[i] = san(sp.w)
 		}
-		oRowW := func() (float64, int) {
-			var sum float64
+		oRowW := func() (*big.Rat, int) {
+			sum := new(big.Rat)
 			kept := 0
 			grpHas := make([]bool, len(gCounts))
 			kg := 0
@@ -112,31 +121,31 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 					continue
 				}
 				kept++
-				sum += float64(oracleW[i])
+				sum.Add(sum, rat32(oracleW[i]))
 				if !grpHas[specs[i].group] {
 					grpHas[specs[i].group] = true
 					kg++
 				}
 			}
 			if kept > 1 {
-				sum += float64(kept-1) * float64(ItemGap)
+				sum.Add(sum, new(big.Rat).Mul(big.NewRat(int64(kept-1), 1), ratItemGap))
 			}
 			if kg > 1 {
-				sum += float64(kg-1) * float64(groupGap-ItemGap)
+				sum.Add(sum, new(big.Rat).Mul(big.NewRat(int64(kg-1), 1), ratGroupExtra))
 			}
 			return sum, kept
 		}
 		oFitsMore := func() bool {
 			w, kept := oRowW()
-			w += refMore
+			w.Add(w, refMore)
 			if kept > 0 {
-				w += float64(ItemGap)
+				w.Add(w, ratItemGap)
 			}
-			return w <= refBudget
+			return w.Cmp(refBudget) <= 0
 		}
 		oFolded := false
 		if len(specs) > 0 {
-			if w, _ := oRowW(); w > refBudget {
+			if w, _ := oRowW(); w.Cmp(refBudget) > 0 {
 				done := false
 				for i := len(specs) - 1; i >= 0 && !done; i-- {
 					if specs[i].pinned {
@@ -155,7 +164,7 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 					oracleW[i] = san(specs[i].cw)
 					oracleCompact[i] = true
 					if !oFolded {
-						if w, _ := oRowW(); w <= refBudget {
+						if w, _ := oRowW(); w.Cmp(refBudget) <= 0 {
 							done = true
 						}
 					} else if oFitsMore() {

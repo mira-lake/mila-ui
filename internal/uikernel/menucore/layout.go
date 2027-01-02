@@ -381,7 +381,7 @@ func (s *widthScan) capped() bool { return s.capW > 0 && s.width() >= s.capW }
 func (s *widthScan) descendants(g GroupList, category string) {
 	s.remaining--
 	key := listKey{g.SliceKey(), g.GroupCount()}
-	if key.count == 0 {
+	if key.count == 0 || s.remaining <= 0 {
 		return
 	}
 	if s.isActiveKey(key) {
@@ -410,6 +410,9 @@ func (s *widthScan) descendants(g GroupList, category string) {
 		}
 	}
 	for gi := range key.count {
+		if s.remaining <= 0 {
+			return
+		}
 		for ii := range g.EntryCount(gi) {
 			if s.remaining <= 0 {
 				return
@@ -420,7 +423,9 @@ func (s *widthScan) descendants(g GroupList, category string) {
 				if label == "" {
 					label = category
 				}
-				s.descendants(children, label)
+				if s.remaining > 0 {
+					s.descendants(children, label)
+				}
 			} else {
 				s.measure(g, gi, ii, lead || s.leading, extra)
 			}
@@ -429,7 +434,7 @@ func (s *widthScan) descendants(g GroupList, category string) {
 			}
 		}
 	}
-	if key.head != nil && cycles == s.cycles {
+	if key.head != nil && cycles == s.cycles && s.remaining > 0 {
 		if s.measured == nil {
 			s.measured = make(map[widthKey]struct{})
 		}

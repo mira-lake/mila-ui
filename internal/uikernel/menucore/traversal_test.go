@@ -204,3 +204,79 @@ func TestSharedMenuExpansionLimit(t *testing.T) {
 		t.Errorf("measured shared leaf %d times", n)
 	}
 }
+
+func TestSearchBudgetTruncationPreservesRootMatchesAndStopsCleanly(t *testing.T) {
+	// Build a uniform 4-level tree (2 groups x 3 items per level) whose 6 root
+	// branches consume 6 * 301 = 1806 descendant budget units (> expansionBudget),
+	// followed by a trailing root leaf that must still match after budget runs out.
+	var build func(depth int) []searchTestGroup
+	build = func(depth int) []searchTestGroup {
+		gs := make([]searchTestGroup, 2)
+		for gi := range gs {
+			items := make([]searchTestEntry, 3)
+			for ii := range items {
+				var ch []searchTestGroup
+				if depth < 3 {
+					ch = build(depth + 1)
+				}
+				items[ii] = searchTestEntry{
+					meta: SearchEntryMeta{
+						ID:          "ed",
+						Label:       "Ask",
+						HasChildren: len(ch) > 0,
+					},
+					children: ch,
+				}
+			}
+			gs[gi] = searchTestGroup{id: "gd", items: items}
+		}
+		return gs
+	}
+	root := build(0)
+	root = append(root, searchTestGroup{
+		id:    "tail-root",
+		items: []searchTestEntry{{meta: SearchEntryMeta{ID: "root-tail", Label: "Ask"}}},
+	})
+
+	var scratch SearchScratch
+	fg, _ := filterSearchTestTree(&scratch, root, "A")
+	if len(fg) != 3 {
+		t.Fatalf("filtered group count = %d, want 3", len(fg))
+	}
+	// First 5 root branches yield 1 + 216 = 217 hits each; 6th yields 1 + 210 = 211 hits
+	// (6 leaves truncated by expansionBudget = 1800); trailing root leaf still matches.
+	total := 0
+	for _, g := range fg {
+		total += len(scratch.Items(g))
+	}
+	if want := 5*217 + 211 + 1; total != want {
+		t.Fatalf("total matches = %d, want %d", total, want)
+	}
+	tailItems := scratch.Items(fg[2])
+	if len(tailItems) != 1 || tailItems[0].Promoted || tailItems[0].Path.Root.Entry.ID != "root-tail" {
+		t.Fatalf("trailing root match lost after budget exhaustion: %+v", tailItems)
+	}
+
+	// Verify every promoted entry still resolves to a valid leaf in the tree.
+	for _, g := range fg {
+		for _, fe := range scratch.Items(g) {
+			gl, gi, ii, _ := ResolveEntryPath(searchTestGroupList(root), CloneEntryPath(fe.Path))
+			if gl == nil {
+				t.Fatalf("ResolveEntryPath failed for %+v", fe.Path)
+			}
+			if fe.Promoted && len(gl.(searchTestGroupList)[gi].items[ii].children) != 0 {
+				t.Fatalf("promoted path resolved to non-leaf: %+v", fe.Path)
+			}
+		}
+	}
+
+	// Reusing scratch resets the budget identically.
+	fg2, _ := filterSearchTestTree(&scratch, root, "A")
+	total2 := 0
+	for _, g := range fg2 {
+		total2 += len(scratch.Items(g))
+	}
+	if total2 != total {
+		t.Fatalf("reused scratch total = %d, want %d", total2, total)
+	}
+}

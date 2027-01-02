@@ -318,7 +318,7 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 	if depth > 0 {
 		s.remaining--
 		count = s.groupCount(level)
-		if count <= 0 {
+		if count <= 0 || s.remaining <= 0 {
 			return
 		}
 	}
@@ -345,6 +345,9 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 	defer s.popActiveKey(key)
 	gt, it := s.trackersAt(depth)
 	for gi := range count {
+		if depth > 0 && s.remaining <= 0 {
+			return
+		}
 		gid, n := s.groupInfo(level, gi)
 		group := gt.Next(gid)
 		it.Reset()
@@ -402,7 +405,7 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 			})
 		}
 	}
-	if static && depth > 0 && s.cycles == cycles && len(s.items) == before {
+	if static && depth > 0 && s.cycles == cycles && len(s.items) == before && s.remaining > 0 {
 		if s.misses == nil {
 			s.misses = make(map[listKey]bool)
 		}

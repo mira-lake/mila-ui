@@ -99,6 +99,7 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, "core")
 	f.Add([]byte{0, 128, 64, 32, 16, 8, 4, 2, 1}, "É")
 	f.Add([]byte{255, 254, 253, 0, 1, 2}, "  ")
+	f.Add([]byte("\x97"), "A")
 
 	labels := []string{"", "Core", "Workspace", "Éclair", "Filter", "Status", "Agent", "Ask", "中文"}
 
@@ -171,13 +172,28 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 				strings.Contains(strings.ToLower(m.Value), q) ||
 				strings.Contains(strings.ToLower(m.Description), q)
 		}
+		remaining := expansionBudget
 		var walkLeaves func(gs fuzzGroups, cat string, ancDis bool)
 		walkLeaves = func(gs fuzzGroups, cat string, ancDis bool) {
+			remaining--
+			if len(gs) == 0 || remaining <= 0 {
+				return
+			}
 			for gi := range gs {
+				if remaining <= 0 {
+					return
+				}
 				for ii := range gs[gi].items {
+					if remaining <= 0 {
+						return
+					}
+					remaining--
 					e := &gs[gi].items[ii]
 					dis := ancDis || e.meta.Disabled
 					if len(e.children) > 0 {
+						if remaining <= 0 {
+							continue
+						}
 						nc := cat
 						if e.meta.Label != "" {
 							nc = e.meta.Label
@@ -198,7 +214,7 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 					if refMatch(e.meta) {
 						want = append(want, oracleHit{target: e, id: e.meta.ID, disabled: e.meta.Disabled, promoted: false})
 					}
-					if len(e.children) > 0 {
+					if len(e.children) > 0 && remaining > 0 {
 						walkLeaves(e.children, e.meta.Label, e.meta.Disabled)
 					}
 				}

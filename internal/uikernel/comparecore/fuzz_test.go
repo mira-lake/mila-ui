@@ -93,6 +93,10 @@ func FuzzPointerAndKeyboardTransitions(f *testing.F) {
 	f.Add(math.NaN(), float32(0), float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.MaxFloat32), uint8(0xff), int64(0))
 	f.Add(1.0, float32(1e-30), float32(-1e38), float32(1e38), float32(1e38), float32(-1e38), uint8(0x55), int64(-100))
 	f.Add(0.0, float32(800), float32(10), float32(790), float32(780), float32(500), uint8(0x0f), int64(1))
+	f.Add(float64(-14), float32(800), float32(10), float32(790), float32(780), float32(500), uint8(0x0f), int64(1))
+	f.Add(float64(16), float32(800), float32(10), float32(790), float32(780), float32(500), uint8(0x20), int64(1))
+	f.Add(math.NaN(), float32(800), float32(10), float32(790), float32(780), float32(500), uint8(0x08), int64(1))
+	f.Add(math.NaN(), float32(800), float32(10), float32(790), float32(780), float32(500), uint8(0x20), int64(1))
 
 	f.Fuzz(func(t *testing.T, initPos float64, width, downX, moveX, dx, vx float32, flags uint8, springNs int64) {
 		rtl := flags&1 != 0
@@ -165,15 +169,18 @@ func FuzzPointerAndKeyboardTransitions(f *testing.F) {
 			RawPos: pos, BoundChanged: rebind, InView: true, Disabled: cut, Reduced: reduced,
 		})
 		if hadUncommitted && !f2.Rebound && f2.Cut {
-			if !f2.RestorePos || f2.RestoredPos != f1.Current {
-				t.Fatalf("cut after uncommitted drag must restore drag origin %v, got frame=%+v", f1.Current, f2)
+			if !f2.RestorePos || !comparecore.SameFloat(f2.RestoredPos, initPos) {
+				t.Fatalf("cut after uncommitted drag must restore drag origin %v, got frame=%+v", initPos, f2)
 			}
 		}
 		if f2.RestorePos {
-			if !isFinite64(f2.RestoredPos) || f2.RestoredPos < 0 || f2.RestoredPos > 1 {
-				t.Fatalf("RestoredPos = %v out of [0,1]", f2.RestoredPos)
+			if !comparecore.SameFloat(f2.RestoredPos, initPos) {
+				t.Fatalf("RestoredPos = %v, want raw drag origin %v", f2.RestoredPos, initPos)
 			}
 			pos = f2.RestoredPos
+		}
+		if wantCur := comparecore.ClampPosition(pos); f2.Current != wantCur {
+			t.Fatalf("BeginFrame 2 Current = %v, want %v", f2.Current, wantCur)
 		}
 		st.HandlePointerEvent(comparecore.PointerEvent{
 			Kind: comparecore.PointerUp, X: moveX, Clicks: int(flags%3) + 1, Canceled: cancel,
@@ -183,16 +190,31 @@ func FuzzPointerAndKeyboardTransitions(f *testing.F) {
 			Interaction: mode, DisableFlick: disableFlick, SpringDuration: springDur,
 			PressCanceled: cancel, DragVX: vx, DragEnded: true,
 		})
+		if cancel && ed2.FireCommit {
+			t.Fatalf("cancel edit must never commit: %+v", ed2)
+		}
+		if cancel && hadUncommitted && !f2.Rebound && !f2.Cut && !comparecore.SameFloat(pos, initPos) {
+			if !ed2.Pending || !ed2.WriteValue || !ed2.FireChange || !comparecore.SameFloat(ed2.NextPos, initPos) {
+				t.Fatalf("cancel after uncommitted preview = %+v, want pending write+change restoring %v", ed2, initPos)
+			}
+		}
 		if ed2.Pending {
 			if ed2.WriteValue {
-				if !isFinite64(ed2.NextPos) || ed2.NextPos < 0 || ed2.NextPos > 1 {
+				if cancel {
+					if !comparecore.SameFloat(ed2.NextPos, initPos) {
+						t.Fatalf("cancel edit = %+v, want restore to raw origin %v", ed2, initPos)
+					}
+				} else if !isFinite64(ed2.NextPos) || ed2.NextPos < 0 || ed2.NextPos > 1 {
 					t.Fatalf("release edit NextPos = %v out of [0,1]", ed2.NextPos)
 				}
 				pos = ed2.NextPos
 			}
 			st.ApplyEdit(ed2)
 		}
-		mp2 := st.PlanMotion(f2.Current, f2.Reduced)
+		mp2 := st.PlanMotion(pos, f2.Reduced)
+		if wantTarget := float32(comparecore.ClampPosition(pos)); mp2.Target != wantTarget {
+			t.Fatalf("MotionPlan 2 Target = %v, want %v", mp2.Target, wantTarget)
+		}
 		if (f2.Rebound || f2.Reduced) && !mp2.Jump {
 			t.Fatalf("rebind/reduced MotionPlan must jump (rebound=%v reduced=%v ed2Pending=%v): %+v", f2.Rebound, f2.Reduced, ed2.Pending, mp2)
 		}

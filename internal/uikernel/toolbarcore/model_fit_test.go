@@ -448,6 +448,58 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 		t.Fatalf("MaxFloat32 cancellation hid remaining 60-wide item: items=(%v,%v)", l.Item(0), l.Item(1))
 	}
 
+	// Exact boundary at budget = MaxFloat32: MaxFloat32 + 129.5 + ItemGap exceeds MaxFloat32.
+	l.Begin(1, 2)
+	l.BeginGroup()
+	l.AddItem(ItemFitInput{Width: math.MaxFloat32})
+	l.AddItem(ItemFitInput{Width: 129.5})
+	l.Partition(math.MaxFloat32, 301, nil)
+	if !l.HasOverflow() || l.Item(0).Kept || l.Item(1).Kept {
+		t.Fatalf("MaxFloat32 + small item exceeded MaxFloat32 budget: overflow=%v items=(%v,%v)", l.HasOverflow(), l.Item(0), l.Item(1))
+	}
+
+	// Huge overflow trigger width (MaxFloat32/2) alongside MaxFloat32/2 + small pinned item
+	// must not swallow the small item or gaps when checking fits(true):
+	// even Item 0 alone + ItemGap + More exceeds MaxFloat32.
+	l.Begin(1, 3)
+	l.BeginGroup()
+	l.AddItem(ItemFitInput{Width: math.MaxFloat32 / 2, Pinned: true})
+	l.AddItem(ItemFitInput{Width: 10, Pinned: true})
+	l.AddItem(ItemFitInput{Width: math.MaxFloat32, Pinned: false})
+	l.Partition(math.MaxFloat32, math.MaxFloat32/2, nil)
+	if !l.HasOverflow() || l.Item(0).Kept || l.Item(1).Kept || l.Item(2).Kept {
+		t.Fatalf("huge moreW swallowed small item/gaps: overflow=%v items=(%v,%v,%v)", l.HasOverflow(), l.Item(0), l.Item(1), l.Item(2))
+	}
+
+	// Huge moreW (MaxFloat32) with small inline items must still activate exact bucketing.
+	l.Begin(1, 2)
+	l.BeginGroup()
+	l.AddItem(ItemFitInput{Width: 10, Pinned: true})
+	l.AddItem(ItemFitInput{Width: 10, Pinned: false})
+	l.Partition(math.MaxFloat32, math.MaxFloat32, nil)
+	if l.HasOverflow() || !l.Item(0).Kept || !l.Item(1).Kept {
+		t.Fatalf("small items fitting without More should not overflow: overflow=%v", l.HasOverflow())
+	}
+	l.Begin(1, 2)
+	l.BeginGroup()
+	l.AddItem(ItemFitInput{Width: 10, Pinned: true})
+	l.AddItem(ItemFitInput{Width: math.MaxFloat32, Pinned: false})
+	l.Partition(math.MaxFloat32, math.MaxFloat32, nil)
+	if !l.HasOverflow() || l.Item(0).Kept || l.Item(1).Kept {
+		t.Fatalf("MaxFloat32 moreW swallowed 10 + ItemGap: overflow=%v items=(%v,%v)", l.HasOverflow(), l.Item(0), l.Item(1))
+	}
+
+	// Extreme tiny+gap ratio: two tiny items plus ItemGap exceed budget = ItemGap;
+	// after folding Item 1, Item 0 + ItemGap + moreW (1) = 5 + 1e-20 > ItemGap so Item 0 folds too.
+	l.Begin(1, 2)
+	l.BeginGroup()
+	l.AddItem(ItemFitInput{Width: 1e-20, Pinned: true})
+	l.AddItem(ItemFitInput{Width: 1e-20, Pinned: false})
+	l.Partition(ItemGap, 1, nil)
+	if !l.HasOverflow() || l.Item(0).Kept || l.Item(1).Kept {
+		t.Fatalf("tiny items plus gaps exceeded budget=ItemGap: overflow=%v items=(%v,%v)", l.HasOverflow(), l.Item(0), l.Item(1))
+	}
+
 	// Phase 2 lazy bucket activation when compactWidth returns >= 1e9 DIP.
 	l.Begin(1, 2)
 	l.BeginGroup()
