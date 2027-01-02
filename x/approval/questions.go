@@ -340,6 +340,7 @@ func mountQuestionItem(
 		otherInputLabel := func() string { return copyOtherInputLabel(c) }
 		if q.MultiSelect {
 			group := ui.Column().Key("approval-q-checkboxes").Role(ui.RoleGroup).Label(groupLabel)
+			var otherCheck ui.Element
 			group.Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(readOnly).Children(func() {
 				saveChecks := func() { a.saveChecks() }
 				for i, opt := range q.Options {
@@ -350,15 +351,21 @@ func mountQuestionItem(
 					checkbox.Checkbox(a.checked[i], o).Key(questionOptionID(i)).OnChange(saveChecks)
 				}
 				if q.Other {
-					checkbox.Checkbox(a.otherChecked, checkbox.Options{
+					otherCheck = checkbox.Checkbox(a.otherChecked, checkbox.Options{
 						Label:       func() string { return copyOtherLabel(c) },
 						Description: func() string { return copyOtherDescription(c) },
 					}).Key(questionOtherID).OnChange(saveChecks)
 				}
 			})
 			if q.Other {
+				handoff := mount.HandoffOnRemoval{PreventScroll: true}
+				handoff.Bind(otherCheck)
 				ui.Show(a.otherChecked.Get, func() {
-					input(a.otherDraft, "approval-q-other-input", otherInputLabel)
+					slot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+					handoff.WatchWithin(slot)
+					slot.Children(func() {
+						input(a.otherDraft, "approval-q-other-input", otherInputLabel)
+					})
 					// Native undo and redo update the signal without OnChange.
 					// Skip the initial draft and replacements from SetAnswer.
 					readers.WatchString(a.otherDraft.Get, func(draft, _ string) {
@@ -410,6 +417,18 @@ func mountQuestionItem(
 				focusOther = id == questionOtherID && !navigating
 			},
 		}).Key("approval-q-radios").Disabled(readOnly)
+		var handoff mount.HandoffOnRemoval
+		if q.Other || q.Optional {
+			handoff.PreventScroll = true
+			handoff.Bind(radios)
+			// TabStop(false) also makes empty space take pointer focus.
+			// Only enable the group when it receives the handoff.
+			radios.OnFocus(func(on bool) {
+				if on {
+					radios.TabStop(false).FocusRing(false)
+				}
+			})
+		}
 		if q.Other {
 			mount.ObserveInput(radios, func(e ui.InputEvent) {
 				navigating = e.Kind == ui.InputKeyDown && e.Key != ui.KeyEnter && e.Key != ui.KeySpace
@@ -422,7 +441,11 @@ func mountQuestionItem(
 				return false
 			}).OnKey(mount.RepeatActivation)
 			ui.Show(func() bool { return a.selected.Get() == questionOtherID }, func() {
-				input(a.text, "approval-q-other-input", otherInputLabel)
+				slot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+				handoff.WatchWithin(slot)
+				slot.Children(func() {
+					input(a.text, "approval-q-other-input", otherInputLabel)
+				})
 				if focusOther {
 					focusOther = false
 					if a.editor != nil && !ui.Untrack(readOnly) {
@@ -434,15 +457,6 @@ func mountQuestionItem(
 			mountRecordedAnswer(c, a, tokens)
 		}
 		if q.Optional {
-			var handoff mount.HandoffOnRemoval
-			handoff.Bind(radios)
-			// TabStop(false) also makes empty space take pointer focus.
-			// Only enable the group when it receives the handoff.
-			radios.OnFocus(func(on bool) {
-				if on {
-					radios.TabStop(false).FocusRing(false)
-				}
-			})
 			ui.Show(func() bool {
 				return (a.selected.Get() != "" || a.text.Get() != "") && !readOnly()
 			}, func() {

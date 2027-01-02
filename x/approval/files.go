@@ -282,6 +282,7 @@ func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 				Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: st.wrap.Get},
 				Icon:  func() *ui.SVG { return icons.WrapText() },
 			}).Key("approval-file-wrap")
+			wrap.OnKey(mount.RepeatActivation)
 			button.BindClick(wrap, nil, func() { st.wrap.Set(!st.wrap.Peek()) })
 		}
 		if !hasDiff && f.Text == "" {

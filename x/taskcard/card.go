@@ -228,14 +228,22 @@ func plainCard(state *State, o Options) ui.Element {
 	applyPlainRootStyle(root, tokens, o, readObs)
 
 	var triggerEl, bodyEl ui.Element
+	var escapeSettling *ui.Signal[bool]
+	var bodyHidden, unmountingBody, hadBodyFocus bool
+	if expSig != nil {
+		escapeSettling = ui.NewSignal(false).OwnedWrite()
+	}
 	ui.OnCleanup(func() {
 		alive = false
+		unmountingBody = false
+		hadBodyFocus = false
 		root = ui.Element{}
 		triggerEl = ui.Element{}
 		bodyEl = ui.Element{}
 	})
 
 	if expSig != nil {
+		var escape mount.EscapePress
 		root.OnKey(func(ev ui.KeyEvent) bool {
 			if !alive || ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
@@ -243,25 +251,60 @@ func plainCard(state *State, o Options) ui.Element {
 			if host.blocked(true) {
 				return false
 			}
+			if ev.Repeat {
+				return expSig.Peek()
+			}
 			pressGeneration++
 			if !expSig.Peek() {
 				return false
 			}
+			escape.Take()
+			escapeSettling.Set(true)
 			state.SetExpanded(false)
-			if triggerEl.Valid() {
-				triggerEl.Focus()
+			blockedAfter := host.blocked(true)
+			if !alive {
+				return true
+			}
+			if expSig.Peek() {
+				escapeSettling.Set(false)
+				return true
+			}
+			inCard := root.Valid() && ui.Untrack(root.FocusWithin)
+			inBody := hadBodyFocus && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)
+			hadBodyFocus = false
+			escapeSettling.Set(false)
+			blockedAfter = host.blocked(true) || blockedAfter
+			if !alive || expSig.Peek() || blockedAfter || !triggerEl.Valid() {
+				return true
+			}
+			if inCard || inBody {
+				triggerEl.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 			return true
 		})
+		escape.Bind(root)
 	}
 
+	sessionHandoff := mount.HandoffOnRemoval{PreventScroll: true}
 	root.Children(func() {
 		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, host, &pressGeneration)
+		if triggerEl.Valid() {
+			sessionHandoff.Bind(triggerEl)
+		}
 
 		bodyEl = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
 		if expSig != nil {
-			collapsed := func() bool { return !expSig.Get() }
+			collapsed := func() bool {
+				hide := !expSig.Get() && !escapeSettling.Get()
+				bodyHidden = hide
+				return hide
+			}
 			bodyEl.Hidden(collapsed).Disabled(collapsed)
+			readers.WatchBool(expSig.Get, func(next, prev bool) {
+				if alive && prev && !next {
+					unmountingBody = true
+				}
+			})
 		}
 		bodyEl.Children(func() {
 			mountDispatchBody(tokens, state, o, labelsMemo.Get)
@@ -274,8 +317,11 @@ func plainCard(state *State, o Options) ui.Element {
 			s.Gap(4),
 			s.Align(s.Center),
 		).Children(func() {
-			mountPlainSessionAction(tokens, o, labelsMemo.Get, host)
-			mountCopyButton(o.Attempt.Instruction, func() string { return labelsMemo.Get().copy })
+			mountPlainSessionAction(tokens, o, labelsMemo.Get, host, &sessionHandoff)
+			copyBtn := mountCopyButton(o.Attempt.Instruction, func() string { return labelsMemo.Get().copy })
+			if !triggerEl.Valid() {
+				sessionHandoff.Bind(copyBtn)
+			}
 			if o.Side == Received && o.Actions.Origin != nil && o.Actions.OnIntent != nil {
 				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenOrigin, icons.CornerUpLeft(), o.Actions.Origin, host)
 			}
@@ -286,9 +332,60 @@ func plainCard(state *State, o Options) ui.Element {
 	})
 
 	if expSig != nil {
-		mount.RestoreDisclosureFocus(expSig, bodyEl, triggerEl, host.disabled)
+		bindPlainDisclosureFocus(c, expSig, escapeSettling, bodyEl, triggerEl, host, &alive, &bodyHidden, &unmountingBody, &hadBodyFocus)
 	}
 	return root
+}
+
+func bindPlainDisclosureFocus(
+	c *ui.Context,
+	open, escapeSettling *ui.Signal[bool],
+	body, trigger ui.Element,
+	host *cardHost,
+	alive, bodyHidden, unmountingBody, hadBodyFocus *bool,
+) {
+	*hadBodyFocus = body.Valid() && open.Peek() && ui.Untrack(body.FocusWithin)
+	if body.Valid() {
+		readers.WatchBool(body.FocusWithin, func(in, _ bool) {
+			if !*alive {
+				return
+			}
+			if open.Peek() {
+				*hadBodyFocus = in
+			}
+		})
+		// A host Watch can blur body outside collapse hiding or content unmount.
+		body.OnFocusLeave(func() {
+			if !*bodyHidden && !*unmountingBody {
+				*hadBodyFocus = false
+			}
+		})
+	}
+	readers.WatchBool(open.Get, func(next, prev bool) {
+		*unmountingBody = false
+		if !*alive {
+			return
+		}
+		if prev && !next {
+			if escapeSettling.Peek() {
+				return
+			}
+			lostFocus := *hadBodyFocus && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)
+			inBody := body.Valid() && ui.Untrack(body.FocusWithin) || lostFocus
+			*hadBodyFocus = false
+			if !inBody || !trigger.Valid() {
+				return
+			}
+			if host.syncDisabled() || host.gate.Peek().Hidden {
+				return
+			}
+			trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			return
+		}
+		if next && body.Valid() {
+			*hadBodyFocus = ui.Untrack(body.FocusWithin)
+		}
+	})
 }
 
 func applyPlainRootStyle(root ui.Element, tokens ui.Reader[*theme.Tokens], o Options, readObs func() Observation) {
@@ -344,6 +441,7 @@ func mountPlainHeader(
 		trigger = ui.Row().Role(ui.RoleGroup)
 	} else {
 		trigger = ui.ButtonBase().Expanded(expSig.Get)
+		trigger.OnKey(mount.RepeatActivation)
 		paintutil.BindFocusRing(trigger, tokens, nil)
 		trigger.OnHover(func(in bool) {
 			trigHover.Set(in)
@@ -581,10 +679,10 @@ func mountUnreadDot(tokens ui.Reader[*theme.Tokens]) {
 	bindTokenRepaint(dot, &alive, tokens)
 }
 
-func mountCopyButton(instruction string, readLabel func() string) {
+func mountCopyButton(instruction string, readLabel func() string) ui.Element {
 	style := footerButtonStyle
 	style.IconOnly = true
-	button.CopyButton(readLabel, instruction, button.CopyButtonOptions{
+	return button.CopyButton(readLabel, instruction, button.CopyButtonOptions{
 		RetainFocus: true,
 		Style:       style,
 	})
@@ -595,6 +693,7 @@ func mountPlainSessionAction(
 	o Options,
 	readLabels func() *resolvedLabels,
 	host *cardHost,
+	handoff *mount.HandoffOnRemoval,
 ) {
 	if o.Actions.Session == nil || o.Actions.OnIntent == nil {
 		ui.Box().Style(s.Grow(1))
@@ -644,6 +743,9 @@ func mountPlainSessionAction(
 			s.Align(s.Center),
 		)
 		bindIntentClick(b, o.Attempt, o.Actions.OnIntent, OpenSession, o.Actions.Session, host)
+		if handoff != nil {
+			handoff.Watch(b)
+		}
 	})
 }
 

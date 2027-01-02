@@ -174,6 +174,8 @@ func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, 
 	detailAction(anchor, current, func() {
 		open.Set(!open.Peek())
 	})
+	anchor.OnKey(mount.RepeatActivation)
+	mount.IgnoreInheritedRepeat(anchor)
 	var escape mount.EscapePress
 	anchor.OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyEscape || k.Mods != 0 || !open.Peek() {

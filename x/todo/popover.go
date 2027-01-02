@@ -196,6 +196,10 @@ func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo
 		)
 	}
 	trigger.Description(summaryText.Get).HasPopup(ui.PopupDialog).Expanded(openSig.Get)
+	var escape mount.EscapePress
+	escape.Trigger(trigger, openSig.Peek)
+	trigger.OnKey(mount.RepeatActivation)
+	mount.IgnoreInheritedRepeat(trigger)
 
 	canToggle := func() bool { return alive && !mount.DisabledSync(trigger, triggerDis) }
 	toggle := func() { st.SetOpen(!openSig.Peek()) }
@@ -314,6 +318,7 @@ func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo
 						if !alive || !openSig.Peek() {
 							return false
 						}
+						escape.Take()
 						openSig.Set(false)
 						restoreTriggerFocus()
 						return true
@@ -321,7 +326,13 @@ func mountTrigger(st *State, snapMemo *ui.Memo[*todoSnapshot], hasItems *ui.Memo
 					panel.OverlayShortcut(0, ui.KeyEscape, func() { dismiss() })
 					// A keyboard-visible close button can have its own tooltip.
 					panel.OnKey(func(k ui.KeyEvent) bool {
-						return k.Mods == 0 && k.Key == ui.KeyEscape && dismiss()
+						if k.Mods != 0 || k.Key != ui.KeyEscape {
+							return false
+						}
+						if k.Repeat {
+							return true
+						}
+						return dismiss()
 					})
 				},
 			}, func() {

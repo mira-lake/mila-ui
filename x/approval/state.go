@@ -292,18 +292,25 @@ func (st *State) SetAnswer(index int, value string) {
 		return
 	}
 	a := st.answer(index)
-	// Replacing the client tells the platform to discard marked text even
-	// when the answer itself is unchanged.
-	if ed := a.editor; ed != nil && ui.Untrack(ed.Composing) {
-		a.reset.Set(a.reset.Peek() + 1)
-	}
+	composing := a.editor != nil && ui.Untrack(a.editor.Composing)
+	var keepEditor bool
 	if a.checked != nil {
 		a.restoreChecks(value)
-		return
+		keepEditor = a.other && a.otherChecked != nil && a.otherChecked.Peek()
+	} else {
+		a.text.Set(value)
+		if a.selected != nil {
+			a.singleDraft = ""
+			a.selected.Set(a.selection())
+			keepEditor = a.selected.Peek() == questionOtherID
+		} else {
+			keepEditor = true
+		}
 	}
-	a.text.Set(value)
-	if a.selected != nil {
-		a.singleDraft = ""
-		a.selected.Set(a.selection())
+	// Replacing the client tells the platform to discard marked text even
+	// when the answer itself is unchanged. Skip the replacement when this
+	// update already unmounts the custom editor.
+	if composing && keepEditor {
+		a.reset.Set(a.reset.Peek() + 1)
 	}
 }
