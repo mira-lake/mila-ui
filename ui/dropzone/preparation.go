@@ -175,11 +175,16 @@ func hasPastePayload(c *ui.Context) bool {
 
 // PasteClipboard prefers files and reads PNG only if allowWithText is true
 // or plain text is absent. Only PasteNone allows text fallback. Once a nonempty
-// payload is read, even a refused admission consumes the paste.
+// payload is read, even a refused admission consumes the paste. If reading a
+// selected PNG representation fails while State, its selection epoch, and o
+// remain active, it records a localized error and returns PasteRejected when
+// plain text is absent or PasteNone when allowWithText is true alongside plain
+// text.
 func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions) PasteOutcome {
 	if s == nil || s.core.Closed() || c == nil || !o.current() {
 		return PasteNone
 	}
+	epoch := s.core.Epoch()
 	cb := c.Clipboard()
 	formats := cb.Formats()
 	if hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList) {
@@ -188,9 +193,20 @@ func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions
 			return pasteResult(s.EnqueuePaths(c, paths, o))
 		}
 	}
-	if hasMIME(formats, transfer.PNG) && (allowWithText || !hasMIME(formats, transfer.Text)) {
+	hasText := hasMIME(formats, transfer.Text)
+	if hasMIME(formats, transfer.PNG) && (allowWithText || !hasText) {
 		data := cb.Data(transfer.PNG)
-		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
+		pngBytes, err := data.Read(transfer.PNG)
+		if err != nil {
+			if !s.core.Closed() && o.current() && s.core.Epoch() == epoch {
+				s.setBuiltinError("dropzoneClipboardImageReadFailed", nil)
+			}
+			if hasText {
+				return PasteNone
+			}
+			return PasteRejected
+		}
+		if len(pngBytes) > 0 {
 			return pasteResult(s.EnqueuePNGBytes(c, "", pngBytes, o))
 		}
 	}

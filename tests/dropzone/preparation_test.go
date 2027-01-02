@@ -2,6 +2,7 @@ package dropzone_test
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"io"
@@ -519,6 +520,315 @@ func TestPasteAdmissionAndReceipts(t *testing.T) {
 	if st.Summaries()[0].Name != "a.txt" {
 		t.Fatal("receipt aliases the selection")
 	}
+}
+
+func newClipboardPasteHarness(t *testing.T, locale string) (*dropzone.State, *testkit.Harness, *ui.Context) {
+	t.Helper()
+	st := dropzone.NewState()
+	t.Cleanup(st.Close)
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Watch(ctx.Locale, func(_, _ string) {
+			st.Sync(ctx, dropzone.Options{})
+		})
+	})
+	tt.SetLocale(locale)
+	tt.Frame()
+	return st, tt, ctx
+}
+
+func TestPasteClipboardPNGReadFailure(t *testing.T) {
+	rawErr := errors.New("platform-clipboard-backend-failure: 0xdeadbeef")
+
+	t.Run("png-only read failure surfaces localized error and consumes paste", func(t *testing.T) {
+		for _, tc := range []struct {
+			locale string
+			want   string
+		}{
+			{locale: "en", want: "Could not read clipboard image"},
+			{locale: "zh-Hans", want: "无法读取剪贴板图片"},
+		} {
+			t.Run(tc.locale, func(t *testing.T) {
+				st, tt, ctx := newClipboardPasteHarness(t, tc.locale)
+
+				appliedCalls := 0
+				reads := 0
+				tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+					reads++
+					return nil, rawErr
+				}))))
+
+				// HasClipboardAttachment inspects formats only and must never trigger lazy reads.
+				if !st.HasClipboardAttachment(ctx, false) || reads != 0 {
+					t.Fatalf("HasClipboardAttachment triggered read or missed PNG: reads=%d", reads)
+				}
+
+				seq0 := st.ErrorSeq()
+				got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{
+					OnApplied: func([]dropzone.ItemSummary) { appliedCalls++ },
+				})
+				if got != dropzone.PasteRejected || reads != 1 {
+					t.Fatalf("outcome = %v reads = %d, want PasteRejected and 1", got, reads)
+				}
+				seq1 := st.ErrorSeq()
+				if seq1 <= seq0 {
+					t.Fatalf("ErrorSeq did not advance: %d -> %d", seq0, seq1)
+				}
+				if st.Error() != tc.want {
+					t.Fatalf("Error() = %q, want %q", st.Error(), tc.want)
+				}
+				if strings.Contains(st.Error(), "0xdeadbeef") || strings.Contains(st.Error(), "platform-clipboard") {
+					t.Fatalf("Error() leaked raw platform error: %q", st.Error())
+				}
+				if st.PendingAsync() || st.Len() != 0 || appliedCalls != 0 {
+					t.Fatalf("unexpected side effects: pending=%t len=%d applied=%d", st.PendingAsync(), st.Len(), appliedCalls)
+				}
+
+				// Consecutive identical read failures still advance ErrorSeq.
+				if got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{}); got != dropzone.PasteRejected || st.ErrorSeq() <= seq1 {
+					t.Fatalf("repeated read failure: outcome=%v seq=%d->%d", got, seq1, st.ErrorSeq())
+				}
+
+				// Built-in error key re-translates cleanly on locale switch.
+				nextLocale, nextWant := "zh-Hans", "无法读取剪贴板图片"
+				if tc.locale == "zh-Hans" {
+					nextLocale, nextWant = "en", "Could not read clipboard image"
+				}
+				tt.SetLocale(nextLocale)
+				tt.Frame()
+				if st.Error() != nextWant {
+					t.Fatalf("re-translated Error() = %q, want %q", st.Error(), nextWant)
+				}
+			})
+		}
+	})
+
+	t.Run("invalidation during lazy read suppresses error", func(t *testing.T) {
+		for _, mode := range []string{"done", "valid", "close"} {
+			t.Run(mode, func(t *testing.T) {
+				st, tt, ctx := newClipboardPasteHarness(t, "en")
+
+				done := make(chan struct{})
+				valid := true
+				appliedCalls := 0
+				o := dropzone.BatchOptions{
+					Done:      done,
+					Valid:     func() bool { return valid },
+					OnApplied: func([]dropzone.ItemSummary) { appliedCalls++ },
+				}
+
+				tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+					switch mode {
+					case "done":
+						close(done)
+					case "valid":
+						valid = false
+					case "close":
+						st.Close()
+					}
+					return nil, rawErr
+				}))))
+
+				seqBefore := st.ErrorSeq()
+				got := st.PasteClipboard(ctx, false, o)
+				if got != dropzone.PasteRejected {
+					t.Fatalf("%s: outcome = %v, want PasteRejected", mode, got)
+				}
+				if st.Error() != "" || st.ErrorSeq() != seqBefore || st.PendingAsync() || st.Len() != 0 || appliedCalls != 0 {
+					t.Fatalf("%s: polluted state err=%q seq=%d->%d pending=%t len=%d applied=%d",
+						mode, st.Error(), seqBefore, st.ErrorSeq(), st.PendingAsync(), st.Len(), appliedCalls)
+				}
+			})
+		}
+	})
+
+	t.Run("selection replacement during lazy read preserves new selection error", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			mutate  func(*dropzone.State)
+			wantErr string
+			wantLen int
+		}{
+			{
+				name: "clear",
+				mutate: func(st *dropzone.State) {
+					st.Clear()
+				},
+			},
+			{
+				name: "replace",
+				mutate: func(st *dropzone.State) {
+					st.Replace([]dropzone.Item{{ID: "new", Name: "new.txt"}})
+				},
+				wantLen: 1,
+			},
+			{
+				name: "replace-with-error",
+				mutate: func(st *dropzone.State) {
+					st.Replace([]dropzone.Item{{ID: "new", Name: "new.txt"}})
+					st.SetError("new selection error")
+				},
+				wantErr: "new selection error",
+				wantLen: 1,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				st, tt, ctx := newClipboardPasteHarness(t, "en")
+
+				var seqAfterMutate uint64
+				appliedCalls := 0
+				tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+					tc.mutate(st)
+					seqAfterMutate = st.ErrorSeq()
+					return nil, rawErr
+				}))))
+
+				got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{
+					OnApplied: func([]dropzone.ItemSummary) { appliedCalls++ },
+				})
+				if got != dropzone.PasteRejected {
+					t.Fatalf("%s: outcome = %v, want PasteRejected", tc.name, got)
+				}
+				if st.Error() != tc.wantErr || st.ErrorSeq() != seqAfterMutate || st.PendingAsync() || st.Len() != tc.wantLen || appliedCalls != 0 {
+					t.Fatalf("%s: polluted new selection err=%q (want %q) seq=%d (want %d) pending=%t len=%d (want %d) applied=%d",
+						tc.name, st.Error(), tc.wantErr, st.ErrorSeq(), seqAfterMutate, st.PendingAsync(), st.Len(), tc.wantLen, appliedCalls)
+				}
+			})
+		}
+	})
+
+	t.Run("empty png without error returns PasteNone silently", func(t *testing.T) {
+		st, tt, ctx := newClipboardPasteHarness(t, "en")
+
+		appliedCalls := 0
+		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+			return nil, nil
+		}))))
+		seqBefore := st.ErrorSeq()
+		got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{
+			OnApplied: func([]dropzone.ItemSummary) { appliedCalls++ },
+		})
+		if got != dropzone.PasteNone || st.Error() != "" || st.ErrorSeq() != seqBefore || st.PendingAsync() || appliedCalls != 0 {
+			t.Fatalf("empty PNG: outcome=%v err=%q seq=%d->%d pending=%t applied=%d",
+				got, st.Error(), seqBefore, st.ErrorSeq(), st.PendingAsync(), appliedCalls)
+		}
+	})
+
+	t.Run("allowWithText with text and failing png records error and preserves text fallback", func(t *testing.T) {
+		st, tt, ctx := newClipboardPasteHarness(t, "en")
+
+		appliedCalls := 0
+		tt.SetClipboardData(transfer.New(transfer.NewItem(
+			transfer.Bytes(transfer.Text, []byte("fallback text")),
+			transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+				return nil, rawErr
+			}),
+		)))
+		seqBefore := st.ErrorSeq()
+		got := st.PasteClipboard(ctx, true, dropzone.BatchOptions{
+			OnApplied: func([]dropzone.ItemSummary) { appliedCalls++ },
+		})
+		if got != dropzone.PasteNone {
+			t.Fatalf("allowWithText+Text outcome = %v, want PasteNone", got)
+		}
+		if st.Error() != "Could not read clipboard image" || st.ErrorSeq() <= seqBefore {
+			t.Fatalf("allowWithText+Text error=%q seq=%d->%d", st.Error(), seqBefore, st.ErrorSeq())
+		}
+		if st.PendingAsync() || st.Len() != 0 || appliedCalls != 0 {
+			t.Fatalf("allowWithText+Text unexpected side effects: pending=%t len=%d applied=%d", st.PendingAsync(), st.Len(), appliedCalls)
+		}
+
+		// Invalidation during lazy read with allowWithText+Text suppresses error and still returns PasteNone.
+		st.ClearError()
+		valid := true
+		seqAfterClear := st.ErrorSeq()
+		tt.SetClipboardData(transfer.New(transfer.NewItem(
+			transfer.Bytes(transfer.Text, []byte("fallback text")),
+			transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+				valid = false
+				return nil, rawErr
+			}),
+		)))
+		if got := st.PasteClipboard(ctx, true, dropzone.BatchOptions{Valid: func() bool { return valid }}); got != dropzone.PasteNone || st.Error() != "" || st.ErrorSeq() != seqAfterClear {
+			t.Fatalf("invalidated allowWithText+Text: outcome=%v err=%q seq=%d->%d", got, st.Error(), seqAfterClear, st.ErrorSeq())
+		}
+
+		// Selection replacement during lazy read with allowWithText+Text preserves new selection error and returns PasteNone.
+		var seqAfterReplace uint64
+		tt.SetClipboardData(transfer.New(transfer.NewItem(
+			transfer.Bytes(transfer.Text, []byte("fallback text")),
+			transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+				st.Replace([]dropzone.Item{{ID: "new", Name: "new.txt"}})
+				st.SetError("new selection error")
+				seqAfterReplace = st.ErrorSeq()
+				return nil, rawErr
+			}),
+		)))
+		if got := st.PasteClipboard(ctx, true, dropzone.BatchOptions{}); got != dropzone.PasteNone || st.Error() != "new selection error" || st.ErrorSeq() != seqAfterReplace {
+			t.Fatalf("replaced allowWithText+Text: outcome=%v err=%q seq=%d (want %d)", got, st.Error(), st.ErrorSeq(), seqAfterReplace)
+		}
+	})
+
+	t.Run("view renders alert on keyboard paste png read failure", func(t *testing.T) {
+		st := dropzone.NewState()
+		defer st.Close()
+		tt := preparationView(t, st)
+		if err := tt.Click("Attachments"); err != nil {
+			t.Fatal(err)
+		}
+		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+			return nil, rawErr
+		}))))
+		tt.Key(ui.Cmd, ui.KeyV)
+		tt.Frame()
+		if st.Error() != "Could not read clipboard image" || !tt.HasText("Could not read clipboard image") {
+			t.Fatalf("view did not surface clipboard read error: err=%q", st.Error())
+		}
+	})
+
+	t.Run("non-png and unselected png clipboards do not report image read error", func(t *testing.T) {
+		st, tt, ctx := newClipboardPasteHarness(t, "en")
+
+		seq0 := st.ErrorSeq()
+
+		// Plain text only.
+		tt.SetClipboard("plain text")
+		if got := st.PasteClipboard(ctx, true, dropzone.BatchOptions{}); got != dropzone.PasteNone || st.Error() != "" || st.ErrorSeq() != seq0 {
+			t.Fatalf("plain text: outcome=%v err=%q seq=%d->%d", got, st.Error(), seq0, st.ErrorSeq())
+		}
+
+		// Web URI list only.
+		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.URIList, []byte("https://example.com/docs\r\n")))))
+		if got := st.PasteClipboard(ctx, true, dropzone.BatchOptions{}); got != dropzone.PasteNone || st.Error() != "" || st.ErrorSeq() != seq0 {
+			t.Fatalf("web URI: outcome=%v err=%q seq=%d->%d", got, st.Error(), seq0, st.ErrorSeq())
+		}
+
+		// Text + failing PNG when allowWithText is false must neither read PNG nor report error.
+		pngReads := 0
+		tt.SetClipboardData(transfer.New(transfer.NewItem(
+			transfer.Bytes(transfer.Text, []byte("plain text")),
+			transfer.Lazy(transfer.PNG, func() ([]byte, error) {
+				pngReads++
+				return nil, rawErr
+			}),
+		)))
+		if st.HasClipboardAttachment(ctx, false) || pngReads != 0 {
+			t.Fatalf("allowWithText=false HasClipboardAttachment: reads=%d", pngReads)
+		}
+		if got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{}); got != dropzone.PasteNone || pngReads != 0 || st.Error() != "" || st.ErrorSeq() != seq0 {
+			t.Fatalf("allowWithText=false with Text+PNG: outcome=%v reads=%d err=%q seq=%d->%d", got, pngReads, st.Error(), seq0, st.ErrorSeq())
+		}
+
+		// Non-empty corrupt PNG keeps existing async validation path (distinct message).
+		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte("not-a-png")))))
+		if got := st.PasteClipboard(ctx, false, dropzone.BatchOptions{}); got != dropzone.PasteAdmitted || !st.FlushAsync() {
+			t.Fatalf("corrupt PNG did not use async validation path: outcome=%v", got)
+		}
+		if !strings.Contains(st.Error(), "Clipboard image is invalid") {
+			t.Fatalf("corrupt PNG error = %q, want invalid clipboard image notice", st.Error())
+		}
+	})
 }
 
 func TestPNGReceiptDuringReentrantChange(t *testing.T) {

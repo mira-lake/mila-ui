@@ -1581,6 +1581,7 @@
   "settingsTintScaleVivid": "鲜明 100%",
   "dropzoneFoldersUnsupported": "暂不支持添加文件夹，请选择具体文件。",
   "dropzoneInvalidClipboardImage": "剪贴板图片无效或已损坏，无法添加。",
+  "dropzoneClipboardImageReadFailed": "无法读取剪贴板图片",
   "capacityAvailable": "剩余可用",
   "capacityCollapseDetails": "收起明细",
   "capacityCompact": "压缩上下文",

@@ -1398,6 +1398,7 @@
   "settingsTintScaleVivid": "Vivid 100%",
   "dropzoneFoldersUnsupported": "Folders cannot be attached. Choose individual files instead.",
   "dropzoneInvalidClipboardImage": "Clipboard image is invalid or corrupted and could not be attached.",
+  "dropzoneClipboardImageReadFailed": "Could not read clipboard image",
   "capacityAvailable": "Remaining",
   "capacityCollapseDetails": "Hide details",
   "capacityCompact": "Compact context",
