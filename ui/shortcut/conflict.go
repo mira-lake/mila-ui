@@ -277,26 +277,10 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 }
 
 func (state *RecorderState) requestReset(reset shortcutcore.RowReset) {
-	if state.mount == nil {
+	if state.mount == nil || state.mount.owner == nil {
 		return
 	}
-	st := state.mount.owner
-	if st == nil || !st.alive || !st.isInteractive() || !st.identityMatchesLive() {
-		return
-	}
-	candidate := readResetChord(st.o.ResetValue)
-	lookup := st.snapshotLookup()
-	lookup.scope = reset.Scope
-	conflict, found, ready := lookup.resolveNow(candidate)
-	if !ready {
-		return
-	}
-	st.trigger.Focus()
-	if !found {
-		reset.Confirm(conflict, found)
-		return
-	}
-	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, &reset)
+	state.mount.owner.applyReset(state, reset)
 }
 
 func (st *recorderController) showConflict(lookup conflictLookup, previous, candidate Chord, conflict shortcutcore.Conflict, reset *shortcutcore.RowReset) {

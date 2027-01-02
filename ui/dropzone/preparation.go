@@ -64,6 +64,10 @@ const (
 // Delivery checks the live rules and runs in input order via c.Post.
 // With nil c, call DrainAsync or FlushAsync on the owning thread.
 func (s *State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool {
+	return s.enqueuePaths(c, paths, o, nil)
+}
+
+func (s *State) enqueuePaths(c *ui.Context, paths []string, o BatchOptions, view *dropzoneView) bool {
 	if s == nil || s.core.Closed() || len(paths) == 0 || !o.current() {
 		return false
 	}
@@ -86,7 +90,7 @@ func (s *State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool
 	}
 	locale := s.effectiveLocale()
 	plan := pathPreparation{lease: lease, done: o.Done, admitter: s.batchAdmitter()}
-	s.startPreparation(c, lease, o, "", func() ([]Candidate, string) {
+	s.startPreparationForView(c, lease, o, "", view, func() ([]Candidate, string) {
 		cands, skippedDirs := preparePathsWithStats(copied, locale, Rules{}, plan)
 		if len(cands) == 0 && skippedDirs > 0 {
 			return cands, "dropzoneFoldersUnsupported"
@@ -103,6 +107,10 @@ func (s *State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool
 // It reports whether the batch was admitted; busy or oversized payloads surface
 // a localized error on State and return false.
 func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o BatchOptions) bool {
+	return s.enqueuePNGBytes(c, name, pngBytes, o, nil)
+}
+
+func (s *State) enqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o BatchOptions, view *dropzoneView) bool {
 	if s == nil || s.core.Closed() || len(pngBytes) == 0 || !o.current() {
 		return false
 	}
@@ -115,7 +123,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o B
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(c, lease, o, "", func() ([]Candidate, string) {
+	s.startPreparationForView(c, lease, o, "", view, func() ([]Candidate, string) {
 		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease, o.Done)
 		if ok {
 			return []Candidate{cand}, ""
@@ -181,6 +189,10 @@ func hasPastePayload(c *ui.Context) bool {
 // plain text is absent or PasteNone when allowWithText is true alongside plain
 // text.
 func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions) PasteOutcome {
+	return s.pasteClipboard(c, allowWithText, o, nil)
+}
+
+func (s *State) pasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions, view *dropzoneView) PasteOutcome {
 	if s == nil || s.core.Closed() || c == nil || !o.current() {
 		return PasteNone
 	}
@@ -190,7 +202,7 @@ func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions
 	if hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList) {
 		data := cb.Data(transfer.FileList, transfer.URIList)
 		if paths, err := data.Files(); err == nil && len(paths) > 0 {
-			return pasteResult(s.EnqueuePaths(c, paths, o))
+			return pasteResult(s.enqueuePaths(c, paths, o, view))
 		}
 	}
 	hasText := hasMIME(formats, transfer.Text)
@@ -207,7 +219,7 @@ func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions
 			return PasteRejected
 		}
 		if len(pngBytes) > 0 {
-			return pasteResult(s.EnqueuePNGBytes(c, "", pngBytes, o))
+			return pasteResult(s.enqueuePNGBytes(c, "", pngBytes, o, view))
 		}
 	}
 	return PasteNone
@@ -234,10 +246,14 @@ func (o BatchOptions) current() bool {
 }
 
 func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, prepare func() ([]Candidate, string)) {
+	s.startPreparationForView(c, lease, o, previewID, nil, prepare)
+}
+
+func (s *State) startPreparationForView(c *ui.Context, lease *preparationLease, o BatchOptions, previewID string, view *dropzoneView, prepare func() ([]Candidate, string)) {
 	s.inputRevision++
 	draftOwner := s.activeOwner()
 	s.asyncMu.Lock()
-	batch := &asyncPreparedBatch{order: s.inputRevision, draftOwner: draftOwner, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID}
+	batch := &asyncPreparedBatch{order: s.inputRevision, draftOwner: draftOwner, cancel: make(chan struct{}), lease: lease, options: o, previewID: previewID, view: view}
 	if o.Done == s.draft {
 		batch.draft = o.Done
 	}
@@ -266,16 +282,19 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o Batch
 }
 
 type asyncPreparedBatch struct {
-	draftOwner any
-	order      uint64
-	draft      <-chan struct{}
-	cancel     chan struct{}
-	previewID  string
-	options    BatchOptions
-	candidates []Candidate
-	lease      *preparationLease
-	ready      bool
-	errorKey   string
+	draftOwner     any
+	order          uint64
+	draft          <-chan struct{}
+	cancel         chan struct{}
+	previewID      string
+	view           *dropzoneView
+	options        BatchOptions
+	candidates     []Candidate
+	lease          *preparationLease
+	ready          bool
+	needsSettle    bool
+	autoPostQueued bool
+	errorKey       string
 }
 
 // DrainAsync applies any ready background preparation batches in admission order
@@ -358,12 +377,24 @@ func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepa
 	s.asyncMu.Unlock()
 	if current && c != nil {
 		c.Post(func() {
-			s.drainAsync()
+			s.drainAsyncAuto()
 		})
 	}
 }
 
 func (s *State) drainAsync() bool {
+	return s.drainAsyncMode(false, nil)
+}
+
+func (s *State) drainAsyncAuto() bool {
+	return s.drainAsyncMode(true, nil)
+}
+
+func (s *State) drainOneVerifiedViewBatch(view *dropzoneView) bool {
+	return s.drainAsyncMode(true, view)
+}
+
+func (s *State) drainAsyncMode(auto bool, verifiedView *dropzoneView) bool {
 	if s == nil || s.core.Closed() || s.asyncDraining {
 		return false
 	}
@@ -371,7 +402,11 @@ func (s *State) drainAsync() bool {
 	defer func() { s.asyncDraining = false }()
 
 	applied := false
+	needSettle := false
 	for {
+		if s.core.Closed() {
+			return applied
+		}
 		draft := s.draft
 		if s.actor != nil {
 			if _, enabled := s.actor(); !enabled {
@@ -381,10 +416,59 @@ func (s *State) drainAsync() bool {
 		s.asyncMu.Lock()
 		i := s.nextBatch(draft)
 		if i < 0 || !s.asyncBatches[i].ready {
+			if !auto && needSettle {
+				// Preserve the settle requirement for in-flight view batches if
+				// another explicit drain runs in the same reactive flush.
+				for _, b := range s.asyncBatches {
+					if b.view != nil {
+						b.needsSettle = true
+					}
+				}
+			}
 			s.asyncMu.Unlock()
 			return applied
 		}
 		batch := s.asyncBatches[i]
+		if !auto && batch.view != nil && (needSettle || batch.needsSettle || batch.view.settlePending) && !batch.lease.Canceled() && !batchCanceled(batch.options.Done) {
+			view := batch.view
+			s.asyncMu.Unlock()
+			needSettle = false
+			if !view.flushSettled() {
+				s.asyncMu.Lock()
+				batch.needsSettle = true
+				view.settlePending = true
+				postAuto := !batch.autoPostQueued && view.c != nil
+				if postAuto {
+					batch.autoPostQueued = true
+				}
+				s.asyncMu.Unlock()
+				if postAuto {
+					b := batch
+					view.c.Post(func() {
+						s.asyncMu.Lock()
+						b.autoPostQueued = false
+						s.asyncMu.Unlock()
+						s.drainAsyncAuto()
+					})
+				}
+				return applied
+			}
+			s.asyncMu.Lock()
+			batch.needsSettle = false
+			s.asyncMu.Unlock()
+			view.settlePending = false
+			continue
+		}
+		if auto && batch.view != nil && batch.view != verifiedView && !batch.lease.Canceled() && !batchCanceled(batch.options.Done) {
+			view := batch.view
+			s.asyncMu.Unlock()
+			if !batch.options.current() {
+				s.discardReadyBatch(batch)
+				continue
+			}
+			view.scheduleBatchLayoutCheck()
+			return applied
+		}
 		s.asyncBatches = slices.Delete(s.asyncBatches, i, i+1)
 		if len(s.asyncBatches) == 0 {
 			s.asyncBatches = nil
@@ -399,6 +483,9 @@ func (s *State) drainAsync() bool {
 		if batch.previewID != "" {
 			applied = s.applyHistoryPreview(batch) || applied
 			releasePreparedCandidates(batch.candidates)
+			if verifiedView != nil {
+				return applied
+			}
 			continue
 		}
 		var added []dropzonecore.Entry
@@ -411,16 +498,63 @@ func (s *State) drainAsync() bool {
 			applied = true
 		}
 		o := batch.options
-		if o.OnApplied == nil || batch.lease.Canceled() || batchCanceled(o.Done) || s.core.Epoch() != epoch {
-			continue
-		}
-		rows := entrySummaries(added)
-		for i := range rows {
-			// A synchronous change or upload hook may have retired the preview.
-			if rows[i].Thumbnail != nil && !s.core.HasItem(rows[i].ID) {
-				rows[i].Thumbnail = nil
+		if o.OnApplied != nil && !batch.lease.Canceled() && !batchCanceled(o.Done) && s.core.Epoch() == epoch {
+			rows := entrySummaries(added)
+			for i := range rows {
+				// A synchronous change or upload hook may have retired the preview.
+				if rows[i].Thumbnail != nil && !s.core.HasItem(rows[i].ID) {
+					rows[i].Thumbnail = nil
+				}
 			}
+			o.OnApplied(rows)
 		}
-		o.OnApplied(rows)
+		needSettle = true
+		if verifiedView != nil {
+			return applied
+		}
 	}
+}
+
+func (s *State) discardReadyBatch(batch *asyncPreparedBatch) {
+	s.asyncMu.Lock()
+	i := slices.Index(s.asyncBatches, batch)
+	if i < 0 {
+		s.asyncMu.Unlock()
+		return
+	}
+	s.asyncBatches = slices.Delete(s.asyncBatches, i, i+1)
+	if len(s.asyncBatches) == 0 {
+		s.asyncBatches = nil
+	}
+	s.asyncMu.Unlock()
+	batch.lease.Release()
+	releasePreparedCandidates(batch.candidates)
+}
+
+func (s *State) discardViewBatches(view *dropzoneView) {
+	if s == nil || view == nil {
+		return
+	}
+	s.discardBatches(func(batch *asyncPreparedBatch) bool {
+		return batch.view == view
+	})
+	if s.hasReadyBatch() && view.c != nil {
+		view.c.Post(func() {
+			s.drainAsyncAuto()
+		})
+	}
+}
+
+func (s *State) hasReadyBatch() bool {
+	if s == nil || s.core.Closed() {
+		return false
+	}
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	for _, batch := range s.asyncBatches {
+		if batch.ready {
+			return true
+		}
+	}
+	return false
 }

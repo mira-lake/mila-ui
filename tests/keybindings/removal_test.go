@@ -242,3 +242,46 @@ func TestAddDialogClearShortcutReturnsFocusToRecorder(t *testing.T) {
 		})
 	}
 }
+
+func TestRowResetRespectsRecorderAndHostFocus(t *testing.T) {
+	for _, mode := range []string{"recorder", "host"} {
+		t.Run(mode, func(t *testing.T) {
+			host := newTestHost()
+			host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+			host.sync()
+			host.state.SetQuery("Command Palette")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Children(func() {
+					other := ui.Button("Other")
+					options := host.options()
+					change := options.OnChordChange
+					options.OnChordChange = func(id string, detail shortcut.ChangeDetail) {
+						change(id, detail)
+						if mode == "host" {
+							other.Focus()
+						}
+					}
+					keybindings.Panel(&host.state, host.dataSig, options)
+				})
+			}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+
+			h.MustFocus("Reset shortcut")
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(4)
+
+			if !host.items[0].Chord.Equal(host.items[0].Default) {
+				t.Fatalf("row reset did not restore default chord: got %v want %v", host.items[0].Chord, host.items[0].Default)
+			}
+			rec, ok := findRolePrefix(h, ui.RoleButton, "Command Palette:")
+			if mode == "host" {
+				if !h.Focused("Other") {
+					t.Fatal("row reset reclaimed focus from Other")
+				}
+			} else if !ok || !rec.Focused {
+				t.Fatalf("normal row reset did not move focus to recorder: ok=%v focused=%v", ok, rec.Focused)
+			}
+		})
+	}
+}

@@ -43,6 +43,48 @@ func TestPlatformEffectiveAndPrimaryModifier(t *testing.T) {
 	}
 }
 
+func TestLogicalModifiersAcrossHostEnvs(t *testing.T) {
+	stdEnv := HostEnv{}
+	macNative := HostEnv{IsMac: true, DarwinEditCommands: true}
+	macWeb := HostEnv{IsMac: true, SwapCtrlSuper: true}
+
+	cases := []struct {
+		name string
+		env  HostEnv
+		in   Modifiers
+		want Modifiers
+	}{
+		{"std-ctrl", stdEnv, ModCtrl, ModCtrl},
+		{"std-super", stdEnv, ModSuper, ModSuper},
+		{"std-strip-unknown", stdEnv, ModCtrl | Modifiers(0xF0), ModCtrl},
+		{"mac-native-ctrl", macNative, ModCtrl, ModCtrl},
+		{"mac-native-super", macNative, ModSuper, ModSuper},
+		{"mac-native-combo", macNative, ModSuper | ModShift | ModAlt, ModSuper | ModShift | ModAlt},
+		{"mac-web-cmd-as-ctrl", macWeb, ModCtrl, ModSuper},
+		{"mac-web-ctrl-as-super", macWeb, ModSuper, ModCtrl},
+		{"mac-web-both", macWeb, ModCtrl | ModSuper, ModCtrl | ModSuper},
+		{"mac-web-combo-strip-unknown", macWeb, ModCtrl | ModShift | Modifiers(0xF0), ModSuper | ModShift},
+	}
+	for _, tc := range cases {
+		if got := LogicalModifiers(tc.in, tc.env); got != tc.want {
+			t.Fatalf("%s: LogicalModifiers(%v, %+v) = %v, want %v", tc.name, tc.in, tc.env, got, tc.want)
+		}
+	}
+
+	// Verify AppendKeyCaps item.ModBit aligns with LogicalModifiers on macOS Web.
+	var buf [5]KeyCapItem
+	cmdK := AppendKeyCaps(buf[:0], NewChord(ModCtrl, keyK), 0, false, PlatformAuto, macWeb)
+	if len(cmdK) != 2 || cmdK[0].Label != "⌘" || cmdK[0].ModBit != ModSuper {
+		t.Fatalf("unexpected macOS Web Command+K caps: %+v", cmdK)
+	}
+	if LogicalModifiers(ModCtrl, macWeb)&cmdK[0].ModBit == 0 {
+		t.Fatal("runtime ui.Ctrl (Command on macOS Web) failed to match ⌘ ModBit")
+	}
+	if LogicalModifiers(ModSuper, macWeb)&cmdK[0].ModBit != 0 {
+		t.Fatal("runtime ui.Super (Control on macOS Web) unexpectedly matched ⌘ ModBit")
+	}
+}
+
 func TestKeyTableAllKeysAndHIDCodes(t *testing.T) {
 	stdEnv := HostEnv{}
 	macEnv := HostEnv{IsMac: true}

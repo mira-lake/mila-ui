@@ -84,7 +84,7 @@ func (f *FavoriteSet) Sync(count int, pathAt func(int) string, style Style) {
 	if f == nil {
 		return
 	}
-	if pathAt == nil {
+	if pathAt == nil || count <= 0 {
 		count = 0
 	}
 	changed := f.style != style || count != len(f.paths)

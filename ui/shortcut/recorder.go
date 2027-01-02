@@ -318,6 +318,69 @@ func (st *recorderController) isInteractive() bool {
 	return !st.isUnavailable() && st.winActive.Peek()
 }
 
+func (st *recorderController) settleResetSignals() {
+	// Flush batched signal writes from host callbacks via mount.FocusedEnabled
+	// before re-evaluating ownership, identity, interactivity, and validity.
+	_ = mount.FocusedEnabled(st.trigger, nil)
+}
+
+func (st *recorderController) resetFocusKept(reset shortcutcore.RowReset, inOverlay, wasTriggerFocused bool) bool {
+	if !inOverlay && st.c.FocusInOverlay() {
+		return false
+	}
+	triggerFocused := st.trigger.Valid() && ui.Untrack(st.trigger.Focused)
+	if wasTriggerFocused && !triggerFocused {
+		return false
+	}
+	if reset.FocusKept != nil && !ui.Untrack(reset.FocusKept) && !triggerFocused {
+		return false
+	}
+	return true
+}
+
+func (st *recorderController) canApplyReset(state *RecorderState, reset shortcutcore.RowReset, identity, startGen uint64, settle bool) bool {
+	if st == nil {
+		return false
+	}
+	if settle {
+		st.settleResetSignals()
+	}
+	return st.alive && !st.duplicateMount && st.mountedState == state &&
+		state.mount != nil && state.mount.owner == st &&
+		st.outer.Valid() && st.trigger.Valid() &&
+		st.identityGen == identity && state.generation == startGen &&
+		st.isInteractive() && st.identityMatchesLive() &&
+		(reset.Valid == nil || ui.Untrack(reset.Valid))
+}
+
+func (st *recorderController) applyReset(state *RecorderState, reset shortcutcore.RowReset) {
+	identity, startGen := st.identityGen, state.generation
+	inOverlay := st.c.FocusInOverlay()
+	wasFocused := st.trigger.Valid() && ui.Untrack(st.trigger.Focused)
+	if !st.canApplyReset(state, reset, identity, startGen, false) {
+		return
+	}
+	candidate := readResetChord(st.o.ResetValue)
+	if !st.canApplyReset(state, reset, identity, startGen, true) || !st.resetFocusKept(reset, inOverlay, wasFocused) {
+		return
+	}
+	lookup := st.snapshotLookup()
+	lookup.scope = reset.Scope
+	conflict, found, ready := lookup.resolveNow(candidate)
+	if !ready || !st.canApplyReset(state, reset, identity, startGen, true) || !st.resetFocusKept(reset, inOverlay, wasFocused) {
+		return
+	}
+	st.trigger.Focus()
+	if !mount.FocusedEnabled(st.trigger, nil) || !st.canApplyReset(state, reset, identity, startGen, false) {
+		return
+	}
+	if !found {
+		reset.Confirm(conflict, found)
+		return
+	}
+	st.showConflict(lookup, boundChord(st.mountedValue), candidate, conflict, &reset)
+}
+
 func (st *recorderController) snapshotLookup() conflictLookup {
 	scope := st.boundScope
 	if p := st.mountedState.pendingUI; p != nil && p.reset != nil {

@@ -572,9 +572,9 @@ func swapCtrlSuper(mods Modifiers) Modifiers {
 	return mods
 }
 
-// logicalModifiers maps runtime modifiers into canonical physical modifiers
+// LogicalModifiers maps runtime modifiers into canonical physical modifiers
 // where ModCtrl is always Control and ModSuper is always Command/Meta/Super.
-func logicalModifiers(mods Modifiers, env HostEnv) Modifiers {
+func LogicalModifiers(mods Modifiers, env HostEnv) Modifiers {
 	m := mods & knownModifiers
 	if env.SwapCtrlSuper {
 		return swapCtrlSuper(m)
@@ -585,7 +585,7 @@ func logicalModifiers(mods Modifiers, env HostEnv) Modifiers {
 // runtimeModifiers maps canonical physical modifiers into runtime modifiers.
 func runtimeModifiers(logical Modifiers, env HostEnv) Modifiers {
 	// Swapping Control and Super is its own inverse.
-	return logicalModifiers(logical, env)
+	return LogicalModifiers(logical, env)
 }
 
 type modifierName struct {
@@ -632,7 +632,7 @@ func ModifierSpoken(mods Modifiers, platform Platform, env HostEnv) string {
 }
 
 func appendModifierTokens(dst []string, mods Modifiers, env HostEnv) []string {
-	mods = logicalModifiers(mods, env)
+	mods = LogicalModifiers(mods, env)
 	for _, m := range modifierNames {
 		if mods&m.bit != 0 {
 			dst = append(dst, m.token)
@@ -642,7 +642,7 @@ func appendModifierTokens(dst []string, mods Modifiers, env HostEnv) []string {
 }
 
 func appendModifierSpoken(dst []string, mods Modifiers, platform Platform, env HostEnv) []string {
-	eff, logical := platform.Effective(env), logicalModifiers(mods, env)
+	eff, logical := platform.Effective(env), LogicalModifiers(mods, env)
 	for _, m := range modifierNames {
 		if logical&m.bit != 0 {
 			word := m.standardSpoken
@@ -656,7 +656,7 @@ func appendModifierSpoken(dst []string, mods Modifiers, platform Platform, env H
 }
 
 func appendModifierCaps(dst []string, mods Modifiers, platform Platform, env HostEnv) []string {
-	mods = logicalModifiers(mods, env)
+	mods = LogicalModifiers(mods, env)
 	for _, m := range modifierNames {
 		if mods&m.bit != 0 {
 			dst = append(dst, m.cap(platform))
@@ -683,8 +683,8 @@ func AppendKeyCaps(dst []KeyCapItem, chord Chord, heldMods Modifiers, keyHeld bo
 		return dst
 	}
 	eff := platform.Effective(env)
-	mods := logicalModifiers(n.Modifiers, env)
-	held := logicalModifiers(heldMods, env)
+	mods := LogicalModifiers(n.Modifiers, env)
+	held := LogicalModifiers(heldMods, env)
 	for _, m := range modifierNames {
 		if mods&m.bit != 0 {
 			dst = append(dst, KeyCapItem{

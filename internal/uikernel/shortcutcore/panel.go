@@ -20,7 +20,10 @@ type Panel[T any] struct {
 
 // RowReset describes the target of a reset while its confirmation is open.
 type RowReset struct {
-	Scope   string
-	Valid   func() bool
-	Confirm func(confirmed Conflict, hasConflict bool)
+	Scope string
+	Valid func() bool
+	// FocusKept reports whether focus still rests on the originating reset
+	// control before transfer to the recorder trigger.
+	FocusKept func() bool
+	Confirm   func(confirmed Conflict, hasConflict bool)
 }

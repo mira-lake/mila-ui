@@ -68,7 +68,7 @@ func (env *panelEnv) changeChord(it Item, detail shortcut.ChangeDetail) bool {
 	return true
 }
 
-func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], entry *ui.Memo[*rowEntry], it Item) {
+func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], entry *ui.Memo[*rowEntry], it Item, origin ui.Element) {
 	if policy.RequestReset == nil {
 		return
 	}
@@ -79,9 +79,16 @@ func (env *panelEnv) requestRowReset(policy *shortcutcore.Panel[ui.Element], ent
 	matches := func(row *rowEntry) bool {
 		return !row.invalid && sameReset(it, *row.item)
 	}
+	var focusKept func() bool
+	if origin.Valid() && ui.Untrack(origin.Focused) {
+		focusKept = func() bool {
+			return origin.Valid() && ui.Untrack(origin.Focused)
+		}
+	}
 	policy.RequestReset(shortcutcore.RowReset{
-		Scope: target,
-		Valid: func() bool { return matches(entry.Get()) },
+		Scope:     target,
+		Valid:     func() bool { return matches(entry.Get()) },
+		FocusKept: focusKept,
 		Confirm: func(confirmed shortcutcore.Conflict, hasConflict bool) {
 			if env.disabledNow() || !matches(entry.Peek()) {
 				return

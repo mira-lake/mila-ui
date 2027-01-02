@@ -8,16 +8,98 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
+func (v *dropzoneView) flushSignals() {
+	ui.Flush()
+}
+
+// flushSettled reports whether synchronous signal flushing ran on this view.
+// During an active reactive flush, nested ui.Flush calls are no-ops, so
+// flushSeen does not advance to the incremented probe sequence.
+func (v *dropzoneView) flushSettled() bool {
+	if !v.alive || v.flushProbe == nil {
+		return true
+	}
+	want := v.flushProbe.Peek() + 1
+	v.flushProbe.Set(want)
+	v.flushSignals()
+	return !v.alive || v.flushSeen == want
+}
+
 func (v *dropzoneView) availableNow() bool {
-	a := v.gate.Peek()
-	if !v.alive || v.state == nil || v.state.core.Closed() || a.Hidden || !a.InView {
+	if !v.alive || v.state == nil || v.state.core.Closed() {
 		return false
 	}
-	ui.Flush()
+	a := v.gate.Peek()
+	if a.Hidden || !a.InView || a.Disabled || (v.disReader != nil && v.disReader.Peek()) {
+		return false
+	}
+	v.flushSignals()
 	if !v.alive || !v.root.Valid() || v.state.core.Closed() {
 		return false
 	}
+	a = v.gate.Peek()
+	if a.Hidden || !a.InView || a.Disabled || (v.disReader != nil && v.disReader.Peek()) {
+		return false
+	}
+	if v.lastShownNonEmpty && v.root.Shown().Empty() {
+		return false
+	}
 	return !paintutil.DisabledNow(v.root, v.disProbe)
+}
+
+func (v *dropzoneView) cancelActiveBatches() {
+	if v.doneCh != nil {
+		close(v.doneCh)
+		v.doneCh = nil
+	}
+}
+
+func (v *dropzoneView) scheduleBatchLayoutCheck() {
+	if !v.alive || v.state == nil || v.state.core.Closed() {
+		v.cancelActiveBatches()
+		return
+	}
+	if v.batchVerifyQueued {
+		return
+	}
+	v.batchVerifyQueued = true
+	if v.zone.Valid() {
+		v.zone.Repaint()
+	}
+	if v.batchCheckReq != nil {
+		v.batchCheckReq.Set(v.batchCheckReq.Peek() + 1)
+	}
+}
+
+func (v *dropzoneView) completeBatchLayoutCheck() {
+	v.batchVerifyQueued = false
+	if !v.alive || v.state == nil || v.state.core.Closed() {
+		return
+	}
+	if !v.availableNow() {
+		v.cancelActiveBatches()
+		v.state.discardViewBatches(v)
+		return
+	}
+	// Commit at most one view batch per post-layout check so reactive mutations
+	// from OnChange or OnUpload settle before any subsequent batch is verified.
+	v.state.drainOneVerifiedViewBatch(v)
+	if v.state != nil && v.state.hasReadyBatch() && v.c != nil {
+		st := v.state
+		v.c.Post(func() {
+			st.drainAsyncAuto()
+		})
+	}
+}
+
+func (v *dropzoneView) batchOptions() BatchOptions {
+	if !v.alive {
+		return BatchOptions{Valid: readers.False}
+	}
+	if v.doneCh == nil {
+		v.doneCh = make(chan struct{})
+	}
+	return BatchOptions{Done: v.doneCh, Valid: v.availableNow}
 }
 
 func (v *dropzoneView) updatePointerNormLocal(lx, ly float32) {
@@ -36,7 +118,7 @@ func (v *dropzoneView) handleFileDrop(files []string) {
 	st := v.state
 	// One extra path is sufficient for EnqueuePaths to report overflow.
 	paths := files[:min(len(files), maxPreparationPaths+1)]
-	st.EnqueuePaths(v.c, paths, BatchOptions{})
+	st.enqueuePaths(v.c, paths, v.batchOptions(), v)
 }
 
 func (v *dropzoneView) pasteFiles() bool {
@@ -44,7 +126,7 @@ func (v *dropzoneView) pasteFiles() bool {
 		return false
 	}
 	st := v.state
-	return st.PasteClipboard(v.c, true, BatchOptions{}) != PasteNone
+	return st.pasteClipboard(v.c, true, v.batchOptions(), v) != PasteNone
 }
 
 func (v *dropzoneView) activatePicker() {
@@ -181,7 +263,9 @@ func (v *dropzoneView) mountPasteShortcut() {
 			armed.Set(hovered && !ui.Untrack(v.inner.FocusWithin) && v.availableNow() && !v.c.FocusTakesText() && hasPastePayload(v.c))
 		})
 	})
-	ui.Show(armed, func() {
+	ui.Show(func() bool {
+		return armed.Get() && v.available.Get()
+	}, func() {
 		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
 			if !v.c.ShortcutRepeated() {
 				v.pasteFiles()
@@ -297,6 +381,7 @@ func (v *dropzoneView) clearPendingFeedback() {
 		loop.Stop()
 	}
 	v.pendingSeq++
+	v.pendingFlushSeq = 0
 	v.pending = pendingFeedback{loop: loop}
 }
 
@@ -347,18 +432,29 @@ func (v *dropzoneView) observeZonePaint(pt *ui.Painter, r ui.Rect) {
 	}
 	v.paintSeq++
 	if !paintutil.VisibleOverlap(r, pt.Visible()) {
+		v.cancelActiveBatches()
 		if v.pending.active {
 			v.clearPendingFeedback()
 		}
 		return
 	}
 	v.firstFrameDone = true
+	if pt.Disabled() || v.state.core.Closed() || v.gate.Peek().Hidden {
+		v.cancelActiveBatches()
+		if v.pending.active {
+			v.clearPendingFeedback()
+		}
+		return
+	}
+	if v.root.Valid() {
+		v.lastShownNonEmpty = !v.root.Shown().Empty()
+	}
 	if !v.pending.active {
 		return
 	}
 	sameFrame := (v.pending.hasFrameTime && pt.Now() == v.pending.frameTime) ||
 		(!v.pending.hasFrameTime && pt.Now() == v.pending.queuedAt)
-	if !sameFrame || pt.Disabled() || v.state.core.Closed() || v.gate.Peek().Hidden {
+	if !sameFrame {
 		v.clearPendingFeedback()
 		return
 	}
@@ -366,13 +462,15 @@ func (v *dropzoneView) observeZonePaint(pt *ui.Painter, r ui.Rect) {
 		v.pending.loop.Stop()
 	}
 	v.pending.verified = true
-	if v.pendingFlushScheduled {
+	seq := v.pending.seq
+	if v.pendingFlushSeq == seq {
 		return
 	}
-	v.pendingFlushScheduled = true
-	seq := v.pending.seq
+	v.pendingFlushSeq = seq
 	v.c.Post(func() {
-		v.pendingFlushScheduled = false
+		if v.pendingFlushSeq == seq {
+			v.pendingFlushSeq = 0
+		}
 		if !v.alive || !v.pending.active || v.pending.seq != seq {
 			return
 		}

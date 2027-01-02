@@ -118,7 +118,7 @@ func (c Chord) Reserved(platform Platform, env HostEnv) ReservedKind {
 		return ReservedNone
 	}
 	eff := platform.Effective(env)
-	mods := logicalModifiers(n.Modifiers, env)
+	mods := LogicalModifiers(n.Modifiers, env)
 	if eff == PlatformMac {
 		if mods == ModSuper && (n.Key == KeyTab || n.Key == KeySpace || n.Key == KeyQ || n.Key == KeyH) {
 			return ReservedSystem

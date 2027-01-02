@@ -167,7 +167,7 @@ func (m heldModifierCodes) clearGroups(logical Modifiers) heldModifierCodes {
 }
 
 func (m heldModifierCodes) reconcile(runtimeMods Modifiers, keep heldModifierCodes, env HostEnv) heldModifierCodes {
-	missing := knownModifiers &^ logicalModifiers(runtimeMods, env)
+	missing := knownModifiers &^ LogicalModifiers(runtimeMods, env)
 	if keep&(heldCtrlLeft|heldCtrlRight) != 0 {
 		missing &^= ModCtrl
 	}
@@ -647,7 +647,7 @@ func (r *Recorder) SyncHeldModifiers(runtimeMods Modifiers, env HostEnv) Modifie
 		return 0
 	}
 	curMods := runtimeMods & knownModifiers
-	if dropped := logicalModifiers(r.lastRuntimeMods, env) &^ logicalModifiers(curMods, env); dropped != 0 {
+	if dropped := LogicalModifiers(r.lastRuntimeMods, env) &^ LogicalModifiers(curMods, env); dropped != 0 {
 		r.heldModCodes = r.heldModCodes.clearGroups(dropped)
 	}
 	r.lastRuntimeMods = curMods

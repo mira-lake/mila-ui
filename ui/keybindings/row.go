@@ -282,7 +282,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			rec.state.Cancel()
 			if reason == shortcut.ChangeReset {
 				if showReset.Peek() {
-					env.requestRowReset(policy, entryMemo, it)
+					env.requestRowReset(policy, entryMemo, it, btn)
 				}
 				return
 			}

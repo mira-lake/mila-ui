@@ -510,7 +510,7 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 	})
 }
 
-func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], layout *uint64, currentXs func(bool) []float32, unordered *bool, reading func() string) {
+func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], layout *uint64, currentXs func(bool) []float32, unordered *bool, reading func() string) *plotController {
 	st := chartcore.NewSparklineSelectState()
 	in := plotInput{
 		owner: s, paintedLayout: layout, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true,
@@ -547,7 +547,7 @@ func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, 
 			return res.Activated, res.Announce
 		},
 	}
-	in.bind(area)
+	return in.bind(area)
 }
 
 func sparklineColor(t *theme.Tokens, col style.Color, tone SparklineTone) style.Color {

@@ -192,22 +192,29 @@ type dropzoneView struct {
 	dashPath    ui.Path
 
 	// Feedback & focus restoration bookkeeping (UI-thread only).
-	fallback              *State
-	seenAnnounceSeq       uint64
-	seenErrorSeq          uint64
-	pasteHeld             *ui.Signal[bool]
-	unavailableSeq        uint64
-	firstFrameDone        bool
-	alive                 bool
-	userActivating        bool
-	userActionRev         uint64
-	paintSeq              uint64
-	lastLocalX            float32
-	lastLocalY            float32
-	hasLastLocal          bool
-	pending               pendingFeedback
-	pendingSeq            uint64
-	pendingFlushScheduled bool
+	fallback          *State
+	seenAnnounceSeq   uint64
+	seenErrorSeq      uint64
+	pasteHeld         *ui.Signal[bool]
+	unavailableSeq    uint64
+	firstFrameDone    bool
+	alive             bool
+	userActivating    bool
+	userActionRev     uint64
+	paintSeq          uint64
+	lastLocalX        float32
+	lastLocalY        float32
+	hasLastLocal      bool
+	pending           pendingFeedback
+	pendingSeq        uint64
+	pendingFlushSeq   uint64
+	doneCh            chan struct{}
+	lastShownNonEmpty bool
+	batchCheckReq     *ui.Signal[uint64]
+	batchVerifyQueued bool
+	flushProbe        *ui.Signal[uint64]
+	flushSeen         uint64
+	settlePending     bool
 }
 
 func resolveAccentColor(override s.Color, tok *theme.Tokens) s.Color {
@@ -254,6 +261,8 @@ func View(s *State, o Options) ui.Element {
 		pointerNormX:  ui.NewSignal(float32(0.5)).OwnedWrite(),
 		pointerNormY:  ui.NewSignal(float32(0.35)).OwnedWrite(),
 		liveErrorSeq:  ui.NewSignal(uint64(0)).OwnedWrite(),
+		batchCheckReq: ui.NewSignal(uint64(0)).OwnedWrite(),
+		flushProbe:    ui.NewSignal(uint64(0)).OwnedWrite(),
 		alive:         true,
 	}
 	if s == nil {
@@ -265,7 +274,12 @@ func View(s *State, o Options) ui.Element {
 
 	ui.OnCleanup(func() {
 		v.alive = false
+		v.settlePending = false
+		v.cancelActiveBatches()
 		v.clearPendingFeedback()
+		if v.state != nil {
+			v.state.discardViewBatches(v)
+		}
 		v.triggerSlot.Release()
 		v.retrySlots.Clear()
 		v.removeSlots.Clear()
@@ -286,6 +300,21 @@ func View(s *State, o Options) ui.Element {
 	v.disProbe = paintutil.DisabledProbe(root)
 	v.rtlReader = mount.WatchRTL(c, root)
 	v.gate = overlay.TrackAvailability(root, nil, nil)
+
+	// Bind post-layout batch verification strictly to this View's mount scope
+	// so transient caller scopes cannot cancel pending layout verification.
+	readers.WatchUint64(v.batchCheckReq.Get, func(seq, prev uint64) {
+		if seq == 0 || seq == prev || !v.alive {
+			return
+		}
+		overlay.AfterLayout(v.c, func() {
+			v.completeBatchLayoutCheck()
+		})
+	})
+	readers.WatchUint64(v.flushProbe.Get, func(seq, _ uint64) {
+		v.flushSeen = seq
+		v.settlePending = false
+	})
 
 	v.stateClosed = ui.NewMemo(func() bool {
 		_ = v.state.version()
@@ -419,7 +448,7 @@ func (v *dropzoneView) watchRulesSync() {
 			OnChange:   v.options.OnChange,
 			OnRemove:   v.options.OnRemove,
 		})
-		v.state.drainAsync()
+		v.state.drainAsyncAuto()
 	})
 }
 
@@ -505,6 +534,7 @@ func (v *dropzoneView) mountZone() {
 			zone.OnFileDrop(func(files []string) { v.handleFileDrop(files) })
 		} else {
 			v.unavailableSeq++
+			v.cancelActiveBatches()
 			zone.OnFileDrop(nil)
 			v.dragging.Set(false)
 			v.zoneHovered.Set(false)

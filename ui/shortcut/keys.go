@@ -241,6 +241,16 @@ func mountKeyCaps(
 	decorative bool,
 	parentTokens ui.Reader[*theme.Tokens],
 ) ui.Element {
+	return mountKeyCapsForEnv(readChord, o, decorative, parentTokens, hostEnv())
+}
+
+func mountKeyCapsForEnv(
+	readChord func() Chord,
+	o KeysOptions,
+	decorative bool,
+	parentTokens ui.Reader[*theme.Tokens],
+	env shortcutcore.HostEnv,
+) ui.Element {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -295,7 +305,7 @@ func mountKeyCaps(
 				if n.IsZero() {
 					return resolveEmptyLabel()
 				}
-				return toCoreChord(n).Spoken(toCorePlatform(o.Platform), hostEnv())
+				return toCoreChord(n).Spoken(toCorePlatform(o.Platform), env)
 			})
 	}
 
@@ -309,7 +319,7 @@ func mountKeyCaps(
 			return &caps{}
 		}
 		var buf [5]shortcutcore.KeyCapItem
-		items := shortcutcore.AppendKeyCaps(buf[:0], toCoreChord(n), 0, false, toCorePlatform(o.Platform), hostEnv())
+		items := shortcutcore.AppendKeyCaps(buf[:0], toCoreChord(n), 0, false, toCorePlatform(o.Platform), env)
 		out := &caps{keys: make([]string, len(items)), entries: make(map[string]keyCapEntry, len(items))}
 		for i, item := range items {
 			id := "key:" + item.Label
@@ -348,7 +358,7 @@ func mountKeyCaps(
 						return false
 					}
 					if item.modBit != 0 {
-						return toCoreMods(c.Modifiers())&item.modBit != 0
+						return shortcutcore.LogicalModifiers(toCoreMods(c.Modifiers()), env)&item.modBit != 0
 					}
 					return c.KeyDown(capsMemo.Get().entries[id].key)
 				}

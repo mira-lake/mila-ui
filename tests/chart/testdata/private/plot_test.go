@@ -246,3 +246,513 @@ func TestTrendReadoutMotionAllocations(t *testing.T) {
 		t.Fatalf("retargeting allocated %g times per step", n)
 	}
 }
+
+func TestSparklineSameFrameFollowUpInputPreservesConfirmedActivation(t *testing.T) {
+	ui.TakeTurn(t)
+	cases := []struct {
+		name      string
+		followUp  func(ctrl *plotController, p ui.Point)
+		wantCount int
+		wantIDs   []string
+	}{
+		{
+			name: "double-space-without-frame",
+			followUp: func(ctrl *plotController, _ ui.Point) {
+				ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+			},
+			wantIDs: []string{"p0"},
+		},
+		{
+			name: "space-then-new-press-without-frame",
+			followUp: func(ctrl *plotController, p ui.Point) {
+				ctrl.onPointer(ui.PointerEvent{Kind: ui.PointerPress, Window: p, Button: 0, Pointer: ui.PointerTouch})
+			},
+			wantIDs: []string{"p0"},
+		},
+		{
+			name: "space-then-right-then-space-same-frame",
+			followUp: func(ctrl *plotController, _ ui.Point) {
+				ctrl.onKey(ui.KeyEvent{Key: ui.KeyRight})
+				ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+			},
+			wantIDs: []string{"p0", "p0"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var s SparklineState
+			if err := s.Replace(SparklineSnapshot{
+				Points: []SparklinePoint{
+					{ID: "p0", Value: 10},
+					{ID: "p1", Value: 25},
+					{ID: "p2", Value: 18},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			var inspected, activated []string
+			var ctrl *plotController
+			var area ui.Element
+			var layout uint64
+			unordered := false
+			xs := []float32{0, 0.5, 1}
+
+			tt := ui.NewTester(func() {
+				root := ui.Box().Style(style.Size(240, 80))
+				effDis := paintutil.EffectiveDisabled(root)
+				s.updates.bind(&s, nil)
+				root.Children(func() {
+					area = ui.Box().Style(style.Size(240, 80))
+					layout = s.layoutRevision()
+					ctrl = bindSparklineInput(area, &s, SparklineOptions{
+						Label:      prop.Str("Trend"),
+						OnInspect:  func(id string) { inspected = append(inspected, id) },
+						OnActivate: func(id string) { activated = append(activated, id) },
+					}, effDis, &layout, func(bool) []float32 { return xs }, &unordered, func() string { return "" })
+				})
+			}, 260, 120)
+			defer tt.Close()
+			tt.Frame()
+
+			b := area.LayoutBounds()
+			p0 := ui.Point{X: b.X + 8, Y: b.Y + b.H/2}
+			tt.UsePointer(ui.PointerTouch, 0.5)
+			tt.Press(p0, 0)
+			if s.InspectedID() != "p0" {
+				t.Fatalf("touch press did not inspect p0: got %q", s.InspectedID())
+			}
+
+			// First non-repeat Space activates p0 and clears touch inspection;
+			// follow-up input arrives in the exact same frame before any Frame().
+			if !ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace}) {
+				t.Fatal("first Space was not handled")
+			}
+			tc.followUp(ctrl, p0)
+
+			if len(activated) != 0 {
+				t.Fatalf("expected deferred activation before frame, got %v", activated)
+			}
+			tt.Frame()
+			if len(activated) != 1 || activated[0] != tc.wantIDs[0] {
+				t.Fatalf("frame-1 activation mismatch: got %v want [%s] (inspected=%v)", activated, tc.wantIDs[0], inspected)
+			}
+			if len(tc.wantIDs) > 1 {
+				tt.Frame()
+			}
+			if len(activated) != len(tc.wantIDs) {
+				t.Fatalf("same-frame activation mismatch: got %v want %v (inspected=%v)", activated, tc.wantIDs, inspected)
+			}
+			for i, want := range tc.wantIDs {
+				if activated[i] != want {
+					t.Fatalf("activation[%d] = %q, want %q (all=%v)", i, activated[i], want, activated)
+				}
+			}
+			// Must remain settled without duplicate activations or idle frame requests.
+			for range 10 {
+				tt.Frame()
+			}
+			if len(activated) != len(tc.wantIDs) || tt.FrameRequested() {
+				t.Fatalf("post-frame instability: activated=%v frameRequested=%t", activated, tt.FrameRequested())
+			}
+		})
+	}
+}
+
+func TestSparklineRetirementAndDataReplaceCancelPendingActivation(t *testing.T) {
+	ui.TakeTurn(t)
+	for _, action := range []string{"unmount", "disable", "hide", "replace-data", "dialog"} {
+		t.Run(action, func(t *testing.T) {
+			var s SparklineState
+			if err := s.Replace(SparklineSnapshot{
+				Points: []SparklinePoint{
+					{ID: "p0", Value: 10},
+					{ID: "p1", Value: 25},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			show := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			dialogOpen := ui.NewSignal(false)
+			var activated []string
+			var ctrl *plotController
+			var area ui.Element
+			var layout uint64
+			unordered := false
+			xs := []float32{0, 1}
+			armed := false
+
+			tt := ui.NewTester(func() {
+				ui.Column().Style(style.Size(240, 120)).Hidden(hidden).Children(func() {
+					ui.Show(show.Get, func() {
+						root := ui.Box().Style(style.Size(240, 80)).Disabled(disabled)
+						effDis := paintutil.EffectiveDisabled(root)
+						s.updates.bind(&s, nil)
+						root.Children(func() {
+							area = ui.Box().Style(style.Size(240, 80))
+							layout = s.layoutRevision()
+							ctrl = bindSparklineInput(area, &s, SparklineOptions{
+								Label: prop.Str("Trend"),
+								OnInspect: func(id string) {
+									if !armed || id != "" {
+										return
+									}
+									switch action {
+									case "unmount":
+										show.Set(false)
+									case "disable":
+										disabled.Set(true)
+									case "hide":
+										hidden.Set(true)
+									case "dialog":
+										dialogOpen.Set(true)
+									}
+								},
+								OnActivate: func(id string) { activated = append(activated, id) },
+							}, effDis, &layout, func(bool) []float32 { return xs }, &unordered, func() string { return "" })
+						})
+					})
+				})
+				ui.DialogBase(dialogOpen, func(_, panel ui.Element) {
+					panel.Children(func() { ui.Button("Confirm") })
+				})
+			}, 260, 160)
+			defer tt.Close()
+			tt.Frame()
+
+			b := area.LayoutBounds()
+			p0 := ui.Point{X: b.X + 8, Y: b.Y + b.H/2}
+			tt.UsePointer(ui.PointerTouch, 0.5)
+			tt.Press(p0, 0)
+			armed = true
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+			if action == "replace-data" {
+				if err := s.Replace(SparklineSnapshot{Points: []SparklinePoint{{ID: "p0", Value: 99}}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.Frame()
+			if len(activated) != 0 {
+				t.Fatalf("%s: OnActivate fired after cancellation: %v", action, activated)
+			}
+		})
+	}
+}
+
+func TestSparklineMultiStepSameFrameRetirementAndSourceReplace(t *testing.T) {
+	ui.TakeTurn(t)
+	cases := []string{"normal", "unmount", "disable", "dialog", "replace-fresh"}
+	for _, tc := range cases {
+		t.Run(tc, func(t *testing.T) {
+			var s SparklineState
+			if err := s.Replace(SparklineSnapshot{
+				Points: []SparklinePoint{
+					{ID: "p0", Value: 10},
+					{ID: "p1", Value: 25},
+					{ID: "p2", Value: 18},
+					{ID: "p3", Value: 30},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			show := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			dialogOpen := ui.NewSignal(false)
+			var activated []string
+			var ctrl *plotController
+			var area ui.Element
+			var layout uint64
+			unordered := false
+			xs := []float32{0, 0.33, 0.66, 1}
+
+			tt := ui.NewTester(func() {
+				ui.Show(show.Get, func() {
+					root := ui.Box().Style(style.Size(240, 80)).Disabled(disabled)
+					effDis := paintutil.EffectiveDisabled(root)
+					s.updates.bind(&s, nil)
+					root.Children(func() {
+						area = ui.Box().Style(style.Size(240, 80))
+						layout = s.layoutRevision()
+						ctrl = bindSparklineInput(area, &s, SparklineOptions{
+							Label:     prop.Str("Trend"),
+							OnInspect: func(string) {},
+							OnActivate: func(id string) {
+								activated = append(activated, id)
+								if len(activated) == 1 {
+									switch tc {
+									case "unmount":
+										show.Set(false)
+									case "disable":
+										disabled.Set(true)
+									case "dialog":
+										dialogOpen.Set(true)
+									}
+								}
+							},
+						}, effDis, &layout, func(bool) []float32 { return xs }, &unordered, func() string { return "" })
+					})
+				})
+				ui.DialogBase(dialogOpen, func(_, panel ui.Element) {
+					panel.Children(func() { ui.Button("Confirm") })
+				})
+			}, 260, 160)
+			defer tt.Close()
+			tt.Frame()
+
+			b := area.LayoutBounds()
+			p0 := ui.Point{X: b.X + 8, Y: b.Y + b.H/2}
+			tt.UsePointer(ui.PointerTouch, 0.5)
+			tt.Press(p0, 0)
+			if s.InspectedID() != "p0" {
+				t.Fatalf("touch press did not inspect p0: got %q", s.InspectedID())
+			}
+
+			// First Space queues p0; optionally replace snapshot so p0 becomes stale
+			// and the last point becomes "fresh", then End + second Space in the same frame.
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+			if tc == "replace-fresh" {
+				if err := s.Replace(SparklineSnapshot{
+					Points: []SparklinePoint{
+						{ID: "p0", Value: 10},
+						{ID: "p1", Value: 25},
+						{ID: "p2", Value: 18},
+						{ID: "fresh", Value: 30},
+					},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeyEnd})
+			if tc == "replace-fresh" && s.InspectedID() != "fresh" {
+				t.Fatalf("End after Replace did not inspect fresh: got %q", s.InspectedID())
+			}
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+
+			tt.Frame()
+			wantFirst := "p0"
+			if tc == "replace-fresh" {
+				wantFirst = "fresh"
+			}
+			if len(activated) != 1 || activated[0] != wantFirst {
+				t.Fatalf("%s: frame-1 activated=%v want [%s]", tc, activated, wantFirst)
+			}
+			if tc == "normal" {
+				tt.Frame()
+			}
+			var want []string
+			switch tc {
+			case "normal":
+				want = []string{"p0", "p3"}
+			case "replace-fresh":
+				want = []string{"fresh"}
+			default:
+				want = []string{"p0"}
+			}
+			if len(activated) != len(want) {
+				t.Fatalf("%s: settled activated=%v want %v", tc, activated, want)
+			}
+			for i := range want {
+				if activated[i] != want[i] {
+					t.Fatalf("%s: activated[%d]=%q want %q (all=%v)", tc, i, activated[i], want[i], activated)
+				}
+			}
+			for range 100 {
+				tt.Frame()
+			}
+			if len(activated) != len(want) {
+				t.Fatalf("%s: after 100 frames activated=%v want %v", tc, activated, want)
+			}
+			if (tc == "normal" || tc == "replace-fresh") && tt.FrameRequested() {
+				t.Fatalf("%s: FrameRequested stayed true after settling", tc)
+			}
+		})
+	}
+}
+
+func TestSparklineNestedDialogBlocksSecondActivationAtAnyDepth(t *testing.T) {
+	ui.TakeTurn(t)
+	for _, depth := range []int{0, 1, 2, 3, 4} {
+		t.Run(fmt.Sprintf("depth-%d", depth), func(t *testing.T) {
+			var s SparklineState
+			if err := s.Replace(SparklineSnapshot{
+				Points: []SparklinePoint{
+					{ID: "p0", Value: 10},
+					{ID: "p1", Value: 25},
+					{ID: "p2", Value: 18},
+					{ID: "p3", Value: 30},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			show := ui.NewSignal(true)
+			dialogOpen := ui.NewSignal(false)
+			alwaysOn := ui.NewSignal(true)
+			var activated []string
+			var ctrl *plotController
+			var area ui.Element
+			var layout uint64
+			unordered := false
+			xs := []float32{0, 0.33, 0.66, 1}
+
+			var mountDialog func(int)
+			mountDialog = func(rem int) {
+				if rem <= 0 {
+					ui.DialogBase(dialogOpen, func(_, panel ui.Element) {
+						panel.Children(func() { ui.Button("Confirm") })
+					})
+					return
+				}
+				ui.Show(alwaysOn.Get, func() { mountDialog(rem - 1) })
+			}
+
+			tt := ui.NewTester(func() {
+				ui.Show(show.Get, func() {
+					root := ui.Box().Style(style.Size(240, 80))
+					effDis := paintutil.EffectiveDisabled(root)
+					s.updates.bind(&s, nil)
+					root.Children(func() {
+						area = ui.Box().Style(style.Size(240, 80))
+						layout = s.layoutRevision()
+						ctrl = bindSparklineInput(area, &s, SparklineOptions{
+							Label:     prop.Str("Trend"),
+							OnInspect: func(string) {},
+							OnActivate: func(id string) {
+								activated = append(activated, id)
+								if len(activated) == 1 {
+									dialogOpen.Set(true)
+								}
+							},
+						}, effDis, &layout, func(bool) []float32 { return xs }, &unordered, func() string { return "" })
+					})
+				})
+				mountDialog(depth)
+			}, 260, 160)
+			defer tt.Close()
+			tt.Frame()
+
+			b := area.LayoutBounds()
+			p0 := ui.Point{X: b.X + 8, Y: b.Y + b.H/2}
+			tt.UsePointer(ui.PointerTouch, 0.5)
+			tt.Press(p0, 0)
+			if s.InspectedID() != "p0" {
+				t.Fatalf("touch press did not inspect p0: got %q", s.InspectedID())
+			}
+
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeyEnd})
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+
+			tt.Frame()
+			if len(activated) != 1 || activated[0] != "p0" {
+				t.Fatalf("depth=%d: frame-1 expected [p0], got %v", depth, activated)
+			}
+			tt.Frame()
+			for range 100 {
+				tt.Frame()
+			}
+			if len(activated) != 1 || activated[0] != "p0" {
+				t.Fatalf("depth=%d: expected only [p0], got %v", depth, activated)
+			}
+			if tt.FrameRequested() {
+				t.Fatalf("depth=%d: FrameRequested stayed true after settling", depth)
+			}
+		})
+	}
+}
+
+func TestSparklineLargeBurstLinearCursorQueue(t *testing.T) {
+	ui.TakeTurn(t)
+	var s SparklineState
+	if err := s.Replace(SparklineSnapshot{
+		Points: []SparklinePoint{
+			{ID: "p0", Value: 10},
+			{ID: "p1", Value: 25},
+			{ID: "p2", Value: 18},
+			{ID: "p3", Value: 30},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var activated []string
+	var ctrl *plotController
+	var area ui.Element
+	var layout uint64
+	unordered := false
+	xs := []float32{0, 0.33, 0.66, 1}
+
+	tt := ui.NewTester(func() {
+		root := ui.Box().Style(style.Size(240, 80))
+		effDis := paintutil.EffectiveDisabled(root)
+		s.updates.bind(&s, nil)
+		root.Children(func() {
+			area = ui.Box().Style(style.Size(240, 80))
+			layout = s.layoutRevision()
+			ctrl = bindSparklineInput(area, &s, SparklineOptions{
+				Label:      prop.Str("Trend"),
+				OnInspect:  func(string) {},
+				OnActivate: func(id string) { activated = append(activated, id) },
+			}, effDis, &layout, func(bool) []float32 { return xs }, &unordered, func() string { return "" })
+		})
+	}, 260, 120)
+	defer tt.Close()
+	tt.Frame()
+
+	b := area.LayoutBounds()
+	p0 := ui.Point{X: b.X + 8, Y: b.Y + b.H/2}
+	tt.UsePointer(ui.PointerTouch, 0.5)
+	tt.Press(p0, 0)
+
+	const total = 102
+	want := make([]string, 0, total)
+	ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+	want = append(want, "p0")
+	for i := 1; i < total; i++ {
+		if i%2 == 1 {
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeyEnd})
+			want = append(want, "p3")
+		} else {
+			ctrl.onKey(ui.KeyEvent{Key: ui.KeyHome})
+			want = append(want, "p0")
+		}
+		ctrl.onKey(ui.KeyEvent{Key: ui.KeySpace})
+	}
+
+	if len(ctrl.pending) != total || ctrl.pendingHead != 0 {
+		t.Fatalf("burst queue state before drain: len=%d head=%d want %d/0", len(ctrl.pending), ctrl.pendingHead, total)
+	}
+
+	for i := 1; i <= total; i++ {
+		tt.Frame()
+		if len(activated) != i {
+			t.Fatalf("frame %d: activated=%d want %d", i, len(activated), i)
+		}
+		if i < total {
+			// Cursor advances in place without shifting remaining elements.
+			if len(ctrl.pending) != total || ctrl.pendingHead != i {
+				t.Fatalf("frame %d: cursor shifted slice unexpectedly: len=%d head=%d", i, len(ctrl.pending), ctrl.pendingHead)
+			}
+		}
+	}
+
+	if ctrl.pendingHead != 0 || len(ctrl.pending) != 0 || cap(ctrl.pending) != 0 {
+		t.Fatalf("exhausted large queue did not release backing slice: head=%d len=%d cap=%d", ctrl.pendingHead, len(ctrl.pending), cap(ctrl.pending))
+	}
+	for i, w := range want {
+		if activated[i] != w {
+			t.Fatalf("activated[%d]=%q want %q", i, activated[i], w)
+		}
+	}
+	for range 10 {
+		tt.Frame()
+	}
+	if len(activated) != total || tt.FrameRequested() {
+		t.Fatalf("post-drain instability: len=%d frameRequested=%t", len(activated), tt.FrameRequested())
+	}
+}

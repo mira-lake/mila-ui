@@ -84,6 +84,46 @@ func TestFavoriteSetSyncAndZeroAllocSteadyState(t *testing.T) {
 	favs.Reset()
 }
 
+func TestFavoriteSetSyncNegativeCountClearsWithoutPanic(t *testing.T) {
+	paths := []string{"/work/alpha", "/work/beta"}
+	pathAt := func(i int) string { return paths[i] }
+
+	var favs FavoriteSet
+	favs.Sync(len(paths), pathAt, StylePOSIX)
+	if !favs.Contains("/work/alpha", false) {
+		t.Fatal("expected synced favorite before negative count")
+	}
+
+	favs.Sync(-1, pathAt, StylePOSIX)
+	if favs.Contains("/work/alpha", false) || favs.Contains("/work/beta", false) {
+		t.Fatal("negative count did not clear favorites")
+	}
+
+	// Steady-state empty FavoriteSet with negative count stays zero-allocation.
+	allocs := testing.AllocsPerRun(50, func() {
+		favs.Sync(-5, pathAt, StylePOSIX)
+	})
+	if allocs != 0 {
+		t.Fatalf("empty FavoriteSet.Sync(-5) allocs = %v, want 0", allocs)
+	}
+
+	favs.Sync(len(paths), pathAt, StylePOSIX)
+	favs.Sync(-100, pathAt, StyleWindows)
+	if favs.Contains(`\work\alpha`, false) || favs.Contains("/work/alpha", false) {
+		t.Fatal("negative count with style change retained stale favorites")
+	}
+
+	// FilterCache.Filter forwards favCount directly to FavoriteSet.Sync.
+	entries := []testEntry{{name: "alpha", path: "/work/alpha", isDir: true}}
+	readAt := func(i int) EntryDescriptor { return describeTestEntry(entries[i]) }
+	var cache FilterCache
+	cache.SetEntries(len(entries), StylePOSIX, readAt)
+	rows, _ := cache.Filter("/work", FilterOptions{}, StylePOSIX, -3, pathAt, readAt)
+	if len(rows) != 1 || rows[0].Favorite {
+		t.Fatalf("Filter with negative favCount = %+v, want 1 non-favorite row", rows)
+	}
+}
+
 func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	var nilCache *FilterCache
 	nilCache.SetEntries(0, StylePOSIX, nil)

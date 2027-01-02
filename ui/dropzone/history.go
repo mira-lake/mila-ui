@@ -3,6 +3,7 @@ package dropzone
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 func init() {
@@ -96,8 +97,14 @@ func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
 	if lease == nil {
 		return
 	}
+	started := false
+	defer func() {
+		if !started {
+			lease.Release()
+		}
+	}()
 	plan := pathPreparation{lease: lease}
-	s.startPreparation(ui.Current(), lease, BatchOptions{Done: s.draft}, e.ID, func() ([]Candidate, string) {
+	s.startPreparation(mount.CurrentOrNil(), lease, BatchOptions{Done: s.draft}, e.ID, func() ([]Candidate, string) {
 		var bmp *ui.Bitmap
 		if len(e.Data) > 0 {
 			bmp = plan.decodeBytes(e.Data)
@@ -109,6 +116,7 @@ func (s *State) prepareHistoryPreview(e dropzonecore.Entry) {
 		}
 		return []Candidate{{Thumbnail: bmp, prepared: newCandidatePreparation(bmp, nil)}}, ""
 	})
+	started = true
 }
 
 func (s *State) applyHistoryPreview(batch *asyncPreparedBatch) bool {
@@ -122,7 +130,7 @@ func (s *State) applyHistoryPreview(batch *asyncPreparedBatch) bool {
 			e.Preview = c.Thumbnail
 			s.thumbs.retain(c.Thumbnail)
 			s.adoptThumbnail(c.Thumbnail, c.prepared)
-			s.bump()
+			s.bumpRow(e.ID)
 			return true
 		}
 	}

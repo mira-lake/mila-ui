@@ -6,12 +6,23 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
+func resolveKeyEventKey(ev ui.KeyEvent) ui.Key {
+	return ResolveEventKey(ui.InputEvent{
+		Kind:     ui.InputKeyDown,
+		Key:      ev.Key,
+		Physical: ev.Physical,
+		Code:     ev.Code,
+		Mods:     ev.Mods,
+		Repeat:   ev.Repeat,
+	})
+}
+
 func (st *recorderController) observeInput(ev ui.InputEvent) {
 	if !st.alive || st.duplicateMount {
 		return
 	}
 	// A release outside the active window may never reach the recorder.
-	if ev.Key == st.handledKey && (ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputKeyDown && !ev.Repeat) {
+	if st.handledKey != ui.KeyUnknown && (ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputKeyDown && !ev.Repeat) && ResolveEventKey(ev) == st.handledKey {
 		st.handledKey = ui.KeyUnknown
 	}
 	if !st.identityMatchesLive() {
@@ -81,7 +92,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		return false
 	}
 
-	if !state.recordingPeek() && ev.Repeat && ev.Key != ui.KeyUnknown && ev.Key == st.handledKey {
+	if !state.recordingPeek() && ev.Repeat && st.handledKey != ui.KeyUnknown && resolveKeyEventKey(ev) == st.handledKey {
 		return true
 	}
 	if state.recordingPeek() {
@@ -105,8 +116,17 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 				Mods:     ev.Mods,
 				Repeat:   ev.Repeat,
 			}
+			rawKey := ResolveEventKey(inEv)
+			if ev.Repeat && rawKey != ui.KeyUnknown && rawKey == st.handledKey {
+				return true
+			}
 			if state.core.HandleRawKey(toCoreInputEvent(inEv)) {
-				state.core.DeliverPresses(shortcutcore.Chord{}, false, accept)
+				state.core.DeliverPresses(shortcutcore.Chord{}, false, func(ch shortcutcore.Chord) {
+					if rawKey != ui.KeyUnknown && fromCoreKey(ch.Key) == rawKey {
+						st.handledKey = rawKey
+					}
+					accept(ch)
+				})
 				return true
 			}
 			return false
