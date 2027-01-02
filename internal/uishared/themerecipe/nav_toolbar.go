@@ -17,6 +17,21 @@ type FocusOverlayPlan struct {
 
 func isFinite32(v float32) bool { return v-v == 0 }
 
+func isFinitePositiveRect(x, y, w, h float32) bool {
+	return isFinite32(x) && isFinite32(y) && isFinite32(w) && isFinite32(h) &&
+		isFinite32(x+w) && isFinite32(y+h) && w > 0 && h > 0
+}
+
+func clamp01Finite32(v float32) float32 {
+	if !isFinite32(v) || v <= 0 {
+		return 0
+	}
+	if v >= 1 {
+		return 1
+	}
+	return v
+}
+
 func toolbarFilterWashColor(surf theme.SurfaceTokens, sel theme.SelectionTokens, kind toolbarcore.FilterWashKind) s.Color {
 	switch kind {
 	case toolbarcore.FilterWashSelectionPressed:
@@ -224,12 +239,14 @@ func ToolbarFilterOverlay(tok *theme.Tokens, in toolbarcore.FilterFaceInput, x, 
 	}
 	if res.PaintOLEDFocus {
 		e := res.OLEDFocusExpand
-		bx, by, bw, bh := x-e, y-e, w+2*e, h+2*e
-		if isFinite32(bx) && isFinite32(by) && isFinite32(bw) && isFinite32(bh) && bw > 0 && bh > 0 {
-			ring = FocusOverlayPlan{
-				X: bx, Y: by, W: bw, H: bh,
-				Width: res.OLEDFocusWidth, Radius: res.OLEDFocusRadius,
-				Ring: tok.Focus.Ring,
+		if isFinitePositiveRect(x, y, w, h) && isFinite32(e) && isFinite32(res.OLEDFocusWidth) && isFinite32(res.OLEDFocusRadius) {
+			bx, by, bw, bh := x-e, y-e, w+2*e, h+2*e
+			if isFinitePositiveRect(bx, by, bw, bh) {
+				ring = FocusOverlayPlan{
+					X: bx, Y: by, W: bw, H: bh,
+					Width: res.OLEDFocusWidth, Radius: res.OLEDFocusRadius,
+					Ring: tok.Focus.Ring,
+				}
 			}
 		}
 	} else if stroke && !in.Disabled && in.FocusVisible {
@@ -270,17 +287,31 @@ func StrokeFocusRingOverlay(tok *theme.Tokens, x, y, w, h, radius float32) Focus
 }
 
 func buildFocusOverlay(x, y, w, h, radius, width, offset float32, ring, halo s.Color) FocusOverlayPlan {
-	if width <= 0 {
+	if !isFinitePositiveRect(x, y, w, h) {
+		return FocusOverlayPlan{}
+	}
+	if !isFinite32(radius) || radius < 0 {
+		radius = 0
+	}
+	if !isFinite32(width) || width <= 0 {
 		width = theme.BorderWidthStrong
 	}
+	if !isFinite32(offset) {
+		offset = 0
+	}
 	expand := offset + width
+	bx, by, bw, bh := x-expand, y-expand, w+2*expand, h+2*expand
+	rad := max(float32(0), radius+expand)
+	if !isFinitePositiveRect(bx, by, bw, bh) || !isFinite32(rad) {
+		return FocusOverlayPlan{}
+	}
 	return FocusOverlayPlan{
-		X:      x - expand,
-		Y:      y - expand,
-		W:      w + 2*expand,
-		H:      h + 2*expand,
+		X:      bx,
+		Y:      by,
+		W:      bw,
+		H:      bh,
 		Width:  width,
-		Radius: max(float32(0), radius+expand),
+		Radius: rad,
 		Ring:   ring,
 		Halo:   halo,
 	}

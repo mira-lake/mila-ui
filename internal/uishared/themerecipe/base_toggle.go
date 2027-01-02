@@ -12,6 +12,9 @@ type CheckedPlan struct {
 }
 
 func CheckedToggle(tok *theme.Tokens, busy bool) CheckedPlan {
+	if tok == nil {
+		return CheckedPlan{}
+	}
 	face := CheckedPlan{Fill: tok.Selection.Surface, Ink: tok.Selection.Text, Edge: tok.Selection.Border}
 	if tok.Traits.StrokeElevation {
 		face.Ink, face.Edge, face.Weight = tok.Text.Primary, tok.Text.Primary, s.FontWeight(s.Semibold)
@@ -35,6 +38,9 @@ func (resolve toggleResolver) ink(col s.Color) s.Color {
 }
 
 func ToggleFill(tok *theme.Tokens, native *ui.Theme) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
@@ -49,6 +55,9 @@ func ToggleFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 }
 
 func ToggleFeedback(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, hovered, pressed bool) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
@@ -73,6 +82,9 @@ type ToggleLabelPlan struct {
 }
 
 func ToggleLabel(tok *theme.Tokens, activeFill s.Color, on, iconOnly bool) ToggleLabelPlan {
+	if tok == nil {
+		return ToggleLabelPlan{}
+	}
 	strokeElevation := tok.Traits.StrokeElevation
 	light := tok.Mode == theme.AppearanceLight
 	trackBg := tok.Surface.Inset
@@ -135,6 +147,9 @@ type CapsulePlan struct {
 }
 
 func ToggleCapsule(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, disabled bool) CapsulePlan {
+	if tok == nil {
+		return CapsulePlan{}
+	}
 	strokeElevation := tok.Traits.StrokeElevation
 	var resolve toggleResolver
 	if native != nil {
@@ -157,6 +172,9 @@ func ToggleCapsule(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, disa
 }
 
 func ToggleHoverEdge(tok *theme.Tokens, on bool) EdgePlan {
+	if tok == nil {
+		return EdgePlan{}
+	}
 	if tok.Traits.StrokeElevation && !on {
 		return EdgePlan{theme.BorderWidthBase, tok.Action.GhostBorderHover}
 	}
@@ -169,6 +187,9 @@ type ToggleFocusPlan struct {
 }
 
 func ToggleFocus(tok *theme.Tokens, native *ui.Theme, focusBackdrop s.Color, on, joinedRun bool, width float32) ToggleFocusPlan {
+	if tok == nil {
+		return ToggleFocusPlan{}
+	}
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
@@ -182,10 +203,13 @@ func ToggleFocus(tok *theme.Tokens, native *ui.Theme, focusBackdrop s.Color, on,
 		focusColor = textPrimary
 	}
 	focusWidth := tok.Focus.Width
-	if focusWidth <= 0 {
+	if !isFinite32(focusWidth) || focusWidth <= 0 {
 		focusWidth = theme.BorderWidthStrong
 	}
 
+	if !isFinite32(width) {
+		width = 0
+	}
 	plan := ToggleFocusPlan{Color: focusColor, Width: focusWidth}
 	if joinedRun && !tok.Traits.StrokeElevation {
 		plan.BarWidth = max(float32(12), min(width-12, 24))

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 type trackSpan struct {
@@ -36,10 +37,10 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 		next := trackSpan{instant: true}
 		if p := proj.Get(); p != nil {
 			if e, ok := p.byKey[key]; ok {
-				w := size.Get().Width
+				w := uimath.FiniteNonNegative(size.Get().Width)
 				next = trackSpan{
-					start:   p.prefixPct[e.index] * w / 100,
-					width:   e.layout.WidthPercent * w / 100,
+					start:   uimath.FiniteNonNegative(p.prefixPct[e.index] * w / 100),
+					width:   uimath.FiniteNonNegative(e.layout.WidthPercent * w / 100),
 					rail:    w,
 					instant: instant.Get(),
 				}

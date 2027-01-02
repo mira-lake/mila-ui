@@ -213,6 +213,9 @@ func BuildSpansWith(
 	runePos := startRune
 
 	for i, seg := range segs {
+		if seg.Text == "" {
+			continue
+		}
 		if seg.Kind == textdiffcore.Equal {
 			spans = append(spans, ui.Span{Text: seg.Text, Style: base})
 			runePos += utf8.RuneCountInString(seg.Text)
@@ -374,7 +377,10 @@ func PlaceMarkers(lay *ui.TextLayout, fontSize float32, markers []Marker) []Mark
 		return nil
 	}
 	acc := make([]rectAccum, n)
-	newlineW := fontSize / 3
+	var newlineW float32
+	if fontSize > 0 && !math.IsInf(float64(fontSize), 0) {
+		newlineW = fontSize / 3
+	}
 	firstMarker := 0
 
 	for li := range lay.Lines {

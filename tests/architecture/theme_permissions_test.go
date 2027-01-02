@@ -185,7 +185,7 @@ var recipeReads = []readKey{
 	{"internal/uishared/themerecipe/data_scale.go", "HeatmapInteractiveFill", ruleComponentStaticColorMix, "Mix(static)", "p2.Mix(v0, 0.4)", "6a1d6d205547caa3c718b12f/1", ""},
 	{"internal/uishared/themerecipe/data_scale.go", "HeatmapInteractiveFill", ruleComponentStaticColorMix, "Mix(static)", "p2.Mix(v0, 0.2)", "46f4a5cd996ff1981ab76533/1", ""},
 	{"internal/uishared/themerecipe/data_scale.go", "HeatmapDimmedZeroOutline", ruleComponentStaticColorMix, "Mix(static)", "p0.Mix(p1, 0.35)", "0d28e73d26d234cbaae33c29/1", ""},
-	{"internal/uishared/themerecipe/data_scale.go", "CapacityGlossFill", ruleComponentStaticColorMix, "Mix(static)", "v0.Mix(p0.Text.Primary, .12)", "5822d7eb05a5faed105bcbd0/1", ""},
+	{"internal/uishared/themerecipe/data_scale.go", "CapacityGlossFill", ruleComponentStaticColorMix, "Mix(static)", "v0.Mix(v1, .12)", "4285d422ebea6888cd9630fe/1", ""},
 	{"internal/uishared/themerecipe/data_scale.go", "ProgressRingColors", ruleComponentStaticColorMix, "Mix(static)", "v0.Track.Mix(v0.Complete, progressCustomActivePeak)", "622d2d4ed709598fbf9e163e/4", ""},
 	{"internal/uishared/themerecipe/data_scale.go", "ProgressRingColors", ruleComponentStaticColorMix, "Mix(static)", "v0.Track.Mix(v0.Complete, progressCustomActiveTrough)", "2546ad9ae08877043b9a1c9d/4", ""},
 	{"internal/uishared/themerecipe/data_scale.go", "StatusSegmentDisabledMix", ruleComponentStaticColorMix, "Mix(static)", "p0.Mix(p1, .48)", "6ff527fd779db79061094b23/1", ""},

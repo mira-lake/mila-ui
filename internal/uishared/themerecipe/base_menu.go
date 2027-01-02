@@ -9,6 +9,9 @@ import (
 
 // MenuCheckboxBorder fits an unchecked outline to the active floating row.
 func MenuCheckboxBorder(tok *theme.Tokens, pressed bool) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	bg := tok.MenuRowSurface(false, true, pressed)
 	if bg == tok.InteractiveSurface(false, true, pressed) {
 		return tok.Border.Strong
@@ -17,6 +20,9 @@ func MenuCheckboxBorder(tok *theme.Tokens, pressed bool) s.Color {
 }
 
 func MenuGlyphOpacity(tok *theme.Tokens, highlighted bool) float32 {
+	if tok == nil {
+		return 0
+	}
 	opacity, draw := menucore.ResolveGlyphHaloOpacity(highlighted, tok.Shadow.Subtle.Color.A == 0, tok.Mode == theme.AppearanceDark)
 	if !draw {
 		return 0
@@ -39,6 +45,9 @@ type MenuItemPlan struct {
 }
 
 func MenuItem(tok *theme.Tokens, pal menucore.ItemStylePalette, selected, highlighted, pressed, disabled bool) MenuItemPlan {
+	if tok == nil {
+		return MenuItemPlan{}
+	}
 	pal.FlatRestingSurface = tok.Traits.FlatRestingSurfaces
 	style := menucore.ResolveItemStyle(&pal, selected, highlighted, pressed, disabled)
 	plan := MenuItemPlan{Fill: menuColor(style.Fill), Ink: menuColor(style.TextColor)}
@@ -49,12 +58,18 @@ func MenuItem(tok *theme.Tokens, pal menucore.ItemStylePalette, selected, highli
 }
 
 func MenuFooterInk(tok *theme.Tokens, pal menucore.ItemStylePalette, highlighted, pressed, disabled bool) colorcore.RGBA8 {
+	if tok == nil {
+		return colorcore.RGBA8{}
+	}
 	pal.FlatRestingSurface = tok.Traits.FlatRestingSurfaces
 	style := menucore.ResolveItemStyle(&pal, false, highlighted, pressed, disabled)
 	return menucore.ResolveFooterIconInk(&pal, style.Cutout, highlighted, disabled)
 }
 
 func MenuHold(tok *theme.Tokens, pal menucore.HoldPalette, hSpec menucore.HoldColorSpec) menucore.HoldColors {
+	if tok == nil {
+		return menucore.HoldColors{}
+	}
 	pal.FlatRestingSurface = tok.Traits.FlatRestingSurfaces
 	return menucore.ResolveHoldColors(&pal, hSpec, func(seed colorcore.RGBA8) colorcore.RGBA8 {
 		c := tok.ToneFromSeed(menuColor(seed)).FillPressed
@@ -64,6 +79,9 @@ func MenuHold(tok *theme.Tokens, pal menucore.HoldPalette, hSpec menucore.HoldCo
 
 // MenuHoldPrefix keeps a command prefix readable across the advancing wash.
 func MenuHoldPrefix(tok *theme.Tokens, ink, fill s.Color, pressed bool) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	panel := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 	row := theme.Composite(tok.MenuRowSurface(false, true, pressed), panel)
 	return FitInk(ink, theme.Composite(fill, row), theme.ContrastNormalText, tok.Text.Primary)
@@ -76,6 +94,9 @@ type MenuEntryPlan struct {
 
 // MenuEntry restores the original color space when the core retains a custom highlight.
 func MenuEntry(tok *theme.Tokens, pal menucore.EntryVisualPalette, visIn menucore.EntryVisualInput, rawHBg, rawHText s.Color) (MenuEntryPlan, menucore.InkBackdrop) {
+	if tok == nil {
+		return MenuEntryPlan{}, menucore.InkBackdrop{}
+	}
 	pal.FlatRestingSurface = tok.Traits.FlatRestingSurfaces
 	st := menucore.ResolveItemStyle(&pal.ItemStylePalette, visIn.Selected, visIn.Highlighted, visIn.Pressed, visIn.Disabled)
 	snapshot := menucore.ResolveEntryVisuals(&pal, st, visIn)

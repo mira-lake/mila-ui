@@ -12,10 +12,13 @@ func RecorderPulseStyle(tok *theme.Tokens, native *ui.Theme) (mark s.Color, minA
 	if tok == nil {
 		return s.Color{}, 0, 0
 	}
-	mark = tok.Accent.Blue.Mark
-	if native != nil && mark.Themed() {
-		mark = native.Resolve(mark)
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
+	mark = resolve.ink(tok.Accent.Blue.Mark)
 	if tok.Traits.StrokeElevation {
 		return mark, 0.08, 0.32
 	}
@@ -28,16 +31,14 @@ func InverseActionSurface(tok *theme.Tokens, native *ui.Theme, hovered, pressed 
 	if tok == nil {
 		return s.Color{}
 	}
-	inverse := tok.Surface.Inverse
-	onInverse := tok.Text.OnInverse
+	var resolve toggleResolver
 	if native != nil {
-		if inverse.Themed() {
-			inverse = native.Resolve(inverse)
-		}
-		if onInverse.Themed() {
-			onInverse = native.Resolve(onInverse)
-		}
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
+	inverse := resolve.ink(tok.Surface.Inverse)
+	onInverse := resolve.ink(tok.Text.OnInverse)
 	switch {
 	case pressed:
 		return inverse.Mix(onInverse, .18)
@@ -89,15 +90,11 @@ func RecorderWaveformInks(tok *theme.Tokens, native *ui.Theme) (muted, ink s.Col
 	if tok.HighContrast {
 		mutedRole = tok.Chart.Baseline
 	}
-	muted = mutedRole
-	ink = tok.Text.Primary
+	var resolve toggleResolver
 	if native != nil {
-		if muted.Themed() {
-			muted = native.Resolve(muted)
-		}
-		if ink.Themed() {
-			ink = native.Resolve(ink)
-		}
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
-	return muted, ink
+	return resolve.ink(mutedRole), resolve.ink(tok.Text.Primary)
 }

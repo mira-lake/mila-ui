@@ -469,3 +469,51 @@ func BenchmarkBuildSpansWhitespace(b *testing.B) {
 		_, _ = BuildSpans(segs, Combined, tok, s.Attr{})
 	}
 }
+
+func TestPlaceMarkersNonFiniteFontSizeAndEmptySegments(t *testing.T) {
+	t.Run("empty segments skipped", func(t *testing.T) {
+		tok := theme.Resolve(theme.AppearanceLight, false)
+		segs := []textdiffcore.Segment{
+			{Kind: textdiffcore.Equal, Text: "left"},
+			{Kind: textdiffcore.Delete, Text: ""},
+			{Kind: textdiffcore.Insert, Text: ""},
+			{Kind: textdiffcore.Equal, Text: "right"},
+		}
+		spans, markers := BuildSpans(segs, Combined, tok, s.Attr{})
+		if len(markers) != 0 {
+			t.Fatalf("empty Insert/Delete segments emitted markers: %+v", markers)
+		}
+		for i, sp := range spans {
+			if sp.Text == "" {
+				t.Fatalf("empty segment emitted empty span[%d]: %+v", i, sp)
+			}
+		}
+	})
+
+	t.Run("non-finite fontSize", func(t *testing.T) {
+		ui.TakeTurn(t)
+		multiSpans := []ui.Span{{Text: "abc\ndef"}}
+		multiMarkers := []Marker{{ID: 1, Role: ui.RoleInsertion, Label: "\n", StartRune: 3, EndRune: 4}}
+		tt := ui.NewTester(func() {
+			lay := ui.ShapeRichTextWith(multiSpans, s.FontSize(14), ui.TextShape{Width: 200})
+			for _, badSize := range []float32{
+				float32(math.Inf(1)),
+				float32(math.Inf(-1)),
+				float32(math.NaN()),
+			} {
+				draws := PlaceMarkers(lay, badSize, multiMarkers)
+				for i, d := range draws {
+					if !d.Valid {
+						continue
+					}
+					if math.IsNaN(float64(d.Bounds.X)) || math.IsNaN(float64(d.Bounds.W)) ||
+						math.IsInf(float64(d.Bounds.X), 0) || math.IsInf(float64(d.Bounds.W), 0) {
+						t.Fatalf("fontSize=%v draw[%d] produced non-finite bounds: %+v", badSize, i, d.Bounds)
+					}
+				}
+			}
+		}, 240, 80)
+		defer tt.Close()
+		internaltest.AssertClean(t, tt)
+	})
+}

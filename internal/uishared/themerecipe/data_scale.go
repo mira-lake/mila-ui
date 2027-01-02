@@ -23,10 +23,13 @@ func HeatmapInteractiveFill(tok *theme.Tokens, native *ui.Theme, fill s.Color, h
 	if tok == nil || (!pressed && !hovered) {
 		return fill
 	}
-	focusColor := tok.Focus.Ring
-	if native != nil && focusColor.Themed() {
-		focusColor = native.Resolve(focusColor)
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
+	focusColor := resolve.ink(tok.Focus.Ring)
 	if pressed {
 		return fill.Mix(focusColor, 0.4)
 	}
@@ -46,18 +49,18 @@ func CapacityGlossFill(tok *theme.Tokens, native *ui.Theme, rawOverride s.Color)
 	if tok == nil {
 		return s.Color{}
 	}
-	col := rawOverride
-	if col.Themed() {
-		if native != nil {
-			col = native.Resolve(col)
-		} else if tok.Native != nil {
-			col = tok.Native.Resolve(col)
-		}
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
+	col := resolve.ink(rawOverride)
 	if !col.IsSet() || col.A == 0 {
-		col = tok.Accent.Blue.Mark
+		col = resolve.ink(tok.Accent.Blue.Mark)
 	}
-	return col.Mix(tok.Text.Primary, .12)
+	primary := resolve.ink(tok.Text.Primary)
+	return col.Mix(primary, .12)
 }
 
 // ProgressRingPlan holds the track, completed, active-peak, and active-trough
@@ -85,10 +88,17 @@ func ProgressRingColors(tok *theme.Tokens, native *ui.Theme, custom s.Color) Pro
 		Active:    tok.Progress.ActiveDim,
 		ActiveDim: tok.Progress.Complete,
 	}
-	if custom.IsSet() && native != nil {
-		custom = native.Resolve(custom)
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
+	}
+	if custom.IsSet() {
+		custom = resolve.ink(custom)
 	}
 	if custom.A != 0 {
+		plan.Track = resolve.ink(plan.Track)
 		plan.Complete = custom
 		plan.Active = plan.Track.Mix(plan.Complete, progressCustomActivePeak)
 		plan.ActiveDim = plan.Track.Mix(plan.Complete, progressCustomActiveTrough)

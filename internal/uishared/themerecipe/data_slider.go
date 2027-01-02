@@ -26,6 +26,8 @@ func SlideConfirmGrip(tok *theme.Tokens, tone theme.Tone, disabled bool, positio
 	if disabled {
 		return SlideConfirmGripPlan{Top: tone.Fill, Bottom: tone.Fill, OffInk: tone.Mark}
 	}
+	position = clamp01Finite32(position)
+	heat = clamp01Finite32(heat)
 	lift := min(float32(1), position*6)
 	top := tone.FillHover.Mix(tone.OnFill, .14+.09*heat).Mix(tone.OnFill, lift)
 	bottom := tone.FillPressed.Mix(tone.OnFill, lift*.87)
@@ -72,25 +74,25 @@ func PrecisionTrack(tok *theme.Tokens, native *ui.Theme, disabled bool) Precisio
 	if tok == nil {
 		return PrecisionTrackPlan{}
 	}
-	res := func(c s.Color) s.Color {
-		if native != nil && c.Themed() {
-			return native.Resolve(c)
-		}
-		return c
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
-	canvas := res(tok.Surface.Canvas)
-	overlayBg := res(tok.Surface.Overlay)
-	primary := res(tok.Text.Primary)
-	secondary := res(tok.Text.Secondary)
-	muted := res(tok.Text.Muted)
-	borderCtrl := res(tok.Border.Control)
-	progTrack := res(tok.Progress.Track)
-	disIcon := res(tok.Disabled.Icon)
-	disBorder := res(tok.Disabled.Border)
+	canvas := resolve.ink(tok.Surface.Canvas)
+	overlayBg := resolve.ink(tok.Surface.Overlay)
+	primary := resolve.ink(tok.Text.Primary)
+	secondary := resolve.ink(tok.Text.Secondary)
+	muted := resolve.ink(tok.Text.Muted)
+	borderCtrl := resolve.ink(tok.Border.Control)
+	progTrack := resolve.ink(tok.Progress.Track)
+	disIcon := resolve.ink(tok.Disabled.Icon)
+	disBorder := resolve.ink(tok.Disabled.Border)
 
 	focus := tok.Focus
-	focus.Ring = res(focus.Ring)
-	focus.Halo = res(focus.Halo)
+	focus.Ring = resolve.ink(focus.Ring)
+	focus.Halo = resolve.ink(focus.Halo)
 
 	plan := PrecisionTrackPlan{
 		BubbleBg: primary,
@@ -162,10 +164,13 @@ func PrecisionThumbGeometry(tok *theme.Tokens, native *ui.Theme, cx, cy, hover, 
 	if tok == nil {
 		geom = slidercore.ComputePrecisionThumb(cx, cy, hover, active, theme.BorderWidthStrong, 0, 0, false, focused, false)
 	} else {
-		halo := tok.Focus.Halo
-		if native != nil && halo.Themed() {
-			halo = native.Resolve(halo)
+		var resolve toggleResolver
+		if native != nil {
+			resolve = native.Resolve
+		} else if tok.Native != nil {
+			resolve = tok.Native.Resolve
 		}
+		halo := resolve.ink(tok.Focus.Halo)
 		geom = slidercore.ComputePrecisionThumb(
 			cx, cy, hover, active,
 			theme.BorderWidthStrong, tok.Focus.Offset, tok.Focus.Width,
@@ -204,20 +209,20 @@ func ElasticSliderPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, d
 	if tok == nil {
 		return ElasticSliderPlan{}
 	}
-	res := func(c s.Color) s.Color {
-		if native != nil && c.Themed() {
-			return native.Resolve(c)
-		}
-		return c
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
-	primary := res(tok.Text.Primary)
-	canvas := res(tok.Surface.Canvas)
-	disIcon := res(tok.Disabled.Icon)
-	quietInk := res(tok.Border.Control)
+	primary := resolve.ink(tok.Text.Primary)
+	canvas := resolve.ink(tok.Surface.Canvas)
+	disIcon := resolve.ink(tok.Disabled.Icon)
+	quietInk := resolve.ink(tok.Border.Control)
 	neighborInk := quietInk.Mix(primary, .30)
 
 	customColor := custom.IsSet()
-	active := res(custom)
+	active := resolve.ink(custom)
 	if !customColor {
 		active = primary
 	}

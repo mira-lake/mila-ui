@@ -16,6 +16,9 @@ type CalendarFocusPlan struct {
 }
 
 func CalendarFocus(tok *theme.Tokens) CalendarFocusPlan {
+	if tok == nil {
+		return CalendarFocusPlan{}
+	}
 	width := tok.Focus.Width
 	if width <= 0 {
 		width = theme.BorderWidthStrong
@@ -28,6 +31,9 @@ func CalendarFocus(tok *theme.Tokens) CalendarFocusPlan {
 }
 
 func RangeMiddleBorder(tok *theme.Tokens) s.Attr {
+	if tok == nil {
+		return s.Attr{}
+	}
 	if tok.HighContrast {
 		return s.Of(s.BorderColor(tok.Selection.Border), s.BorderWidth(1, 0, 1, 0))
 	}
@@ -38,6 +44,9 @@ func RangeMiddleBorder(tok *theme.Tokens) s.Attr {
 }
 
 func TreeSelectionFill(tok *theme.Tokens, active bool) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	if active {
 		return tok.Selection.Surface.Over(tok.Surface.Canvas)
 	}
@@ -53,6 +62,9 @@ type SelectionMarkPlan struct {
 }
 
 func SelectionMark(tok *theme.Tokens, selected bool, insetX, insetY, width, radius float32) SelectionMarkPlan {
+	if tok == nil {
+		return SelectionMarkPlan{}
+	}
 	if !selected || !tok.Traits.StrokeElevation {
 		return SelectionMarkPlan{}
 	}
@@ -64,6 +76,9 @@ type TimelinePlan struct {
 }
 
 func TimelineMarker(tok *theme.Tokens, selected bool) TimelinePlan {
+	if tok == nil {
+		return TimelinePlan{}
+	}
 	if !selected {
 		return TimelinePlan{Gap: 3.5, OuterRadius: 3.5, Stroke: 1.5}
 	}

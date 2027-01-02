@@ -572,3 +572,91 @@ func TestNavRecipesZeroAllocations(t *testing.T) {
 		}
 	}
 }
+
+func TestFlatSelectedRowOverlayHonorsNativeOverride(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	override := *tok.Native
+	override.Border = s.RGB(0, 220, 120)
+	override.Accent = s.RGB(0, 220, 120)
+	override.Selection = s.RGBA(0, 60, 40, 0.25)
+
+	sel := tok.Selection
+	sel.Border = s.Palette.Border
+	sel.Mark = s.Palette.Accent
+	sel.Surface = s.Palette.Selection
+	sel.SurfaceHover = s.Palette.Selection
+
+	edge, inset := themerecipe.FlatSelectedRowOverlay(tok, &override, sel, s.Palette.Accent, false, true, true, false)
+	if inset != 2 || edge.G < 180 {
+		t.Fatalf("FlatSelectedRowOverlay ignored native override: edge=%v inset=%v", edge, inset)
+	}
+}
+
+func TestNavRecipesNonFiniteFloatGuards(t *testing.T) {
+	black := theme.Resolve(theme.AppearanceBlack, false)
+	nan32 := float32(math.NaN())
+	posInf32 := float32(math.Inf(1))
+	negInf32 := float32(math.Inf(-1))
+
+	t.Run("DisclosureHoverMark", func(t *testing.T) {
+		mPad := themerecipe.DisclosureHoverMark(black, 10, 20, 100, 32, nan32, false, false)
+		if math.IsNaN(float64(mPad.Y)) || math.IsNaN(float64(mPad.H)) || math.IsInf(float64(mPad.Y), 0) || math.IsInf(float64(mPad.H), 0) {
+			t.Fatalf("DisclosureHoverMark(padY=NaN) returned non-finite geometry: %+v", mPad)
+		}
+		for _, bad := range [][4]float32{
+			{nan32, 20, 100, 32},
+			{10, nan32, 100, 32},
+			{10, 20, posInf32, 32},
+			{10, 20, 100, posInf32},
+			{math.MaxFloat32, 20, math.MaxFloat32, 32},
+		} {
+			if m := themerecipe.DisclosureHoverMark(black, bad[0], bad[1], bad[2], bad[3], 6, false, false); m.W != 0 {
+				t.Fatalf("DisclosureHoverMark(%v) drew: %+v", bad, m)
+			}
+		}
+	})
+
+	t.Run("StrokeFocusRingOverlay", func(t *testing.T) {
+		for _, bad := range [][4]float32{
+			{nan32, 0, 40, 28},
+			{0, nan32, 40, 28},
+			{0, 0, nan32, 28},
+			{0, 0, posInf32, 28},
+			{0, 0, 40, negInf32},
+			{0, 0, 0, 28},
+			{math.MaxFloat32, 0, math.MaxFloat32, 28},
+		} {
+			if ring := themerecipe.StrokeFocusRingOverlay(black, bad[0], bad[1], bad[2], bad[3], 6); ring != (themerecipe.FocusOverlayPlan{}) {
+				t.Fatalf("StrokeFocusRingOverlay(%v) = %+v, want empty", bad, ring)
+			}
+		}
+		ringRad := themerecipe.StrokeFocusRingOverlay(black, 4, 8, 40, 28, nan32)
+		if ringRad.Width <= 0 || math.IsNaN(float64(ringRad.Radius)) || math.IsInf(float64(ringRad.Radius), 0) {
+			t.Fatalf("StrokeFocusRingOverlay(radius=NaN) = %+v", ringRad)
+		}
+	})
+
+	t.Run("ToolbarFilterOverlaySelectedAndOpen", func(t *testing.T) {
+		for _, in := range []toolbarcore.FilterFaceInput{
+			{Selected: true, FocusVisible: true},
+			{Open: true, FocusVisible: true},
+		} {
+			for _, bad := range [][4]float32{
+				{0, 0, 0, 28},
+				{0, 0, 40, 0},
+				{0, 0, -4, 28},
+				{nan32, 0, 40, 28},
+				{math.MaxFloat32, 0, math.MaxFloat32, 28},
+			} {
+				_, ring := themerecipe.ToolbarFilterOverlay(black, in, bad[0], bad[1], bad[2], bad[3])
+				if ring != (themerecipe.FocusOverlayPlan{}) {
+					t.Fatalf("ToolbarFilterOverlay(in=%+v, rect=%v) = %+v, want empty", in, bad, ring)
+				}
+			}
+			_, okRing := themerecipe.ToolbarFilterOverlay(black, in, 10, 12, 80, 28)
+			if okRing.Width <= 0 || okRing.W <= 80 || okRing.H <= 28 || okRing.Ring != black.Focus.Ring || okRing.Halo != (s.Color{}) {
+				t.Fatalf("ToolbarFilterOverlay(in=%+v, valid) = %+v", in, okRing)
+			}
+		}
+	})
+}

@@ -2,6 +2,7 @@ package paintutil
 
 import (
 	"math"
+	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,22 +23,24 @@ type SelectionMark struct {
 // PaintSelectionMark paints an RTL-aware inline-start selection accent bar
 // inside bounds using cfg and tok.
 func PaintSelectionMark(p *ui.Painter, bounds ui.Rect, tok *theme.Tokens, rtl bool, cfg SelectionMark) {
-	if p == nil || tok == nil || bounds.W <= 0 || bounds.H <= 0 {
+	if p == nil || tok == nil || bounds.W <= 0 || bounds.H <= 0 ||
+		!finite32(bounds.X) || !finite32(bounds.Y) || !finite32(bounds.W) || !finite32(bounds.H) ||
+		!finite32(bounds.X+bounds.W) || !finite32(bounds.Y+bounds.H) {
 		return
 	}
 	w := cfg.Width
-	if w <= 0 {
+	if !finite32(w) || w <= 0 {
 		w = 3
 	}
 	insetY := cfg.InsetY
-	if insetY <= 0 {
+	if !finite32(insetY) || insetY <= 0 {
 		insetY = 6
 	}
 	if bounds.H <= 2*insetY {
 		insetY = bounds.H * 0.22
 	}
 	rad := cfg.Radius
-	if rad <= 0 {
+	if !finite32(rad) || rad <= 0 {
 		rad = w / 2
 	}
 	col := cfg.Color
@@ -47,12 +50,16 @@ func PaintSelectionMark(p *ui.Painter, bounds ui.Rect, tok *theme.Tokens, rtl bo
 	if col.A == 0 {
 		return
 	}
-	x := bounds.X + cfg.InsetX
+	insetX := cfg.InsetX
+	if !finite32(insetX) {
+		insetX = 0
+	}
+	x := bounds.X + insetX
 	if rtl {
-		x = bounds.X + bounds.W - cfg.InsetX - w
+		x = bounds.X + bounds.W - insetX - w
 	}
 	left, right := max(bounds.X, x), min(bounds.X+bounds.W, x+w)
-	if right <= left {
+	if !finite32(left) || !finite32(right) || right <= left {
 		return
 	}
 	p.Fill(ui.Rect{X: left, Y: bounds.Y + insetY, W: right - left, H: bounds.H - 2*insetY}, PainterColor(p, tok, col), min(rad, (right-left)/2))
@@ -62,7 +69,9 @@ func PaintSelectionMark(p *ui.Painter, bounds ui.Rect, tok *theme.Tokens, rtl bo
 // rotated smoothly from collapsed (progress=0, pointing toward inline-end) to
 // expanded (progress=1, pointing downward).
 func PaintDisclosureChevron(p *ui.Painter, bounds ui.Rect, progress float32, rtl bool, ink s.Color) {
-	if p == nil || bounds.W <= 0 || bounds.H <= 0 || ink.A == 0 {
+	if p == nil || bounds.W <= 0 || bounds.H <= 0 || ink.A == 0 ||
+		!finite32(bounds.X) || !finite32(bounds.Y) || !finite32(bounds.W) || !finite32(bounds.H) ||
+		!finite32(bounds.X+bounds.W) || !finite32(bounds.Y+bounds.H) {
 		return
 	}
 	if !finite32(progress) {
@@ -153,12 +162,13 @@ type edgeGradient struct {
 
 // Only the immutable gradient is shared. The caller can replace an
 // element's mask at any time, so always submit the requested layer.
-var lastGradient *edgeGradient
+var lastGradient atomic.Pointer[edgeGradient]
 
 // ScrollEdgeMask applies or clears an edge-fade alpha mask on el based on
 // scroll offset and scrollable limit, using a 2-DIP edge threshold.
 func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle float32) {
-	if !el.Valid() || !finite32(offset) || !finite32(limit) || limit <= 2 {
+	if !el.Valid() || !finite32(offset) || !finite32(limit) || limit <= 2 ||
+		!finite32(start) || !finite32(end) || !finite32(angle) {
 		if el.Valid() {
 			el.Mask()
 		}
@@ -170,7 +180,9 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 		el.Mask()
 		return
 	}
-	if g := lastGradient; g != nil && g.ink == ink && g.start == start && g.end == end && g.angle == angle && g.hasStart == hasStart && g.hasEnd == hasEnd {
+	start = max(float32(0), min(float32(1), start))
+	end = max(float32(0), min(float32(1), end))
+	if g := lastGradient.Load(); g != nil && g.ink == ink && g.start == start && g.end == end && g.angle == angle && g.hasStart == hasStart && g.hasEnd == hasEnd {
 		el.Mask(g.mask)
 		return
 	}
@@ -191,9 +203,14 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 	} else {
 		stops = append(stops, ui.GradientStop{Color: ink, At: 1})
 	}
+	stops = stops[:len(stops):len(stops)]
 	mask := ui.Mask{Image: ui.LinearGradient{Angle: angle, Stops: stops}}
-	lastGradient = &edgeGradient{ink, start, end, angle, hasStart, hasEnd, mask}
+	lastGradient.Store(&edgeGradient{ink, start, end, angle, hasStart, hasEnd, mask})
 	el.Mask(mask)
+}
+
+func meterReadingKnown(r MeterReading) bool {
+	return r.Known && finite64(r.Min) && finite64(r.Max) && finite64(r.Value) && r.Max >= r.Min
 }
 
 // MeterReading describes a single accessible reading for a canvas-backed meter.
@@ -214,7 +231,7 @@ func MeterSemantics(read func() MeterReading) {
 	if read == nil {
 		return
 	}
-	known := ui.NewMemo(func() bool { return read().Known })
+	known := ui.NewMemo(func() bool { return meterReadingKnown(read()) })
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -227,7 +244,7 @@ func MeterSemantics(read func() MeterReading) {
 		el := ui.Box().Style(CanvasStyle).PassThrough(true).IgnoreInput(true).DimDisabled(false).Role(ui.RoleMeter)
 		ui.Effect(func() {
 			r := read()
-			if !alive || !el.Valid() || !r.Known {
+			if !alive || !el.Valid() || !meterReadingKnown(r) {
 				return
 			}
 			applyCommon(el, r)
@@ -238,7 +255,7 @@ func MeterSemantics(read func() MeterReading) {
 		el := ui.Box().Style(CanvasStyle).PassThrough(true).IgnoreInput(true).DimDisabled(false).Role(ui.RoleGroup)
 		ui.Effect(func() {
 			r := read()
-			if !alive || !el.Valid() || r.Known {
+			if !alive || !el.Valid() || meterReadingKnown(r) {
 				return
 			}
 			applyCommon(el, r)

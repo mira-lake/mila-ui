@@ -98,63 +98,33 @@ func FlatSelectedRowOverlay(
 	if tok == nil || !tok.Traits.StrokeElevation {
 		return s.Color{}, 0
 	}
+	var resolve toggleResolver
+	if native != nil {
+		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
+	}
 	rawEdge := selection.Border
 	if accent.IsSet() {
-		ra := accent
-		if tok.Native != nil && ra.Themed() {
-			ra = tok.Native.Resolve(ra)
-		}
+		ra := resolve.ink(accent)
 		if ra.SRGB().A != 0 {
-			trayBg := tok.Surface.Canvas
+			trayBg := resolve.ink(tok.Surface.Canvas)
 			if !flush {
 				trayFill := tok.Surface.Subtle
 				if inset {
 					trayFill = tok.Surface.Inset
 				}
-				tf, tc := trayFill, tok.Surface.Canvas
-				if tok.Native != nil {
-					if tf.Themed() {
-						tf = tok.Native.Resolve(tf)
-					}
-					if tc.Themed() {
-						tc = tok.Native.Resolve(tc)
-					}
-				}
-				trayBg = theme.Composite(tf, tc)
+				trayBg = theme.Composite(resolve.ink(trayFill), trayBg)
 			}
 			fill := selection.Surface
 			if hovered && !disabled {
 				fill = selection.SurfaceHover
 			}
-			rf, rt := fill, trayBg
-			if native != nil {
-				if rf.Themed() {
-					rf = native.Resolve(rf)
-				}
-				if rt.Themed() {
-					rt = native.Resolve(rt)
-				}
-			}
-			bg := theme.Composite(rf, rt)
-			rb, rbg, rm := selection.Border, bg, selection.Mark
-			if tok.Native != nil {
-				if rb.Themed() {
-					rb = tok.Native.Resolve(rb)
-				}
-				if rbg.Themed() {
-					rbg = tok.Native.Resolve(rbg)
-				}
-				if rm.Themed() {
-					rm = tok.Native.Resolve(rm)
-				}
-			}
-			rawEdge = FitInk(rb, rbg, theme.ContrastNonText+0.05, rm)
+			bg := theme.Composite(resolve.ink(fill), trayBg)
+			rawEdge = FitInk(resolve.ink(selection.Border), bg, theme.ContrastNonText+0.05, resolve.ink(selection.Mark))
 		}
 	}
-	if native != nil && rawEdge.Themed() {
-		rawEdge = native.Resolve(rawEdge)
-	}
-	return rawEdge, 2
+	return resolve.ink(rawEdge), 2
 }
 
 // GripRestingFill returns the resting fill color for a drag grip button.

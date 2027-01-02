@@ -30,6 +30,9 @@ func ArcHead(at time.Time, reduced bool) float64 {
 
 // ArcGeometry returns the stroke width and centerline radius of a spinner.
 func ArcGeometry(diameter float32) (stroke, radius float32) {
+	if !finite(diameter) || diameter <= 0 {
+		return 0, 0
+	}
 	stroke = max(1.1, diameter*.075)
 	return stroke, (diameter - stroke*3.4) / 2
 }
@@ -47,6 +50,9 @@ func PaintArcWithInsetTrack(p *ui.Painter, r ui.Rect, ink, track s.Color, head f
 }
 
 func paintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64, insetTrack bool) {
+	if p == nil {
+		return
+	}
 	diameter := min(r.W, r.H)
 	if diameter <= 0 || !finite(r.W) || !finite(r.H) ||
 		!finite(r.X) || !finite(r.Y) || !finite(r.X+r.W) || !finite(r.Y+r.H) ||

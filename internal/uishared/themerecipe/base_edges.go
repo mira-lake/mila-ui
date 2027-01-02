@@ -7,6 +7,9 @@ import (
 
 // BadgeAccent resolves a seed that has already passed through the native theme.
 func BadgeAccent(tok *theme.Tokens, accent s.Color) theme.Tone {
+	if tok == nil {
+		return theme.Tone{}
+	}
 	if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != theme.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)) {
 		return tok.ToneFromSeed(accent)
 	}
@@ -14,6 +17,9 @@ func BadgeAccent(tok *theme.Tokens, accent s.Color) theme.Tone {
 }
 
 func DividerEdge(t *theme.Tokens, hairline bool) s.Color {
+	if t == nil {
+		return s.Color{}
+	}
 	if t.HighContrast {
 		return t.Border.Base
 	}
@@ -29,6 +35,9 @@ type EdgePlan struct {
 }
 
 func DividerFrame(tok *theme.Tokens, edge s.Color) EdgePlan {
+	if tok == nil {
+		return EdgePlan{}
+	}
 	if tok.Traits.StrokeElevation {
 		return EdgePlan{theme.BorderWidthBase, edge}
 	}
@@ -37,6 +46,9 @@ func DividerFrame(tok *theme.Tokens, edge s.Color) EdgePlan {
 
 // GroupEdge supplies the same width to layout and overlay borders.
 func GroupEdge(tok *theme.Tokens) EdgePlan {
+	if tok == nil {
+		return EdgePlan{}
+	}
 	if tok.Traits.StrongBorders {
 		return EdgePlan{theme.BorderWidthBase, tok.Border.Base}
 	}
@@ -51,6 +63,9 @@ type HintPlan struct {
 
 // HintTrigger leaves focus to the row border on compact square triggers.
 func HintTrigger(tok *theme.Tokens) HintPlan {
+	if tok == nil {
+		return HintPlan{}
+	}
 	plan := HintPlan{Radius: theme.RadiusPill, NativeRing: true, Ink: tok.Text.Muted}
 	if tok.Traits.StrokeElevation {
 		plan.Radius, plan.NativeRing = tok.Radius.Small, false

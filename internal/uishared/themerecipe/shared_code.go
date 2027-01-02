@@ -7,6 +7,9 @@ import (
 
 // ActiveTool preserves symbolic palette colors until native resolution.
 func ActiveTool(tok *theme.Tokens, alpha float32) s.Attr {
+	if tok == nil {
+		return s.Attr{}
+	}
 	if tok.Traits.StrokeElevation {
 		return s.Of(
 			s.Background(s.Palette.Background),
@@ -23,6 +26,9 @@ func ActiveTool(tok *theme.Tokens, alpha float32) s.Attr {
 
 // InlineDiff fits both foregrounds against their final inline washes.
 func InlineDiff(tok *theme.Tokens) theme.DiffTokens {
+	if tok == nil {
+		return theme.DiffTokens{}
+	}
 	out := tok.Diff
 	if tok.Traits.FlatRestingSurfaces {
 		out.AddedSurface = tok.InlineWash(tok.Status.Success)

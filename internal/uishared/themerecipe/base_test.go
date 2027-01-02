@@ -1,10 +1,12 @@
 package themerecipe_test
 
 import (
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -200,5 +202,132 @@ func TestToggleNativeFallback(t *testing.T) {
 	}
 	if got := themerecipe.ToggleFocus(&tok, nil, tok.Surface.Canvas, false, false, 32); got.Color != tok.Native.Accent {
 		t.Error("focus ignored scoped accent")
+	}
+}
+
+func TestToggleFocusNonFiniteWidth(t *testing.T) {
+	light := theme.Resolve(theme.AppearanceLight, false)
+	for _, badW := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		plan := themerecipe.ToggleFocus(light, nil, light.Surface.Canvas, true, true, badW)
+		if math.IsNaN(float64(plan.BarWidth)) || math.IsInf(float64(plan.BarWidth), 0) || plan.BarWidth < 0 {
+			t.Fatalf("ToggleFocus(width=%v) produced invalid BarWidth=%v", badW, plan.BarWidth)
+		}
+	}
+}
+
+func TestBaseAndSharedRecipesNilTokensSafe(t *testing.T) {
+	if got := themerecipe.BadgeAccent(nil, s.RGB(1, 2, 3)); got != (theme.Tone{}) {
+		t.Fatalf("BadgeAccent(nil) = %+v", got)
+	}
+	if got := themerecipe.DividerEdge(nil, true); got != (s.Color{}) {
+		t.Fatalf("DividerEdge(nil) = %v", got)
+	}
+	if got := themerecipe.DividerFrame(nil, s.RGB(1, 2, 3)); got != (themerecipe.EdgePlan{}) {
+		t.Fatalf("DividerFrame(nil) = %+v", got)
+	}
+	if got := themerecipe.GroupEdge(nil); got != (themerecipe.EdgePlan{}) {
+		t.Fatalf("GroupEdge(nil) = %+v", got)
+	}
+	if got := themerecipe.HintTrigger(nil); got != (themerecipe.HintPlan{}) {
+		t.Fatalf("HintTrigger(nil) = %+v", got)
+	}
+	if got := themerecipe.MenuCheckboxBorder(nil, false); got != (s.Color{}) {
+		t.Fatalf("MenuCheckboxBorder(nil) = %v", got)
+	}
+	if got := themerecipe.MenuGlyphOpacity(nil, true); got != 0 {
+		t.Fatalf("MenuGlyphOpacity(nil) = %v", got)
+	}
+	if got := themerecipe.MenuItem(nil, menucore.ItemStylePalette{}, false, false, false, false); got != (themerecipe.MenuItemPlan{}) {
+		t.Fatalf("MenuItem(nil) = %+v", got)
+	}
+	if got := themerecipe.MenuFooterInk(nil, menucore.ItemStylePalette{}, false, false, false); got != (colorcore.RGBA8{}) {
+		t.Fatalf("MenuFooterInk(nil) = %+v", got)
+	}
+	if got := themerecipe.MenuHold(nil, menucore.HoldPalette{}, menucore.HoldColorSpec{}); got != (menucore.HoldColors{}) {
+		t.Fatalf("MenuHold(nil) = %+v", got)
+	}
+	if got := themerecipe.MenuHoldPrefix(nil, s.RGB(1, 2, 3), s.RGB(4, 5, 6), false); got != (s.Color{}) {
+		t.Fatalf("MenuHoldPrefix(nil) = %v", got)
+	}
+	if plan, bd := themerecipe.MenuEntry(nil, menucore.EntryVisualPalette{}, menucore.EntryVisualInput{}, s.Color{}, s.Color{}); plan != (themerecipe.MenuEntryPlan{}) || bd != (menucore.InkBackdrop{}) {
+		t.Fatalf("MenuEntry(nil) = (%+v, %+v)", plan, bd)
+	}
+	if got := themerecipe.CalendarFocus(nil); got != (themerecipe.CalendarFocusPlan{}) {
+		t.Fatalf("CalendarFocus(nil) = %+v", got)
+	}
+	if got := themerecipe.RangeMiddleBorder(nil); got != (s.Attr{}) {
+		t.Fatalf("RangeMiddleBorder(nil) = %v", got)
+	}
+	if got := themerecipe.TreeSelectionFill(nil, true); got != (s.Color{}) {
+		t.Fatalf("TreeSelectionFill(nil) = %v", got)
+	}
+	if got := themerecipe.SelectionMark(nil, true, 1, 2, 3, 1); got != (themerecipe.SelectionMarkPlan{}) {
+		t.Fatalf("SelectionMark(nil) = %+v", got)
+	}
+	if got := themerecipe.TimelineMarker(nil, true); got != (themerecipe.TimelinePlan{}) {
+		t.Fatalf("TimelineMarker(nil) = %+v", got)
+	}
+	if got := themerecipe.CheckedToggle(nil, false); got != (themerecipe.CheckedPlan{}) {
+		t.Fatalf("CheckedToggle(nil) = %+v", got)
+	}
+	if got := themerecipe.ToggleFill(nil, nil); got != (s.Color{}) {
+		t.Fatalf("ToggleFill(nil) = %v", got)
+	}
+	if got := themerecipe.ToggleFeedback(nil, nil, s.RGB(1, 2, 3), true, false); got != (s.Color{}) {
+		t.Fatalf("ToggleFeedback(nil) = %v", got)
+	}
+	if got := themerecipe.ToggleLabel(nil, s.RGB(1, 2, 3), true, false); got != (themerecipe.ToggleLabelPlan{}) {
+		t.Fatalf("ToggleLabel(nil) = %+v", got)
+	}
+	if got := themerecipe.ToggleCapsule(nil, nil, s.RGB(1, 2, 3), false); got != (themerecipe.CapsulePlan{}) {
+		t.Fatalf("ToggleCapsule(nil) = %+v", got)
+	}
+	if got := themerecipe.ToggleHoverEdge(nil, false); got != (themerecipe.EdgePlan{}) {
+		t.Fatalf("ToggleHoverEdge(nil) = %+v", got)
+	}
+	if got := themerecipe.ToggleFocus(nil, nil, s.RGB(1, 2, 3), true, true, 30); got != (themerecipe.ToggleFocusPlan{}) {
+		t.Fatalf("ToggleFocus(nil) = %+v", got)
+	}
+	if got := themerecipe.SeamInk(nil); got != (s.Color{}) {
+		t.Fatalf("SeamInk(nil) = %v", got)
+	}
+	if got := themerecipe.ActiveSeamInk(nil); got != (s.Color{}) {
+		t.Fatalf("ActiveSeamInk(nil) = %v", got)
+	}
+	if h, p := themerecipe.QuietActionEdges(nil); h != (s.Color{}) || p != (s.Color{}) {
+		t.Fatalf("QuietActionEdges(nil) = (%v, %v)", h, p)
+	}
+	if got := themerecipe.SelectedActionEdge(nil); got != (s.Color{}) {
+		t.Fatalf("SelectedActionEdge(nil) = %v", got)
+	}
+	if got := themerecipe.FilledEdge(nil, true); got != (s.Color{}) {
+		t.Fatalf("FilledEdge(nil) = %v", got)
+	}
+	if got := themerecipe.DangerTileEdge(nil); got != (s.Color{}) {
+		t.Fatalf("DangerTileEdge(nil) = %v", got)
+	}
+	if got := themerecipe.ComposerFocus(nil); got != (themerecipe.FocusPlan{}) {
+		t.Fatalf("ComposerFocus(nil) = %+v", got)
+	}
+	if got := themerecipe.FilterFocus(nil); got != (themerecipe.RingPlan{}) {
+		t.Fatalf("FilterFocus(nil) = %+v", got)
+	}
+	if got := themerecipe.NavRest(nil); got != (s.Color{}) {
+		t.Fatalf("NavRest(nil) = %v", got)
+	}
+	if c, w, draw := themerecipe.NavOutline(nil, true, true, true); c != (s.Color{}) || w != 0 || draw {
+		t.Fatalf("NavOutline(nil) = (%v, %v, %t)", c, w, draw)
+	}
+	if got := themerecipe.EmptyTrack(nil, false); got != (s.Color{}) {
+		t.Fatalf("EmptyTrack(nil) = %v", got)
+	}
+	if got := themerecipe.ActiveTool(nil, 0.2); got != (s.Attr{}) {
+		t.Fatalf("ActiveTool(nil) = %v", got)
+	}
+	if got := themerecipe.InlineDiff(nil); got != (theme.DiffTokens{}) {
+		t.Fatalf("InlineDiff(nil) = %+v", got)
+	}
+	if got := themerecipe.FocusedPlanArc(nil, s.RGB(1, 2, 3), 0.5); got != (s.Color{}) {
+		t.Fatalf("FocusedPlanArc(nil) = %v", got)
 	}
 }

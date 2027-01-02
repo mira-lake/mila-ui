@@ -49,6 +49,16 @@ type ChartAreaFillPlan struct {
 
 // ChartAreaFill resolves the area-chart fill endpoints and paint mode for tone.
 func ChartAreaFill(tok *theme.Tokens, tone theme.Tone, overlay, gradient, multiSeries, dimmed bool, gradTop, gradBottom float32) ChartAreaFillPlan {
+	if !isFinite32(gradTop) {
+		gradTop = 0
+	} else {
+		gradTop = clamp01Finite32(gradTop)
+	}
+	if !isFinite32(gradBottom) {
+		gradBottom = 1
+	} else {
+		gradBottom = clamp01Finite32(gradBottom)
+	}
 	oledOverlay := tok != nil && tok.Traits.FlatRestingSurfaces && overlay
 	if oledOverlay {
 		from := tone.Border.Mix(tone.SurfacePressed, .35)

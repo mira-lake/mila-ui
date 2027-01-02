@@ -2,6 +2,7 @@ package themerecipe_test
 
 import (
 	"bytes"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -618,4 +619,161 @@ func TestZeroTokensSafety(t *testing.T) {
 	_ = themerecipe.PrecisionTrack(&zero, nil, false)
 	_ = themerecipe.PrecisionThumbGeometry(&zero, nil, 10, 10, 0, 0, true)
 	_ = themerecipe.ElasticSliderPalette(&zero, nil, s.Color{}, false)
+}
+
+func TestSymbolicColorNativeFallback(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceDark, false)
+	native := *tok.Native
+	native.Accent = s.RGB(24, 148, 224)
+	native.Focus = s.RGB(210, 130, 30)
+	native.Text = s.RGB(232, 234, 236)
+	native.Background = s.RGB(20, 22, 26)
+	native.Border = s.RGB(88, 92, 98)
+	tok.Native = &native
+
+	if got, want := themerecipe.ProgressRingColors(&tok, nil, s.Palette.Accent), themerecipe.ProgressRingColors(&tok, tok.Native, s.Palette.Accent); got != want {
+		t.Fatalf("ProgressRingColors(nil native) = %+v, want %+v", got, want)
+	}
+
+	tok.Focus.Ring = s.Palette.Focus
+	tok.Accent.Blue.Mark = s.Palette.Accent
+	tok.Surface.Inverse = s.Palette.Text
+	tok.Text.OnInverse = s.Palette.Background
+	tok.Chart.Grid = s.Palette.Border
+	tok.Text.Primary = s.Palette.Text
+
+	fill := s.RGB(40, 180, 90)
+	if got, want := themerecipe.HeatmapInteractiveFill(&tok, nil, fill, true, true), themerecipe.HeatmapInteractiveFill(&tok, tok.Native, fill, true, true); got != want {
+		t.Fatalf("HeatmapInteractiveFill(nil native) = %v, want %v", got, want)
+	}
+	if got, want := themerecipe.InverseActionSurface(&tok, nil, true, true), themerecipe.InverseActionSurface(&tok, tok.Native, true, true); got != want {
+		t.Fatalf("InverseActionSurface(nil native) = %v, want %v", got, want)
+	}
+	if gm, gmin, gmax := themerecipe.RecorderPulseStyle(&tok, nil); gm != native.Accent || gmin == 0 || gmax == 0 {
+		t.Fatalf("RecorderPulseStyle(nil native) = (%v, %v, %v)", gm, gmin, gmax)
+	}
+	if gm, gi := themerecipe.RecorderWaveformInks(&tok, nil); gm != native.Border || gi != native.Text {
+		t.Fatalf("RecorderWaveformInks(nil native) = (%v, %v), want (%v, %v)", gm, gi, native.Border, native.Text)
+	}
+	if got, want := themerecipe.PrecisionTrack(&tok, nil, false), themerecipe.PrecisionTrack(&tok, tok.Native, false); got != want {
+		t.Fatalf("PrecisionTrack(nil native) = %+v, want %+v", got, want)
+	}
+	if got, want := themerecipe.ElasticSliderPalette(&tok, nil, s.Palette.Accent, false), themerecipe.ElasticSliderPalette(&tok, tok.Native, s.Palette.Accent, false); got != want {
+		t.Fatalf("ElasticSliderPalette(nil native) = %+v, want %+v", got, want)
+	}
+}
+
+func TestCapacityGlossFillSymbolicPrimaryAndWideGamut(t *testing.T) {
+	n := *ui.LightTheme()
+	n.Text = s.Palette.Accent
+	n.Accent = s.RGB(20, 240, 130)
+	tok := theme.TokensPtrFor(&n)
+	if !tok.Text.Primary.Themed() {
+		t.Fatalf("fixture expected symbolic tok.Text.Primary, got %+v", tok.Text.Primary)
+	}
+
+	override := s.RGB(100, 100, 100)
+	wantDefault := override.Mix(n.Accent, .12)
+	if got := themerecipe.CapacityGlossFill(tok, nil, override); got != wantDefault {
+		t.Fatalf("CapacityGlossFill(nil native) = %v, want %v", got, wantDefault)
+	}
+	if got := themerecipe.CapacityGlossFill(tok, tok.Native, override); got != wantDefault {
+		t.Fatalf("CapacityGlossFill(tok.Native) = %v, want %v", got, wantDefault)
+	}
+
+	scoped := n
+	scoped.Accent = s.RGB(240, 10, 10)
+	wantScoped := override.Mix(scoped.Accent, .12)
+	if got := themerecipe.CapacityGlossFill(tok, &scoped, override); got != wantScoped {
+		t.Fatalf("CapacityGlossFill(scoped native) = %v, want %v", got, wantScoped)
+	}
+
+	// Both fallback Mark and Primary symbolic with empty override.
+	both := *tok
+	both.Accent.Blue.Mark = s.Palette.Focus
+	scoped.Focus = s.RGB(20, 80, 220)
+	wantBoth := scoped.Focus.Mix(scoped.Accent, .12)
+	if got := themerecipe.CapacityGlossFill(&both, &scoped, s.Color{}); got != wantBoth {
+		t.Fatalf("CapacityGlossFill(symbolic Mark+Primary) = %v, want %v", got, wantBoth)
+	}
+
+	// Concrete and wide-gamut colors pass through intact without sRGB truncation.
+	wide := s.P3(0.9, 0.1, 0.2)
+	if !wide.IsWide() {
+		t.Fatal("wide fixture must be outside sRGB")
+	}
+	if got, want := themerecipe.CapacityGlossFill(tok, &scoped, wide), wide.Mix(scoped.Accent, .12); got != want {
+		t.Fatalf("CapacityGlossFill(wide) = %v, want %v", got, want)
+	}
+}
+
+func TestSharedResolverRecipesZeroAllocsAcrossAppearances(t *testing.T) {
+	fill := s.RGB(40, 180, 90)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := *theme.Resolve(mode, false)
+		native := *tok.Native
+		native.Accent = s.RGB(24, 148, 224)
+		native.Focus = s.RGB(210, 130, 30)
+		native.Border = s.RGB(0, 220, 120)
+		tok.Focus.Ring = s.Palette.Focus
+		tok.Text.Primary = s.Palette.Text
+		sel := tok.Selection
+		sel.Border = s.Palette.Border
+		sel.Mark = s.Palette.Accent
+
+		for _, nt := range []*ui.Theme{nil, &native} {
+			if allocs := testing.AllocsPerRun(100, func() {
+				_ = themerecipe.HeatmapInteractiveFill(&tok, nt, fill, true, true)
+				_ = themerecipe.CapacityGlossFill(&tok, nt, s.Palette.Accent)
+				_ = themerecipe.ProgressRingColors(&tok, nt, s.Palette.Accent)
+				_, _ = themerecipe.FlatSelectedRowOverlay(&tok, nt, sel, s.Palette.Accent, false, true, true, false)
+				_, _, _ = themerecipe.RecorderPulseStyle(&tok, nt)
+				_ = themerecipe.InverseActionSurface(&tok, nt, true, true)
+				_, _ = themerecipe.RecorderWaveformInks(&tok, nt)
+				_ = themerecipe.PrecisionTrack(&tok, nt, false)
+				_ = themerecipe.PrecisionThumbGeometry(&tok, nt, 50, 12, 0.5, 0.25, true)
+				_ = themerecipe.ElasticSliderPalette(&tok, nt, s.Palette.Accent, false)
+			}); allocs != 0 {
+				t.Fatalf("mode=%s nativeNonNil=%t allocated %g", mode, nt != nil, allocs)
+			}
+		}
+	}
+}
+
+func TestDataRecipesNonFiniteFloatGuards(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	tone := tok.Status.Info
+	nan32 := float32(math.NaN())
+	posInf32 := float32(math.Inf(1))
+	negInf32 := float32(math.Inf(-1))
+
+	t.Run("SlideConfirmGrip", func(t *testing.T) {
+		wantGrip := themerecipe.SlideConfirmGrip(tok, tone, false, 0, 0)
+		for _, tc := range [][2]float32{
+			{nan32, 0},
+			{0, nan32},
+			{nan32, nan32},
+			{posInf32, negInf32},
+		} {
+			got := themerecipe.SlideConfirmGrip(tok, tone, false, tc[0], tc[1])
+			if got != wantGrip || got.Top.A == 0 || got.Bottom.A == 0 {
+				t.Fatalf("SlideConfirmGrip(%v, %v) = %+v, want %+v", tc[0], tc[1], got, wantGrip)
+			}
+		}
+	})
+
+	t.Run("ChartAreaFill", func(t *testing.T) {
+		wantArea := themerecipe.ChartAreaFill(tok, tone, true, true, false, false, 0, 1)
+		for _, tc := range [][2]float32{
+			{nan32, 1},
+			{0, nan32},
+			{nan32, nan32},
+			{posInf32, negInf32},
+		} {
+			got := themerecipe.ChartAreaFill(tok, tone, true, true, false, false, tc[0], tc[1])
+			if got != wantArea || got.From.A == 0 {
+				t.Fatalf("ChartAreaFill(%v, %v) = %+v, want %+v", tc[0], tc[1], got, wantArea)
+			}
+		}
+	})
 }

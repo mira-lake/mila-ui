@@ -3,6 +3,7 @@ package metertrack
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -241,5 +242,121 @@ func TestAsyncTrackDecoration(t *testing.T) {
 	tt.Frame()
 	if !decorated {
 		t.Fatal("decoration did not repaint on first activation")
+	}
+}
+
+func TestMountNonFiniteDimFade(t *testing.T) {
+	for _, badFade := range []float32{
+		float32(math.NaN()),
+		float32(math.Inf(1)),
+		float32(math.Inf(-1)),
+		1.5,
+	} {
+		ui.TakeTurn(t)
+		keyA := metercore.ItemKey{ID: "a"}
+		keyB := metercore.ItemKey{ID: "b"}
+		items := []metercore.TrackItem{
+			{Key: keyA, Label: "A", Value: 40},
+			{Key: keyB, Label: "B", Value: 40},
+		}
+		ic := NewInspectionController()
+		alive := true
+		tt := ui.NewTester(func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			root := ui.Column().Style(s.Width(300))
+			avail := ObserveAvailability(root)
+			tokens := theme.TokensOf()
+			active := ic.Follow(&alive, func() []metercore.TrackItem { return items }, avail.Disabled)
+			root.Children(func() {
+				Mount(ui.Current(), &alive, ui.NewSignal(&Data{
+					Items:       items,
+					Colors:      []s.Color{s.RGB(40, 120, 220), s.RGB(60, 180, 110)},
+					Denominator: 100,
+					Used:        80,
+					Limit:       100,
+					Label:       "Usage",
+				}), ic, active, tokens, avail, Config{Height: 16, DimFade: badFade})
+			})
+		}, 320, 60)
+		tt.Frame()
+		ic.SetHovered(keyA, true)
+		tt.Frame()
+		tt.Advance(50 * 1e6)
+		tt.Frame()
+		tt.Close()
+	}
+}
+
+func TestMountNonFiniteOverageData(t *testing.T) {
+	ui.TakeTurn(t)
+	renderTrack := func(d *Data) ([]byte, []ui.AccessInfo) {
+		alive := true
+		ic := NewInspectionController()
+		tt := ui.NewTester(func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			root := ui.Column().Style(s.Width(300))
+			avail := ObserveAvailability(root)
+			tokens := theme.TokensOf()
+			active := ui.NewSignal(-1)
+			root.Children(func() {
+				Mount(ui.Current(), &alive, ui.NewSignal(d), ic, active, tokens, avail, Config{Height: 16})
+			})
+		}, 300, 32)
+		defer tt.Close()
+		tt.Frame()
+		return bytes.Clone(tt.Image().Pix), tt.AccessAll()
+	}
+	items := []metercore.TrackItem{{Key: metercore.ItemKey{ID: "a"}, Label: "A", Value: 90}}
+	colors := []s.Color{s.RGB(40, 120, 220)}
+
+	noMarkPix, _ := renderTrack(&Data{
+		Items: items, Colors: colors, Denominator: 100, Used: 90, Limit: 80, Label: "Context", Saturate: true,
+	})
+	validOverPix, _ := renderTrack(&Data{
+		Items: items, Colors: colors, Denominator: 100, Used: 90, Limit: 80, Label: "Context", Saturate: false,
+	})
+	if bytes.Equal(noMarkPix, validOverPix) {
+		t.Fatal("fixture failed to distinguish visible overage mark from saturated track")
+	}
+
+	for _, tc := range []struct {
+		name        string
+		used, limit float64
+		denom       float64
+		wantMeter   bool
+	}{
+		{"nan used", math.NaN(), 80, 100, false},
+		{"inf used", math.Inf(1), 80, 100, false},
+		{"nan limit", 90, math.NaN(), 100, true},
+		{"inf denom", 90, 80, math.Inf(1), false},
+		{"zero limit", 10, 0, 100, true},
+		{"negative limit zero used", 0, -1, 100, true},
+		{"negative limit negative used", -2, -3, 100, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &Data{
+				Items: items, Colors: colors, Denominator: tc.denom, Used: tc.used, Limit: tc.limit, Label: "Context",
+			}
+			gotPix, acc := renderTrack(d)
+			meterCount := 0
+			for _, a := range acc {
+				if a.Role == ui.RoleMeter {
+					meterCount++
+					if !tc.wantMeter {
+						t.Fatalf("non-finite data published RoleMeter: %+v", a)
+					}
+				}
+				if math.IsNaN(a.Min) || math.IsNaN(a.Max) || math.IsNaN(a.Now) ||
+					math.IsInf(a.Min, 0) || math.IsInf(a.Max, 0) || math.IsInf(a.Now, 0) {
+					t.Fatalf("non-finite accessibility range published: %+v", a)
+				}
+			}
+			if tc.wantMeter && meterCount != 1 {
+				t.Fatalf("expected 1 valid RoleMeter, got %d", meterCount)
+			}
+			if tc.denom == 100 && !bytes.Equal(gotPix, noMarkPix) {
+				t.Fatalf("non-finite Used/Limit painted spurious overage mark")
+			}
+		})
 	}
 }

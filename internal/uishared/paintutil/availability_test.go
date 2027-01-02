@@ -567,3 +567,218 @@ func TestDenseTreeGuidesAvoidOverpainting(t *testing.T) {
 		t.Fatalf("coincident guides painted red=%d, want one stroke", got)
 	}
 }
+
+func TestScrollEdgeMaskNonFiniteAndClamping(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceDark, false)
+	var scrollEl ui.Element
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(0, 0, 0))).Children(func() {
+			scrollEl = ui.Box().Style(s.Size(60, 20), s.Background(s.RGB(240, 60, 40)))
+		})
+	}, 60, 20)
+	defer tt.Close()
+	tt.Frame()
+
+	r := scrollEl.Bounds()
+	leftX, midX, rightX, midY := int(r.X), int(r.X+r.W/2), int(r.X+r.W-1), int(r.Y+r.H/2)
+	unmaskedImg := tt.Image()
+	solidMid := unmaskedImg.RGBAAt(midX, midY)
+	nan32 := float32(math.NaN())
+	posInf32 := float32(math.Inf(1))
+	negInf32 := float32(math.Inf(-1))
+
+	for _, tc := range []struct {
+		name              string
+		start, end, angle float32
+	}{
+		{"nan start", nan32, 0.85, 90},
+		{"inf start", posInf32, 0.85, 90},
+		{"nan end", 0.15, nan32, 90},
+		{"neg inf end", 0.15, negInf32, 90},
+		{"nan angle", 0.15, 0.85, nan32},
+		{"inf angle", 0.15, 0.85, posInf32},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, 0.15, 0.85, 90)
+			tt.Frame()
+			img := tt.Image()
+			if img.RGBAAt(leftX, midY) == solidMid || img.RGBAAt(rightX, midY) == solidMid {
+				t.Fatalf("baseline mask did not fade both edges")
+			}
+
+			ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, tc.start, tc.end, tc.angle)
+			tt.Frame()
+			cleared := tt.Image()
+			left, mid, right := cleared.RGBAAt(leftX, midY), cleared.RGBAAt(midX, midY), cleared.RGBAAt(rightX, midY)
+			if left != solidMid || mid != solidMid || right != solidMid {
+				t.Fatalf("non-finite params did not clear mask: left=%v mid=%v right=%v want=%v", left, mid, right, solidMid)
+			}
+		})
+	}
+
+	// Out-of-range finite start/end clamp to [0, 1].
+	ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, 0, 1, 90)
+	tt.Frame()
+	wantPix := append([]byte(nil), tt.Image().Pix...)
+	ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, -0.5, 1.5, 90)
+	tt.Frame()
+	gotPix := tt.Image().Pix
+	if len(gotPix) != len(wantPix) {
+		t.Fatalf("pixel length mismatch")
+	}
+	for i := range wantPix {
+		if gotPix[i] != wantPix[i] {
+			t.Fatalf("clamped out-of-range mask differed from [0, 1] mask at byte %d", i)
+		}
+	}
+}
+
+func TestScrollEdgeMaskConcurrentWindows(t *testing.T) {
+	ui.TakeTurn(t)
+	var el1, el2 ui.Element
+	tt1 := ui.NewTester(func() { el1 = ui.Box().Style(s.Size(40, 20)) }, 40, 20)
+	defer tt1.Close()
+	tt2 := ui.NewTester(func() { el2 = ui.Box().Style(s.Size(40, 20)) }, 40, 20)
+	defer tt2.Close()
+
+	ink1 := s.RGB(240, 240, 240)
+	ink2 := s.RGB(20, 20, 20)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := range 200 {
+			ScrollEdgeMask(el1, ink1, 10, 100, 0.15, 0.85, float32(90+i%3))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := range 200 {
+			ScrollEdgeMask(el2, ink2, 10, 100, 0.20, 0.80, float32(180+i%3))
+		}
+	}()
+	close(start)
+	wg.Wait()
+}
+
+func TestPaintSelectionMarkAndChevronNonFiniteAndNilPainter(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceDark, false)
+	red := s.RGB(255, 0, 0)
+	nan32 := float32(math.NaN())
+	posInf32 := float32(math.Inf(1))
+	negInf32 := float32(math.Inf(-1))
+
+	// Nil painter must return cleanly without panicking.
+	PaintSelectionMark(nil, ui.Rect{W: 40, H: 24}, tok, false, SelectionMark{Color: red})
+	PaintDisclosureChevron(nil, ui.Rect{W: 24, H: 24}, 0.5, false, red)
+
+	// Non-finite bounds must paint zero pixels.
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(0, 0, 0))).Draw(func(p *ui.Painter, _ ui.Rect) {
+			for _, bad := range []ui.Rect{
+				{X: 0, Y: 0, W: posInf32, H: 24},
+				{X: nan32, Y: 0, W: 40, H: 24},
+				{X: 0, Y: negInf32, W: 40, H: 24},
+				{X: 0, Y: 0, W: 40, H: posInf32},
+				{X: math.MaxFloat32, Y: 0, W: math.MaxFloat32, H: 24},
+			} {
+				PaintSelectionMark(p, bad, tok, false, SelectionMark{Color: red})
+				PaintSelectionMark(p, bad, tok, false, SelectionMark{Width: nan32, Color: red})
+				PaintDisclosureChevron(p, bad, 0.5, false, red)
+			}
+		})
+	}, 48, 32)
+	defer tt.Close()
+	pix := tt.Image().Pix
+	for i := 0; i < len(pix); i += 4 {
+		if pix[i] != 0 || pix[i+1] != 0 || pix[i+2] != 0 {
+			t.Fatalf("non-finite bounds painted non-black pixel at %d: (%d,%d,%d,%d)", i/4, pix[i], pix[i+1], pix[i+2], pix[i+3])
+		}
+	}
+
+	// Non-finite SelectionMark fields fall back to standard defaults on valid bounds.
+	render := func(cfg SelectionMark) []byte {
+		var out []byte
+		rt := ui.NewTester(func() {
+			ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
+				PaintSelectionMark(p, r, tok, false, cfg)
+			})
+		}, 40, 24)
+		out = append([]byte(nil), rt.Image().Pix...)
+		rt.Close()
+		return out
+	}
+	want := render(SelectionMark{Color: red})
+	got := render(SelectionMark{InsetX: nan32, InsetY: posInf32, Width: nan32, Radius: negInf32, Color: red})
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("non-finite SelectionMark config did not match default fallback at byte %d", i)
+		}
+	}
+}
+
+func TestMeterSemanticsNonFiniteAndDegenerateRange(t *testing.T) {
+	ui.TakeTurn(t)
+	reading := ui.NewSignal(MeterReading{
+		Known: true, Min: 0, Max: 100, Value: 42, Label: "Quota", Text: "42%",
+	})
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(120, 24)).Children(func() {
+			MeterSemantics(reading.Get)
+		})
+	}, 120, 40)
+	defer tt.Close()
+	tt.Frame()
+
+	findMeters := func() []ui.AccessInfo {
+		var out []ui.AccessInfo
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleMeter {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	if m := findMeters(); len(m) != 1 || m[0].Now != 42 || m[0].Max != 100 {
+		t.Fatalf("initial meter = %+v", m)
+	}
+
+	for _, tc := range []struct {
+		name string
+		r    MeterReading
+	}{
+		{"nan value", MeterReading{Known: true, Min: 0, Max: 100, Value: math.NaN(), Label: "Quota", Text: "n/a"}},
+		{"inf max", MeterReading{Known: true, Min: 0, Max: math.Inf(1), Value: 10, Label: "Quota", Text: "n/a"}},
+		{"neg inf min", MeterReading{Known: true, Min: math.Inf(-1), Max: 100, Value: 10, Label: "Quota", Text: "n/a"}},
+		{"inverted range", MeterReading{Known: true, Min: 50, Max: 10, Value: 25, Label: "Quota", Text: "n/a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reading.Set(tc.r)
+			tt.Frame()
+			if m := findMeters(); len(m) != 0 {
+				t.Fatalf("invalid reading stayed RoleMeter: %+v", m)
+			}
+			grp, ok := tt.AccessNamed("Quota")
+			if !ok || grp.Role != ui.RoleGroup || math.IsNaN(grp.Now) || math.IsNaN(grp.Max) || math.IsNaN(grp.Min) || grp.Now != 0 || grp.Max != 0 {
+				t.Fatalf("degraded node = %+v (ok=%t)", grp, ok)
+			}
+		})
+	}
+
+	// Zero-span finite range (Min == Max) and recovery back to normal range remain RoleMeter.
+	reading.Set(MeterReading{Known: true, Min: 0, Max: 0, Value: 0, Label: "Quota", Text: "0"})
+	tt.Frame()
+	if m := findMeters(); len(m) != 1 || m[0].Min != 0 || m[0].Max != 0 || m[0].Now != 0 {
+		t.Fatalf("zero-span finite meter = %+v", m)
+	}
+	reading.Set(MeterReading{Known: true, Min: 0, Max: 100, Value: 65, Label: "Quota", Text: "65%"})
+	tt.Frame()
+	if m := findMeters(); len(m) != 1 || m[0].Now != 65 || m[0].Max != 100 {
+		t.Fatalf("recovered meter = %+v", m)
+	}
+}

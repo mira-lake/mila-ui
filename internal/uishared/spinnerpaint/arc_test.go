@@ -176,3 +176,24 @@ func BenchmarkVisibleArc(b *testing.B) {
 		})
 	}
 }
+
+func TestPaintArcNilPainterAndArcGeometryInvalidDiameter(t *testing.T) {
+	t.Run("nil painter", func(t *testing.T) {
+		PaintArc(nil, ui.Rect{W: 20, H: 20}, s.RGB(255, 255, 255), s.RGB(120, 120, 120), 0)
+		PaintArcWithInsetTrack(nil, ui.Rect{W: 20, H: 20}, s.RGB(255, 255, 255), s.RGB(120, 120, 120), 0)
+	})
+
+	t.Run("invalid diameter", func(t *testing.T) {
+		for _, d := range []float32{
+			0,
+			-10,
+			float32(math.NaN()),
+			float32(math.Inf(1)),
+			float32(math.Inf(-1)),
+		} {
+			if stroke, radius := ArcGeometry(d); stroke != 0 || radius != 0 {
+				t.Fatalf("ArcGeometry(%v) = (%v, %v), want (0, 0)", d, stroke, radius)
+			}
+		}
+	})
+}

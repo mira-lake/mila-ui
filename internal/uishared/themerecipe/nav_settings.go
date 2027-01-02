@@ -17,6 +17,12 @@ func DisclosureHoverMark(tok *theme.Tokens, x, y, w, h, padY float32, flatSurfac
 	if tok == nil || !tok.Traits.StrokeElevation || w <= 0 || h <= 0 {
 		return RectMarkPlan{}
 	}
+	if !isFinite32(x) || !isFinite32(y) || !isFinite32(w) || !isFinite32(h) || !isFinite32(x+w) || !isFinite32(y+h) {
+		return RectMarkPlan{}
+	}
+	if !isFinite32(padY) || padY < 0 {
+		padY = 0
+	}
 	insetY := min(padY, h*0.24)
 	barH := max(float32(0), h-insetY*2)
 	if barH <= 0 {

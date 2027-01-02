@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -188,7 +189,7 @@ func Mount(
 	cfg Config,
 ) ui.Element {
 	dimFade := cfg.DimFade
-	if dimFade <= 0 {
+	if !uimath.FinitePositive(dimFade) || dimFade > 1 {
 		dimFade = .72
 	}
 	trackDur := cfg.TransitionDuration
@@ -521,12 +522,11 @@ func Mount(
 		// Overage limit reference mark overlay canvas.
 		overMark := ui.Box().Style(paintutil.OverlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Hidden(func() bool {
-				d := dataReader.Get()
-				return d.Saturate || d.Used <= d.Limit || d.Denominator <= 0
+				return !showOverageMark(dataReader.Get())
 			})
 		overMark.Draw(func(p *ui.Painter, r ui.Rect) {
 			d := dataReader.Peek()
-			if d.Saturate || d.Used <= d.Limit || d.Denominator <= 0 {
+			if !showOverageMark(d) {
 				return
 			}
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
@@ -562,6 +562,12 @@ func Mount(
 
 // MaxPatternSteps bounds the work for a clipped row of dashes or hatches.
 const MaxPatternSteps = 4096
+
+func showOverageMark(d *Data) bool {
+	return d != nil && !d.Saturate &&
+		uimath.IsFinite(d.Used) && uimath.FinitePositive(d.Limit) && uimath.FinitePositive(d.Denominator) &&
+		d.Used > d.Limit
+}
 
 func isFinite64(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)

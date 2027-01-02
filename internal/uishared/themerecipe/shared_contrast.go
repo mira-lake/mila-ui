@@ -130,6 +130,9 @@ func UsagePerimeter(tok *theme.Tokens, tone theme.Tone, semantic, unknown, deple
 
 // FocusedPlanArc retains the focused quota hue across surface treatments.
 func FocusedPlanArc(tok *theme.Tokens, base s.Color, amount float32) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
 	if amount <= 0 {
 		return base
 	}
