@@ -417,7 +417,9 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 					targetBtn := btn
 					if c := cWeak.Value(); c != nil {
 						c.Post(func() {
-							if alive && targetBtn.Valid() && !hostDisabled.Peek() {
+							if alive && targetBtn.Valid() && !hostDisabled.Peek() &&
+								c.WindowActive().Peek() && !c.WindowHidden().Peek() &&
+								!c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
 								targetBtn.Focus()
 								targetBtn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 							}

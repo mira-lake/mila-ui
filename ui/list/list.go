@@ -584,7 +584,32 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				// The native list only knows its mounted IDs. Resolve keyboard
 				// intent against the full sequence and follow an accepted selection.
 				native.Element.OnKey(func(k ui.KeyEvent) bool {
-					if !outer.scrolled || store.count == 0 || !navigatesRows(k) {
+					if !outer.scrolled || store.count == 0 {
+						return false
+					}
+					if k.Mods == 0 && k.Key == ui.KeyEnter {
+						ow := outerWinSig.Peek()
+						if !ow.active || !ui.Untrack(native.Element.Focused) {
+							return false
+						}
+						if k.Repeat {
+							return true
+						}
+						if !canActivate() || activeNative != native || !native.Element.Valid() || o.OnActivate == nil {
+							return false
+						}
+						id := ui.Untrack(readSelectedID)
+						pos := store.position(id)
+						if id == "" || pos < 0 || (pos >= ow.start && pos < ow.end) {
+							return false
+						}
+						if it, ok := store.lookup(id, pos); !ok || it.Disabled {
+							return false
+						}
+						o.OnActivate(id)
+						return true
+					}
+					if !navigatesRows(k) {
 						return false
 					}
 					// A child has already had its turn. Stop bubbled navigation
@@ -802,7 +827,29 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return
 					}
 					if !ui.Untrack(native.Element.Focused) {
-						native.Element.Focus()
+						outerRevealAnchored := func() bool {
+							return outer.scrolled && state.revealPending && state.revealIssued &&
+								state.revealIndex >= 0 && state.revealIndex < store.count &&
+								state.revealIndex < len(store.items) &&
+								store.items[state.revealIndex].ID == state.reveal &&
+								revealAnchorSig.Peek() == state.revealIndex
+						}
+						wasOffscreen := !nativeInView.Peek()
+						if outer.scrolled && (!wasOffscreen || outerRevealAnchored()) {
+							native.Element.Focus(ui.FocusOptions{PreventScroll: true})
+							if wasOffscreen && alive && activeNative == native && native.Element.Valid() && ui.Untrack(native.Element.Focused) {
+								c.Post(func() {
+									if alive && activeNative == native && native.Element.Valid() &&
+										state.listSlot.Element() == native.Element &&
+										ui.Untrack(native.Element.FocusWithin) &&
+										!nativeInView.Peek() && !outerRevealAnchored() {
+										native.Element.ScrollIntoView(ui.ScrollIntoViewOptions{})
+									}
+								})
+							}
+						} else {
+							native.Element.Focus()
+						}
 					}
 					// Blur handlers may replace the list or issue another request.
 					if alive && activeNative == native && state.focusSig.Peek() == req &&
