@@ -91,10 +91,11 @@ func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 
 type inputSlotCtx struct {
 	inputframe.FieldState
-	rtl        ui.Reader[bool]
-	value      *ui.Signal[string]
-	editor     *ui.TextInputElement
-	edDisProbe ui.Element
+	rtl         ui.Reader[bool]
+	value       *ui.Signal[string]
+	editor      *ui.TextInputElement
+	edLayoutDis ui.Reader[bool]
+	edDisSync   func() bool
 }
 
 func (ctx *inputSlotCtx) disabledNow() bool {
@@ -104,20 +105,21 @@ func (ctx *inputSlotCtx) disabledNow() bool {
 	if ctx.Disabled != nil && ctx.Disabled.Peek() {
 		return true
 	}
-	return ctx.edDisProbe.Valid() && mount.DisabledSync(ctx.editor.Element, ctx.edDisProbe)
+	return ctx.edDisSync != nil && ctx.edDisSync()
 }
 
 type inputControlCfg struct {
-	pill             bool
-	needRTL          bool
-	needDisabledSync bool
-	segmentDisabled  prop.Bool
-	liveAppearance   func() inputframe.Appearance
-	groupCorners     func() (first, last, trail bool)
-	hub              *overlay.InputHub
-	before           func()
-	onEditor         func(ed *ui.TextInputElement, ctx *inputSlotCtx)
-	after            func(ctx *inputSlotCtx)
+	pill                 bool
+	needRTL              bool
+	needDisabledSync     bool
+	needDisabledObserver bool
+	segmentDisabled      prop.Bool
+	liveAppearance       func() inputframe.Appearance
+	groupCorners         func() (first, last, trail bool)
+	hub                  *overlay.InputHub
+	before               func()
+	onEditor             func(ed *ui.TextInputElement, ctx *inputSlotCtx)
+	after                func(ctx *inputSlotCtx)
 }
 
 func affixVisible(icon func() *ui.SVG, text prop.Text) func() bool {
@@ -255,7 +257,8 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	hasBefore := cfg.before != nil
 	var editor *ui.TextInputElement
 	var edDisabled ui.Reader[bool]
-	var edDisProbe ui.Element
+	var edLayoutDis ui.Reader[bool]
+	var edDisSync func() bool
 	var state inputframe.FieldState
 
 	frame.Children(func() {
@@ -307,8 +310,14 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			}
 
 			edDisabled = paintutil.EffectiveDisabled(editor.Element)
-			if cfg.needDisabledSync || (o.Password && o.Reveal != nil) {
-				edDisProbe = paintutil.DisabledProbe(editor.Element)
+			if cfg.needDisabledObserver || (o.Password && o.Reveal != nil) {
+				edLayoutDis, edDisSync = paintutil.ObserveDisabled(editor.Element)
+			} else if cfg.needDisabledSync {
+				ed := editor.Element
+				probe := paintutil.DisabledProbe(ed)
+				edDisSync = func() bool {
+					return !ed.Valid() || !probe.Valid() || paintutil.DisabledSync(ed, probe)
+				}
 			}
 			if leadingDis != nil {
 				leadingDis.Bind(edDisabled, &alive)
@@ -329,11 +338,12 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}
 
 		slotCtx := &inputSlotCtx{
-			FieldState: state,
-			rtl:        rtlReader,
-			value:      value,
-			editor:     editor,
-			edDisProbe: edDisProbe,
+			FieldState:  state,
+			rtl:         rtlReader,
+			value:       value,
+			editor:      editor,
+			edLayoutDis: edLayoutDis,
+			edDisSync:   edDisSync,
 		}
 		if cfg.onEditor != nil {
 			cfg.onEditor(editor, slotCtx)
@@ -349,7 +359,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			disabled := readers.Pair[bool]{Read: edDisabled.Get, Sample: func() bool { return slotCtx.disabledNow() }}
 			inputframe.BindReveal(o.Reveal, disabled, func(label func() string, _ func() *ui.SVG) ui.Element {
 				return button.Button(label, button.Options{
-					Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, tokens) },
+					Content: func() { revealGlyph(o.Size.IconSize(), o.Reveal, edDisabled, edLayoutDis, tokens) },
 					Style: button.Style{
 						Variant:  button.Quiet,
 						Size:     o.Size,
@@ -402,9 +412,10 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	return frame, editor
 }
 
-func revealGlyph(size float32, reveal, disabled ui.Reader[bool], tokens ui.Reader[*theme.Tokens]) {
+func revealGlyph(size float32, reveal, disabled, layoutDisabled ui.Reader[bool], tokens ui.Reader[*theme.Tokens]) {
 	eye := ui.Icon(icons.Eye()).Style(s.Size(size), s.NoShrink(true)).AccessHidden(true)
-	stroke := choiceface.MarkProgress(eye, reveal.Get, disabled.Get, choiceface.MarkStrokeEnterSpring, choiceface.MarkStrokeExitSpring)
+	stroke := choiceface.NewFeedbackWithDisabled(eye, layoutDisabled, nil).
+		MarkProgress(reveal.Get, disabled.Get, choiceface.MarkStrokeEnterSpring, choiceface.MarkStrokeExitSpring)
 	eye.Style(ui.LivePose(func() s.Transform {
 		v := stroke.Get()
 		return s.Transform{Scale: 1 + 0.24*v*(1-v)}

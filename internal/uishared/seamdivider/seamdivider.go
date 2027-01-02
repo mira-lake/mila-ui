@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -98,23 +99,53 @@ func (d seamDrag) delta(rail ui.Element, at ui.Point) (float32, bool) {
 }
 
 func sanitizePositive(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
+	if !kernelbase.PosFinite32(v) {
 		return 0
 	}
 	return v
 }
 
 func clampFloat32(v, lo, hi float32) float32 {
-	if hi < lo {
-		return lo
+	if !kernelbase.IsFinite32(lo) {
+		lo = 0
 	}
-	if v < lo {
-		return lo
+	if !kernelbase.IsFinite32(hi) {
+		hi = lo
 	}
-	if v > hi {
-		return hi
+	return kernelbase.Clamp32(v, lo, hi)
+}
+
+func normalizeSpec(sp Spec) Spec {
+	if !kernelbase.IsFinite32(sp.SeamX) {
+		sp.SeamX = 0
 	}
-	return v
+	if !kernelbase.IsFinite32(sp.TopInset) {
+		sp.TopInset = 0
+	}
+	if !kernelbase.IsFinite32(sp.Sign) {
+		sp.Sign = 0
+	}
+	sp.DragMin = kernelbase.NonNegFinite32(sp.DragMin)
+	if !kernelbase.IsFinite32(sp.DragMax) || sp.DragMax < sp.DragMin {
+		sp.DragMax = sp.DragMin
+	}
+	sp.MinBound = kernelbase.NonNegFinite32(sp.MinBound)
+	sp.StaticMax = sanitizePositive(sp.StaticMax)
+	if sp.StaticMax > 0 && sp.StaticMax < sp.MinBound {
+		sp.StaticMax = sp.MinBound
+	}
+	sp.Reset = sanitizePositive(sp.Reset)
+	sp.DefaultWidth = sanitizePositive(sp.DefaultWidth)
+	if !kernelbase.IsFinite32(sp.Shown) || sp.Shown < 0 {
+		fallback := sp.DragMin
+		if sp.Width != nil {
+			if cur := sp.Width.Get(); kernelbase.IsFinite32(cur) && cur >= 0 {
+				fallback = clampFloat32(cur, sp.DragMin, sp.DragMax)
+			}
+		}
+		sp.Shown = fallback
+	}
+	return sp
 }
 
 func (sp Spec) shouldResize(next float32) bool {
@@ -127,14 +158,20 @@ func (sp Spec) shouldResize(next float32) bool {
 }
 
 func resetTargetWidth(reset, minBound, staticMax float32) float32 {
+	reset = sanitizePositive(reset)
+	minBound = kernelbase.NonNegFinite32(minBound)
+	staticMax = sanitizePositive(staticMax)
 	r := max(minBound, reset)
 	if staticMax > 0 {
-		r = min(r, staticMax)
+		r = max(minBound, min(r, staticMax))
 	}
 	return r
 }
 
 func collapseArmedForDrag(raw, startShown, collapseThreshold float32) bool {
+	if !kernelbase.IsFinite32(raw) || !kernelbase.IsFinite32(startShown) || !kernelbase.IsFinite32(collapseThreshold) {
+		return false
+	}
 	// Require actual inward motion relative to the drag start so outward drags
 	// on an already-compressed pane can never arm collapse.
 	if !(raw < startShown) {
@@ -180,7 +217,7 @@ func Render(opts Options) ui.Reader[bool] {
 		readSpec = func() Spec { return Spec{} }
 	}
 	rail := ui.Box()
-	var handle ui.Element
+	var handle, probe ui.Element
 	var curSpec Spec
 	specVer := readers.VersionMemo(func() bool {
 		curSpec = readSpec()
@@ -188,6 +225,7 @@ func Render(opts Options) ui.Reader[bool] {
 		if !curSpec.Physical && mount.Direction(c, rail) == ui.RightToLeft {
 			curSpec.Sign = -curSpec.Sign
 		}
+		curSpec = normalizeSpec(curSpec)
 		return true
 	})
 	getSpec := func() Spec {
@@ -231,8 +269,8 @@ func Render(opts Options) ui.Reader[bool] {
 		target := resetTargetWidth(r, sp.MinBound, sp.StaticMax)
 		effectiveCurrent := sp.Width.Peek()
 		if sanitizePositive(effectiveCurrent) == 0 {
-			if sp.DefaultWidth > 0 {
-				effectiveCurrent = resetTargetWidth(sp.DefaultWidth, sp.MinBound, sp.StaticMax)
+			if def := sanitizePositive(sp.DefaultWidth); def > 0 {
+				effectiveCurrent = resetTargetWidth(def, sp.MinBound, sp.StaticMax)
 			} else {
 				effectiveCurrent = sp.Shown
 			}
@@ -252,6 +290,12 @@ func Render(opts Options) ui.Reader[bool] {
 		rail.Ref(opts.Ref)
 	}
 	gate := overlay.TrackAvailability(rail, nil, nil)
+	syncAvailability := func(a overlay.Availability) overlay.Availability {
+		if handle.Valid() && probe.Valid() {
+			a.Disabled = paintutil.DisabledSync(handle, probe)
+		}
+		return a
+	}
 	rail.Style(
 		s.Position(s.Absolute),
 		s.Bottom(0),
@@ -267,7 +311,7 @@ func Render(opts Options) ui.Reader[bool] {
 		}),
 	).Hidden(func() bool {
 		sp := getSpec()
-		return !sp.Visible || sp.Width == nil || gate.Get().Hidden
+		return !sp.Visible || sp.Width == nil
 	})
 
 	rail.Children(func() {
@@ -295,14 +339,12 @@ func Render(opts Options) ui.Reader[bool] {
 			FocusRing(false)
 
 		// Capture can outlive an ancestor becoming disabled, even before paint.
-		sentinel := ui.Box().Style(s.Position(s.Absolute), s.Size(0, 0),
-			s.Disabled(s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		probe = paintutil.DisabledProbe(handle)
 		available := func(sp Spec) bool {
-			if !sp.Visible || sp.Width == nil || !gate.Peek().CanAct() {
+			if !sp.Visible || sp.Width == nil {
 				return false
 			}
-			_, _, ok := sentinel.WindowToLocal(0, 0)
-			return ok
+			return syncAvailability(gate.Peek()).CanAct()
 		}
 		handle.OnFocus(func(focused bool) {
 			if !focused {
@@ -328,7 +370,10 @@ func Render(opts Options) ui.Reader[bool] {
 			lo, hi = sp.DragMin, sp.DragMax
 			return same
 		}, func() {
-			handle.Range(float64(lo), float64(hi), func() float64 { return float64(getSpec().Shown) })
+			handle.Range(float64(lo), float64(hi), func() float64 {
+				sp := getSpec()
+				return float64(clampFloat32(sp.Shown, sp.DragMin, sp.DragMax))
+			})
 		})
 
 		handle.OnKey(func(ev ui.KeyEvent) bool {
@@ -353,9 +398,9 @@ func Render(opts Options) ui.Reader[bool] {
 				}
 				next = clampFloat32(sp.Shown+sp.Sign*step, sp.DragMin, sp.DragMax)
 			case ui.KeyHome:
-				next = sp.DragMin
+				next = clampFloat32(sp.DragMin, sp.DragMin, sp.DragMax)
 			case ui.KeyEnd:
-				next = sp.DragMax
+				next = clampFloat32(sp.DragMax, sp.DragMin, sp.DragMax)
 			case ui.KeyEnter:
 				if sanitizePositive(sp.Reset) == 0 {
 					return true
@@ -524,6 +569,16 @@ func Render(opts Options) ui.Reader[bool] {
 			focusVis = handle.FocusVisible()
 			handle.Repaint()
 		})
+
+		// Intercept hits over the splitter while the window is hidden without
+		// hiding the rail itself, so an existing handle focus survives and
+		// presses while hidden cannot steal focus from another control.
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			AccessHidden(true).
+			KeepFocus().
+			Hidden(func() bool { return !gate.Get().Hidden }).
+			OnPointer(func(ui.PointerEvent) {})
 	})
 
 	themeStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
@@ -541,8 +596,10 @@ func Render(opts Options) ui.Reader[bool] {
 			_ = sp.Width.Get()
 		}
 		availability := gate.Get()
-		cancel = drag.width != nil && (!sp.Visible || !availability.CanAct() ||
-			!drag.matches(sp))
+		cancel = false
+		if drag.width != nil {
+			cancel = !sp.Visible || !syncAvailability(availability).CanAct() || !drag.matches(sp)
+		}
 		armed = drag.collapseArmed(sp)
 		next.visible = sp.Visible && !availability.Hidden
 		next.hideVisual = sp.HideVisual

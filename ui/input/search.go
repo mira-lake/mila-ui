@@ -111,9 +111,9 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 	}
 
 	_, editor := inputControl(value, opts, inputControlCfg{
-		pill:             o.Pill,
-		hub:              hub,
-		needDisabledSync: true,
+		pill:                 o.Pill,
+		hub:                  hub,
+		needDisabledObserver: true,
 		onEditor: func(ed *ui.TextInputElement, ctx *inputSlotCtx) {
 			ed.Search()
 			mount.IgnoreInheritedRepeat(ed.Element)
@@ -150,7 +150,8 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 			retiring := func() bool { return !canClear(ctx) }
 			locked := func() bool { return ctx.Disabled.Get() || ctx.ReadOnly.Get() }
 			enter := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0.22, Precision: 0.004}}
-			progress := choiceface.MarkProgress(ctx.editor.Element, func() bool { return canClear(ctx) }, locked, enter, choiceface.MarkStrokeExitSpring)
+			progress := choiceface.NewFeedbackWithDisabled(ctx.editor.Element, ctx.edLayoutDis, nil).
+				MarkProgress(func() bool { return canClear(ctx) }, locked, enter, choiceface.MarkStrokeExitSpring)
 			ui.Show(func() bool { return canClear(ctx) || !progress.Settled() }, func() {
 				clearBtn := button.IconButton(clearLabelFn, icons.X(), button.Style{
 					Variant: button.Quiet,

@@ -12,6 +12,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,16 +26,16 @@ const (
 )
 
 func scaledRetractDuration(from float32, base, extra time.Duration) time.Duration {
-	f := min(max(from, 0), 1)
+	f := kernelbase.Clamp01(from)
 	return base + time.Duration(float32(extra)*f)
 }
 
 // RetractSample evaluates the damped retract progress, fill opacity, and
 // leading-edge opacity at normalized elapsed time t in [0, 1].
 func RetractSample(from, t float32) (fraction, fillFade, edgeFade float32) {
-	u := min(max(t, 0), 1)
+	u := kernelbase.Clamp01(t)
 	rem := 1 - u
-	fraction = min(max(from, 0), 1) * rem * rem * (0.45 + 0.55*rem)
+	fraction = kernelbase.Clamp01(from) * rem * rem * (0.45 + 0.55*rem)
 	fillFade = 1 - u*u
 	edgeFade = rem * rem
 	return fraction, fillFade, edgeFade
@@ -77,10 +78,15 @@ func (r *RetractTracker) Sync(now time.Time, allow, cancelImmediate bool, baseDu
 	if r.active {
 		r.active = false
 		if r.duration > 0 {
-			if reached := min(max(float32(now.Sub(r.start))/float32(r.duration), 0), 1); reached > 0.01 {
-				r.retractStart = now
-				r.retractFrom = reached
-				r.retractDur = scaledRetractDuration(reached, baseDur, extraDur)
+			if reached := kernelbase.Clamp01(float32(now.Sub(r.start)) / float32(r.duration)); reached > 0.01 {
+				if dur := scaledRetractDuration(reached, baseDur, extraDur); dur > 0 {
+					r.retractStart = now
+					r.retractFrom = reached
+					r.retractDur = dur
+				} else {
+					r.retractDur = 0
+					r.retractFrom = 0
+				}
 			}
 		}
 	} else if !r.retractStart.IsZero() && now.Sub(r.retractStart) >= r.retractDur {
@@ -96,7 +102,7 @@ func (r *RetractTracker) RetractTiming() (start time.Time, dur time.Duration, fr
 
 // Smoothstep evaluates the C1 cubic smoothstep polynomial on [0, 1].
 func Smoothstep(u float32) float32 {
-	x := min(max(u, 0), 1)
+	x := kernelbase.Clamp01(u)
 	return x * x * (3 - 2*x)
 }
 
@@ -131,13 +137,16 @@ func (cache *FillCache) featherStops(span float32, fill s.Color) []ui.GradientSt
 //
 // An optional cache reuses stops for a progressing hold.
 func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack s.Color, showEdge, feathered bool, caches ...*FillCache) {
-	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
+	if p == nil || !kernelbase.PosFinite32(fraction) ||
+		!kernelbase.IsFinite32(bounds.X) || !kernelbase.IsFinite32(bounds.Y) ||
+		!kernelbase.PosFinite32(bounds.W) || !kernelbase.PosFinite32(bounds.H) {
 		return
 	}
+	radius = kernelbase.NonNegFinite32(radius)
 	if p.ReduceMotion() {
 		feathered = false
 	}
-	f := min(max(fraction, 0), 1)
+	f := kernelbase.Clamp01(fraction)
 	p.Clip(bounds, radius, func() {
 		if f >= 1 && !showEdge {
 			if fill.A > 0 {
@@ -176,8 +185,9 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 		// A fractional translation blurs the opaque progress edge after
 		// the painter snaps the fill rectangles to device pixels.
 		if showEdge && paintedEdge.A == 255 {
-			scale := p.Scale()
-			dx = float32(math.Round(float64(dx*scale))) / scale
+			if scale := p.Scale(); kernelbase.PosFinite32(scale) {
+				dx = float32(math.Round(float64(dx*scale))) / scale
+			}
 		}
 		p.Transform(ui.Translation(dx, 0), func() {
 			if fill.A > 0 {
@@ -717,6 +727,9 @@ func Bind(b ui.Element, opts Options) *Binding {
 	startSig := newTimeCell()
 	if !b.Valid() {
 		return &Binding{startSig: startSig, unmounted: true}
+	}
+	if mount.OptionalGetter(opts.Disabled) == nil {
+		opts.Disabled = nil
 	}
 	c := ui.Current()
 	// The window tracks keys only after the first read.

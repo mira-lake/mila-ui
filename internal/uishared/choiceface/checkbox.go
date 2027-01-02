@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func checkTargets(st ui.CheckState) (fill, check, minus float32) {
 // in the paint pass.
 func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	size := o.Size
-	if size <= 0 {
+	if !uimath.FinitePositive(size) {
 		size = defaultCheckboxSize
 	}
 	c := ui.Current()

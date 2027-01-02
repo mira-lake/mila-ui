@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,7 +18,7 @@ func EditorFont(font editor.Font) editor.Font {
 	if font.Family == "" {
 		font.Family = theme.DefaultMonoFont
 	}
-	if !(font.Size > 0) {
+	if !uimath.FinitePositive(font.Size) {
 		font.Size = 13
 	}
 	return font
@@ -51,13 +52,17 @@ func EditorFontAttr(font editor.Font) s.Attr {
 // LineHeight returns the pixel-snapped row height matching the native editor layout.
 func LineHeight(font editor.Font, lineHeight, scale float32) float32 {
 	font = EditorFont(font)
-	if !(lineHeight > 0) {
+	if !uimath.FinitePositive(lineHeight) {
 		lineHeight = 1.5
 	}
-	if !(scale > 0) {
+	if !uimath.FinitePositive(scale) {
 		scale = 1
 	}
-	return float32(math.Round(float64(font.Size*lineHeight*scale))) / scale
+	h := float32(math.Round(float64(font.Size*lineHeight*scale))) / scale
+	if !uimath.FinitePositive(h) {
+		return float32(math.Round(float64(13 * 1.5)))
+	}
+	return h
 }
 
 // GutterWidth returns the native editor line-number gutter width for lineCount

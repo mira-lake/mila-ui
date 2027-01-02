@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -528,10 +529,21 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 }
 
 func switchThumbGeometry(pos, swell, thumbSize, travel, inset float32) (start, top, w, h float32) {
-	colorPos := clamp01(pos)
-	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
+	if !uimath.IsFinite(pos) {
+		pos = 0
+	}
+	if !uimath.IsFinite(swell) {
+		swell = 0
+	}
+	thumbSize = uimath.FiniteNonNegative(thumbSize)
+	travel = uimath.FiniteNonNegative(travel)
+	if !uimath.IsFinite(inset) {
+		inset = 0
+	}
+	colorPos := uimath.Clamp01Finite(pos)
+	visualPos := uimath.Clamp(pos, -switchMaxPosOvershoot, 1+switchMaxPosOvershoot)
 	extraW := min(travel*switchMaxStretchTravel, thumbSize*switchThumbStretchRatio*max(float32(0), swell))
-	extraH := max(-thumbSize*0.08, min(thumbSize*0.42, thumbSize*switchThumbSwellRatio*swell))
+	extraH := uimath.Clamp(thumbSize*switchThumbSwellRatio*swell, -thumbSize*0.08, thumbSize*0.42)
 	w = thumbSize + extraW
 	h = thumbSize + extraH
 	start = inset + visualPos*travel - colorPos*extraW
@@ -553,16 +565,20 @@ func switchThumbContentOffset(pos, swell, thumbSize, travel float32, rtl bool) f
 // disabled correction pass SwitchPaintState captured from SwitchTrack together
 // with colors resolved from state.ColorPos.
 func PaintSwitchFace(p *ui.Painter, r ui.Rect, thumbSize float32, state SwitchPaintState, cols SwitchColors, disabled, busy, rtl bool) {
-	if r.W <= 0 || r.H <= 0 {
+	if p == nil || !uimath.IsFinite(r.X) || !uimath.IsFinite(r.Y) || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) || !uimath.FinitePositive(thumbSize) {
 		return
 	}
 	swell := state.Swell
-	if disabled || busy {
+	if disabled || busy || !uimath.IsFinite(swell) {
 		swell = 0
 	}
+	pos := state.TravelPos
+	if !uimath.IsFinite(pos) {
+		pos = 0
+	}
 	st := switchPaintSnap{
-		pos:      state.TravelPos,
-		colorPos: state.ColorPos,
+		pos:      pos,
+		colorPos: uimath.Clamp01Finite(state.ColorPos),
 		swell:    swell,
 		colors:   cols,
 		disabled: disabled,
@@ -576,7 +592,7 @@ func PaintSwitchFace(p *ui.Painter, r ui.Rect, thumbSize float32, state SwitchPa
 }
 
 func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st switchPaintSnap) {
-	if r.W <= 0 || r.H <= 0 {
+	if p == nil || r.W <= 0 || r.H <= 0 {
 		return
 	}
 	trackColor := paintutil.PainterColor(p, nil, st.colors.Track)
@@ -586,7 +602,7 @@ func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st swit
 	if effDis || st.busy {
 		glow = s.Transparent
 	}
-	if glow.A != 0 && st.swell > 0.02 {
+	if glow.A != 0 && uimath.IsFinite(st.swell) && st.swell > 0.02 {
 		glowAlpha := min(float32(1), st.swell) * pressGlowMaxAlpha
 		glowRect := ui.Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2}
 		p.Border(glowRect, glow.Alpha(glowAlpha), theme.BorderWidthBase, trackRadius+1)
@@ -600,12 +616,12 @@ func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st swit
 }
 
 func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel float32, st switchPaintSnap) {
-	if r.W <= 0 || r.H <= 0 || thumbSize <= 0 {
+	if p == nil || r.W <= 0 || r.H <= 0 || !uimath.FinitePositive(thumbSize) {
 		return
 	}
 	effDis := st.disabled || (!st.busy && p.Disabled())
 	swell := st.swell
-	if effDis || st.busy {
+	if effDis || st.busy || !uimath.IsFinite(swell) {
 		swell = 0
 	}
 	thumbStart, thumbTop, thumbW, thumbH := switchThumbGeometry(st.pos, swell, thumbSize, travel, inset)

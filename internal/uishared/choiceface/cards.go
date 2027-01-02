@@ -84,7 +84,7 @@ func (g *CardGroup) disabled() bool {
 
 func (g *CardGroup) isDisabledSync() bool {
 	if g.disabledSentinel.Valid() {
-		return paintutil.DisabledNow(g.groupEl, g.disabledSentinel)
+		return paintutil.DisabledSync(g.groupEl, g.disabledSentinel)
 	}
 	return g.avail != nil && g.avail.Peek()
 }

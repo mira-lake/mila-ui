@@ -214,8 +214,9 @@ func copyButtonIcon(status ui.Reader[clipboard.Status], style Style, tokens ui.R
 	failed := func() bool { return status.Get() == clipboard.Failed }
 	exit := choiceface.MarkStrokeExitSpring
 	exit.Spring.Duration = 150 * time.Millisecond
-	stroke := choiceface.MarkProgress(slot, func() bool { return status.Get() == clipboard.Succeeded }, failed, choiceface.MarkStrokeEnterSpring, exit)
-	pulse, fire := choiceface.MicroPulse(slot, func() bool { return status.Get() != clipboard.Succeeded })
+	fb := choiceface.NewFeedback(slot, nil)
+	stroke := fb.MarkProgress(func() bool { return status.Get() == clipboard.Succeeded }, failed, choiceface.MarkStrokeEnterSpring, exit)
+	pulse, fire := fb.MicroPulse(func() bool { return status.Get() != clipboard.Succeeded })
 	ui.Watch(status.Get, func(next, _ clipboard.Status) {
 		if next == clipboard.Succeeded {
 			fire()

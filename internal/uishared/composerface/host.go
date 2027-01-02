@@ -22,6 +22,9 @@ import (
 var inputPause = ui.NewThemeKey[ui.Reader[bool]]()
 
 func WithInputPause(paused ui.Reader[bool], build func()) ui.Element {
+	if readers.IsNil(paused) {
+		paused = nil
+	}
 	base := theme.TokensOf()
 	scoped := ui.NewMemo(func() *theme.Tokens {
 		next := *base.Get()
@@ -52,7 +55,9 @@ type HostGate struct {
 // layout; once visible, collapsing it retires transient controls.
 func ObserveHostGate(host ui.Element) *HostGate {
 	g := ObserveElementGate(host, true)
-	g.Paused, _ = inputPause.Lookup(theme.TokensOf().Peek().Native)
+	if paused, ok := inputPause.Lookup(theme.TokensOf().Peek().Native); ok && !readers.IsNil(paused) {
+		g.Paused = paused
+	}
 	g.Reduced = motion.Reduced()
 	return g
 }
@@ -88,9 +93,19 @@ func ObserveElementGate(host ui.Element, withEnv bool) *HostGate {
 		g.probe = ui.Element{}
 		g.syncProbe = ui.Element{}
 	})
+	size := host.Size()
+	readers.WatchBool(func() bool {
+		vis := g.Visible.Get()
+		h := size.Get().Height
+		return vis && h > 0
+	}, func(ok, _ bool) {
+		if ok {
+			g.seen = true
+		}
+	})
 	g.Unavailable = ui.NewMemo(func() bool {
 		vis := g.Visible.Get()
-		h := host.Size().Get().Height
+		h := size.Get().Height
 		if vis && h > 0 {
 			g.seen = true
 		}
@@ -110,14 +125,11 @@ func (g *HostGate) DisabledSync() bool {
 	if !g.syncProbe.Valid() {
 		return g.Disabled.Peek()
 	}
-	if _, _, ok := g.Host.WindowToLocal(0, 0); ok {
-		return paintutil.DisabledNow(g.Host, g.syncProbe)
-	}
-	return g.Disabled.Peek()
+	return paintutil.DisabledSync(g.Host, g.syncProbe)
 }
 
 func (g *HostGate) Blocked() bool {
-	if !g.alive || !g.Host.Valid() || g.Hidden.Peek() || g.Paused != nil && g.Paused.Peek() || g.DisabledSync() {
+	if !g.alive || !g.Host.Valid() || g.Hidden.Peek() || (!readers.IsNil(g.Paused) && g.Paused.Peek()) || g.DisabledSync() {
 		return true
 	}
 	return !g.Visible.Peek() && (g.seen || g.Host.LayoutBounds().H > 0)
@@ -163,7 +175,7 @@ func BindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
 
 func PopupFlag(field *bool) *ui.Signal[bool] {
 	open := ui.NewSignal(*field)
-	if paused, ok := inputPause.Lookup(theme.TokensOf().Peek().Native); ok {
+	if paused, ok := inputPause.Lookup(theme.TokensOf().Peek().Native); ok && !readers.IsNil(paused) {
 		ui.Watch(paused.Get, func(off, _ bool) {
 			if off {
 				open.Set(false)

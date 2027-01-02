@@ -321,6 +321,14 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				btnSide = max(float32(16), o.Size.Height()-4)
 			}
 			locked := func() bool { return edDisabled.Get() || readOnlyMemo.Get() }
+			var buttons [2]ui.Element
+			row := ui.Row().Style(
+				s.NoShrink(true),
+				s.Align(s.Center),
+				s.Gap(2),
+				s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical()),
+			)
+			feedback := choiceface.NewFeedback(row, locked)
 			renderStepper := func(direction int64) ui.Element {
 				btn, glyph := stepButton(direction, button.Style{
 					Size: o.Size,
@@ -335,7 +343,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					s.BorderColor(s.Transparent),
 					s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
 				)
-				pulse, fire := choiceface.MicroPulse(btn, locked)
+				pulse, fire := feedback.MicroPulse()
 				actions.feedback[stepIndex(direction)] = fire
 				glyph.Style(ui.LivePose(func() s.Transform {
 					v := pulse.Get()
@@ -347,13 +355,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				actions.bindStepper(btn, direction, &primaryEl)
 				return btn
 			}
-			var buttons [2]ui.Element
-			row := ui.Row().Style(
-				s.NoShrink(true),
-				s.Align(s.Center),
-				s.Gap(2),
-				s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical()),
-			).Children(func() {
+			row.Children(func() {
 				buttons = [2]ui.Element{renderStepper(-1), renderStepper(1)}
 			})
 			// At a limit the native button stays disabled, including for accessibility.

@@ -312,7 +312,13 @@ func (g *CompositionGuard) finish(m *editorComposition, silent, textChanged bool
 // input. Undo through the live editor to restore all selections. The
 // mounted owner still needs the end notification to settle pending work.
 func (g *CompositionGuard) WatchReadOnly(st *editor.State, readOnly func() bool) {
+	if g == nil || st == nil {
+		return
+	}
 	g.readOnlyID++
+	if readOnly == nil {
+		return
+	}
 	id := g.readOnlyID
 	readers.WatchBool(func() bool { return st.Composing() && readOnly() }, func(ro, _ bool) {
 		if id != g.readOnlyID || !ro || !g.Active() || g.marked.buffer != st.Buffer {

@@ -52,6 +52,7 @@ type SearchFindBarOptions struct {
 // Enter/Shift+Enter/Escape navigation and tabular match count reporting.
 func SearchFindBar(o SearchFindBarOptions) ui.Element {
 	c := ui.Current()
+	winHidden := c.WindowHidden()
 	tokens := theme.TokensOf()
 	query := o.Query
 	if query == nil {
@@ -126,6 +127,9 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					if !alive {
 						return false
 					}
+					if winHidden.Peek() {
+						return true
+					}
 					composing := preedit.Marked() || ui.Untrack(field.Composing)
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
 						if composing || k.Repeat {
@@ -157,13 +161,13 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					return false
 				})
 				mount.IgnoreInheritedRepeat(field.Element)
-				if o.AutoFocus {
+				if o.AutoFocus && alive && !winHidden.Peek() {
 					field.Focus()
 				}
 			}
 
 			closeBtn := smallIcon("codeBlockCloseFind", icons.X())
-			mount.BindGuardedClick(closeBtn, func() bool { return alive }, func() {
+			mount.BindAvailableClick(closeBtn, func() bool { return winHidden.Get() || !alive }, func() {
 				if o.OnClose != nil {
 					o.OnClose()
 				}
@@ -187,17 +191,36 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 					paintutil.Caption(tokens),
 				)
 
+			var hideEpoch uint64
+			ui.Watch(winHidden.Get, func(hidden, _ bool) {
+				if hidden {
+					hideEpoch++
+				}
+			})
+			captureStep := func() func() bool {
+				if !alive || winHidden.Peek() {
+					return func() bool { return false }
+				}
+				epoch := hideEpoch
+				var checkTarget func() bool
+				if o.CaptureStep != nil {
+					checkTarget = o.CaptureStep()
+				}
+				return func() bool {
+					return alive && !winHidden.Peek() && hideEpoch == epoch && (checkTarget == nil || checkTarget())
+				}
+			}
 			stepButton := func(key string, glyph *ui.SVG, run func()) {
 				btn := smallIcon(key, glyph)
 				ui.Watch(navDisabled, func(off, _ bool) {
-					if off && ui.Untrack(btn.Focused) {
+					if off && alive && !winHidden.Peek() && ui.Untrack(btn.Focused) && field != nil && field.Valid() {
 						field.Focus(ui.FocusOptions{PreventScroll: true})
 					}
 				})
 				btn.Disabled(navDisabled)
-				blocked := mount.GuardTargetRelease(btn, o.CaptureStep)
+				blocked := mount.GuardTargetRelease(btn, captureStep)
 				btn.OnClick(func() {
-					if !blocked() && alive && !ui.Untrack(navDisabled) && run != nil {
+					if !blocked() && alive && !winHidden.Peek() && !ui.Untrack(navDisabled) && run != nil {
 						run()
 					}
 				})
