@@ -642,6 +642,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							leafBlocked := mount.GuardTargetRelease(leaf, func() func() bool { return env.captureConditions() })
 							leaf.OnClick(func() {
 								blocked := leafBlocked()
+								hadFocus := env.menuHasFocus()
 								// Closing the root restores its trigger only when it owns focus.
 								if ui.Untrack(child.FocusWithin) {
 									panel.Focus()
@@ -650,7 +651,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								if blocked || !env.menuConditionsMatch() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !env.canChange() {
 									return
 								}
-								env.chooseValueByID(fieldID, optionID, env.menuOpenStamp)
+								env.chooseValueByID(fieldID, optionID, env.menuOpenStamp, hadFocus)
 							})
 						})
 

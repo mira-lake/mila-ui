@@ -166,7 +166,7 @@ func mountDateTrigger(
 			if o.clearable {
 				ui.Show(showClearMemo, func() {
 					clearDis := func() bool { return disSig.Get() || prop.ReadBool(o.readOnly) }
-					attachInlineClearButton(tokens, anchor, alive, effDis, o.clearLabel, clearDis, o.readOnly, o.captureClear, func() {
+					attachInlineClearButton(tokens, anchor, alive, effDis, triggerEnabled, o.clearLabel, clearDis, o.readOnly, o.captureClear, func() {
 						if !triggerEnabled() || readers.PeekBool(o.readOnly) {
 							return
 						}
@@ -199,12 +199,14 @@ func attachInlineClearButton(
 	anchor ui.Element,
 	alive *bool,
 	effDis ui.Reader[bool],
+	triggerEnabled func() bool,
 	label prop.Text,
 	disabled func() bool,
 	readOnly prop.Bool,
 	captureClear func() func() bool,
 	onClick func(),
 ) {
+	c := ui.Current()
 	ui.Box().
 		BaseStyle(dateFieldClearWrapBase).
 		PassThrough(true).
@@ -262,7 +264,13 @@ func attachInlineClearButton(
 				if onClick != nil {
 					onClick()
 				}
-				if hadFocus && *alive && anchor.Valid() && !effDis.Peek() {
+				if !hadFocus || !*alive {
+					return
+				}
+				if !triggerEnabled() || !*alive || !anchor.Valid() {
+					return
+				}
+				if (clearBtn.Valid() && ui.Untrack(clearBtn.Focused)) || !windowHasFocus(c) {
 					anchor.Focus(ui.FocusOptions{FocusVisible: hadVis, PreventScroll: true})
 				}
 			})
@@ -273,6 +281,7 @@ type popupBinding struct {
 	panel        func(func(ui.Element), ui.Placement)
 	sessionSig   *ui.Signal[uint64]
 	current      func(uint64) bool
+	hasFocus     func() bool
 	act          func() bool
 	anchorLayout *overlay.AnchorLayout
 }
@@ -397,6 +406,9 @@ func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycl
 		sessionSig: sessionSig,
 		current: func(gen uint64) bool {
 			return gen != 0 && gen == activeGen && lc.openSig.Peek() && lc.closeEpoch() == openedClosed
+		},
+		hasFocus: func() bool {
+			return panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
 		},
 		act:          act,
 		anchorLayout: anchorLayout,

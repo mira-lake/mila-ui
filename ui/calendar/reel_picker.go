@@ -32,16 +32,20 @@ type DateReelPickerOptions struct {
 // one DateReelPicker instance. The zero value is ready. Do not share across
 // instances or windows.
 type DateReelFieldState struct {
-	wasOpen    bool
-	reel       DateReelState
-	openSig    *ui.Signal[bool]
-	closeEpoch uint64
-	owner      any
+	wasOpen       bool
+	reel          DateReelState
+	openSig       *ui.Signal[bool]
+	closeEpoch    uint64
+	closeWriteSeq uint64
+	owner         any
 }
 
 func (st *DateReelFieldState) ensureSignals() {
 	if st.openSig == nil {
 		st.openSig = ui.NewSignalFunc(false, func(prev, next bool) bool {
+			if !next {
+				st.closeWriteSeq++
+			}
 			if prev == next {
 				return true
 			}
@@ -334,7 +338,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			userConfirm := innerOpts.OnConfirm
 			userCancel := innerOpts.OnCancel
 			innerOpts.OnConfirm = func(confirmed time.Time) {
-				state.closePopup()
 				if userConfirm != nil {
 					userConfirm(confirmed)
 				}
@@ -359,19 +362,43 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				return popupLive() &&
 					pop.act()
 			}
-			popupCommit := func() bool {
+			popupCommit := func(confirmed time.Time, prepare func() bool, apply func()) bool {
 				if !popupGuard() {
 					return false
 				}
-				live := verifyAnchorLiveForClose(trig.anchor)
-				if !sameSession() {
+				hadPanelFocus := pop.hasFocus()
+				if !verifyAnchorLive(c, trig.anchor, trig.disabled) {
+					if sameSession() {
+						state.discardPopup()
+					}
 					return false
 				}
-				if !live {
-					state.discardPopup()
+				if !popupGuard() || !prepare() {
 					return false
 				}
-				return popupGuard()
+				beforeVal := value.Peek()
+				state.closePopup()
+				closedWriteSeq := state.closeWriteSeq
+				closedEpoch := state.closeEpoch
+				stillValid := func() bool {
+					return state.owner == ownerToken &&
+						state.closeWriteSeq == closedWriteSeq &&
+						state.closeEpoch == closedEpoch &&
+						!state.openPeek() &&
+						!readers.PeekBool(o.ReadOnly) &&
+						value.Peek() == beforeVal
+				}
+				if !finishPopupClose(c, trig.anchor, trig.disabled, hadPanelFocus, stillValid) {
+					return false
+				}
+				if o.Layout != DateReelTime {
+					d := calendarcore.Civil(confirmed)
+					if !peekConstraints(o.Constraints).AllowsRange(DateRange{Start: d, End: d}) {
+						return false
+					}
+				}
+				apply()
+				return true
 			}
 			ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 				pm := metricsMemo.Get()

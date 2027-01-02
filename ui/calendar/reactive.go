@@ -76,17 +76,42 @@ func stampString(h uint64, str string) uint64 {
 	return stampUint64(h, uint64(len(str)))
 }
 
-// verifyAnchorLiveForClose verifies synchronously at popup-commit time that
-// anchor is mounted, enabled across all ancestors, shown, and not inert by
-// returning keyboard focus to anchor with PreventScroll and flushing any
-// synchronous updates triggered by focus callbacks. Callers must guard
-// in-flight drag state and re-validate session identity, editability, and
-// current constraints after this returns.
-func verifyAnchorLiveForClose(anchor ui.Element) bool {
-	if !anchor.Valid() {
+func windowHasFocus(c *ui.Context) bool {
+	if c == nil {
 		return false
 	}
-	anchor.Focus(ui.FocusOptions{PreventScroll: true})
+	root := c.Root()
+	return (root.Valid() && ui.Untrack(root.FocusWithin)) || c.FocusInOverlay()
+}
+
+// verifyAnchorLive verifies synchronously at popup-commit time that anchor is
+// still mounted, enabled across all ancestors, and in a visible window without
+// moving keyboard focus.
+func verifyAnchorLive(c *ui.Context, anchor ui.Element, disabled ui.Reader[bool]) bool {
 	ui.Flush()
-	return anchor.Valid() && ui.Untrack(anchor.Focused)
+	if !anchor.Valid() || (disabled != nil && disabled.Peek()) {
+		return false
+	}
+	if c != nil && c.WindowHidden().Peek() {
+		return false
+	}
+	return true
+}
+
+// finishPopupClose flushes the dismissed popover so native layer teardown
+// returns focus to its recorded target first, falling back to anchor only when
+// the popup owned focus and no control remains focused afterwards. If fallback
+// focus cannot take hold (for example because an ancestor became hidden or
+// ignores input), the commit is aborted.
+func finishPopupClose(c *ui.Context, anchor ui.Element, disabled ui.Reader[bool], hadPanelFocus bool, stillValid func() bool) bool {
+	if !verifyAnchorLive(c, anchor, disabled) || !stillValid() {
+		return false
+	}
+	if hadPanelFocus && !windowHasFocus(c) {
+		anchor.Focus(ui.FocusOptions{PreventScroll: true})
+		if !verifyAnchorLive(c, anchor, disabled) || !stillValid() || !windowHasFocus(c) {
+			return false
+		}
+	}
+	return true
 }

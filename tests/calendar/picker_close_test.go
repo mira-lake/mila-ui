@@ -159,7 +159,7 @@ func checkPickerClose(t *testing.T, kind, action string, reduced bool) {
 			t.Error("accepted confirmation left picker open")
 		}
 	case "apply":
-		if got != "focus=true,watch=false" || open() {
+		if got != "watch=false,focus=false" || open() {
 			t.Error("unexpected confirmation order")
 		}
 	case "rapid":

@@ -177,6 +177,7 @@ type DateFieldState struct {
 	calendar       State
 	openSig        *ui.Signal[bool]
 	closeEpoch     uint64
+	closeWriteSeq  uint64
 	draftSig       *ui.Signal[CalendarValue]
 	draftAnchorSig *ui.Signal[time.Time]
 	owner          any
@@ -185,6 +186,9 @@ type DateFieldState struct {
 func (st *DateFieldState) ensureSignals() {
 	if st.openSig == nil {
 		st.openSig = ui.NewSignalFunc(false, func(prev, next bool) bool {
+			if !next {
+				st.closeWriteSeq++
+			}
 			if prev == next {
 				return true
 			}

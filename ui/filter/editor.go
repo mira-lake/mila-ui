@@ -275,8 +275,16 @@ func (env *filterEnv) syncConditions(nextConds []Condition) {
 	}
 }
 
+func (env *filterEnv) windowHasFocus() bool {
+	if env.c == nil {
+		return false
+	}
+	root := env.c.Root()
+	return (root.Valid() && ui.Untrack(root.FocusWithin)) || env.c.FocusInOverlay()
+}
+
 func (env *filterEnv) focusElsewhere() bool {
-	return !ui.Untrack(env.root.FocusWithin) && (env.c.FocusInOverlay() || ui.Untrack(env.c.Root().FocusWithin))
+	return !ui.Untrack(env.root.FocusWithin) && env.windowHasFocus()
 }
 
 func (env *filterEnv) menuHasFocus() bool {
@@ -294,8 +302,27 @@ func (env *filterEnv) resetMenuSession() {
 	env.menuOpenConds = nil
 }
 
+func (env *filterEnv) scheduleReturnFocus(key filtercore.ConditionKey) {
+	sess := env.menuSessionGen
+	dismissGen := env.s.dismissGen
+	env.c.Post(func() {
+		if !env.alive || env.menuSessionGen != sess || env.s.dismissGen != dismissGen || ui.Untrack(env.menuOpen) {
+			return
+		}
+		if env.windowHasFocus() {
+			return
+		}
+		if env.fieldsPending.Peek() || env.condsPending.Peek() {
+			env.rememberFocus(key)
+			return
+		}
+		env.focusTrigger(key)
+	})
+}
+
 func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 	target := env.edit.Peek()
+	canRestore := returnFocus && (env.menuHasFocus() || !env.windowHasFocus())
 	env.resetMenuSession()
 	if discard {
 		env.suppressExitSig.Set(true)
@@ -308,8 +335,8 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 		env.s.core.DismissToAdd()
 	}
 	env.clearOpen()
-	if returnFocus {
-		env.focusTrigger(target.key)
+	if canRestore {
+		env.scheduleReturnFocus(target.key)
 	}
 }
 
@@ -351,6 +378,8 @@ func (env *filterEnv) openClickMenu(target menuTarget, last bool) {
 
 type changeFocus struct {
 	chip, remove filtercore.ConditionKey
+	fromMenu     bool
+	hadMenuFocus bool
 }
 
 // Mutation actions supply detached snapshots. Finish the editor's response
@@ -367,11 +396,15 @@ func (env *filterEnv) emit(next []Condition, announcement string, focus changeFo
 	env.suppressExitSig.Set(false)
 	focusAddNow := env.s.core.CommitEmit(announcement, focus.remove, addFocusable)
 	env.clearOpen()
+	if focus.fromMenu {
+		if focusAddNow && focus.hadMenuFocus {
+			env.scheduleReturnFocus(focus.chip)
+		}
+	} else if focusAddNow && !env.focusElsewhere() {
+		env.focusTrigger(focus.chip)
+	}
 	if msg := env.s.core.TakeAnnouncement(); msg != "" {
 		env.c.Announce(msg)
-	}
-	if focusAddNow {
-		env.focusTrigger(focus.chip)
 	}
 	env.onChange(next)
 	if env.alive && env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
@@ -394,7 +427,7 @@ func (env *filterEnv) restoreRemoveFocus() {
 	}
 }
 
-func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStamp) {
+func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStamp, hadMenuFocus bool) {
 	if !env.gate.Peek().CanAct() || !env.sourceMatches(stamp) || !sourceReady(env.readFields) {
 		return
 	}
@@ -410,10 +443,10 @@ func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStam
 	}
 	proposal := fromCoreConditions(next)
 	if target.chip() && conditionsEqual(proposal, liveConds) {
-		env.closeMenu(false, true)
+		env.closeMenu(false, hadMenuFocus)
 		return
 	}
-	env.emit(proposal, fieldLabel+": "+optLabel, changeFocus{chip: target.key}, stamp)
+	env.emit(proposal, fieldLabel+": "+optLabel, changeFocus{chip: target.key, fromMenu: true, hadMenuFocus: hadMenuFocus}, stamp)
 }
 
 func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel string, stamp sourceStamp) {

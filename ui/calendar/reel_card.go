@@ -72,7 +72,7 @@ type reelCardCtrl struct {
 	readOnlyProp    prop.Bool
 	readOnlyEpoch   uint64
 	popupAction     func() bool
-	popupCommit     func() bool
+	popupCommit     func(confirmed time.Time, prepare func() bool, apply func()) bool
 	committing      bool
 	onConfirm       func(time.Time)
 	onCancel        func()
@@ -136,7 +136,7 @@ func observeReelDisabled(root ui.Element) ui.Reader[bool] {
 	}
 }
 
-func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth ui.Reader[float32], popupLive func() bool, popupAction func() bool, popupCommit func() bool) ui.Element {
+func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth ui.Reader[float32], popupLive func() bool, popupAction func() bool, popupCommit func(confirmed time.Time, prepare func() bool, apply func()) bool) ui.Element {
 	c := ui.Current()
 	ctx := weak.Make(c)
 	if state == nil {
@@ -484,6 +484,45 @@ func (ctrl *reelCardCtrl) summary(c *ui.Context, sn *reelCardSnap, moment time.T
 	return formatReelHeadline(c, moment, sn.domain.Today, sn.domain.TwentyFour)
 }
 
+type reelCommitPayload struct {
+	state       *DateReelState
+	domain      calendarcore.ReelDomain
+	confirmed   time.Time
+	valueSig    *ui.Signal[time.Time]
+	ctx         weak.Pointer[ui.Context]
+	confirmText string
+	summaryText string
+	onConfirm   func(time.Time)
+}
+
+func (ctrl *reelCardCtrl) captureCommit(sn *reelCardSnap, confirmed time.Time) reelCommitPayload {
+	p := reelCommitPayload{
+		state:       sn.state,
+		domain:      sn.domain,
+		confirmed:   confirmed,
+		valueSig:    ctrl.valueSig,
+		ctx:         ctrl.ctx,
+		confirmText: ctrl.confirmTextMemo.Peek(),
+		onConfirm:   ctrl.onConfirm,
+	}
+	if c := p.ctx.Value(); c != nil {
+		p.summaryText = ctrl.summary(c, sn, confirmed)
+	}
+	return p
+}
+
+func (p reelCommitPayload) apply() {
+	p.state.core.Commit(p.confirmed, p.domain)
+	p.valueSig.Set(p.confirmed)
+	p.state.bump()
+	if c := p.ctx.Value(); c != nil {
+		c.Announce(fmt.Sprintf("%s — %s", p.confirmText, p.summaryText))
+	}
+	if p.onConfirm != nil {
+		p.onConfirm(p.confirmed)
+	}
+}
+
 func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 	if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
 		return
@@ -495,46 +534,40 @@ func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
 	beforeVal := ctrl.valueSig.Peek()
 	beforeDraft := sn.state.core.Draft
 	if ctrl.popupCommit != nil {
+		var payload reelCommitPayload
 		ctrl.committing = true
-		ok := ctrl.popupCommit()
+		ok := ctrl.popupCommit(confirmed, func() bool {
+			if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
+				return false
+			}
+			if ctrl.valueSig.Peek() != beforeVal {
+				return false
+			}
+			cur := ctrl.snapMemo.Peek()
+			if cur == nil || cur.state != ctrl.state || !cur.canConfirm ||
+				cur.state.core.Draft != beforeDraft ||
+				!cur.domain.Allowed(confirmed) {
+				return false
+			}
+			payload = ctrl.captureCommit(cur, confirmed)
+			ctrl.retireAllDrags()
+			return true
+		}, func() {
+			payload.apply()
+		})
 		ctrl.committing = false
-		if !ok {
-			if *ctrl.alive && ctrl.state.owner == ctrl {
-				ctrl.abortAllDrags()
-			}
-			return
-		}
-		if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() || readers.PeekBool(ctrl.readOnlyProp) {
-			if *ctrl.alive && ctrl.state.owner == ctrl {
-				ctrl.abortAllDrags()
-			}
-			return
-		}
-		if ctrl.valueSig.Peek() != beforeVal {
+		if !ok && *ctrl.alive && ctrl.state.owner == ctrl {
 			ctrl.abortAllDrags()
-			return
 		}
-		sn = ctrl.snapMemo.Peek()
-		if sn == nil || sn.state != ctrl.state || !sn.canConfirm ||
-			sn.state.core.Draft != beforeDraft ||
-			!sn.domain.Allowed(confirmed) {
-			ctrl.abortAllDrags()
-			return
-		}
-	} else if ctrl.popupAction != nil && !ctrl.popupAction() {
+		return
+	}
+	if ctrl.popupAction != nil && !ctrl.popupAction() {
 		return
 	}
 
+	payload := ctrl.captureCommit(sn, confirmed)
 	ctrl.retireAllDrags()
-	sn.state.core.Commit(confirmed, sn.domain)
-	ctrl.valueSig.Set(confirmed)
-	sn.state.bump()
-	if c := ctrl.ctx.Value(); c != nil {
-		c.Announce(fmt.Sprintf("%s — %s", ctrl.confirmTextMemo.Peek(), ctrl.summary(c, sn, confirmed)))
-	}
-	if ctrl.onConfirm != nil {
-		ctrl.onConfirm(confirmed)
-	}
+	payload.apply()
 }
 
 func (ctrl *reelCardCtrl) cancelOrReset() {

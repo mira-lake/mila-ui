@@ -525,15 +525,14 @@ func dateField(
 				}
 				bindingUnchanged := cfg.captureBinding()
 				beforeVal := *valueMemo.Peek()
-				live := verifyAnchorLiveForClose(trig.anchor)
-				if !sameSession() {
+				hadPanelFocus := pop.hasFocus()
+				if !verifyAnchorLive(c, trig.anchor, trig.disabled) {
+					if sameSession() {
+						state.dismiss()
+					}
 					return
 				}
-				if !live {
-					state.dismiss()
-					return
-				}
-				if !edit() || !bindingUnchanged() || !calendarValueEqual(*valueMemo.Peek(), beforeVal) {
+				if !sameSession() || !edit() || !bindingUnchanged() || !calendarValueEqual(*valueMemo.Peek(), beforeVal) {
 					return
 				}
 				v, ok := resolve()
@@ -541,6 +540,23 @@ func dateField(
 					return
 				}
 				state.dismiss()
+				closedWriteSeq := state.closeWriteSeq
+				closedEpoch := state.closeEpoch
+				stillValid := func() bool {
+					return state.owner == ownerToken &&
+						state.closeWriteSeq == closedWriteSeq &&
+						state.closeEpoch == closedEpoch &&
+						!state.openPeek() &&
+						!readers.PeekBool(cfg.readOnly) &&
+						bindingUnchanged() &&
+						calendarValueEqual(*valueMemo.Peek(), beforeVal)
+				}
+				if !finishPopupClose(c, trig.anchor, trig.disabled, hadPanelFocus, stillValid) {
+					return
+				}
+				if !peekConstraints(cfg.constraints).AllowsRange(v.DateRange) {
+					return
+				}
 				adopt(v)
 			}
 

@@ -163,6 +163,14 @@ func (p *pickerLifecycle) abortMotion() {
 	p.setPopOpen(false)
 }
 
+func (p *pickerLifecycle) windowHasFocus() bool {
+	if p.c == nil {
+		return false
+	}
+	root := p.c.Root()
+	return (root.Valid() && ui.Untrack(root.FocusWithin)) || p.c.FocusInOverlay()
+}
+
 func (p *pickerLifecycle) checkAvailable() bool {
 	ui.Flush()
 	if !p.alive || p.retired || !p.trigger.Valid() || !p.hasColor || p.winHidden.Peek() || p.offscreenNow() {
@@ -286,7 +294,7 @@ func (p *pickerLifecycle) openPicker() {
 	}
 }
 
-func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
+func (p *pickerLifecycle) closePicker(isRetire, fromOutside, fromEscape bool) {
 	if p.reconciling {
 		return
 	}
@@ -318,6 +326,7 @@ func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
 	// Capture the displayed snapshot BEFORE draft normalization or closeState
 	// clears gamutClamped so the exiting panel keeps its exact height and hint.
 	hadFocusInside := p.activePanel.Valid() && ui.Untrack(p.activePanel.FocusWithin)
+	hadWindowFocus := p.windowHasFocus()
 	snap := p.captureExitSnapshot()
 
 	if !p.isDisabledNow() && !ui.Untrack(p.readReadOnly) && !p.st.invalid && p.st.manualDraft {
@@ -366,7 +375,12 @@ func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
 		p.abortMotion()
 	}
 
-	if !fromOutside && (returnFocus || hadFocusInside) && p.trigger.Valid() && !p.isDisabledNow() {
-		p.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+	if !fromOutside && (hadFocusInside || (fromEscape && !hadWindowFocus)) {
+		gen := p.bodyGen
+		p.c.Post(func() {
+			if p.alive && p.bodyGen == gen && !p.st.open && !p.windowHasFocus() && p.trigger.Valid() && !p.isDisabledNow() {
+				p.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
 	}
 }

@@ -564,7 +564,7 @@ func mountClickMenu(env *filterEnv, target menuTarget, available func() bool) {
 					if !env.canChange() {
 						return
 					}
-					env.chooseValueByID(stageField, rowID, env.captureSource())
+					env.chooseValueByID(stageField, rowID, env.captureSource(), env.menuHasFocus())
 				}
 
 				list = ui.List[string, string](ids, func(k string) string { return k }, func(rowKey string, r ui.ListRow) {
