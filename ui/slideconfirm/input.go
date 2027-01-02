@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,6 +15,7 @@ import (
 type slideState struct {
 	draggingSig, draggedSig *ui.Signal[bool]
 	dragProgressSig         *ui.Signal[float32]
+	dragRequiresFocus       bool
 	grabStart               ui.Point
 	grabProgress, grabSpan  float32
 	returnProgress          *ui.Signal[float32]
@@ -48,6 +50,7 @@ func (st *slideState) cancelGesture() {
 	st.draggingSig.Set(false)
 	st.draggedSig.Set(false)
 	st.dragProgressSig.Set(0)
+	st.dragRequiresFocus = false
 	st.keyModeSig.Set(false)
 	st.keyProgressSig.Set(0)
 	st.armedSig.Set(false)
@@ -74,6 +77,11 @@ type slidePctShapeKey struct {
 
 type slideController struct {
 	c               *ui.Context
+	alive           bool
+	confirmGen      uint64
+	pendingConfirm  *ui.Signal[bool]
+	inPressDown     bool
+	pressLostFocus  bool
 	track, thumb    ui.Element
 	st              *slideState
 	sched           *mount.Scheduler
@@ -115,23 +123,41 @@ func (ctrl *slideController) rawProgress() float32 {
 	return 0
 }
 
-// Native disable and hide remove focus synchronously, including when an
-// ancestor changes between release and delivery.
+func (ctrl *slideController) cancelPendingConfirm() {
+	ctrl.confirmGen++
+	if ctrl.pendingConfirm != nil && ctrl.pendingConfirm.Peek() {
+		ctrl.pendingConfirm.Set(false)
+	}
+	ctrl.sched.CancelAll()
+}
+
+func (ctrl *slideController) canConfirmGesture(requireFocus bool) bool {
+	return ctrl.available() && (!requireFocus || ui.Untrack(ctrl.track.Focused))
+}
+
 func (ctrl *slideController) canConfirm() bool {
-	return ctrl.available() && ui.Untrack(ctrl.track.Focused)
+	return ctrl.canConfirmGesture(true)
 }
 
 func (ctrl *slideController) available() bool {
 	return ctrl.confirmed != nil && ctrl.track.Valid() &&
 		!ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.inView.Peek() &&
-		!ui.Untrack(ctrl.readUnavailable)
+		!ctrl.sched.Disabled()
 }
 
-func (ctrl *slideController) scheduleConfirm(progress float32) {
+func (ctrl *slideController) scheduleConfirm(progress float32, requireFocus bool) {
 	st := ctrl.st
 	sig := ctrl.confirmed
-	ctrl.sched.Schedule(func() {
-		if sig == nil || !ctrl.canConfirm() || progress < ctrl.threshold {
+	if sig == nil || progress < ctrl.threshold {
+		return
+	}
+	ctrl.confirmGen++
+	gen := ctrl.confirmGen
+	commit := func() {
+		if ctrl.pendingConfirm != nil && ctrl.pendingConfirm.Peek() {
+			ctrl.pendingConfirm.Set(false)
+		}
+		if !ctrl.alive || ctrl.confirmGen != gen || sig == nil || !ctrl.canConfirmGesture(requireFocus) || progress < ctrl.threshold {
 			return
 		}
 		sig.Set(true)
@@ -146,18 +172,37 @@ func (ctrl *slideController) scheduleConfirm(progress float32) {
 			st.nudgeAnim.Jump(0)
 			st.hoverAnim.Jump(0)
 		}
+	}
+	if requireFocus {
+		ctrl.sched.Schedule(commit)
+		return
+	}
+	// Focusless pointer releases verify live visibility after layout publishes
+	// updated InView without disturbing external keyboard focus.
+	ctrl.pendingConfirm.Set(true)
+	ctrl.track.Repaint()
+	overlay.AfterLayout(ctrl.c, func() {
+		if !ctrl.alive || ctrl.confirmGen != gen {
+			return
+		}
+		ctrl.sched.Schedule(commit)
 	})
 }
 
 func (ctrl *slideController) attachInput() {
 	st := ctrl.st
 	ctrl.attachGripInput()
-	ctrl.track.OnFocusLeave(func() {
-		ctrl.sched.CancelAll()
+	ctrl.track.OnFocus(func(focused bool) {
+		if ctrl.inPressDown && (!focused || !ui.Untrack(ctrl.track.Focused)) {
+			ctrl.pressLostFocus = true
+		}
+	}).OnFocusLeave(func() {
+		ctrl.cancelPendingConfirm()
 		st.cancelGesture()
 	}).OnPressOutside(func() {
 		// A second press can take capture without moving keyboard focus.
 		if st.draggingSig.Peek() {
+			ctrl.cancelPendingConfirm()
 			st.cancelGesture()
 		}
 	})
@@ -165,14 +210,14 @@ func (ctrl *slideController) attachInput() {
 		ctrl.track.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 		if progress := st.keyProgressSig.Peek(); progress >= ctrl.threshold {
 			st.cancelGesture()
-			ctrl.scheduleConfirm(progress)
+			ctrl.scheduleConfirm(progress, true)
 		} else {
 			ctrl.nudge()
 		}
 	}
 	ctrl.track.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Key == ui.KeyEscape {
-			ctrl.sched.CancelAll()
+			ctrl.cancelPendingConfirm()
 			st.cancelGesture()
 			return false // Allow the host's Escape shortcut.
 		}
@@ -240,7 +285,9 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	// Any button can take capture, and the next release can have a
 	// different button number. Only a matching primary drag may commit.
 	if ev.Kind == ui.PointerCancel || ev.Button != 0 {
+		ctrl.inPressDown, ctrl.pressLostFocus = false, false
 		if st.draggingSig.Peek() {
+			ctrl.cancelPendingConfirm()
 			st.cancelGesture()
 		}
 		return
@@ -248,10 +295,20 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	if ev.Kind != ui.PointerPress && !st.draggingSig.Peek() {
 		return
 	}
+	if ev.Kind == ui.PointerPress {
+		lostFocus := ctrl.pressLostFocus
+		ctrl.inPressDown, ctrl.pressLostFocus = false, false
+		if lostFocus {
+			ctrl.cancelPendingConfirm()
+			st.cancelGesture()
+			return
+		}
+	}
 	x, y, ok := ctrl.track.WindowToLocal(ev.Window.X, ev.Window.Y)
 	r := ctrl.track.LayoutBounds()
 	_, _, span := slideThumbMetrics(r.W, r.H)
-	if !ok || span <= 0 || !ctrl.canConfirm() {
+	if !ok || span <= 0 || !ctrl.canConfirmGesture(ev.Kind != ui.PointerPress && st.dragRequiresFocus) {
+		ctrl.cancelPendingConfirm()
 		st.cancelGesture()
 		return
 	}
@@ -268,6 +325,7 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 	}
 
 	if ev.Kind == ui.PointerPress {
+		ctrl.cancelPendingConfirm()
 		if st.draggingSig.Peek() {
 			// The preceding press lost capture to a different element.
 			st.cancelGesture()
@@ -280,6 +338,7 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		// The visible grip can lead the logical position during recoil.
 		cur = min(cur, max(st.keyProgressSig.Peek(), st.returnProgress.Peek()))
 		st.grabStart, st.grabProgress, st.grabSpan = ev.Window, cur, span
+		st.dragRequiresFocus = ui.Untrack(ctrl.track.Focused)
 		st.returnProgress.Set(0)
 		st.keyModeSig.Set(false)
 		st.keyProgressSig.Set(0)
@@ -313,9 +372,10 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		return
 	}
 	dragged := st.draggedSig.Peek()
+	requireFocus := st.dragRequiresFocus
 	st.cancelGesture()
 	if progress >= ctrl.threshold && dragged {
-		ctrl.scheduleConfirm(progress)
+		ctrl.scheduleConfirm(progress, requireFocus)
 	} else if progress > .02 && progress < ctrl.threshold {
 		st.returnProgress.Set(progress)
 	}
@@ -348,6 +408,16 @@ func (ctrl *slideController) attachGripInput() {
 			pos.Set(packSlidePoint(-1, 0))
 		}
 	}, func(x, y float32) { pos.Set(packSlidePoint(x, y)) })
+	mount.ObserveInput(grip, func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+			ctrl.inPressDown = true
+			ctrl.pressLostFocus = false
+			ctrl.c.Post(func() {
+				ctrl.inPressDown = false
+				ctrl.pressLostFocus = false
+			})
+		}
+	})
 	grip.OnPointer(func(ev ui.PointerEvent) { ctrl.pointer(ev) })
 	size := ctrl.track.Size()
 	ctrl.hoveredSig = ui.NewMemo(func() bool {

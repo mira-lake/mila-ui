@@ -171,7 +171,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		PressGuard: canvas,
 		Duration:   readDuration,
 		Disabled:   schedDis,
-		CanAct:     func() bool { return gate.Peek().CanAct() },
+		CanAct:     func() bool { return gate.Peek().CanAct() && !sched.Disabled() },
 		TrackHold: func() func() bool {
 			env := overlay.TrackAvailability(b, effDis, nil)
 			return func() bool {
@@ -184,10 +184,11 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		OnConfirm: func() {
 			now := c.Now()
 			animate := !reduced.Peek() && gate.Peek().CanAct()
+			wasFocused := ui.Untrack(b.Focused)
 			firedThisTurn = true
 			sched.Schedule(func() {
 				firedThisTurn = false
-				if !*alive || !b.Valid() || !ui.Untrack(b.Focused) || !gate.Peek().CanAct() || confirmed.Peek() {
+				if !*alive || !b.Valid() || (wasFocused && !ui.Untrack(b.Focused)) || !gate.Peek().CanAct() || confirmed.Peek() {
 					return
 				}
 				confirmed.Set(true)

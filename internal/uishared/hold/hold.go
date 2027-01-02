@@ -284,23 +284,27 @@ func (c *timeCell) Set(v time.Time) {
 // Binding owns the mounted hold-to-confirm gesture state, deadline timer, and
 // reactive Start reader for one element.
 type Binding struct {
-	startSig    *timeCell
-	c           *ui.Context
-	hubs        *ctxHubs
-	b           ui.Element
-	kb          ui.Element
-	menuKeys    bool
-	activeFn    func() bool
-	durationFn  func() time.Duration
-	canAct      func() bool
-	disabled    ui.Reader[bool]
-	onConfirm   func()
-	duration    time.Duration
-	key         ui.Key
-	pointer     bool
-	pointerDown bool
-	blocked     *ui.Signal[bool]
-	interrupted bool
+	startSig         *timeCell
+	c                *ui.Context
+	hubs             *ctxHubs
+	b                ui.Element
+	kb               ui.Element
+	menuKeys         bool
+	activeFn         func() bool
+	durationFn       func() time.Duration
+	canAct           func() bool
+	disabled         ui.Reader[bool]
+	onConfirm        func()
+	duration         time.Duration
+	key              ui.Key
+	pointer          bool
+	requireFocus     bool
+	inPressDown      bool
+	sawFocusThisTick bool
+	pressLostFocus   bool
+	pointerDown      bool
+	blocked          *ui.Signal[bool]
+	interrupted      bool
 
 	unmounted bool
 
@@ -383,6 +387,26 @@ func (h *Binding) isActiveNow() bool {
 	return h.kb.Focused()
 }
 
+func (h *Binding) isPointerActiveNow() bool {
+	if h.activeFn != nil {
+		return h.activeFn()
+	}
+	if h.menuKeys {
+		return ui.Untrack(h.kb.Focused)
+	}
+	return true
+}
+
+func (h *Binding) isHoldActiveNow() bool {
+	if h.activeFn != nil {
+		return h.activeFn()
+	}
+	if h.pointer && !h.menuKeys && !h.requireFocus {
+		return true
+	}
+	return ui.Untrack(h.kb.Focused)
+}
+
 func (h *Binding) readDurationNow() time.Duration {
 	if h.durationFn != nil {
 		return h.durationFn()
@@ -401,6 +425,7 @@ func (h *Binding) begin(attempt uint64, key ui.Key) {
 	h.duration = dur
 	h.key = key
 	h.pointer = key == ui.KeyUnknown
+	h.requireFocus = !h.pointer || h.menuKeys || h.activeFn != nil || ui.Untrack(h.b.Focused)
 	h.interrupted = false
 	h.startSig.Set(h.c.Now())
 	h.cancelTimer = h.c.After(dur, func() {
@@ -409,7 +434,7 @@ func (h *Binding) begin(attempt uint64, key ui.Key) {
 			return
 		}
 		// Eligibility callbacks can cancel this hold or start another one.
-		eligible := !h.isDisabledNow() && h.isActiveNow() && (!h.pointer || h.pointerInside()) && h.readDurationNow() == dur
+		eligible := !h.isDisabledNow() && h.isHoldActiveNow() && (!h.pointer || h.pointerInside()) && h.readDurationNow() == dur
 		if myAttempt != h.attempt {
 			return
 		}
@@ -734,6 +759,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 		envDisabled
 		envSpaceDown
 		envEnterDown
+		envEscapeDown
 		envDurBad
 		envHolding
 		envBlocked
@@ -745,9 +771,12 @@ func Bind(b ui.Element, opts Options) *Binding {
 		if (holding && !h.pointer) || blocked {
 			keys = c.KeysDown()
 		}
-		active := kb.Focused()
+		escDown := holding && h.pointer && !h.requireFocus && c.KeyDown(ui.KeyEscape)
+		active := true
 		if opts.Active != nil {
 			active = opts.Active()
+		} else if h.menuKeys || !holding || !h.pointer || h.requireFocus {
+			active = kb.Focused()
 		}
 		var dur time.Duration
 		if opts.Duration != nil {
@@ -767,6 +796,9 @@ func Bind(b ui.Element, opts Options) *Binding {
 		if slices.Contains(keys, ui.KeyEnter) {
 			mask |= envEnterDown
 		}
+		if escDown {
+			mask |= envEscapeDown
+		}
 		if dur <= 0 || (holding && dur != h.duration) {
 			mask |= envDurBad
 		}
@@ -777,8 +809,12 @@ func Bind(b ui.Element, opts Options) *Binding {
 			mask |= envBlocked
 		}
 		return mask
-	}, func(next, _ int) {
+	}, func(next, prev int) {
 		if !h.startSig.Peek().IsZero() {
+			if prev&envHolding != 0 && next&envEscapeDown != 0 && prev&envEscapeDown == 0 {
+				h.interrupt()
+				return
+			}
 			keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && next&envSpaceDown != 0) || (h.key == ui.KeyEnter && next&envEnterDown != 0))
 			if !h.pointer && !keyHeld {
 				h.cancelHold()
@@ -795,8 +831,38 @@ func Bind(b ui.Element, opts Options) *Binding {
 	})
 
 	if !h.menuKeys && opts.Active == nil {
+		// Observe pointer press on a private passive child leaf so caller
+		// ObserveInput overrides on b never disable synchronous focus-loss detection.
+		mount.ObserveRelease(b, func(ev ui.InputEvent) {
+			if !h.unmounted && ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+				h.inPressDown = true
+				h.sawFocusThisTick = false
+				h.pressLostFocus = false
+				h.c.Post(func() {
+					h.inPressDown = false
+					h.sawFocusThisTick = false
+					h.pressLostFocus = false
+				})
+			}
+		})
 		b.OnFocus(func(focused bool) {
-			if !focused && !h.unmounted && !h.startSig.Peek().IsZero() {
+			if focused {
+				h.sawFocusThisTick = true
+				h.c.Post(func() {
+					h.sawFocusThisTick = false
+					h.pressLostFocus = false
+				})
+				if !ui.Untrack(b.Focused) {
+					h.pressLostFocus = true
+				}
+			} else if h.inPressDown || h.sawFocusThisTick {
+				h.pressLostFocus = true
+				h.c.Post(func() {
+					h.sawFocusThisTick = false
+					h.pressLostFocus = false
+				})
+			}
+			if !focused && !h.unmounted && !h.startSig.Peek().IsZero() && (!h.pointer || h.requireFocus) {
 				h.interrupt()
 			}
 		})
@@ -844,13 +910,16 @@ func Bind(b ui.Element, opts Options) *Binding {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button != 0 {
+				h.inPressDown, h.sawFocusThisTick, h.pressLostFocus = false, false, false
 				cancelPointer()
 				return
 			}
+			lostFocus := h.pressLostFocus
+			h.inPressDown, h.sawFocusThisTick, h.pressLostFocus = false, false, false
 			h.pointerDown = true
 			h.pointerAt = ev.Window
 			attempt := h.attempt
-			if h.canStart() && !h.isDisabledNow() && h.isActiveNow() && h.pointerInside() {
+			if !lostFocus && h.canStart() && !h.isDisabledNow() && h.isPointerActiveNow() && h.pointerInside() {
 				h.begin(attempt, ui.KeyUnknown)
 			}
 		case ui.PointerMove:

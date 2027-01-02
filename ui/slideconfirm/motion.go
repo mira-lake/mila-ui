@@ -50,8 +50,9 @@ func (ctrl *slideController) attachMotionWatch() {
 
 		unavailable := next.disabled || next.busy || next.done
 		still := next.reduced || next.disabled || next.hidden
-		if rtlChanged || unavailable || next.hidden || !next.focused {
-			ctrl.sched.CancelAll()
+		focusLost := !next.focused && (next.keyMode || (next.dragging && st.dragRequiresFocus))
+		if rtlChanged || unavailable || next.hidden || focusLost {
+			ctrl.cancelPendingConfirm()
 			st.cancelGesture()
 			next.dragging, next.keyMode = false, false
 		}
@@ -100,5 +101,28 @@ func (ctrl *slideController) attachMotionWatch() {
 		}
 		st.hoverAnim.Set(heat)
 		st.armedAnim.Set(detent)
+	})
+
+	const (
+		escWatching = 1 << iota
+		escDown
+	)
+	readers.WatchInt(func() int {
+		watching := (st.draggingSig.Get() && !st.dragRequiresFocus) || ctrl.pendingConfirm.Get()
+		if !watching {
+			return 0
+		}
+		mask := escWatching
+		if ctrl.c.KeyDown(ui.KeyEscape) {
+			mask |= escDown
+		}
+		return mask
+	}, func(next, prev int) {
+		if prev&escWatching != 0 && next&escDown != 0 && prev&escDown == 0 {
+			ctrl.cancelPendingConfirm()
+			if st.draggingSig.Peek() && !st.dragRequiresFocus {
+				st.cancelGesture()
+			}
+		}
 	})
 }

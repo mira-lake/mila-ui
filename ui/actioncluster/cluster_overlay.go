@@ -17,7 +17,11 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 		mountClusterShadows(ctrl.open, tr.animating, look, layout)
 		tr.mountCanvas(ctrl, look, layout)
 		ui.Show(ctrl.open, func() {
+			keepFocus := ctrl.st.keepFocus
 			scope := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
+			if keepFocus {
+				scope.KeepFocus()
+			}
 			// Take Escape on the focus chain before tooltips, and as an
 			// overlay shortcut when focus is outside the cluster.
 			scope.OnKey(func(k ui.KeyEvent) bool {
@@ -60,6 +64,9 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 		return ctrl.open.Get() && !(ctrl.hoverOpen && ctrl.openedByHover.Get())
 	}, func() {
 		backdrop := ui.Box().Style(paintutil.CanvasStyle)
+		if ctrl.st.keepFocus {
+			backdrop.KeepFocus()
+		}
 		bindOverlayClick(backdrop, nil, func() { ctrl.dismiss(false) })
 	})
 
@@ -126,6 +133,9 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		Role(ui.RoleMenuButton).
 		Expanded(true).
 		Label(func() string { return look.closeLabel() })
+	if ctrl.st.keepFocus {
+		btn.KeepFocus()
+	}
 	ctrl.closeBtn = btn
 	ui.OnCleanup(func() {
 		ctrl.closeBtn = ui.Element{}
@@ -157,6 +167,9 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		ctrl.syncHoverLeave()
 	})
 	btn.OnFocus(func(focused bool) {
+		if !focused {
+			ctrl.st.focusedItemBlur = true
+		}
 		if !focused && suppressTip.Peek() && !hovered.Peek() {
 			releaseTip()
 		}

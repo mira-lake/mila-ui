@@ -84,6 +84,7 @@ func Confirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Options) u
 
 func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Options) ui.Element {
 	c := ui.Current()
+	ui.Untrack(c.KeysDown)
 	reduced := motion.Reduced()
 	busyPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
@@ -122,9 +123,10 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Op
 	}
 	st := newSlideState(initPos)
 	ctrl := &slideController{
-		c: c, track: track, st: st, o: o, h: h,
+		c: c, alive: true, track: track, st: st, o: o, h: h,
 		confirmed: confirmed, threshold: threshold,
-		tokens: tokens, reduced: reduced, rtlReader: rtlReader,
+		pendingConfirm: ui.NewSignal(false).OwnedWrite(),
+		tokens:         tokens, reduced: reduced, rtlReader: rtlReader,
 		inView: inView, winHidden: winHidden, winActive: winActive,
 		busyPace:     busyPace,
 		readDisabled: readDisabled, readBusy: readBusy, readDone: readDone,
@@ -141,6 +143,8 @@ func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o Op
 		Sample: func() bool { return ui.Untrack(readUnavailable) },
 	}})
 	ui.OnCleanup(func() {
+		ctrl.alive = false
+		ctrl.confirmGen++
 		ctrl.stopSpin()
 		ctrl.pctLayout = nil
 		ctrl.pctKey = slidePctShapeKey{}

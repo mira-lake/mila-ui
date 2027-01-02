@@ -48,10 +48,11 @@ type Options struct {
 }
 
 type checklistSnapshot struct {
-	keys  []string
-	byKey map[string]Item
-	done  int
-	total int
+	keys       []string
+	byKey      map[string]Item
+	indexByKey map[string]int
+	done       int
+	total      int
 }
 
 // Checklist composes shared task markers, buttons and native list semantics.
@@ -77,20 +78,23 @@ func mountTaskChecklist(src readers.List[Item], o Options) ui.Element {
 		items := readItems()
 		keys := make([]string, len(items))
 		byKey := make(map[string]Item, len(items))
+		indexByKey := make(map[string]int, len(items))
 		counts := make(map[string]int, len(items))
 		done := 0
 		for i, it := range items {
 			keys[i] = keyutil.OccurrenceKey(counts, it.ID)
 			byKey[keys[i]] = it
+			indexByKey[keys[i]] = i
 			if it.State == statuspkg.Done {
 				done++
 			}
 		}
 		return &checklistSnapshot{
-			keys:  keys,
-			byKey: byKey,
-			done:  done,
-			total: len(items),
+			keys:       keys,
+			byKey:      byKey,
+			indexByKey: indexByKey,
+			done:       done,
+			total:      len(items),
 		}
 	}, nil)
 
@@ -163,6 +167,28 @@ func mountChecklistHeader(
 	})
 }
 
+// walkNearestIndices visits indices in [0, n) starting at pos (clamped),
+// radiating outward with right before left at equal distance.
+func walkNearestIndices(n, pos int, visit func(idx int)) {
+	if n <= 0 {
+		return
+	}
+	start := min(max(pos, 0), n-1)
+	visit(start)
+	for d := 1; d < n; d++ {
+		if start+d < n {
+			visit(start + d)
+		}
+		if start-d >= 0 {
+			visit(start - d)
+		}
+	}
+}
+
+func itemHasAction(it Item) bool {
+	return it.ActionLabel != ""
+}
+
 func mountChecklistItems(
 	c *ui.Context,
 	readTitle *ui.Memo[string],
@@ -170,18 +196,59 @@ func mountChecklistItems(
 	snapMemo *ui.Memo[*checklistSnapshot],
 	tokens ui.Reader[*theme.Tokens],
 ) {
+	alive := mount.Alive()
+	actionEls := make(map[string]ui.Element)
+	var listAnchor ui.Element
+	ui.OnCleanup(func() {
+		clear(actionEls)
+		listAnchor = ui.Element{}
+	})
+
+	handoffCandidates := func(rowAnchor ui.Element, pos int) []ui.Element {
+		if !*alive || onAction == nil {
+			return nil
+		}
+		var out []ui.Element
+		if rowAnchor.Valid() {
+			out = append(out, rowAnchor)
+		}
+		if sn := snapMemo.Peek(); sn != nil && len(sn.keys) > 0 {
+			walkNearestIndices(len(sn.keys), pos, func(idx int) {
+				k := sn.keys[idx]
+				if !itemHasAction(sn.byKey[k]) {
+					return
+				}
+				if el := actionEls[k]; el.Valid() {
+					out = append(out, el)
+				}
+			})
+		}
+		if listAnchor.Valid() {
+			out = append(out, listAnchor)
+		}
+		return out
+	}
+
 	ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(theme.SpaceControl),
 	).Role(ui.RoleList).Label(readTitle.Get).Children(func() {
+		listAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+		mount.IgnoreInheritedRepeat(listAnchor)
+
 		ui.Show(func() bool { return snapMemo.Get().total == 0 }, func() {
 			ui.Text(i18n.Live(c, "checklistEmpty")).Style(paintutil.MutedText(tokens))
 		})
 
 		mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
+			pos := 0
 			readItem := ui.NewMemoFunc(func() *Item {
-				value := snapMemo.Get().byKey[rowKey]
+				sn := snapMemo.Get()
+				if idx, ok := sn.indexByKey[rowKey]; ok {
+					pos = idx
+				}
+				value := sn.byKey[rowKey]
 				return &value
 			}, func(a, b *Item) bool { return *a == *b })
 
@@ -193,6 +260,17 @@ func mountChecklistItems(
 				s.PaddingY(theme.SpaceMicro),
 				s.Gap(theme.SpaceMicro),
 			).Role(ui.RoleListItem).Children(func() {
+				rowAnchor := mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+				mount.IgnoreInheritedRepeat(rowAnchor)
+				if onAction != nil {
+					anchorHandoff := mount.HandoffOnRemoval{
+						PreventScroll: true,
+						Candidates: func() []ui.Element {
+							return handoffCandidates(ui.Element{}, pos)
+						},
+					}
+					anchorHandoff.Watch(rowAnchor)
+				}
 				var statusEl ui.Element
 				ui.Row().Style(
 					s.Width(s.Fill),
@@ -245,11 +323,26 @@ func mountChecklistItems(
 						if onAction == nil {
 							btn.Disabled(true)
 						} else {
+							actionEls[rowKey] = btn
+							ui.OnCleanup(func() {
+								if actionEls[rowKey] == btn {
+									delete(actionEls, rowKey)
+								}
+							})
+							btn.OnKey(mount.RepeatActivation)
+							mount.IgnoreInheritedRepeat(btn)
 							mount.BindGuardedClick(btn, func() bool {
 								return readItem.Peek().ActionLabel != ""
 							}, func() {
 								onAction(readItem.Peek().ID)
 							})
+							handoff := mount.HandoffOnRemoval{
+								PreventScroll: true,
+								Candidates: func() []ui.Element {
+									return handoffCandidates(rowAnchor, pos)
+								},
+							}
+							handoff.Watch(btn)
 						}
 					})
 				})

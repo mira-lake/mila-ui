@@ -142,13 +142,14 @@ func forKeys(list *ui.Memo[[]string], row func(string)) {
 }
 
 type clusterLifecycleSnap struct {
-	open       bool
-	items      *preparedItems
-	placed     int
-	reduced    bool
-	avail      overlay.Availability
-	bounds     ui.Rect
-	hoverInput bool
+	open          bool
+	items         *preparedItems
+	placed        int
+	reduced       bool
+	avail         overlay.Availability
+	triggerInView bool
+	bounds        ui.Rect
+	hoverInput    bool
 }
 
 // Controls exist only while open. The liquid surface lives through retraction.
@@ -221,13 +222,14 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 			placed = layout.snap.Get().placedCount()
 		}
 		return clusterLifecycleSnap{
-			open:       isOpen,
-			items:      items,
-			placed:     placed,
-			reduced:    tr.reduced.Get(),
-			avail:      a.avail.Get(),
-			bounds:     normRect(a.readBounds()),
-			hoverInput: c.Preferences().Hover(),
+			open:          isOpen,
+			items:         items,
+			placed:        placed,
+			reduced:       tr.reduced.Get(),
+			avail:         a.avail.Get(),
+			triggerInView: a.triggerInView.Get(),
+			bounds:        normRect(a.readBounds()),
+			hoverInput:    c.Preferences().Hover(),
 		}
 	}, func(nextRaw, _ any) {
 		if ctrl.alive {
@@ -259,7 +261,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	if avail.Disabled && !disabledNow && a.host.Valid() {
 		a.host.Repaint()
 	}
-	anchorLost := !avail.InView && !avail.BeforeLayout
+	anchorLost := (!avail.InView || !next.triggerInView) && !avail.BeforeLayout
 	unavailable := disabledNow || avail.Hidden || avail.IgnoreInput || anchorLost
 	isOpen := next.open
 	if unavailable {
@@ -284,11 +286,10 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	} else if isOpen && ctrl.openedByHover.Peek() && !avail.Inactive && !st.pointerInsideCluster() {
 		ctrl.syncHoverLeave()
 	}
-	if a.trigger.Valid() {
-		a.trigger.TabStop(!isOpen)
-	}
 	if !isOpen {
 		st.focusFirst = false
+		st.keepFocus = false
+		ctrl.setTriggerInert(false)
 	}
 
 	canAnimate := avail.CanAnimate() || (avail.Disabled && !disabledNow && (avail.InView || avail.BeforeLayout) && !avail.IgnoreInput && !avail.Hidden && !avail.Inactive)

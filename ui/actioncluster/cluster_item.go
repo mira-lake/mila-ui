@@ -31,8 +31,16 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 		}).
 		Label(label).
 		Disabled(func() bool { return read().item.Disabled })
+	if ctrl.st.keepFocus {
+		btn.KeepFocus()
+	}
 	hadFocus := false
-	btn.OnFocus(func(in bool) { hadFocus = in && ui.Untrack(btn.Focused) })
+	btn.OnFocus(func(in bool) {
+		hadFocus = in && ui.Untrack(btn.Focused)
+		if !in {
+			ctrl.st.focusedItemBlur = true
+		}
+	})
 	ctrl.buttons[key] = btn
 	ui.OnCleanup(func() {
 		if ctrl.buttons[key] == btn {
@@ -80,7 +88,7 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 	})
 	btn.OnClick(func() {
 		if !blocked() {
-			ctrl.activateItemByKey(key)
+			ctrl.activateItemByKey(key, false)
 		}
 	})
 
@@ -99,7 +107,7 @@ func (ctrl *clusterControl) mountItemShortcutAndBadge(
 		_, ri, _ := ctrl.items.Get().lookup(key)
 		return ri
 	}
-	activate := func() { ctrl.activateItemByKey(key) }
+	activate := func() { ctrl.activateItemByKey(key, true) }
 	mountItemShortcut(c, shortcutHost, read, activate)
 	mountItemShortcutBadge(key, read, animating, look, layout)
 }

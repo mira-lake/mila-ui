@@ -18,16 +18,21 @@ var disabledLayoutStyle = s.Of(
 )
 
 type clusterAnchor struct {
-	host, trigger ui.Element
-	focusProbe    ui.Element
-	disProbe      ui.Element
-	disLeaf       ui.Element
-	avail         *overlay.AvailabilityGate
-	guard         func() bool
-	bounds        *ui.Signal[*ui.Rect]
-	pressed       *ui.Signal[bool]
-	disabled      ui.Reader[bool]
-	unavailable   *ui.Memo[bool]
+	host, triggerWrap, trigger ui.Element
+	focusProbe                 ui.Element
+	disProbe                   ui.Element
+	disLeaf                    ui.Element
+	triggerInView              ui.Reader[bool]
+	knownKeepFocus             bool
+	inPressDown                bool
+	pointerToggle              bool
+	pressSawFocus              bool
+	avail                      *overlay.AvailabilityGate
+	guard                      func() bool
+	bounds                     *ui.Signal[*ui.Rect]
+	pressed                    *ui.Signal[bool]
+	disabled                   ui.Reader[bool]
+	unavailable                *ui.Memo[bool]
 }
 
 func newClusterAnchor() clusterAnchor {
@@ -188,159 +193,176 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 
 	var look *clusterAppearance
 	a.host.Children(func() {
-		trigger := ui.ButtonBase().
-			Role(ui.RoleMenuButton).
-			HasPopup(ui.PopupMenu).
-			Expanded(ctrl.open).
-			AccessHidden(ctrl.open).
-			TabStop(!ctrl.open.Peek())
-		a.trigger = trigger
-		a.disProbe = paintutil.DisabledProbe(trigger)
-		a.disabled, a.disLeaf = observeDisabled(trigger)
-		liveDisabled := readers.Pair[bool]{
-			Read: func() bool {
-				_ = a.disabled.Get()
-				return a.disabledNow()
-			},
-			Sample: func() bool {
-				return mount.DisabledSync(a.trigger, a.disProbe)
-			},
-		}
-		a.avail = overlay.TrackAvailability(a.host, liveDisabled, nil)
-		a.unavailable = ui.NewMemo(func() bool {
-			av := a.avail.Get()
-			return av.Hidden || av.Disabled
-		})
-		tokens := paintutil.ObserveTheme(trigger)
-		look = newClusterAppearance(c, trigger, o, tokens)
-
-		trigger.
-			Style(
-				s.Shrink(0), s.Position(s.Relative), s.Size(diameter),
-				s.Radius(theme.RadiusPill),
-				s.Background(func() s.Color {
-					if active.Get() {
-						return s.Transparent
-					}
-					return look.palette.Get().surface
-				}),
-				s.BorderWidth(func() float32 {
-					if active.Get() {
-						return 0
-					}
-					return look.palette.Get().borderW
-				}),
-				s.BorderColor(func() s.Color {
-					if active.Get() {
-						return s.Transparent
-					}
-					if a.unavailable.Get() {
-						return look.tokens.Get().Disabled.Border
-					}
-					return look.palette.Get().border
-				}),
-				s.Shadow(func() []s.BoxShadow {
-					if active.Get() {
-						return nil
-					}
-					sh := look.tokens.Get().Shadow.Floating
-					if sh.Color.A == 0 {
-						return nil
-					}
-					return []s.BoxShadow{sh.BoxShadow()}
-				}),
-			).
-			Label(func() string {
-				expanded := ctrl.open.Get()
-				label, closeLabel := look.labels()
-				if expanded {
-					return closeLabel
+		a.triggerWrap = ui.Box().
+			Style(s.Shrink(0), s.Position(s.Relative), s.Size(diameter)).
+			PassThrough(true).
+			DimDisabled(false)
+		a.triggerWrap.Children(func() {
+			trigger := ui.ButtonBase().
+				Role(ui.RoleMenuButton).
+				HasPopup(ui.PopupMenu).
+				Expanded(ctrl.open).
+				AccessHidden(ctrl.open)
+			a.trigger = trigger
+			a.triggerInView = trigger.InView(ui.InViewOptions{})
+			trigger.OnFocus(func(bool) {
+				if a.inPressDown {
+					a.pressSawFocus = true
 				}
-				return label
 			})
-
-		overlay.BindAnchorLifecycle(trigger)
-		paintutil.BindFocusRing(trigger, look.tokens, nil)
-		attachClusterTooltip(trigger, func() string {
-			if ctrl.open.Get() {
-				return ""
+			ui.Watch(func() bool {
+				return ctrl.open.Get() && !trigger.Focused()
+			}, func(inert, _ bool) {
+				ctrl.setTriggerInert(inert)
+			})
+			a.disProbe = paintutil.DisabledProbe(trigger)
+			a.disabled, a.disLeaf = observeDisabled(trigger)
+			liveDisabled := readers.Pair[bool]{
+				Read: func() bool {
+					_ = a.disabled.Get()
+					return a.disabledNow()
+				},
+				Sample: func() bool {
+					return mount.DisabledSync(a.trigger, a.disProbe)
+				},
 			}
-			label, _ := look.labels()
-			return label
-		}, look.tipTokens)
-
-		bindTriggerClick(trigger, a, func() { ctrl.toggle() })
-		if ctrl.hoverOpen {
-			trigger.OnPress(func(down bool) {
-				ctrl.st.triggerPressed = down
-				if down {
-					ctrl.st.hoverDwell.Reset()
-				}
+			a.avail = overlay.TrackAvailability(a.host, liveDisabled, nil)
+			a.unavailable = ui.NewMemo(func() bool {
+				av := a.avail.Get()
+				return av.Hidden || av.Disabled
 			})
-		}
-		trigger.OnKey(func(k ui.KeyEvent) bool {
-			return ctrl.escapePress.Handle(k) || mount.RepeatActivation(k) || ctrl.triggerKey(k)
-		})
+			tokens := paintutil.ObserveTheme(trigger)
+			look = newClusterAppearance(c, trigger, o, tokens)
 
-		// Internal foreground, focus sentinel, and bounds probe leave all
-		// caller-facing slots on trigger available.
-		var face ui.Element
-		trigger.Children(func() {
-			face = clusterFace().DimDisabled(false).Hidden(active)
-			face.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if active.Peek() {
-					return
-				}
-				pal := *look.palette.Peek()
-				unavail := a.unavailable.Peek() || p.Disabled()
-				hov := !unavail && hovered.Peek()
-				prs := !unavail && a.pressed.Peek()
-				paintTriggerForeground(p, r, pal.triggerPalette, look.size.IconSize(), 0, look.peekIcon(), look.peekCloseIcon(), hov, prs, unavail)
-			})
-
-			// Non-tabbable internal focus sentinel inside trigger lets
-			// floating-layer activations verify live self or ancestor
-			// availability synchronously before paint without clobbering focus
-			// when disabled.
-			a.focusProbe = ui.Box().
-				Style(s.Position(s.Absolute), s.InsetStart(0), s.Top(0), s.Width(0), s.Height(0)).
-				Focusable().
-				TabStop(false).
-				PassThrough(true).
-				AccessHidden(true).
-				DimDisabled(false)
-		})
-
-		if boundsProbe, ok := paintutil.PassiveLeaf(trigger, paintutil.ProbeStyle); ok {
-			boundsProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-				if !ctrl.alive || !a.trigger.Valid() {
-					return
-				}
-				if b, changed := a.changedBounds(); changed {
-					c.Post(func() {
-						if ctrl.alive {
-							a.setBounds(b)
+			trigger.
+				Style(
+					s.Shrink(0), s.Position(s.Relative), s.Size(diameter),
+					s.Radius(theme.RadiusPill),
+					s.Background(func() s.Color {
+						if active.Get() {
+							return s.Transparent
 						}
-					})
-				}
-			})
-		}
+						return look.palette.Get().surface
+					}),
+					s.BorderWidth(func() float32 {
+						if active.Get() {
+							return 0
+						}
+						return look.palette.Get().borderW
+					}),
+					s.BorderColor(func() s.Color {
+						if active.Get() {
+							return s.Transparent
+						}
+						if a.unavailable.Get() {
+							return look.tokens.Get().Disabled.Border
+						}
+						return look.palette.Get().border
+					}),
+					s.Shadow(func() []s.BoxShadow {
+						if active.Get() {
+							return nil
+						}
+						sh := look.tokens.Get().Shadow.Floating
+						if sh.Color.A == 0 {
+							return nil
+						}
+						return []s.BoxShadow{sh.BoxShadow()}
+					}),
+				).
+				Label(func() string {
+					expanded := ctrl.open.Get()
+					label, closeLabel := look.labels()
+					if expanded {
+						return closeLabel
+					}
+					return label
+				})
 
-		type triggerFaceKey struct {
-			palette                       *clusterPalette
-			icon, closeIcon               *ui.SVG
-			hovered, pressed, unavailable bool
-		}
-		paintutil.RepaintOn(func() any {
-			return triggerFaceKey{
-				palette:     look.palette.Get(),
-				icon:        look.readIcon(),
-				closeIcon:   look.readCloseIcon(),
-				hovered:     hovered.Get(),
-				pressed:     a.pressed.Get(),
-				unavailable: a.unavailable.Get(),
+			overlay.BindAnchorLifecycle(trigger)
+			paintutil.BindFocusRing(trigger, look.tokens, nil)
+			attachClusterTooltip(trigger, func() string {
+				if ctrl.open.Get() {
+					return ""
+				}
+				label, _ := look.labels()
+				return label
+			}, look.tipTokens)
+
+			bindTriggerClick(trigger, a, func() { ctrl.toggle() })
+			if ctrl.hoverOpen {
+				trigger.OnPress(func(down bool) {
+					ctrl.st.triggerPressed = down
+					if down {
+						ctrl.st.hoverDwell.Reset()
+					}
+				})
 			}
-		}, face)
+			trigger.OnKey(func(k ui.KeyEvent) bool {
+				return ctrl.escapePress.Handle(k) || mount.RepeatActivation(k) || ctrl.triggerKey(k)
+			})
+
+			// Internal foreground, focus sentinel, and bounds probe leave all
+			// caller-facing slots on trigger available.
+			var face ui.Element
+			trigger.Children(func() {
+				face = clusterFace().DimDisabled(false).Hidden(active)
+				face.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if active.Peek() {
+						return
+					}
+					pal := *look.palette.Peek()
+					unavail := a.unavailable.Peek() || p.Disabled()
+					hov := !unavail && hovered.Peek()
+					prs := !unavail && a.pressed.Peek()
+					paintTriggerForeground(p, r, pal.triggerPalette, look.size.IconSize(), 0, look.peekIcon(), look.peekCloseIcon(), hov, prs, unavail)
+				})
+
+				// Non-tabbable internal focus sentinel inside trigger lets
+				// cluster-owned activations and external shortcuts verify live
+				// self or ancestor availability (including Hidden and IgnoreInput)
+				// synchronously before paint. External-focus KeepFocus pointer
+				// clicks never touch this sentinel.
+				a.focusProbe = ui.Box().
+					Style(s.Position(s.Absolute), s.InsetStart(0), s.Top(0), s.Width(0), s.Height(0)).
+					Focusable().
+					TabStop(false).
+					PassThrough(true).
+					AccessHidden(true).
+					DimDisabled(false)
+			})
+
+			if boundsProbe, ok := paintutil.PassiveLeaf(trigger, paintutil.ProbeStyle); ok {
+				boundsProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
+					if !ctrl.alive || !a.trigger.Valid() {
+						return
+					}
+					if b, changed := a.changedBounds(); changed {
+						c.Post(func() {
+							if ctrl.alive {
+								a.setBounds(b)
+							}
+						})
+					}
+				})
+			}
+
+			type triggerFaceKey struct {
+				palette                       *clusterPalette
+				icon, closeIcon               *ui.SVG
+				hovered, pressed, unavailable bool
+			}
+			paintutil.RepaintOn(func() any {
+				return triggerFaceKey{
+					palette:     look.palette.Get(),
+					icon:        look.readIcon(),
+					closeIcon:   look.readCloseIcon(),
+					hovered:     hovered.Get(),
+					pressed:     a.pressed.Get(),
+					unavailable: a.unavailable.Get(),
+				}
+			}, face)
+		})
 	})
 	return look
 }

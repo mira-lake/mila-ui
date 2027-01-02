@@ -9,17 +9,19 @@ import (
 )
 
 type clusterState struct {
-	layoutSpec     clustercore.LayoutSpec
-	layout         clustercore.ResolvedLayout
-	motion         clustercore.ClusterMotion
-	lastTick       time.Time
-	lastAnchor     ui.Rect
-	openGen        uint64
-	focusFirst     bool
-	triggerPressed bool
-	hoverDwell     overlay.HoverDwell
-	leaveGrace     overlay.LeaveGrace
-	hoverSuppress  bool
+	layoutSpec      clustercore.LayoutSpec
+	layout          clustercore.ResolvedLayout
+	motion          clustercore.ClusterMotion
+	lastTick        time.Time
+	lastAnchor      ui.Rect
+	openGen         uint64
+	focusFirst      bool
+	keepFocus       bool
+	focusedItemBlur bool
+	triggerPressed  bool
+	hoverDwell      overlay.HoverDwell
+	leaveGrace      overlay.LeaveGrace
+	hoverSuppress   bool
 
 	hostHovered     bool
 	closeBtnHovered bool

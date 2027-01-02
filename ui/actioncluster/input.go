@@ -14,6 +14,7 @@ import (
 // for callers) while mirroring primary press state into a.pressed for the
 // trigger's own face paint.
 func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
+	c := ui.Current()
 	ui.Watch(a.disabled.Get, func(dis, _ bool) {
 		if dis {
 			a.pressed.Set(false)
@@ -22,10 +23,22 @@ func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
 	mount.ObserveRelease(target, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			a.pressed.Set(ev.Button == 0 && !mount.DisabledSync(target, a.disProbe))
+			if ev.Button == 0 {
+				a.pressed.Set(!mount.DisabledSync(target, a.disProbe))
+				a.inPressDown = true
+				a.pointerToggle = true
+				a.pressSawFocus = false
+				c.Post(func() { a.inPressDown = false })
+			} else {
+				a.pressed.Set(false)
+			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 {
 				a.pressed.Set(false)
+				c.Post(func() {
+					a.pointerToggle = false
+					a.pressSawFocus = false
+				})
 			}
 		}
 	})

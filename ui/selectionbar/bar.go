@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -142,6 +143,13 @@ type barRuntime struct {
 	snapSig     *ui.Signal[*barSnapshot]
 	alive       *bool
 	cancelExit  func()
+	actionEls   map[string]ui.Element
+	clearEl     ui.Element
+	guardGen    *ui.Signal[uint64]
+	guardSeq    uint64
+	guardTarget ui.Element
+	guardEnter  bool
+	guardSpace  bool
 	shown       bool
 	lastCount   int
 	announced   bool
@@ -158,6 +166,7 @@ func Bar[V ui.ListValue[Action]](count *ui.Signal[int], actions V, o Options) ui
 
 func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.Element {
 	c := ui.Current()
+	ui.Untrack(c.KeysDown)
 	reduced := motion.Reduced()
 
 	readCount := func() int {
@@ -242,9 +251,68 @@ func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.El
 		exitingSig:  ui.NewSignal(false).OwnedWrite(),
 		snapSig:     ui.NewSignalFunc[*barSnapshot](initSnap, sameBarSnapshot).OwnedWrite(),
 		alive:       mount.Alive(),
+		actionEls:   make(map[string]ui.Element),
+		guardGen:    ui.NewSignal[uint64](0).OwnedWrite(),
 	}
 	ui.OnCleanup(func() {
 		rt.stopExitTimer()
+		rt.disarmReturnRepeatGuard()
+		clear(rt.actionEls)
+		rt.clearEl = ui.Element{}
+	})
+	ui.DynamicOn(rt.guardGen.Get, func(gen uint64) {
+		if gen == 0 {
+			return
+		}
+		target := rt.guardTarget
+		if !target.Valid() {
+			return
+		}
+		overlay.RegisterKey(rt.c, target, func(k ui.KeyEvent) bool {
+			if k.Mods != 0 {
+				return false
+			}
+			switch k.Key {
+			case ui.KeyEnter:
+				if !rt.guardEnter {
+					return false
+				}
+				if k.Repeat {
+					return true
+				}
+				rt.guardEnter = false
+			case ui.KeySpace:
+				if !rt.guardSpace {
+					return false
+				}
+				if k.Repeat {
+					return true
+				}
+				rt.guardSpace = false
+			default:
+				return false
+			}
+			if !rt.guardEnter && !rt.guardSpace {
+				rt.disarmReturnRepeatGuard()
+			}
+			return false
+		})
+		readers.WatchBool(func() bool {
+			if !target.Valid() || !target.Focused() {
+				return false
+			}
+			if rt.guardEnter && rt.c.KeyDown(ui.KeyEnter) {
+				return true
+			}
+			if rt.guardSpace && rt.c.KeyDown(ui.KeySpace) {
+				return true
+			}
+			return false
+		}, func(stillHeld, _ bool) {
+			if !stillHeld {
+				rt.disarmReturnRepeatGuard()
+			}
+		})
 	})
 
 	readers.WatchAny(func() any {
@@ -318,13 +386,116 @@ func (rt *barRuntime) stopExitTimer() {
 	}
 }
 
+// walkNearestIndices visits indices in [0, n) starting at pos (clamped),
+// radiating outward with right before left at equal distance.
+func walkNearestIndices(n, pos int, visit func(idx int)) {
+	if n <= 0 {
+		return
+	}
+	start := min(max(pos, 0), n-1)
+	visit(start)
+	for d := 1; d < n; d++ {
+		if start+d < n {
+			visit(start + d)
+		}
+		if start-d >= 0 {
+			visit(start - d)
+		}
+	}
+}
+
+func actionEligibleForFocus(a Action) bool {
+	return !a.Disabled && !a.Busy && a.OnClick != nil
+}
+
+func (rt *barRuntime) disarmReturnRepeatGuard() {
+	rt.guardEnter = false
+	rt.guardSpace = false
+	rt.guardTarget = ui.Element{}
+	if rt.guardGen != nil && rt.guardGen.Peek() != 0 {
+		rt.guardGen.Set(0)
+	}
+}
+
+func (rt *barRuntime) focusReturnTarget(target ui.Element) bool {
+	if !target.Valid() {
+		return false
+	}
+	var blockEnter, blockSpace bool
+	if rt.c.Modifiers() == 0 {
+		blockEnter = ui.Untrack(func() bool { return rt.c.KeyDown(ui.KeyEnter) })
+		blockSpace = ui.Untrack(func() bool { return rt.c.KeyDown(ui.KeySpace) })
+	}
+	target.Focus(ui.FocusOptions{PreventScroll: true})
+	if !ui.Untrack(target.Focused) {
+		return false
+	}
+	if !blockEnter && !blockSpace {
+		return true
+	}
+	rt.guardTarget = target
+	rt.guardEnter = blockEnter
+	rt.guardSpace = blockSpace
+	rt.guardSeq++
+	rt.guardGen.Set(rt.guardSeq)
+	return true
+}
+
 func (rt *barRuntime) returnFocusIfInside() {
 	if rt.o.ReturnFocus == nil || !ui.Untrack(rt.root.FocusWithin) {
 		return
 	}
-	if target := *rt.o.ReturnFocus; target.Valid() {
-		target.Focus()
+	rt.focusReturnTarget(*rt.o.ReturnFocus)
+}
+
+func (rt *barRuntime) internalHandoffCandidates(excludeKey string, pos int, disabled ui.Reader[bool], peekCount func() int) []ui.Element {
+	if !*rt.alive || rt.exitingSig.Peek() || disabled.Peek() || peekCount() <= 0 {
+		return nil
 	}
+	var out []ui.Element
+	if snap := rt.snapSig.Peek(); snap != nil && snap.actions != nil && len(snap.actions.keys) > 0 {
+		keys := snap.actions.keys
+		walkNearestIndices(len(keys), pos, func(idx int) {
+			k := keys[idx]
+			if k == excludeKey {
+				return
+			}
+			if !actionEligibleForFocus(snap.actions.byID[k]) {
+				return
+			}
+			if el := rt.actionEls[k]; el.Valid() {
+				out = append(out, el)
+			}
+		})
+	}
+	if rt.clearEl.Valid() && rt.o.OnClear != nil {
+		out = append(out, rt.clearEl)
+	}
+	return out
+}
+
+func (rt *barRuntime) scheduleActionHandoff(excludeKey string, pos int, disabled ui.Reader[bool], peekCount func() int) {
+	active, hidden := rt.c.WindowActive(), rt.c.WindowHidden()
+	occupied := func() bool {
+		return !active.Peek() || hidden.Peek() || rt.c.FocusInOverlay() || ui.Untrack(rt.c.Root().FocusWithin)
+	}
+	rt.c.Post(func() {
+		if !*rt.alive || rt.exitingSig.Peek() || disabled.Peek() || peekCount() <= 0 || occupied() {
+			return
+		}
+		for _, target := range rt.internalHandoffCandidates(excludeKey, pos, disabled, peekCount) {
+			if occupied() {
+				return
+			}
+			target.Focus(ui.FocusOptions{PreventScroll: true})
+			if occupied() {
+				return
+			}
+		}
+		if rt.o.ReturnFocus != nil && !occupied() {
+			rt.focusReturnTarget(*rt.o.ReturnFocus)
+		}
+	})
 }
 
 func (rt *barRuntime) applyFacts(next barFacts, prevStill bool) {
@@ -542,8 +713,8 @@ func buildBar(
 
 		bar.Children(func() {
 			countBlock(c, tokens, rt.snapSig, reduced, canAnimateContent)
-			actionButtons(rt.snapSig, rt.exitingSig, disabled, peekCount, liveActions)
-			clearButton(c, rt.exitingSig, disabled, peekCount, rt.o.OnClear)
+			actionButtons(rt, disabled, peekCount, liveActions)
+			clearButton(c, rt, disabled, peekCount)
 		})
 	})
 }

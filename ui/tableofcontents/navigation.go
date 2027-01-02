@@ -626,6 +626,9 @@ func mountNavigation(
 
 				attachKeyNav := func(b ui.Element, rowKey string) {
 					b.OnKey(func(ev ui.KeyEvent) bool {
+						if mount.RepeatActivation(ev) {
+							return true
+						}
 						if ev.Mods != 0 {
 							return false
 						}
