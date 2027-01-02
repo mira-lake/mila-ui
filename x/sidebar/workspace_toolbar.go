@@ -222,18 +222,8 @@ func mountWorkspaceSectionHeader(
 			head = button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {}}).Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.Height(30), s.Padding(0)).Expanded(func() bool { return !collapsed() })
 			mount.BindGuardedClick(head, nil, func() { prefs.SectionCollapsed = !prefs.SectionCollapsed; notify() })
 			head.OnFocus(focused.Set)
-			row.Style(s.Dynamic(func() s.Attr {
-				if !hovered.Get() {
-					return s.Attr{}
-				}
-				t := tok.Get()
-				if t.Traits.StrokeElevation {
-					return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Action.GhostBorderHover))
-				}
-				return s.Background(t.Action.GhostHover)
-			}))
 		}
-		face := ui.Row().Key("ws-bar-content").Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.PaddingStart(theme.SpaceTight), s.PaddingEnd(1), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(theme.SpaceMicro))
+		face := ui.Row().Key("ws-bar-content").Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.PaddingStart(theme.SpaceTight), s.PaddingEnd(3), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(theme.SpaceMicro))
 		if o.Collapsible {
 			face.HitTest(sectionStripPassThrough)
 		}
@@ -307,7 +297,7 @@ func mountWorkspaceSectionHeader(
 						}
 						return button.Quiet
 					}, func(v button.Variant) {
-						b := button.Button(label, button.Options{Icon: icons.Search, Style: button.Style{Variant: v, Size: button.Small, IconOnly: true}}).Tooltip(label)
+						b := button.Button(label, button.Options{Icon: icons.Search, Style: button.Style{Variant: v, Size: button.Compact, IconOnly: true}}).Tooltip(label)
 						mount.BindGuardedClick(b, nil, func() {
 							if state.SearchOpen {
 								state.ClearSearch()
@@ -352,7 +342,7 @@ func mountWorkspaceSectionHeader(
 					return workspaceViewMenuGroups(state, prefs, readProjects(), active.Get(), o, notify)
 				}, menu.Options{
 					Label: label, Placement: menu.BelowStart, Width: 264, MaxHeight: 520,
-					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive.Get}},
+					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: viewActive.Get}},
 					OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
 				})
 				filterFocus.Bind(menuBtn)
@@ -375,7 +365,7 @@ func mountWorkspaceSectionHeader(
 				add := func(key string, icon *ui.SVG, fn func()) {
 					if fn != nil {
 						l := localized(key)
-						btn := button.Button(l, button.Options{Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Tooltip(l)
+						btn := button.Button(l, button.Options{Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}}).Tooltip(l)
 						mount.BindGuardedClick(btn, nil, fn)
 						dimQuietSectionButton(btn, tok, nil)
 					}
