@@ -136,6 +136,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 	var groupRow ui.Element
 	var escape mount.EscapePress
 	var activeInput *editorInput
+	var boundEpoch uint64
 	alive := true
 	sawInView := false
 	mountTime := c.Now()
@@ -185,8 +186,28 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		}
 	}
 	winRoot := c.Root()
-	scheduleFocus := func() {
+	hasExternalFocus := func() bool {
+		if groupRow.Valid() && ui.Untrack(groupRow.FocusWithin) {
+			return false
+		}
+		return ui.Untrack(c.FocusInOverlay) || (winRoot.Valid() && ui.Untrack(winRoot.FocusWithin))
+	}
+	scheduleFocus := func(fromWatch bool) {
 		if !st.focus || !st.editorSlot.Valid() {
+			return
+		}
+		if st.directFocus {
+			if !fromWatch {
+				st.focusReqSig.Set(st.focusReqSig.Peek() + 1)
+				return
+			}
+			if boundEpoch != st.epoch {
+				return
+			}
+			st.directFocus = false
+			st.focus = false
+			st.editorSlot.Focus()
+			st.focusReqSig.Set(st.focusReqSig.Peek() + 1)
 			return
 		}
 		st.focus = false
@@ -196,7 +217,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		}
 		focusEpoch := st.epoch
 		queuedPressSeq := outsidePressSeq
-		hadExternalFocus := winRoot.Valid() && ui.Untrack(winRoot.FocusWithin) && !(groupRow.Valid() && ui.Untrack(groupRow.FocusWithin))
+		hadExternalFocus := hasExternalFocus()
 		c.Post(func() {
 			if !alive || st.epoch != focusEpoch || !st.focusPend {
 				if alive && !st.focusPend {
@@ -207,7 +228,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			st.focusPend = false
 			stopOutsidePressWatch()
 			externalMoved := outsidePressSeq != queuedPressSeq ||
-				(!hadExternalFocus && winRoot.Valid() && ui.Untrack(winRoot.FocusWithin) && !(groupRow.Valid() && ui.Untrack(groupRow.FocusWithin)))
+				((!st.editing || !hadExternalFocus) && hasExternalFocus())
 			if externalMoved {
 				if st.editing {
 					st.Cancel()
@@ -262,24 +283,29 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 				return
 			}
 			st.inConfirm = true
+			st.confirmEpoch = epoch
 			st.draft = value
 			if value != src.Value {
 				err := o.OnConfirm(Change{ID: src.ID, Revision: src.Revision, Value: value})
 				if !alive || st.epoch != epoch || st.source != src {
 					st.inConfirm = false
+					if alive && st.directFocus && hasExternalFocus() {
+						st.Cancel()
+					}
 					return
 				}
 				if err != nil {
 					st.inConfirm = false
 					st.errorText = err.Error()
-					st.focus = true
+					st.focus = !hasExternalFocus()
 					st.publish()
 					return
 				}
 			}
+			movedOutside := hasExternalFocus()
 			st.Cancel()
-			st.focus = true
-			st.showFocus = keyboard
+			st.focus = !movedOutside
+			st.showFocus = keyboard && !movedOutside
 			st.inConfirm = false
 			st.sync(peekSource())
 			st.publish()
@@ -552,8 +578,9 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							}
 						})
 					}
+					boundEpoch = epoch
 					st.editorSlot.Bind(editorEl)
-					scheduleFocus()
+					scheduleFocus(false)
 
 					// Watch draftSig directly so both typed input and native
 					// Ctrl+Z/Cmd+Z undo/redo updates stay synced with State.
@@ -762,8 +789,11 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		}
 		wasFocused := prevFocused
 		prevFocused = nextFocused
-		if st.publishing || st.inConfirm {
+		if st.publishing || (st.inConfirm && st.epoch == st.confirmEpoch) {
 			return
+		}
+		if st.inConfirm && st.directFocus && hasExternalFocus() {
+			st.Cancel()
 		}
 		if st.editing && !st.focus && !st.focusPend && st.sawFocus && !nextFocusWithin {
 			st.Cancel()
@@ -796,7 +826,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			stopHiddenCheck()
 		}
 
-		scheduleFocus()
+		scheduleFocus(true)
 		if !st.focusPend {
 			stopOutsidePressWatch()
 		}

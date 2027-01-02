@@ -96,33 +96,41 @@ func (a *autoCtrl) mountEditor(state inputframe.FieldState) {
 					return
 				}
 				a.pendingBlur = nil
+				a.clearPendingSubmit()
 				startAvail := a.availSession
 				a.core.Draft = a.draft.Peek()
 				final, changed, ok := a.core.FinishEdit(a.value.Peek(), gen, true)
 				if !ok {
 					return
 				}
+				finishedGen := a.core.EditorGen()
 				a.applyEffective(final, changed)
+				if !canFocusAfterCallback(a.c, ed.Element) {
+					a.core.TakePendingFocusDisplay()
+				}
 				ui.Flush()
-				if a.core.TakePendingFocusDisplay() && a.triggerEl.Valid() && !a.disabled.Peek() {
+				if a.core.TakePendingFocusDisplay() && a.triggerEl.Valid() && !a.disabledNow() && canFocusAfterCallback(a.c, ed.Element) {
 					a.triggerEl.Focus()
 				}
-				// Re-validate live state after OnChange before firing OnSubmit.
-				// triggerEl.Focus() above is refused synchronously if OnChange
-				// disabled any ancestor, leaving frame.FocusWithin() false.
-				if !a.alive || o.OnSubmit == nil || !a.liveActive() {
+				if !a.submitValid(startAvail, finishedGen, final) {
 					return
 				}
-				if a.availSession != startAvail {
+				if ui.Untrack(a.frame.FocusWithin) {
+					o.OnSubmit(final)
 					return
 				}
-				if !a.frame.Valid() || !ui.Untrack(a.frame.FocusWithin) {
+				if !ui.Untrack(a.c.FocusInOverlay) && !ui.Untrack(a.c.Root().FocusWithin) {
 					return
 				}
-				if a.value.Peek() != final {
-					return
+				// Focus moved outside the frame during OnChange; confirm the
+				// field still paints on this frame before delivering OnSubmit.
+				a.pendingSubmit = &autoPendingSubmit{
+					availSession: startAvail,
+					editorGen:    finishedGen,
+					final:        final,
 				}
-				o.OnSubmit(final)
+				a.submitCheck.Set(true)
+				a.blurProbe.Repaint()
 			})
 
 			wasFocused := false

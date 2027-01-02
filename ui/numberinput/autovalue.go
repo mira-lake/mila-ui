@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -69,6 +70,13 @@ type autoPendingBlur struct {
 	draft        string
 }
 
+type autoPendingSubmit struct {
+	availSession uint64
+	editorGen    uint64
+	final        string
+	painted      bool
+}
+
 type autoCtrl struct {
 	c     *ui.Context
 	o     AutoValueOptions
@@ -78,6 +86,7 @@ type autoCtrl struct {
 
 	tokens      ui.Reader[*theme.Tokens]
 	disabled    ui.Reader[bool]
+	hostDisNow  func() bool
 	readOnly    ui.Reader[bool]
 	invalid     ui.Reader[bool]
 	unavailable *ui.Memo[bool]
@@ -85,19 +94,21 @@ type autoCtrl struct {
 	inView      ui.Reader[bool]
 	winHidden   ui.Reader[bool]
 
-	stateRev *ui.Signal[uint64]
-	editGen  *ui.Signal[uint64]
-	draft    *ui.Signal[string]
-	hovered  *ui.Signal[bool]
+	stateRev    *ui.Signal[uint64]
+	editGen     *ui.Signal[uint64]
+	draft       *ui.Signal[string]
+	hovered     *ui.Signal[bool]
+	submitCheck *ui.Signal[bool]
 
 	frame     ui.Element
 	triggerEl ui.Element
 	blurProbe inputframe.BlurProbe
 
-	everInView   bool
-	availSession uint64
-	pendingBlur  *autoPendingBlur
-	tabBlurArmed bool
+	everInView    bool
+	availSession  uint64
+	pendingBlur   *autoPendingBlur
+	pendingSubmit *autoPendingSubmit
+	tabBlurArmed  bool
 }
 
 func (a *autoCtrl) bumpState() {
@@ -121,8 +132,12 @@ func (a *autoCtrl) isOffscreenNow() bool {
 	return a.everInView || (a.frame.Valid() && a.frame.LayoutBounds().W > 0)
 }
 
+func (a *autoCtrl) disabledNow() bool {
+	return !a.alive || a.hostDisNow()
+}
+
 func (a *autoCtrl) liveActive() bool {
-	if !a.alive || a.disabled.Peek() || a.readOnly.Peek() || a.winHidden.Peek() {
+	if !a.alive || a.disabledNow() || a.readOnly.Peek() || a.winHidden.Peek() {
 		return false
 	}
 	return !a.isOffscreenNow()
@@ -136,6 +151,23 @@ func (a *autoCtrl) applyEffective(next string, changed bool) {
 	if changed && a.o.OnChange != nil {
 		a.o.OnChange(next)
 	}
+}
+
+func (a *autoCtrl) clearPendingSubmit() {
+	a.pendingSubmit = nil
+	if a.submitCheck != nil && a.submitCheck.Peek() {
+		a.submitCheck.Set(false)
+	}
+}
+
+func (a *autoCtrl) submitValid(startAvail, finishedGen uint64, final string) bool {
+	if !a.alive || a.o.OnSubmit == nil || !a.frame.Valid() || !a.liveActive() {
+		return false
+	}
+	if a.availSession != startAvail || a.core.EditorGen() != finishedGen {
+		return false
+	}
+	return a.value.Peek() == final
 }
 
 func (a *autoCtrl) commitPendingBlur(pb *autoPendingBlur) {
@@ -166,26 +198,33 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	}
 
 	root := ui.Box().BaseStyle(autoRootBase).DimDisabled(false)
+	disabled, hostDisNow := mount.ObserveHostDisabled(root)
 	a := &autoCtrl{
 		c:            c,
 		o:            o,
 		value:        value,
 		alive:        true,
 		tokens:       paintutil.ObserveTheme(root),
-		disabled:     paintutil.EffectiveDisabled(root),
+		disabled:     disabled,
+		hostDisNow:   hostDisNow,
 		readOnly:     inputframe.PropBoolReader(o.ReadOnly),
 		invalid:      inputframe.PropBoolReader(o.Invalid),
 		inView:       root.InView(ui.InViewOptions{}),
 		winHidden:    c.WindowHidden(),
 		availSession: 1,
 	}
-	ui.OnCleanup(func() { a.alive = false })
+	ui.OnCleanup(func() {
+		a.alive = false
+		a.pendingBlur = nil
+		a.pendingSubmit = nil
+	})
 
 	a.core.SyncHost(value.Peek(), false)
 	a.stateRev = ui.NewSignal(uint64(1)).OwnedWrite()
 	a.editGen = ui.NewSignal(a.core.EditorGen()).OwnedWrite()
 	a.draft = ui.NewSignal(a.core.Draft).OwnedWrite()
 	a.hovered = ui.NewSignal(false).OwnedWrite()
+	a.submitCheck = ui.NewSignal(false).OwnedWrite()
 
 	a.unavailable = ui.NewMemo(func() bool {
 		dis := a.disabled.Get()
@@ -203,6 +242,13 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	})
 
 	a.blurProbe = inputframe.AttachBlurProbe(root, &a.alive, func(dis bool) {
+		if ps := a.pendingSubmit; ps != nil {
+			if dis {
+				a.clearPendingSubmit()
+			} else {
+				ps.painted = true
+			}
+		}
 		pb := a.pendingBlur
 		if pb == nil {
 			return
@@ -247,6 +293,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 			wasUnavail = curUnavail
 			if curUnavail {
 				a.pendingBlur = nil
+				a.clearPendingSubmit()
 			}
 			a.availSession++
 		}
@@ -255,6 +302,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		a.core.SyncHost(curVal, curUnavail)
 		if prevEditing != a.core.Editing() || prevGen != a.core.EditorGen() {
 			a.pendingBlur = nil
+			a.clearPendingSubmit()
 			a.bumpState()
 		}
 	}, nil)
@@ -292,6 +340,16 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				})
 			}
 			ui.Show(a.showEditor, func() { a.mountEditor(state) }, func() { a.mountDisplay() })
+		})
+		ui.Show(a.submitCheck.Get, func() {
+			ui.AfterFrame(func() {
+				ps := a.pendingSubmit
+				a.clearPendingSubmit()
+				if ps == nil || !ps.painted || !a.submitValid(ps.availSession, ps.editorGen, ps.final) {
+					return
+				}
+				a.o.OnSubmit(ps.final)
+			})
 		})
 	})
 

@@ -65,7 +65,13 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(24), s.Gap(6), s.Align(s.Center)).Children(func() {
 			if ctrl.onToggleCollapse != nil {
-				restoreToggleFocus := false
+				var activeToggleBtn ui.Element
+				hostMovedFocus := func(prev ui.Element) bool {
+					if prev.Valid() && ui.Untrack(prev.Focused) {
+						return false
+					}
+					return ui.Untrack(c.FocusInOverlay) || ui.Untrack(c.Root().FocusWithin)
+				}
 				mount.KeyedUint64(func() uint64 {
 					var bits uint64
 					if rec.get().header.collapsed {
@@ -97,10 +103,12 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 						Variant: button.Quiet,
 					}).Expanded(func() bool { return !rec.get().header.collapsed }).
 						Style(s.Cursor(s.CursorPointer))
-					if restoreToggleFocus {
-						restoreToggleFocus = false
-						btn.AutoFocus(ui.FocusOptions{PreventScroll: true})
-					}
+					activeToggleBtn = btn
+					ui.OnCleanup(func() {
+						if activeToggleBtn == btn {
+							activeToggleBtn = ui.Element{}
+						}
+					})
 					checkClick := bindClickReleaseCheck(btn)
 					btn.OnClick(func() {
 						if !checkClick() || !ctrl.checkAvailableSync() {
@@ -109,10 +117,12 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 						wasFocused := btn.Valid() && ui.Untrack(btn.Focused)
 						st := rec.peek()
 						if ctrl.onToggleCollapse != nil {
-							restoreToggleFocus = wasFocused
 							ctrl.onToggleCollapse(st.header.id, !st.header.collapsed)
 							ui.Flush()
-							restoreToggleFocus = false
+							if wasFocused && activeToggleBtn != btn && activeToggleBtn.Valid() &&
+								ctrl.checkAvailableSync() && !hostMovedFocus(btn) {
+								activeToggleBtn.Focus(ui.FocusOptions{PreventScroll: true})
+							}
 						}
 					})
 				})

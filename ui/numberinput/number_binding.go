@@ -13,6 +13,7 @@ type numberLimits struct {
 // numberBinding connects one inputcore.NumberState to a stable host signal
 // and the reactive draft/revision signals shared by DecimalInput and NumberInput.
 type numberBinding struct {
+	c        *ui.Context
 	core     inputcore.NumberState
 	alive    bool
 	sig      *ui.Signal[string]
@@ -29,6 +30,7 @@ func bindNumeric(value *ui.Signal[string], limits numberLimits, clamp bool, onCh
 		value = ui.NewSignal("")
 	}
 	b := &numberBinding{
+		c:        ui.Current(),
 		alive:    true,
 		sig:      value,
 		clamp:    clamp,
@@ -95,6 +97,26 @@ func (b *numberBinding) applyBeforeFocusCheck(next string, changed bool) {
 	ui.Flush()
 }
 
+func canFocusAfterCallback(c *ui.Context, source ui.Element) bool {
+	if c == nil {
+		return false
+	}
+	if source.Valid() && ui.Untrack(source.Focused) {
+		return true
+	}
+	return !ui.Untrack(c.FocusInOverlay) && !ui.Untrack(c.Root().FocusWithin)
+}
+
+func focusOutsideContainer(c *ui.Context, container ui.Element) bool {
+	if c == nil {
+		return true
+	}
+	if container.Valid() && ui.Untrack(container.FocusWithin) {
+		return false
+	}
+	return ui.Untrack(c.FocusInOverlay) || ui.Untrack(c.Root().FocusWithin)
+}
+
 func (b *numberBinding) applyStep(btn ui.Element, direction int64, next string, changed bool) bool {
 	focused := btn.Valid() && ui.Untrack(btn.Focused)
 	keyboard := focused && ui.Untrack(btn.FocusVisible)
@@ -106,7 +128,10 @@ func (b *numberBinding) applyStep(btn ui.Element, direction int64, next string, 
 		return false
 	}
 	b.applyBeforeFocusCheck(next, changed)
-	return b.alive && (!keyboard || b.core.AtLimit(direction))
+	if !b.alive || !canFocusAfterCallback(b.c, btn) {
+		return false
+	}
+	return !keyboard || b.core.AtLimit(direction)
 }
 
 func (b *numberBinding) finish(draft string, restoreFocus bool) {

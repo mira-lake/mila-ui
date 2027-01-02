@@ -103,6 +103,7 @@ func (v *panelView) focusList(allowLoading bool) {
 }
 
 func (v *panelView) watchNavigation() {
+	c := ui.Current()
 	readers.WatchUint64(func() uint64 {
 		v.state.track()
 		var searchGen uint64
@@ -132,15 +133,33 @@ func (v *panelView) watchNavigation() {
 			}
 		case nextSearch != prevSearch:
 			v.preview.Set(false)
+			if focused && nextNarrow {
+				c.Post(func() {
+					if v.state.panel != v || !v.root.Valid() || !v.available() {
+						return
+					}
+					if ui.Untrack(c.FocusInOverlay) || ui.Untrack(c.Root().FocusWithin) {
+						return
+					}
+					if !v.reading() && v.state.canFocusResults(true) && v.list.Valid() {
+						v.list.Focus()
+						if ui.Untrack(v.list.Focused) {
+							return
+						}
+					}
+					if v.state.input.Valid() {
+						v.state.input.Focus()
+					}
+				})
+			}
 		case prevNarrow && !nextNarrow && v.options.Preview != nil && v.backButton.Focused():
 			reader := v.readers[v.selDoc.Peek()]
 			reader.Focus()
 			if !reader.Focused() {
 				// The list may still be hidden until the wide layout is applied.
 				// Leave any focus acquired in the meantime alone.
-				c := ui.Current()
 				c.Post(func() {
-					if v.current() && !v.narrow() && !c.Root().FocusWithin() {
+					if v.current() && !v.narrow() && !ui.Untrack(c.FocusInOverlay) && !ui.Untrack(c.Root().FocusWithin) {
 						v.list.Focus()
 					}
 				})

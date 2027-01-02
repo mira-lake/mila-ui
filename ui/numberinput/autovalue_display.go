@@ -174,7 +174,7 @@ func (a *autoCtrl) mountDisplay() {
 	})
 
 	a.triggerEl = trigger
-	if !a.disabled.Peek() && a.core.TakePendingFocusDisplay() {
+	if !a.disabledNow() && a.core.TakePendingFocusDisplay() && !focusOutsideContainer(a.c, a.frame) {
 		trigger.Focus()
 	}
 	ui.OnCleanup(func() {
@@ -217,7 +217,7 @@ func (a *autoCtrl) mountDisplay() {
 			}
 			changed := a.core.ResetToAuto(a.value.Peek())
 			a.applyEffective("", changed)
-			if a.core.TakePendingFocusDisplay() && a.triggerEl.Valid() && !a.disabled.Peek() {
+			if a.core.TakePendingFocusDisplay() && a.triggerEl.Valid() && !a.disabledNow() && canFocusAfterCallback(a.c, btn) {
 				a.triggerEl.Focus()
 			}
 		})
