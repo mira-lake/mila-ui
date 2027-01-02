@@ -49,15 +49,36 @@ func breadcrumbs(raw, homePath string, style Style, compact bool) []Segment {
 			}
 		}
 	}
-	count := strings.Count(norm[start:], sep) + 1
-	if first.Path != "" {
-		count++
+	if first.Path == "" {
+		label, _, hasRest := strings.Cut(norm, sep)
+		if strings.TrimSpace(label) == "" {
+			start = len(label) + len(sep)
+			nextLabel, _, hasMore := strings.Cut(norm[start:], sep)
+			end := start + len(nextLabel)
+			first = Segment{Label: nextLabel, Path: norm[:end]}
+			if hasMore {
+				start = end + len(sep)
+			} else {
+				start = len(norm)
+			}
+		} else {
+			path := label
+			if style == StylePOSIX {
+				path = relativeSpelling(path, style)
+			}
+			first = Segment{Label: label, Path: path}
+			if hasRest {
+				start = len(label) + len(sep)
+			} else {
+				start = len(norm)
+			}
+		}
+	}
+	count := 1
+	if start < len(norm) {
+		count += strings.Count(norm[start:], sep) + 1
 	}
 	if compact && count > 5 {
-		if first.Path == "" {
-			label, _, _ := strings.Cut(norm, sep)
-			first = Segment{Label: label, Path: label}
-		}
 		tail := make([]Segment, 6)
 		tail[0] = first
 		end := len(norm)
@@ -69,9 +90,7 @@ func breadcrumbs(raw, homePath string, style Style, compact bool) []Segment {
 		return tail
 	}
 	segs := make([]Segment, 0, count)
-	if first.Path != "" {
-		segs = append(segs, first)
-	}
+	segs = append(segs, first)
 	if start < len(norm) {
 		for part := range strings.SplitSeq(norm[start:], sep) {
 			end := start + len(part)

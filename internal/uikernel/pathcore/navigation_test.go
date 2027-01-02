@@ -77,6 +77,23 @@ func TestStepUpSegment(t *testing.T) {
 			t.Errorf("step up from %q = (%q, %q, %t), want (%q, %q, %t)", tt.in, parent, exited, ok, tt.parent, tt.exited, tt.exited != "")
 		}
 	}
+
+	// Multi-segment paths with blank leading ancestors must not step out to an empty root.
+	for _, tc := range []struct {
+		raw   string
+		style Style
+	}{
+		{"   /a/", StylePOSIX},
+		{"\t\\a\\", StyleWindows},
+	} {
+		if parent, exited, ok := StepUpSegment(tc.raw, tc.style, true); ok || parent != "" || exited != "" {
+			t.Errorf("StepUpSegment(%q, %v, true) = (%q, %q, %t), want (\"\", \"\", false)", tc.raw, tc.style, parent, exited, ok)
+		}
+	}
+	// Single relative segment still steps out to empty root when allowed.
+	if parent, exited, ok := StepUpSegment("leaf/", StylePOSIX, true); !ok || parent != "" || exited != "leaf" {
+		t.Errorf("StepUpSegment(\"leaf/\", StylePOSIX, true) = (%q, %q, %t), want (\"\", \"leaf\", true)", parent, exited, ok)
+	}
 }
 
 func TestHiddenLeaf(t *testing.T) {

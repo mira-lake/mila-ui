@@ -178,7 +178,7 @@ func (c *CreateTracker) ApplyResult(
 	actualParent, hasParent := parentNormalized(createdPath, style)
 	// Only a relative leaf can have an implicit parent. Unresolved parent
 	// steps have no parent to navigate to and cannot name a created child.
-	if !hasParent && name != "" && name != "." && name != ".." && !IsAbsolute(createdPath, style) {
+	if !hasParent && name != "" && name == createdPath && name != "." && name != ".." && !IsAbsolute(createdPath, style) {
 		actualParent, hasParent = ".", true
 	}
 	if parentPath == "" && hasParent {

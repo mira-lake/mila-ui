@@ -42,7 +42,7 @@ type InputParts struct {
 func DetectStyle(hints ...string) Style {
 	for _, raw := range hints {
 		s := strings.TrimSpace(raw)
-		if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") {
+		if strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~/") || isProtectedPOSIXRelative(s) {
 			return StylePOSIX
 		}
 		if HasWindowsDrive(s) || hasUNCPrefix(s) || strings.ContainsRune(s, '\\') {
@@ -50,6 +50,17 @@ func DetectStyle(hints ...string) Style {
 		}
 	}
 	return StylePOSIX
+}
+
+// isProtectedPOSIXRelative reports whether s carries the "./" prefix emitted by
+// relativeSpelling to shield a POSIX relative path whose leading segment would
+// otherwise be inferred as a root or Windows anchor under StyleAuto.
+func isProtectedPOSIXRelative(s string) bool {
+	rest, ok := strings.CutPrefix(s, "./")
+	if !ok {
+		return false
+	}
+	return rest == "~" || strings.HasPrefix(rest, "~/") || hasPOSIXAutoAnchorHint(rest)
 }
 
 // ResolveStyle resolves StyleAuto using hints, falling back to StylePOSIX.
@@ -119,7 +130,7 @@ func isCanonicalPOSIX(s string) bool {
 		start = 2
 		rooted = true
 	}
-	if (!rooted && hasDriveHint(s)) || start >= len(s) || s[len(s)-1] == '/' {
+	if (!rooted && hasPOSIXAutoAnchorHint(s)) || start >= len(s) || s[len(s)-1] == '/' {
 		return false
 	}
 	segStart := start
@@ -291,6 +302,21 @@ func joinRaw(dir, name string, style Style) string {
 	return dir + sep + name
 }
 
+func isExplicitWindowsAnchor(raw string) bool {
+	s := windowsSegment(raw)
+	return HasWindowsDrive(s) || hasUNCPrefix(s) || strings.HasPrefix(s, `~\`)
+}
+
+func resolveRootStyle(style Style, rootPath, rawPath string) Style {
+	if style == StylePOSIX || style == StyleWindows {
+		return style
+	}
+	if strings.TrimSpace(rootPath) == "~" {
+		return StylePOSIX
+	}
+	return DetectStyle(rootPath, rawPath)
+}
+
 // JoinRoot resolves rawPath against rootPath using style (or StyleAuto inferred
 // from the supplied paths). Empty rawPath returns "", while empty rootPath or
 // an already-absolute rawPath returns rawPath unchanged.
@@ -298,10 +324,17 @@ func JoinRoot(rootPath, rawPath string, style Style) string {
 	if rawPath == "" {
 		return ""
 	}
-	if rootPath == "" || IsAbsolute(rawPath, style) {
+	if rootPath == "" {
 		return rawPath
 	}
-	return Join(rootPath, rawPath, style)
+	if style == StyleAuto && isExplicitWindowsAnchor(rawPath) {
+		return rawPath
+	}
+	resolved := resolveRootStyle(style, rootPath, rawPath)
+	if IsAbsolute(rawPath, resolved) {
+		return rawPath
+	}
+	return Join(rootPath, rawPath, resolved)
 }
 
 // RelativeToRoot strips a matching rootPath prefix from an absolute rawPath
@@ -312,7 +345,7 @@ func RelativeToRoot(rootPath, rawPath string, style Style) string {
 	if rawPath == "" || rootPath == "" || !IsAbsolute(rawPath, style) {
 		return rawPath
 	}
-	resolved := ResolveStyle(style, rootPath, rawPath)
+	resolved := resolveRootStyle(style, rootPath, rawPath)
 	normRoot := Normalize(rootPath, resolved)
 	normRaw := Normalize(rawPath, resolved)
 	if normRoot == "" || normRaw == "" {
@@ -325,13 +358,16 @@ func RelativeToRoot(rootPath, rawPath string, style Style) string {
 }
 
 // Match the whitespace handling of DetectStyle for POSIX names that
-// could otherwise be mistaken for a Windows drive.
-func hasDriveHint(s string) bool { return HasWindowsDrive(strings.TrimSpace(s)) }
+// could otherwise be mistaken for a Windows drive, UNC, or Windows home prefix.
+func hasPOSIXAutoAnchorHint(s string) bool {
+	trimmed := strings.TrimSpace(s)
+	return HasWindowsDrive(trimmed) || hasUNCPrefix(trimmed) || strings.HasPrefix(trimmed, `~\`)
+}
 
 // Protect a literal first component from being parsed as an anchor when
 // the relative path is consumed with automatic style detection.
 func relativeSpelling(path string, style Style) string {
-	if path == "~" || strings.HasPrefix(path, "~"+Separator(style)) || (style == StylePOSIX && hasDriveHint(path)) {
+	if path == "~" || strings.HasPrefix(path, "~"+Separator(style)) || (style == StylePOSIX && hasPOSIXAutoAnchorHint(path)) {
 		return "." + Separator(style) + path
 	}
 	return path
@@ -354,7 +390,14 @@ func parentNormalized(norm string, style Style) (string, bool) {
 	if idx == 0 || (style == StyleWindows && idx == 2 && HasWindowsDrive(norm)) {
 		return norm[:idx+1], true
 	}
-	return norm[:idx], true
+	parent := norm[:idx]
+	if strings.TrimSpace(parent) == "" {
+		return norm, false
+	}
+	if style == StylePOSIX && !strings.HasPrefix(parent, "/") && !strings.HasPrefix(parent, "~") {
+		parent = relativeSpelling(parent, style)
+	}
+	return parent, true
 }
 
 // BaseName returns the final display segment of raw (or its root symbol when at root).

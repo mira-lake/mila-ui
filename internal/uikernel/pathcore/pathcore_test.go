@@ -55,9 +55,13 @@ func TestCollapsedDriveAndSpaceBreadcrumbs(t *testing.T) {
 			t.Errorf("drive breadcrumbs for %q = %+v", raw, segs)
 		}
 	}
-	want := []Segment{{Label: "   ", Path: "   "}, {Label: "a", Path: "   /a"}}
+	want := []Segment{{Label: "a", Path: "   /a"}}
 	if got := Breadcrumbs("   /a", "", StylePOSIX); !slices.Equal(got, want) {
 		t.Errorf("space directory breadcrumbs = %+v, want %+v", got, want)
+	}
+	wantAbs := []Segment{{Label: "/", Path: "/", IsRoot: true}, {Label: "   ", Path: "/   "}, {Label: "a", Path: "/   /a"}}
+	if got := Breadcrumbs("/   /a", "", StylePOSIX); !slices.Equal(got, wantAbs) {
+		t.Errorf("absolute space directory breadcrumbs = %+v, want %+v", got, wantAbs)
 	}
 }
 

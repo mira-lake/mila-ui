@@ -39,14 +39,15 @@ func StepUpSegment(raw string, style Style, allowEmptyRoot bool) (parentWithSep,
 		return "", "", false
 	}
 	exited := Normalize(raw, style)
-	switch baseNormalized(exited, style) {
+	base := baseNormalized(exited, style)
+	switch base {
 	case "", ".", "..":
 		return "", "", false
 	}
 	if parent, found := parentNormalized(exited, style); found {
 		return appendSeparator(parent, style), exited, true
 	}
-	if allowEmptyRoot && !IsAbsolute(exited, style) {
+	if allowEmptyRoot && base == exited && !IsAbsolute(exited, style) {
 		return "", exited, true
 	}
 	return "", "", false

@@ -143,6 +143,14 @@ func TestCreateReplyRejectsUnresolvedParents(t *testing.T) {
 				if got := c.ApplyResult(bad, &dir, ".", style); got.Kind != CreateIgnored || c != before {
 					t.Errorf("accepted %+v: result %+v, tracker %+v", bad, got, c)
 				}
+				blankParentPath := "   /x"
+				if style == StyleWindows {
+					blankParentPath = "\t\\x"
+				}
+				badBlank := CreateResultInput{RequestID: id, ParentPath: parent, CreatedPath: blankParentPath}
+				if got := c.ApplyResult(badBlank, &dir, ".", style); got.Kind != CreateIgnored || c != before {
+					t.Errorf("accepted multi-segment blank-parent %+v: result %+v, tracker %+v", badBlank, got, c)
+				}
 				good := CreateResultInput{RequestID: id, CreatedPath: "x"}
 				if got := c.ApplyResult(good, &dir, ".", style); got.Kind != CreateInsertInLoadedDir || got.EntryName != "x" {
 					t.Errorf("valid relative child rejected: %+v", got)

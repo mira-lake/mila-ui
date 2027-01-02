@@ -239,3 +239,182 @@ func TestRevealHiddenWindowsPathAfterRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestParentNormalizesDriveHintAndRejectsBlankParent(t *testing.T) {
+	// POSIX parent resembling a Windows drive must keep protective "./" spelling.
+	parent, changed := Parent("C: /a", StylePOSIX)
+	if !changed || parent != "./C: " || Normalize(parent, StylePOSIX) != parent {
+		t.Fatalf("Parent(\"C: /a\", StylePOSIX) = (%q, %v), want (\"./C: \", true)", parent, changed)
+	}
+	parts := SplitInput("C: /a", "", StylePOSIX)
+	if parts.Dir != "./C: " || parts.Query != "a" || parts.FullTarget != "C: /a" {
+		t.Fatalf("SplitInput(\"C: /a\", \"\", StylePOSIX) = %+v", parts)
+	}
+
+	// Paths whose parent prefix is whitespace-only cannot step up to a blank path.
+	for _, tc := range []struct {
+		raw   string
+		style Style
+	}{
+		{"   /a", StylePOSIX},
+		{"\t\\a", StyleWindows},
+	} {
+		p, ok := Parent(tc.raw, tc.style)
+		if ok || p != tc.raw || Normalize(p, tc.style) != p {
+			t.Fatalf("Parent(%q, %v) = (%q, %v), want (%q, false)", tc.raw, tc.style, p, ok, tc.raw)
+		}
+		sp := SplitInput(tc.raw, "", tc.style)
+		if sp.Dir != "" {
+			t.Fatalf("SplitInput(%q, \"\", %v).Dir = %q, want empty", tc.raw, tc.style, sp.Dir)
+		}
+		if _, _, stepped := StepUpSegment(tc.raw+Separator(tc.style), tc.style, false); stepped {
+			t.Fatalf("StepUpSegment(%q, allowEmptyRoot=false) unexpectedly stepped into blank parent", tc.raw)
+		}
+	}
+}
+
+func TestJoinRootUsesRootStyleForPOSIXBackslashChild(t *testing.T) {
+	const root = "/repo"
+	const full = `/repo/\foo`
+	rel := RelativeToRoot(root, full, StyleAuto)
+	if rel != `\foo` {
+		t.Fatalf("RelativeToRoot(%q, %q, StyleAuto) = %q, want %q", root, full, rel, `\foo`)
+	}
+	if got := JoinRoot(root, rel, StyleAuto); got != full {
+		t.Fatalf("JoinRoot(%q, %q, StyleAuto) = %q, want %q", root, rel, got, full)
+	}
+}
+
+func TestJoinRootAutoPreservesExplicitWindowsAnchorsAndDisambiguatesPOSIXUNC(t *testing.T) {
+	// StyleAuto: explicit Windows drive/UNC/home absolute paths must pass through unchanged even with POSIX roots.
+	for _, root := range []string{"/repo", "~/repo", "~"} {
+		for _, ext := range []string{`C:\foo`, `C:/foo`, `\\srv\share`, `~\a\b`} {
+			if got := JoinRoot(root, ext, StyleAuto); got != ext {
+				t.Errorf("JoinRoot(%q, %q, StyleAuto) = %q, want %q", root, ext, got, ext)
+			}
+			if got := RelativeToRoot(root, ext, StyleAuto); got != ext {
+				t.Errorf("RelativeToRoot(%q, %q, StyleAuto) = %q, want %q", root, ext, got, ext)
+			}
+		}
+	}
+	// Reverse direction: Windows root with POSIX absolute path stays unchanged.
+	for _, ext := range []string{"/foo", "~/foo"} {
+		if got := JoinRoot(`C:\repo`, ext, StyleAuto); got != ext {
+			t.Errorf("JoinRoot(C:\\repo, %q, StyleAuto) = %q, want %q", ext, got, ext)
+		}
+		if got := RelativeToRoot(`C:\repo`, ext, StyleAuto); got != ext {
+			t.Errorf("RelativeToRoot(C:\\repo, %q, StyleAuto) = %q, want %q", ext, got, ext)
+		}
+	}
+	// Explicit StylePOSIX is never overridden by Windows anchor rules.
+	for _, child := range []string{`C:\foo`, `C:/foo`, `\\srv\share`, `~\a\b`} {
+		want := "/repo/" + child
+		if got := JoinRoot("/repo", child, StylePOSIX); got != want {
+			t.Errorf("JoinRoot(/repo, %q, StylePOSIX) = %q, want %q", child, got, want)
+		}
+	}
+	// Literal UNC-like and Windows-home-like children under POSIX roots are disambiguated
+	// with "./", remain stable under Normalize(rel, StyleAuto), and round-trip via JoinRoot.
+	for _, tc := range []struct {
+		root, full, wantRel string
+	}{
+		{"/repo", `/repo/\\srv\share`, `./\\srv\share`},
+		{"/repo", `/repo/\\foo`, `./\\foo`},
+		{"/repo", `/repo/~\a\b`, `./~\a\b`},
+		{"/repo", `/repo/~/a\b`, `./~/a\b`},
+		{"~/repo", `~/repo/\\srv\share`, `./\\srv\share`},
+		{"~/repo", `~/repo/~\a\b`, `./~\a\b`},
+		{"~", `~/\\srv\share`, `./\\srv\share`},
+		{"~", `~/~\a\b`, `./~\a\b`},
+	} {
+		rel := RelativeToRoot(tc.root, tc.full, StyleAuto)
+		if rel != tc.wantRel {
+			t.Errorf("RelativeToRoot(%q, %q, StyleAuto) = %q, want %q", tc.root, tc.full, rel, tc.wantRel)
+		}
+		normRel := Normalize(rel, StyleAuto)
+		if normRel != rel {
+			t.Errorf("Normalize(%q, StyleAuto) = %q, want stable %q", rel, normRel, rel)
+		}
+		if got := JoinRoot(tc.root, normRel, StyleAuto); got != tc.full {
+			t.Errorf("JoinRoot(%q, %q, StyleAuto) = %q, want %q", tc.root, normRel, got, tc.full)
+		}
+	}
+	// Plain mixed-separator Windows relative paths still detect as Windows.
+	if got := DetectStyle(`./a\b`); got != StyleWindows {
+		t.Errorf("DetectStyle(\"./a\\\\b\") = %v, want StyleWindows", got)
+	}
+	if got := Normalize(" /../\\\\srv\\share", StyleAuto); got != `./\\srv\share` || Normalize(got, StyleAuto) != got {
+		t.Errorf("Normalize(\" /../\\\\\\\\srv\\\\share\", StyleAuto) = %q (re-norm=%q), want stable ./\\\\srv\\share", got, Normalize(got, StyleAuto))
+	}
+}
+
+func TestBareHomeRootRoundTrip(t *testing.T) {
+	// Bare "~" root keeps POSIX home semantics under StyleAuto.
+	for _, tc := range []struct {
+		root, full, wantRel string
+	}{
+		{"~", `~/\foo`, `\foo`},
+		{"~", `~/a\b`, `a\b`},
+		{"~/repo", `~/repo/\foo`, `\foo`},
+		{"~/repo", `~/repo/a\b`, `a\b`},
+	} {
+		rel := RelativeToRoot(tc.root, tc.full, StyleAuto)
+		if rel != tc.wantRel {
+			t.Errorf("RelativeToRoot(%q, %q, StyleAuto) = %q, want %q", tc.root, tc.full, rel, tc.wantRel)
+		}
+		if got := JoinRoot(tc.root, rel, StyleAuto); got != tc.full {
+			t.Errorf("JoinRoot(%q, %q, StyleAuto) = %q, want %q", tc.root, rel, got, tc.full)
+		}
+	}
+	// Explicit StyleWindows keeps Windows home semantics.
+	if rel := RelativeToRoot("~", `~\a\b`, StyleWindows); rel != `a\b` {
+		t.Fatalf("RelativeToRoot(~, ~\\a\\b, StyleWindows) = %q, want a\\b", rel)
+	}
+	if got := JoinRoot("~", `a\b`, StyleWindows); got != `~\a\b` {
+		t.Fatalf("JoinRoot(~, a\\b, StyleWindows) = %q, want ~\\a\\b", got)
+	}
+}
+
+func TestBreadcrumbsProtectRelativePrefixAndSkipBlankAncestors(t *testing.T) {
+	// POSIX "C: /a": first breadcrumb keeps display label "C: " and protects target path as "./C: ".
+	full := Breadcrumbs("C: /a", "", StylePOSIX)
+	if len(full) != 2 || full[0].Label != "C: " || full[0].Path != "./C: " || full[1].Label != "a" || full[1].Path != "C: /a" {
+		t.Fatalf("Breadcrumbs(\"C: /a\") = %+v", full)
+	}
+	if got := Normalize(full[0].Path, StyleAuto); got != "./C: " {
+		t.Fatalf("Normalize(first.Path, StyleAuto) = %q, want ./C: ", got)
+	}
+	deepDrive := "C: /a/b/c/d/e"
+	compactDrive := CompactBreadcrumbs(deepDrive, "", StylePOSIX)
+	if len(compactDrive) != 6 || compactDrive[0].Label != "C: " || compactDrive[0].Path != "./C: " ||
+		compactDrive[1] != (Segment{}) || compactDrive[5].Label != "e" || compactDrive[5].Path != deepDrive {
+		t.Fatalf("CompactBreadcrumbs(%q) = %+v", deepDrive, compactDrive)
+	}
+
+	// Whitespace-only leading relative ancestors are omitted in both full and compact forms.
+	for _, tc := range []struct {
+		raw, deep, wantFirst, wantDeepLast string
+		style                              Style
+	}{
+		{"   /a", "   /a/b/c/d/e/f", "   /a", "   /a/b/c/d/e/f", StylePOSIX},
+		{"\t\\a", "\t\\a\\b\\c\\d\\e\\f", "\t\\a", "\t\\a\\b\\c\\d\\e\\f", StyleWindows},
+	} {
+		segs := Breadcrumbs(tc.raw, "", tc.style)
+		if len(segs) != 1 || segs[0].Label != "a" || segs[0].Path != tc.wantFirst {
+			t.Fatalf("Breadcrumbs(%q, %v) = %+v, want single segment a -> %q", tc.raw, tc.style, segs, tc.wantFirst)
+		}
+		comp := CompactBreadcrumbs(tc.deep, "", tc.style)
+		if len(comp) != 6 || comp[0].Label != "a" || comp[0].Path != tc.wantFirst ||
+			comp[1] != (Segment{}) || comp[5].Label != "f" || comp[5].Path != tc.wantDeepLast {
+			t.Fatalf("CompactBreadcrumbs(%q, %v) = %+v", tc.deep, tc.style, comp)
+		}
+		for i, seg := range comp {
+			if i == 1 {
+				continue
+			}
+			if Normalize(seg.Path, tc.style) != seg.Path {
+				t.Fatalf("compact[%d].Path=%q not normalized", i, seg.Path)
+			}
+		}
+	}
+}
