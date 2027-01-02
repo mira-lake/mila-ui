@@ -231,3 +231,22 @@ func TestChromeMissingTokenValue(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestHelpSectionHeadingAndShortcutRowsHandleNilText(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	tokens := ui.NewSignal(tok)
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			overlaychrome.HelpSectionHeading(tokens, nil)
+			overlaychrome.HelpShortcutRows(tokens, []overlaychrome.HelpShortcut{
+				{Label: nil, Keys: []string{"K"}, Note: nil},
+			}, func(k string) { ui.Text(k) })
+		})
+	}, 240, 120)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("K") {
+		t.Fatalf("expected key label rendered alongside nil heading/label: %v", tt.Texts())
+	}
+}

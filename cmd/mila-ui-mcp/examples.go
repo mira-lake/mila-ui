@@ -174,9 +174,11 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 					if !addPackageExample(&result.Examples, &remaining, &result.Truncated, example.code) {
 						continue
 					}
-					registration := f.sources[0]
-					if !slices.Contains(result.Sources, registration) {
-						result.Sources = append(result.Sources, registration)
+					if len(f.sources) > 0 {
+						registration := f.sources[0]
+						if !slices.Contains(result.Sources, registration) {
+							result.Sources = append(result.Sources, registration)
+						}
 					}
 				}
 			}
@@ -265,7 +267,16 @@ func hasPublicPackagePrefix(pkg string) bool {
 }
 
 func isPublicPackagePath(pkg string) bool {
-	return fs.ValidPath(pkg) && hasPublicPackagePrefix(pkg)
+	if !fs.ValidPath(pkg) || !hasPublicPackagePrefix(pkg) {
+		return false
+	}
+	segments := strings.Split(pkg, "/")
+	for i := 1; i < len(segments); i++ {
+		if skipPublicPackageSubdir(segments[i], i == 1) {
+			return false
+		}
+	}
+	return true
 }
 
 func trimPublicPackageRoot(pkg string) string {
@@ -278,7 +289,7 @@ func trimPublicPackageRoot(pkg string) string {
 }
 
 func packageCandidates(raw string) []string {
-	trimmed := strings.TrimSpace(raw)
+	trimmed := strings.TrimSuffix(strings.TrimSpace(raw), "/doc.go")
 	if pkg, hadModule := strings.CutPrefix(trimmed, modulePath+"/"); hadModule {
 		return []string{pkg}
 	}

@@ -13,12 +13,41 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
+type widthFieldState struct {
+	width    *float32
+	saved    float32
+	last     float32
+	dragging bool
+	owner    *int
+	refs     int
+}
+
+func (f *widthFieldState) revert() bool {
+	if !f.dragging {
+		return false
+	}
+	f.dragging = false
+	f.owner = nil
+	if sameWidth(*f.width, f.last) {
+		*f.width = f.saved
+		f.last = f.saved
+		return true
+	}
+	return false
+}
+
+type widthPreviewBinding struct {
+	key   *int
+	field *widthFieldState
+	sync  func()
+}
+
 // Updates manages manual Refresh revision publishing and live drag-preview
 // cancellation for caller-owned panel state structs.
 type Updates struct {
-	revision         *ui.Signal[uint64]
-	cancelPreview    func()
-	cancelPreviewKey *int
+	revision      *ui.Signal[uint64]
+	widthFields   map[*float32]*widthFieldState
+	widthBindings []widthPreviewBinding
 }
 
 // Refresh publishes direct edits to the panel's retained fields. Call Refresh
@@ -27,8 +56,14 @@ func (p *Updates) Refresh() {
 	if p == nil {
 		return
 	}
-	if p.cancelPreview != nil {
-		p.cancelPreview()
+	// Revert all active drag previews first so every binding observing the same
+	// width pointer calibrates to the final settled field value in one pass.
+	for _, field := range p.widthFields {
+		field.revert()
+	}
+	snapshot := append([]widthPreviewBinding(nil), p.widthBindings...)
+	for _, entry := range snapshot {
+		entry.sync()
 	}
 	if p.revision != nil {
 		p.revision.Set(p.revision.Peek() + 1)
@@ -137,55 +172,94 @@ func sameWidth(a, b float32) bool {
 // PaneWidth binds a draggable pane width preview signal to *width and restores
 // unfinished drag previews on Refresh or unmount.
 func (p *Updates) PaneWidth(width *float32) (*ui.Signal[float32], func(float32)) {
-	start := *width
-	preview := ui.NewSignal(start)
-	last := start
-	dragging := false
-	key := new(int)
-	cancel := func() {
-		if dragging {
-			dragging = false
-			if sameWidth(*width, last) {
-				*width = start
-			}
-			last = *width
-			preview.Set(last)
-			return
+	var st *widthFieldState
+	if p != nil {
+		if p.widthFields == nil {
+			p.widthFields = make(map[*float32]*widthFieldState)
 		}
-		if !sameWidth(*width, last) {
-			start = *width
-			last = *width
-			preview.Set(last)
+		st = p.widthFields[width]
+		if st == nil {
+			cur := *width
+			st = &widthFieldState{width: width, saved: cur, last: cur}
+			p.widthFields[width] = st
+		}
+	} else {
+		cur := *width
+		st = &widthFieldState{width: width, saved: cur, last: cur}
+	}
+	st.refs++
+
+	preview := ui.NewSignal(*width)
+	key := new(int)
+	sync := func() {
+		cur := *width
+		st.saved = cur
+		st.last = cur
+		if !sameWidth(preview.Peek(), cur) {
+			preview.Set(cur)
 		}
 	}
-	p.cancelPreview = cancel
-	p.cancelPreviewKey = key
+	if p != nil {
+		p.widthBindings = append(p.widthBindings, widthPreviewBinding{key: key, field: st, sync: sync})
+	}
 	ui.OnCleanup(func() {
-		cancel()
-		if p.cancelPreviewKey == key {
-			p.cancelPreview = nil
-			p.cancelPreviewKey = nil
+		st.refs--
+		reverted := false
+		if st.refs <= 0 || st.owner == key {
+			reverted = st.revert()
+		}
+		var peers []func()
+		if p != nil {
+			n := 0
+			for _, e := range p.widthBindings {
+				if e.key != key {
+					p.widthBindings[n] = e
+					n++
+					if reverted && st.refs > 0 && e.field == st {
+						peers = append(peers, e.sync)
+					}
+				}
+			}
+			clear(p.widthBindings[n:])
+			p.widthBindings = p.widthBindings[:n]
+		}
+		if st.refs <= 0 {
+			sync()
+			if p != nil && p.widthFields[width] == st {
+				delete(p.widthFields, width)
+			}
+		} else {
+			for _, syncPeer := range peers {
+				syncPeer()
+			}
 		}
 	})
 	ui.Watch(preview.Get, func(v, _ float32) {
-		if sameWidth(v, last) {
+		if sameWidth(v, st.last) {
 			return
 		}
-		if !dragging {
-			start = *width
-			dragging = true
+		if !st.dragging {
+			if !sameWidth(*width, st.last) {
+				return
+			}
+			st.saved = *width
+			st.dragging = true
+		} else if !sameWidth(*width, st.last) {
+			return
 		}
-		if sameWidth(*width, last) {
-			*width = v
-			last = v
-		}
+		st.owner = key
+		*width = v
+		st.last = v
 	})
 	return preview, func(v float32) {
-		dragging = false
+		st.dragging = false
+		st.owner = nil
 		*width = v
-		start = v
-		last = v
-		preview.Set(v)
+		st.saved = v
+		st.last = v
+		if !sameWidth(preview.Peek(), v) {
+			preview.Set(v)
+		}
 	}
 }
 
@@ -377,7 +451,7 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 			if k.Mods != 0 || k.Key != ui.KeyEnter || !el.Focused() {
 				return false
 			}
-			if !alive || hidden.Peek() {
+			if !alive || hidden.Peek() || k.Repeat {
 				return true
 			}
 			invokeGuarded()

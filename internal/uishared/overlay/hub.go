@@ -545,6 +545,10 @@ func (s *AnchorSlot) Peek() ui.Element {
 	return s.cur
 }
 
+func (s *AnchorSlot) hasPendingValid() bool {
+	return s != nil && s.cur != s.pub && s.cur.Valid()
+}
+
 // Bind associates el with s for the active reactive owner's lifetime and
 // registers el's branch lifecycle cleanup. When the branch unmounts, s clears
 // back to the zero ui.Element if el is still the bound element.
@@ -571,8 +575,12 @@ func (s *AnchorSlot) Bind(el ui.Element) ui.Element {
 		if s.generation == gen && s.cur == el {
 			s.cur = ui.Element{}
 			if s.rev != nil && s.pub != (ui.Element{}) {
-				s.pub = ui.Element{}
-				s.rev.Set(s.rev.Peek() + 1)
+				c.Post(func() {
+					if s.generation == gen && s.cur == (ui.Element{}) && s.rev != nil && s.pub != (ui.Element{}) {
+						s.pub = ui.Element{}
+						s.rev.Set(s.rev.Peek() + 1)
+					}
+				})
 			}
 		}
 	})

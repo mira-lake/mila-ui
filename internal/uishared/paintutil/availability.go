@@ -111,3 +111,75 @@ func EffectiveDisabled(el ui.Element) ui.Reader[bool] {
 	})
 	return r
 }
+
+type observedDisabledReader struct {
+	root     ui.Element
+	probe    ui.Element
+	reactive ui.Reader[bool]
+	disposed *ui.Signal[bool]
+}
+
+func (r *observedDisabledReader) Get() bool {
+	if r.disposed.Get() || !r.root.Valid() || !r.probe.Valid() {
+		return true
+	}
+	return r.reactive.Get()
+}
+
+func (r *observedDisabledReader) Peek() bool {
+	if r.disposed.Peek() || !r.root.Valid() || !r.probe.Valid() {
+		return true
+	}
+	return r.reactive.Peek()
+}
+
+// ObserveDisabled mounts a single passive layout-and-transform probe on root
+// without touching root's own Disabled binding. The returned reader updates
+// during layout before paint and fails closed (true) on unmount or direct
+// removal, while the synchronous check resolves inherited disabled state
+// immediately inside input handlers before layout runs.
+func ObserveDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
+	if !root.Valid() {
+		return alwaysDisabled, func() bool { return true }
+	}
+	probe, ok := PassiveLeaf(root, WatchDisabledStyle)
+	if !ok {
+		return constBoolReader(false), func() bool { return !root.Valid() }
+	}
+	sz := probe.Size()
+	reactive := ui.NewMemo(func() bool {
+		return sz.Get().Width > 0
+	})
+	disposed := ui.NewSignal(false).OwnedWrite()
+	reader := &observedDisabledReader{
+		root:     root,
+		probe:    probe,
+		reactive: reactive,
+		disposed: disposed,
+	}
+	// Direct root.Remove() leaves the enclosing owner alive without changing
+	// probe width. AfterFrame publishes the invalidation once to Get() readers
+	// without requesting additional frames.
+	ui.AfterFrame(func() {
+		if !disposed.Peek() && (!root.Valid() || !probe.Valid()) {
+			disposed.Set(true)
+		}
+	})
+	syncCheck := func() bool {
+		if disposed.Peek() || !root.Valid() || !probe.Valid() {
+			return true
+		}
+		return DisabledSync(root, probe)
+	}
+	ui.OnCleanup(func() {
+		disposed.Set(true)
+		if probe.Valid() {
+			probe.Remove()
+		}
+		root = ui.Element{}
+		probe = ui.Element{}
+		reader.root = ui.Element{}
+		reader.probe = ui.Element{}
+	})
+	return reader, syncCheck
+}

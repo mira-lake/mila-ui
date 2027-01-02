@@ -52,6 +52,11 @@ type Options[T comparable] struct {
 	// Busy optionally reports external work that blocks activation and
 	// keeps the busy indicator active across clipboard receipts.
 	Busy func() bool
+	// TabStop optionally supplies the caller's normal keyboard Tab policy when
+	// Disabled or Busy is active. A nil policy defaults to true (restoring Tab
+	// stops on unlock). When either Disabled or Busy is set, Bind owns TabStop
+	// updates so external locks skip Tab and unlock restores the caller policy.
+	TabStop func() bool
 	// Allow is an optional guard evaluated on activation before reading text.
 	Allow func() bool
 	// OnCopied is invoked once after the platform confirms a write succeeded
@@ -63,6 +68,7 @@ type rawOptions struct {
 	duration time.Duration
 	disabled func() bool
 	busy     func() bool
+	tabStop  func() bool
 	allow    func() bool
 	onCopied func(string)
 }
@@ -82,6 +88,7 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		duration: opts.Duration,
 		disabled: mount.OptionalGetter(opts.Disabled),
 		busy:     opts.Busy,
+		tabStop:  opts.TabStop,
 		allow:    opts.Allow,
 		onCopied: opts.OnCopied,
 	})
@@ -191,6 +198,43 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	if opts.disabled != nil || opts.busy != nil {
 		focused := ui.NewSignal(false).OwnedWrite()
 		b.FocusBind(focused, true)
+		var initialized, wasLocked, lastTab bool
+		ui.Watch(func() int {
+			locked := externalLock()
+			tab := !locked && (opts.tabStop == nil || opts.tabStop())
+			bits := 0
+			if locked {
+				bits |= 1
+			}
+			if tab {
+				bits |= 2
+			}
+			return bits
+		}, func(bits, _ int) {
+			if unmounted || !b.Valid() {
+				return
+			}
+			locked := bits&1 != 0
+			tab := bits&2 != 0
+			if !initialized {
+				initialized = true
+				wasLocked = locked
+				lastTab = tab
+				if locked || opts.tabStop != nil {
+					b.TabStop(tab)
+				}
+				return
+			}
+			if locked {
+				if !wasLocked || lastTab {
+					b.TabStop(false)
+				}
+			} else if wasLocked || tab != lastTab {
+				b.TabStop(tab)
+			}
+			wasLocked = locked
+			lastTab = tab
+		})
 		ui.Watch(func() bool {
 			return focused.Get() && externalLock()
 		}, func(blur, _ bool) {

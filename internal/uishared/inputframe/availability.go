@@ -48,7 +48,18 @@ type DisabledRelay struct {
 
 // NewDisabledRelay allocates a DisabledRelay initialized to enabled (false).
 func NewDisabledRelay() *DisabledRelay {
-	return &DisabledRelay{sig: ui.NewSignal(false).OwnedWrite()}
+	r := &DisabledRelay{
+		sig:      ui.NewSignal(false).OwnedWrite(),
+		revision: ui.NewSignal[uint64](0).OwnedWrite(),
+	}
+	readers.WatchBool(func() bool {
+		_ = r.revision.Get()
+		if r.src == nil || (r.alive != nil && !*r.alive) {
+			return r.sig.Peek()
+		}
+		return r.src.Get()
+	}, func(disabled, _ bool) { r.sig.Set(disabled) })
+	return r
 }
 
 // Bind connects the relay to src and forwards updates while alive is nil or
@@ -60,16 +71,7 @@ func (r *DisabledRelay) Bind(src ui.Reader[bool], alive *bool) {
 	r.src, r.alive = src, alive
 	if r.revision != nil {
 		r.revision.Set(r.revision.Peek() + 1)
-		return
 	}
-	r.revision = ui.NewSignal[uint64](0).OwnedWrite()
-	readers.WatchBool(func() bool {
-		_ = r.revision.Get()
-		if r.alive != nil && !*r.alive {
-			return r.sig.Peek()
-		}
-		return r.src.Get()
-	}, func(disabled, _ bool) { r.sig.Set(disabled) })
 }
 
 // Get subscribes to the relayed effective-disabled state.

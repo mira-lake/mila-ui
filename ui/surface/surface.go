@@ -198,6 +198,15 @@ func guardInput(layer ui.Element, blocked *ui.Signal[bool], unavailable func() b
 	})
 }
 
+func guardDialogEscape(c *ui.Context, layer ui.Element, requestDismiss func()) {
+	layer.OverlayShortcut(0, ui.KeyEscape, func() {
+		if c.ShortcutRepeated() {
+			return
+		}
+		requestDismiss()
+	})
+}
+
 func ownedDialog(
 	owner ui.Element,
 	open *ui.Signal[bool],
@@ -224,6 +233,7 @@ func ownedDialog(
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
 		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
+		guardDialogEscape(c, back, requestDismiss)
 		build(back, panel, tokens, dirReader, requestDismiss)
 	})
 }

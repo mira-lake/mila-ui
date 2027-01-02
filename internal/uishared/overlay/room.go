@@ -1,6 +1,9 @@
 package overlay
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // VerticalPreference selects which side of an anchor a floating panel prefers
 // before falling back to the roomier side.
@@ -23,8 +26,11 @@ const verticalFlipThreshold float32 = 80
 // after reserving a viewport edge inset and an anchor gap on each side. Callers
 // choose a side and apply their height limit or first-layout fallback.
 func VerticalRoom(viewportHeight float32, anchor ui.Rect, edge, gap float32) (above, below float32) {
-	above = max(0, anchor.Y-edge-gap)
-	below = max(0, viewportHeight-anchor.Y-anchor.H-edge-gap)
+	viewportHeight = kernelbase.PosFiniteOrDefault32(viewportHeight, 0)
+	edge = kernelbase.PosFiniteOrDefault32(edge, 0)
+	gap = kernelbase.PosFiniteOrDefault32(gap, 0)
+	above = kernelbase.PosFiniteOrDefault32(anchor.Y-edge-gap, 0)
+	below = kernelbase.PosFiniteOrDefault32(viewportHeight-anchor.Y-anchor.H-edge-gap, 0)
 	return above, below
 }
 
@@ -35,6 +41,9 @@ func VerticalRoom(viewportHeight float32, anchor ui.Rect, edge, gap float32) (ab
 // than 80 DIP. Callers keep their own zero-height fallbacks and subtract their
 // own borders or padding.
 func AnchoredVerticalRoom(viewportHeight float32, anchor ui.Rect, pref VerticalPreference, maxHeight, edge, gap float32) float32 {
+	viewportHeight = kernelbase.PosFiniteOrDefault32(viewportHeight, 0)
+	edge = kernelbase.PosFiniteOrDefault32(edge, 0)
+	maxHeight = kernelbase.PosFiniteOrDefault32(maxHeight, 0)
 	limit := max(float32(0), viewportHeight-2*edge)
 	if maxHeight > 0 {
 		limit = min(limit, maxHeight)

@@ -237,6 +237,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
 		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
+		guardDialogEscape(c, back, requestDismiss)
 		back.Style(s.Justify(s.Start), s.Align(backAlign))
 
 		// Paint the backdrop scrim on a passive underlay child driven by

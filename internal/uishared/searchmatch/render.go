@@ -3,6 +3,7 @@ package searchmatch
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,7 +58,7 @@ func resolveStyle(tok *theme.Tokens, o Options) resolvedStyle {
 		tok = theme.TokensPtrFor(nil)
 	}
 	size := o.Size
-	if !(size > 0) {
+	if !kernelbase.PosFinite32(size) {
 		size = tok.Typography.Label
 	}
 	weight := o.Weight
@@ -151,7 +152,7 @@ func layoutAttr(o Options) s.Attr {
 	n := 0
 	attrs[n] = s.MinWidth(0)
 	n++
-	if o.LineHeight > 0 {
+	if kernelbase.PosFinite32(o.LineHeight) {
 		attrs[n] = s.LineHeight(o.LineHeight)
 		n++
 	}

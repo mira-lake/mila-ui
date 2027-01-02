@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestSchedulerLiveDisabledAndAncestorDisabled(t *testing.T) {
@@ -318,4 +319,251 @@ func TestSchedulerRetainsAncestorBlock(t *testing.T) {
 	live.Set(false)
 	sc.Schedule(func() { t.Error("action ran under disabled parent") })
 	tt.Frame()
+}
+
+func TestSchedulerSingularTransformDisabledAndEnabled(t *testing.T) {
+	t.Run("singular skew and disabled suppresses actions", func(t *testing.T) {
+		var sc *Scheduler
+		ran := 0
+		tt := newTester(t, func() {
+			host := ui.Box().Style(s.Width(40), s.Height(40), s.Skew(45, 45)).Disabled(true)
+			sc = NewScheduler(host)
+		})
+		tt.Frame()
+		if !sc.Disabled() {
+			t.Fatal("Scheduler.Disabled() returned false on disabled host with singular skew")
+		}
+		sc.Schedule(func() { ran++ })
+		tt.Frame()
+		if ran != 0 {
+			t.Fatalf("Scheduler ran %d action(s) on disabled singular host", ran)
+		}
+	})
+
+	t.Run("singular disabled ancestor suppresses actions", func(t *testing.T) {
+		var sc *Scheduler
+		var host ui.Element
+		ran := 0
+		tt := newTester(t, func() {
+			ui.Column().Style(s.Skew(45, 45)).Disabled(true).Children(func() {
+				host = ui.Box().Style(s.Width(40), s.Height(40))
+				sc = NewScheduler(host)
+			})
+		})
+		tt.Frame()
+		if _, _, ok := host.WindowToLocal(0, 0); ok {
+			t.Fatal("expected singular ancestor to make host WindowToLocal fail")
+		}
+		if !sc.Disabled() {
+			t.Fatal("Scheduler.Disabled() returned false under disabled singular ancestor")
+		}
+		sc.Schedule(func() { ran++ })
+		tt.Frame()
+		if ran != 0 {
+			t.Fatalf("Scheduler ran %d action(s) under disabled singular ancestor", ran)
+		}
+	})
+
+	t.Run("enabled host with singular transform remains enabled", func(t *testing.T) {
+		var sc *Scheduler
+		ran := 0
+		tt := newTester(t, func() {
+			host := ui.Box().Style(s.Width(40), s.Height(40), s.Skew(45, 45))
+			sc = NewScheduler(host)
+		})
+		tt.Frame()
+		if sc.Disabled() {
+			t.Fatal("Scheduler.Disabled() false-positived on enabled singular host")
+		}
+		sc.Schedule(func() { ran++ })
+		tt.Frame()
+		if ran != 1 {
+			t.Fatalf("Scheduler ran %d action(s) on enabled singular host, want 1", ran)
+		}
+	})
+
+	t.Run("singular skew disables and re-enables synchronously before layout", func(t *testing.T) {
+		for _, onParent := range []bool{false, true} {
+			name := "self"
+			if onParent {
+				name = "ancestor"
+			}
+			t.Run(name, func(t *testing.T) {
+				disabled := ui.NewSignal(false)
+				var sc *Scheduler
+				var obsSync func() bool
+				ran := 0
+				tt := newTester(t, func() {
+					col := ui.Column().Disabled(disabled)
+					if onParent {
+						col.Style(s.Skew(45, 45))
+					}
+					col.Children(func() {
+						host := ui.Box().Style(s.Width(40), s.Height(40))
+						if !onParent {
+							host.Style(s.Skew(45, 45))
+						}
+						sc = NewScheduler(host)
+						_, obsSync = ObserveHostDisabled(host)
+					})
+				})
+				tt.Frame()
+
+				// Toggle disabled true and immediately check/schedule before any layout frame.
+				disabled.Set(true)
+				if !sc.Disabled() || !obsSync() {
+					t.Fatalf("immediate disable before layout: sc=%v obs=%v, want (true, true)", sc.Disabled(), obsSync())
+				}
+				sc.Schedule(func() { ran++ })
+				tt.Frame()
+				tt.Frame()
+				if ran != 0 {
+					t.Fatalf("disabled singular host ran %d scheduled action(s) before layout", ran)
+				}
+
+				// Toggle disabled false and immediately check/schedule before any layout frame.
+				disabled.Set(false)
+				if sc.Disabled() || obsSync() {
+					t.Fatalf("immediate re-enable before layout: sc=%v obs=%v, want (false, false)", sc.Disabled(), obsSync())
+				}
+				sc.Schedule(func() { ran++ })
+				tt.Frame()
+				tt.Frame()
+				if ran != 1 {
+					t.Fatalf("re-enabled singular host ran %d scheduled action(s), want 1", ran)
+				}
+			})
+		}
+	})
+
+	t.Run("hidden ancestor with singular skew reports disabled synchronously", func(t *testing.T) {
+		disabled := ui.NewSignal(false)
+		var sc *Scheduler
+		var obsSync func() bool
+		tt := newTester(t, func() {
+			ui.Column().Hidden(true).Disabled(disabled).Style(s.Skew(45, 45)).Children(func() {
+				host := ui.Box().Style(s.Width(40), s.Height(40))
+				sc = NewScheduler(host)
+				_, obsSync = ObserveHostDisabled(host)
+			})
+		})
+		tt.Frame()
+		if sc.Disabled() || obsSync() {
+			t.Fatalf("hidden+singular enabled reported disabled: sc=%v obs=%v", sc.Disabled(), obsSync())
+		}
+		disabled.Set(true)
+		if !sc.Disabled() || !obsSync() {
+			t.Fatalf("hidden+singular disabled before layout: sc=%v obs=%v, want (true, true)", sc.Disabled(), obsSync())
+		}
+		tt.Frame()
+		tt.Frame()
+		if !sc.Disabled() || !obsSync() {
+			t.Fatalf("hidden+singular disabled after frames: sc=%v obs=%v, want (true, true)", sc.Disabled(), obsSync())
+		}
+	})
+
+	t.Run("direct Remove notifies ObserveHostDisabled Get subscribers", func(t *testing.T) {
+		var host ui.Element
+		var reader ui.Reader[bool]
+		observed := false
+		tt := newTester(t, func() {
+			host = ui.Box().Style(s.Width(40), s.Height(40))
+			reader, _ = ObserveHostDisabled(host)
+			ui.Watch(reader.Get, func(dis, _ bool) { observed = dis })
+		})
+		tt.Frame()
+		if observed || reader.Peek() {
+			t.Fatalf("mounted enabled host reported disabled: observed=%v peek=%v", observed, reader.Peek())
+		}
+		host.Remove()
+		tt.Frame()
+		tt.Frame()
+		if !observed || !reader.Peek() {
+			t.Fatalf("direct Remove did not publish disabled to subscriber: observed=%v peek=%v", observed, reader.Peek())
+		}
+	})
+
+	t.Run("large translation with scale and singular skew stays accurate synchronously and after layout", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			d     float32
+			scale float32
+		}{
+			{name: "d1e8_skew", d: 1e8, scale: 0},
+			{name: "d32768_scale0.001_skew", d: 32768, scale: 0.001},
+			{name: "d262144_scale0.01_skew", d: 262144, scale: 0.01},
+			{name: "d1e6_scale0.02_skew", d: 1e6, scale: 0.02},
+		}
+		for _, tc := range cases {
+			for _, onParent := range []bool{true, false} {
+				place := "parent"
+				if !onParent {
+					place = "self"
+				}
+				t.Run(tc.name+"/"+place, func(t *testing.T) {
+					disabled := ui.NewSignal(false)
+					var host, probe ui.Element
+					var sc *Scheduler
+					var obsSync func() bool
+					ran := 0
+					singular := s.Skew(45, 45)
+					if tc.scale > 0 {
+						singular = s.Of(s.Scale(tc.scale), s.Skew(45, 45))
+					}
+					tt := newTester(t, func() {
+						ui.Box().Style(s.Translate(tc.d, tc.d)).Children(func() {
+							col := ui.Column().Disabled(disabled)
+							if onParent {
+								col.Style(singular)
+							}
+							col.Children(func() {
+								host = ui.Box().Style(s.Width(40), s.Height(40))
+								if !onParent {
+									host.Style(singular)
+								}
+								probe = paintutil.DisabledProbe(host)
+								sc = NewScheduler(host)
+								_, obsSync = ObserveHostDisabled(host)
+							})
+						})
+					})
+					tt.Frame()
+
+					// Disable synchronously before layout.
+					disabled.Set(true)
+					if !sc.Disabled() || !obsSync() || !DisabledSync(host, probe) {
+						t.Fatalf("immediate disable: sc=%v obs=%v sync=%v, want all true",
+							sc.Disabled(), obsSync(), DisabledSync(host, probe))
+					}
+					sc.Schedule(func() { ran++ })
+					tt.Frame()
+					tt.Frame()
+					if ran != 0 {
+						t.Fatalf("disabled host ran %d action(s), want 0", ran)
+					}
+					if !sc.Disabled() || !obsSync() || !DisabledSync(host, probe) {
+						t.Fatalf("after 2 frames disabled: sc=%v obs=%v sync=%v, want all true",
+							sc.Disabled(), obsSync(), DisabledSync(host, probe))
+					}
+
+					// Re-enable synchronously before layout.
+					disabled.Set(false)
+					if sc.Disabled() || obsSync() || DisabledSync(host, probe) {
+						t.Fatalf("immediate re-enable: sc=%v obs=%v sync=%v, want all false",
+							sc.Disabled(), obsSync(), DisabledSync(host, probe))
+					}
+					sc.Schedule(func() { ran++ })
+					tt.Frame()
+					tt.Frame()
+					if ran != 1 {
+						t.Fatalf("re-enabled host ran %d action(s), want 1", ran)
+					}
+					if sc.Disabled() || obsSync() || DisabledSync(host, probe) {
+						t.Fatalf("after 2 frames re-enabled: sc=%v obs=%v sync=%v, want all false",
+							sc.Disabled(), obsSync(), DisabledSync(host, probe))
+					}
+				})
+			}
+		}
+	})
 }

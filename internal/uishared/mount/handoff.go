@@ -41,6 +41,9 @@ func IgnoreInheritedRepeat(target ui.Element) {
 	var enter, space bool
 	target.OnFocus(func(on bool) { enter, space = on, on })
 	target.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 {
+			return false
+		}
 		switch k.Key {
 		case ui.KeyEnter:
 			enter = enter && k.Repeat
@@ -61,10 +64,30 @@ func (h *HandoffOnRemoval) Watch(source ui.Element) {
 	h.onRemoval(&focused)
 }
 
+type focusWithinReader struct {
+	el      ui.Element
+	focused *bool
+}
+
+func (r focusWithinReader) Get() bool {
+	v := r.el.FocusWithin()
+	*r.focused = v
+	return v
+}
+
+func (r focusWithinReader) Peek() bool {
+	return ui.Untrack(r.el.FocusWithin)
+}
+
 // WatchWithin requires a private wrapper with an unused OnFocusLeave slot.
 func (h *HandoffOnRemoval) WatchWithin(branch ui.Element) {
-	var focused bool
-	ui.Effect(func() { focused = branch.FocusWithin() })
+	if !branch.Valid() {
+		return
+	}
+	focused := ui.Untrack(branch.FocusWithin)
+	// A selector pre-effect runs ahead of Show/Dynamic teardown in the same
+	// flush, capturing same-batch Focus() before the branch elements retire.
+	ui.NewSelector(focusWithinReader{el: branch, focused: &focused})
 	// A parent can remove the branch before its effect sees a host blur.
 	branch.OnFocusLeave(func() { focused = false })
 	h.onRemoval(&focused)

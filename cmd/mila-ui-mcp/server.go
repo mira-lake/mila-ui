@@ -223,7 +223,16 @@ func decodeObject(raw json.RawMessage, into any, tool string) error {
 			}
 		}
 	}
-	return decoder.Decode(into)
+	if err := decoder.Decode(into); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("unexpected trailing JSON token")
+		}
+		return err
+	}
+	return nil
 }
 
 func invalidParams(message string) *rpcError {
@@ -284,8 +293,8 @@ func (s *server) callTool(name string, raw json.RawMessage) (any, *rpcError) {
 		}
 		err = fmt.Errorf("No public package %s", candidates[0])
 		for _, pkg := range candidates {
-			if s.source == nil {
-				break
+			if s.source == nil || !isPublicPackagePath(pkg) {
+				continue
 			}
 			path := pkg + "/doc.go"
 			info, probeErr := fs.Stat(s.source, path)

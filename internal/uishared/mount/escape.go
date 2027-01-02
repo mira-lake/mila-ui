@@ -19,7 +19,7 @@ func (p *EscapePress) Bind(target ui.Element) {
 
 // Handle allows a host-owned target to unregister the handler when the control unmounts.
 func (p *EscapePress) Handle(k ui.KeyEvent) bool {
-	if k.Key == ui.KeyEscape && !k.Repeat {
+	if k.Key == ui.KeyEscape && k.Mods == 0 && !k.Repeat {
 		p.taken = false
 	}
 	return p.taken && RepeatEscape(k)

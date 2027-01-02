@@ -3,6 +3,7 @@ package inputframe
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
@@ -246,7 +247,7 @@ func paintFocusBorderRadii(p *ui.Painter, path *ui.Path, r ui.Rect, tok *theme.T
 	}
 	width := FocusBorderWidth(tok)
 	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
-		p.Border(r, col, width, radii[0])
+		p.Border(r, col, width, kernelbase.PosFiniteOrDefault32(radii[0], 0))
 		return
 	}
 	strokeRoundedRectRadii(p, path, r, radii, width, col)
@@ -267,32 +268,36 @@ func buildRoundedRectRadiiPath(path *ui.Path, bounds ui.Rect, radii [4]float32, 
 	inset := stroke * 0.5
 	x, y := bounds.X+inset, bounds.Y+inset
 	w, h := bounds.W-stroke, bounds.H-stroke
-	if !(w > 0 && h > 0) {
+	if !kernelbase.PosFinite32(w) || !kernelbase.PosFinite32(h) || !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(inset) {
 		return false
 	}
-	var rad [4]float32
+	var rad [4]float64
+	inset64 := float64(inset)
 	for i, raw := range radii {
-		rad[i] = max(raw-inset, 0)
+		if r := float64(kernelbase.PosFiniteOrDefault32(raw, 0)) - inset64; r > 0 {
+			rad[i] = r
+		}
 	}
-	scale := float32(1)
-	if sum := rad[0] + rad[1]; sum > w && sum > 0 {
-		scale = min(scale, w/sum)
+	w64, h64 := float64(w), float64(h)
+	scale := 1.0
+	if sum := rad[0] + rad[1]; sum > w64 && sum > 0 {
+		scale = min(scale, w64/sum)
 	}
-	if sum := rad[3] + rad[2]; sum > w && sum > 0 {
-		scale = min(scale, w/sum)
+	if sum := rad[3] + rad[2]; sum > w64 && sum > 0 {
+		scale = min(scale, w64/sum)
 	}
-	if sum := rad[0] + rad[3]; sum > h && sum > 0 {
-		scale = min(scale, h/sum)
+	if sum := rad[0] + rad[3]; sum > h64 && sum > 0 {
+		scale = min(scale, h64/sum)
 	}
-	if sum := rad[1] + rad[2]; sum > h && sum > 0 {
-		scale = min(scale, h/sum)
+	if sum := rad[1] + rad[2]; sum > h64 && sum > 0 {
+		scale = min(scale, h64/sum)
 	}
 	if scale < 1 {
 		for i := range rad {
 			rad[i] *= scale
 		}
 	}
-	tl, tr, br, bl := rad[0], rad[1], rad[2], rad[3]
+	tl, tr, br, bl := float32(rad[0]), float32(rad[1]), float32(rad[2]), float32(rad[3])
 	const k = float32(0.55228475)
 	path.Reset()
 	path.MoveTo(x+tl, y)

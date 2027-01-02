@@ -9,14 +9,7 @@ import (
 // DisabledSync checks inherited disablement before the next paint. A
 // singular host transform alone does not indicate a disabled control.
 func DisabledSync(el, sentinel ui.Element) bool {
-	if !el.Valid() {
-		return true
-	}
-	if !sentinel.Valid() || !paintutil.DisabledNow(el, sentinel) {
-		return false
-	}
-	_, _, ok := el.WindowToLocal(0, 0)
-	return ok
+	return paintutil.DisabledSync(el, sentinel)
 }
 
 type clickMode uint8

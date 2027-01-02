@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -153,10 +154,42 @@ func (g guideCatalog) pathsForPackage(pkg string) []string {
 	return paths
 }
 
+func guideSlugFromPath(target string) (string, bool) {
+	if !strings.HasSuffix(target, ".md") || !fs.ValidPath(target) {
+		return "", false
+	}
+	var name string
+	if rest, ok := strings.CutPrefix(target, skillComponentGuidesRel+"/"); ok {
+		name = rest
+	} else if !strings.Contains(target, "/") {
+		name = target
+	} else {
+		return "", false
+	}
+	if strings.Contains(name, "/") {
+		return "", false
+	}
+	slug := strings.TrimSuffix(name, ".md")
+	if !guideSlugPattern.MatchString(slug) {
+		return "", false
+	}
+	return slug, true
+}
+
 func (c componentCatalog) guide(target string) (componentGuideResult, error) {
 	target = strings.TrimSpace(target)
 	if target == "" {
 		return componentGuideResult{}, fmt.Errorf("target must be non-empty")
+	}
+
+	// Guide path form (references/components/<slug>.md or <slug>.md).
+	if slug, ok := guideSlugFromPath(target); ok {
+		if _, exists := c.guides.bySlug[slug]; exists {
+			return c.singleGuide(target, slug)
+		}
+		if _, hasForms := c.guides.formsByGuide[slug]; hasForms {
+			return c.singleGuide(target, slug)
+		}
 	}
 
 	// Explicit public package path (ui/..., x/..., or modulePath/{ui,x}/...)

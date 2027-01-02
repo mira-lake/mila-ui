@@ -82,9 +82,6 @@ func mountCopyButton(
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)
-	if style.Busy != nil && !style.NoTabStop {
-		readers.WatchBool(style.Busy, func(busy, _ bool) { b.TabStop(!busy) })
-	}
 
 	duration := o.FeedbackDuration
 	if duration <= 0 {
@@ -103,11 +100,16 @@ func mountCopyButton(
 		allow = func() bool { return !blocked() }
 	}
 
+	var tabStop func() bool
+	if style.NoTabStop {
+		tabStop = prop.False
+	}
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
 		Allow:    allow,
 		Duration: duration,
 		Busy:     style.Busy,
+		TabStop:  tabStop,
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.

@@ -2,6 +2,7 @@ package searchmatch
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
@@ -567,5 +568,33 @@ func TestMultiTokenPartialPrefixHasTerminalSuffix(t *testing.T) {
 	assertSpansForQuery(t, "alpha!", q, "suffix", []spanSpec{{"a", true}, {"l", false}, {"pha", true}, {"!", false}})
 	if !q.MatchAll("alphabet c d") || q.MatchAll("alpha bet c d") {
 		t.Fatal("prefix and suffix hits disagree")
+	}
+}
+
+func TestResolveStyleAndLayoutAttrRejectNonFinitePositiveMetrics(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	posInf := float32(math.Inf(1))
+	nan := float32(math.NaN())
+
+	measureHeight := func(o Options) float32 {
+		var el ui.Element
+		tt := ui.NewTester(func() {
+			el = ui.Text("Sample").Style(layoutAttr(o))
+		}, 160, 80)
+		defer tt.Close()
+		tt.Frame()
+		return el.LayoutBounds().H
+	}
+	wantH := measureHeight(Options{})
+
+	for _, bad := range []float32{posInf, nan} {
+		st := resolveStyle(tok, Options{Size: bad})
+		if st.size != tok.Typography.Label {
+			t.Errorf("resolveStyle(Size=%v).size = %v, want fallback %v", bad, st.size, tok.Typography.Label)
+		}
+		if gotH := measureHeight(Options{LineHeight: bad}); gotH != wantH {
+			t.Errorf("layoutAttr(LineHeight=%v) height = %v, want %v", bad, gotH, wantH)
+		}
 	}
 }

@@ -240,3 +240,120 @@ func TestFixedHandoffRespectsFocusOwner(t *testing.T) {
 		})
 	}
 }
+
+func TestIgnoreInheritedRepeatPreservesModifiedKeys(t *testing.T) {
+	var target ui.Element
+	shiftRepeats := 0
+	plainRepeats := 0
+	tt := newTester(t, func() {
+		target = ui.Button("Target")
+		target.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter && k.Mods == ui.Shift && k.Repeat {
+				shiftRepeats++
+				return true
+			}
+			if k.Key == ui.KeyEnter && k.Mods == 0 && k.Repeat {
+				plainRepeats++
+				return true
+			}
+			return false
+		})
+		IgnoreInheritedRepeat(target)
+	})
+	target.Focus()
+	tt.Frame()
+
+	// Modified repeat keys must pass through to the target.
+	tt.KeyRepeat(ui.Shift, ui.KeyEnter)
+	if shiftRepeats != 1 {
+		t.Fatalf("Shift+Enter repeat swallowed: got %d, want 1", shiftRepeats)
+	}
+
+	// Non-repeat modified activation must not disarm the plain Enter repeat guard.
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.KeyRepeat(0, ui.KeyEnter)
+	if plainRepeats != 0 {
+		t.Fatalf("non-repeat Cmd+Enter disarmed inherited plain Enter repeat guard: got %d, want 0", plainRepeats)
+	}
+}
+
+func TestEscapePressHandleIgnoresModifiedEscape(t *testing.T) {
+	var esc EscapePress
+	esc.Take()
+
+	if esc.Handle(ui.KeyEvent{Key: ui.KeyEscape, Mods: ui.Shift, Repeat: false}) {
+		t.Fatal("Shift+Escape should not be consumed by EscapePress.Handle")
+	}
+	if !esc.Handle(ui.KeyEvent{Key: ui.KeyEscape, Mods: 0, Repeat: true}) {
+		t.Fatal("modified Escape cleared taken flag, allowing plain repeat Escape through")
+	}
+	if esc.Handle(ui.KeyEvent{Key: ui.KeyEscape, Mods: 0, Repeat: false}) {
+		t.Fatal("fresh plain Escape should not be consumed")
+	}
+	if esc.Handle(ui.KeyEvent{Key: ui.KeyEscape, Mods: 0, Repeat: true}) {
+		t.Fatal("fresh plain Escape should have cleared taken flag")
+	}
+}
+
+func TestHandoffWithinSameEventBatchFocusAndHide(t *testing.T) {
+	t.Run("same-batch focus then hide hands off to target", func(t *testing.T) {
+		visible := ui.NewSignal(true)
+		var trigger, target, child ui.Element
+		tt := newTester(t, func() {
+			var h HandoffOnRemoval
+			target = ui.Button("Target")
+			h.Bind(target)
+			trigger = ui.Button("Trigger").OnClick(func() {
+				child.Focus()
+				visible.Set(false)
+			})
+			ui.Show(visible, func() {
+				wrapper := ui.Column()
+				h.WatchWithin(wrapper)
+				wrapper.Children(func() {
+					child = ui.Button("Child")
+				})
+			})
+		})
+		trigger.Focus()
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+		if !target.Focused() {
+			t.Fatalf("same-batch Focus()+hide missed handoff: target=%v trigger=%v", target.Focused(), trigger.Focused())
+		}
+	})
+
+	t.Run("same-batch focus then blur then hide respects blur", func(t *testing.T) {
+		visible := ui.NewSignal(true)
+		var c *ui.Context
+		var trigger, target, child ui.Element
+		tt := newTester(t, func() {
+			c = ui.Current()
+			var h HandoffOnRemoval
+			target = ui.Button("Target")
+			h.Bind(target)
+			trigger = ui.Button("Trigger").OnClick(func() {
+				child.Focus()
+				c.Blur()
+				visible.Set(false)
+			})
+			ui.Show(visible, func() {
+				wrapper := ui.Column()
+				h.WatchWithin(wrapper)
+				wrapper.Children(func() {
+					child = ui.Button("Child")
+				})
+			})
+		})
+		trigger.Focus()
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+		if target.Focused() || trigger.Focused() {
+			t.Fatalf("same-batch Focus()+Blur()+hide overrode blur: target=%v trigger=%v", target.Focused(), trigger.Focused())
+		}
+	})
+}

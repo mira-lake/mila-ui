@@ -2,6 +2,7 @@ package inputframe
 
 import (
 	"bytes"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -581,5 +582,93 @@ func TestCancelCompositionKeepsHostInputMethodOff(t *testing.T) {
 	tt.Frame()
 	if enabled {
 		t.Fatal("restored input methods disabled by the host")
+	}
+}
+
+func TestDisabledRelayRebindAcrossBranchUnmount(t *testing.T) {
+	for _, mode := range []string{"show", "dynamic"} {
+		t.Run(mode, func(t *testing.T) {
+			ui.TakeTurn(t)
+			branch := ui.NewSignal(0)
+			src1 := ui.NewSignal(false)
+			src2 := ui.NewSignal(false)
+			var relay *DisabledRelay
+			tt := ui.NewTester(func() {
+				relay = NewDisabledRelay()
+				if mode == "show" {
+					ui.Show(func() bool { return branch.Get() == 0 }, func() {
+						alive := true
+						ui.OnCleanup(func() { alive = false })
+						relay.Bind(src1, &alive)
+					}, func() {
+						alive := true
+						ui.OnCleanup(func() { alive = false })
+						relay.Bind(src2, &alive)
+					})
+				} else {
+					ui.DynamicOn(branch.Get, func(cur int) {
+						alive := true
+						ui.OnCleanup(func() { alive = false })
+						if cur == 0 {
+							relay.Bind(src1, &alive)
+						} else {
+							relay.Bind(src2, &alive)
+						}
+					})
+				}
+			}, 120, 60)
+			t.Cleanup(func() {
+				internaltest.AssertClean(t, tt)
+				tt.Close()
+			})
+
+			tt.Frame()
+			branch.Set(1)
+			tt.Frame()
+			src2.Set(true)
+			tt.Frame()
+			if !relay.Get() || !relay.Peek() {
+				t.Fatalf("%s: after rebind and src2=true, Get()=%v Peek()=%v, want (true, true)",
+					mode, relay.Get(), relay.Peek())
+			}
+			src2.Set(false)
+			tt.Frame()
+			if relay.Get() || relay.Peek() {
+				t.Fatalf("%s: after src2=false, Get()=%v Peek()=%v, want (false, false)",
+					mode, relay.Get(), relay.Peek())
+			}
+		})
+	}
+}
+
+func TestBuildRoundedRectRadiiPathSanitizesNonFiniteRadii(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	nan := float32(math.NaN())
+	posInf := float32(math.Inf(1))
+
+	render := func(radii [4]float32) []byte {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Size(80, 32)).Draw(func(p *ui.Painter, r ui.Rect) {
+				PaintFocusBorderRadii(p, r, tok, radii, false)
+			})
+		}, 80, 32)
+		defer tt.Close()
+		tt.Frame()
+		return append([]byte(nil), tt.Image().Pix...)
+	}
+
+	want := render([4]float32{0, 8, 8, 0})
+	if got := render([4]float32{nan, 8, 8, 0}); !bytes.Equal(got, want) {
+		t.Fatal("NaN corner radius did not normalize to 0 when painting focus border")
+	}
+	if got := render([4]float32{posInf, 8, 8, 0}); !bytes.Equal(got, want) {
+		t.Fatal("+Inf corner radius did not normalize to 0 when painting focus border")
+	}
+
+	// Adjacent large finite radii must not overflow float32 sum and zero out corners.
+	largeWant := render([4]float32{1e10, 1e10, 0, 0})
+	if got := render([4]float32{math.MaxFloat32, math.MaxFloat32, 0, 0}); !bytes.Equal(got, largeWant) {
+		t.Fatal("adjacent MaxFloat32 radii overflowed sum and altered rendered focus border")
 	}
 }

@@ -73,7 +73,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	// A slot can clear before its watch unmounts. Only a live replacement
 	// owns the open signal after the original anchor disappears.
 	lostAnchor := func() bool {
-		return !w.dynamic || !w.opts.Source.Peek().Valid()
+		return !w.dynamic || (!w.opts.Source.Peek().Valid() && !w.hasPendingReplacement())
 	}
 	ui.OnCleanup(func() {
 		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() && lostAnchor() {
@@ -146,8 +146,9 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		if !g.el.Valid() {
-			// A slot may bind later in the same initial build.
-			if w.seenValid || !w.dynamic {
+			// A slot may bind later in the same initial build or hold a live
+			// synchronous replacement pending post publication.
+			if !w.hasPendingReplacement() && (w.seenValid || !w.dynamic) {
 				w.retire()
 				return
 			}
@@ -181,6 +182,11 @@ type anchorWatch struct {
 	dynamic, open, inView, blocked      bool
 	waiting, stepped, retired, disposed bool
 	seenValid, seenInView, reopened     bool
+}
+
+func (w *anchorWatch) hasPendingReplacement() bool {
+	slot, ok := w.opts.Source.(*AnchorSlot)
+	return ok && slot.hasPendingValid()
 }
 
 func (w *anchorWatch) isOpen() bool {
@@ -229,7 +235,7 @@ func (w *anchorWatch) check(deadline bool) bool {
 		return false
 	}
 	if !el.Valid() {
-		if deadline || w.seenValid || !w.dynamic {
+		if !w.hasPendingReplacement() && (deadline || w.seenValid || !w.dynamic) {
 			w.retire()
 		}
 		return false

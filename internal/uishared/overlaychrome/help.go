@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,7 +23,8 @@ type HelpShortcut struct {
 // HelpSectionHeading renders the compact muted heading above a help section.
 func HelpSectionHeading(tokens ui.Reader[*theme.Tokens], heading prop.Text) ui.Element {
 	toks := resolveTokensReader(tokens)
-	return ui.Text(heading).Style(
+	return mount.Text(
+		heading,
 		paintutil.MicroSize(toks),
 		paintutil.MutedText(toks),
 		s.FontWeight(s.Semibold),
@@ -87,7 +89,8 @@ func HelpShortcutRows(tokens ui.Reader[*theme.Tokens], items []HelpShortcut, ren
 				s.GapX(10),
 				s.GapY(4),
 			).Children(func() {
-				ui.Text(item.Label).Style(
+				mount.Text(
+					item.Label,
 					s.Grow(1),
 					s.MinWidth(0),
 					s.MaxWidth(s.Percent(100)),

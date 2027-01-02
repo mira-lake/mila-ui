@@ -15,25 +15,15 @@ import (
 // ObserveLayoutDisabled attaches a passive zero-size layout leaf that reports
 // el's effective disabled state after layout without replacing Draw.
 func ObserveLayoutDisabled(el ui.Element) ui.Reader[bool] {
-	if leaf, ok := paintutil.PassiveLeaf(el, paintutil.WatchDisabledStyle); ok {
-		sz := leaf.Size()
-		return ui.NewMemo(func() bool {
-			return sz.Get().Width > 0
-		})
-	}
-	return ui.NewSignal(false)
+	reader, _ := paintutil.ObserveDisabled(el)
+	return reader
 }
 
 // ObserveControlDisabled attaches both a layout-convergent reactive disabled
 // reader and a synchronous disabled probe (covering zero-frame ancestor
 // disables before pointer or key input).
 func ObserveControlDisabled(el ui.Element) (ui.Reader[bool], func() bool) {
-	reader := ObserveLayoutDisabled(el)
-	probe := paintutil.DisabledProbe(el)
-	isDisabled := func() bool {
-		return paintutil.DisabledNow(el, probe)
-	}
-	return reader, isDisabled
+	return paintutil.ObserveDisabled(el)
 }
 
 func BindPropLabel(el ui.Element, label prop.Text) {

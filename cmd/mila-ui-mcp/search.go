@@ -36,6 +36,9 @@ func (catalog componentCatalog) search(args searchArguments) []form {
 	}
 	query := catalogref.SearchText(strings.TrimSpace(args.Query))
 	terms := strings.Fields(query)
+	if len(terms) == 0 {
+		return result
+	}
 	aliasPhrase := strings.Join(terms, " ")
 	// Score each distinct term once, retaining repetitions in the average and phrase.
 	var counts map[string]int
@@ -232,6 +235,9 @@ func (c searchFields) relevance(query, aliasPhrase string, terms []string, count
 	}
 	if split {
 		return 1
+	}
+	if weight == 0 {
+		return 0
 	}
 	// Preserve the order of all original field and alias matches. Within
 	// supplemental results, rank a contiguous guide phrase above fragments.
