@@ -86,6 +86,19 @@ func Card(st *State, o CardOptions) ui.Element {
 }
 
 func (r *review) card(st *State, p *Plan, l language, o CardOptions) {
+	c := ui.Current()
+	r.cardGen++
+	cardGen := r.cardGen
+	escapeGuard := ui.NewSignal(ui.Element{})
+	ui.Effect(func() {
+		if el := escapeGuard.Get(); el.Valid() {
+			overlay.RegisterKey(c, el, mount.RepeatEscape)
+		}
+	})
+	ui.OnCleanup(func() {
+		r.clearCardOpener(cardGen)
+	})
+
 	expanded := p.Phase != Replaced && p.Phase != Decided
 	if r.expanded == nil || !r.manual && r.expanded.Peek() != expanded {
 		r.expanded = ui.NewSignal(expanded)
@@ -127,15 +140,23 @@ func (r *review) card(st *State, p *Plan, l language, o CardOptions) {
 		Icon: icons.FileText(), IconTone: toolcall.IconThink, Style: toolcall.Outlined,
 		Status: prop.Str(status), Busy: prop.Flag(p.Phase == Writing || p.Phase == Submitting),
 		Failed: prop.Flag(failed), Succeeded: prop.Flag(p.Phase == Decided && p.Action != Reject && p.Action != Revise),
-		Detail: func() { r.detail(p, l, o) },
+		Detail: func() { r.detail(st, p, l, o, cardGen) },
 	}
 	if p.Phase == Replaced {
 		card.HeaderMetadata = func() { ui.Text(func() string { return r.counts(l) }).Style(muted()) }
 	}
 	if o.OnOpen != nil {
-		card.OnOpenSummary = o.OnOpen
+		openFromHeader := func() {
+			if el := mount.ActiveTrigger(); el.Valid() {
+				escapeGuard.Set(el)
+				r.openFrom(c, st, el, cardGen, o.OnOpen)
+				return
+			}
+			o.OnOpen()
+		}
+		card.OnOpenSummary = openFromHeader
 		card.OpenSummaryLabel = prop.Str(l.t("Open plan", "打开计划") + " · " + p.Title)
-		open := &toolcall.Action{Icon: icons.PanelRightOpen(), Label: l.t("Open plan in panel", "在面板中打开计划"), OnClick: o.OnOpen}
+		open := &toolcall.Action{Icon: icons.PanelRightOpen(), Label: l.t("Open plan in panel", "在面板中打开计划"), OnClick: openFromHeader}
 		card.TrailingAction = func() *toolcall.Action { return open }
 	}
 	if p.Phase == Submitting || p.Phase == Ready && o.OnDecide != nil {
@@ -148,7 +169,7 @@ func (r *review) card(st *State, p *Plan, l language, o CardOptions) {
 	toolcall.ToolCall(r.expanded, card)
 }
 
-func (r *review) detail(p *Plan, l language, o CardOptions) {
+func (r *review) detail(st *State, p *Plan, l language, o CardOptions, cardGen uint64) {
 	open := o.OnOpen
 	ui.Text(func() string {
 		if p.Phase == Writing {
@@ -170,13 +191,18 @@ func (r *review) detail(p *Plan, l language, o CardOptions) {
 		return ""
 	}).Style(s.MaxLines(3), s.Ellipsis("…"), s.Width(s.Fill))
 	if open != nil {
-		el := action(l.t("Open plan", "打开计划"), button.Quiet, open).Key("plan-open").Style(s.AlignSelf(s.Start), s.PaddingStart(0))
+		c := ui.Current()
+		var el ui.Element
+		el = action(l.t("Open plan", "打开计划"), button.Quiet, func() {
+			r.openFrom(c, st, el, cardGen, open)
+		}).Key("plan-open").Style(s.AlignSelf(s.Start), s.PaddingStart(0))
 		el.OnKey(mount.RepeatEscape) // Closing the panel returns focus here.
 		r.openButton = el
 		ui.OnCleanup(func() {
 			if r.openButton == el {
 				r.openButton = ui.Element{}
 			}
+			r.forgetOpener(el)
 		})
 	}
 	if p.Phase == Writing {

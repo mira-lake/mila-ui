@@ -164,7 +164,7 @@ func (a *toolHeaderActions) bindButton(
 			return
 		}
 		if fn := ui.Untrack(readAction).OnClick; fn != nil {
-			fn()
+			mount.WithActiveTrigger(el, fn)
 		}
 	})
 	return hovered

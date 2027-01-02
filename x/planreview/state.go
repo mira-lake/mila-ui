@@ -131,8 +131,11 @@ type Decision struct {
 // Share its address between Card and Panel. Use a separate State for history.
 // The zero value is ready to use. Do not copy after use.
 type State struct {
-	current *review
-	sent    map[*Plan]bool
+	current     *review
+	sent        map[*Plan]bool
+	focusGen    uint64
+	panelSeq    uint64
+	activePanel uint64
 }
 
 type block struct {
@@ -143,17 +146,91 @@ type block struct {
 }
 
 type review struct {
-	writing                bool
-	nextID                 int
-	id, version, source    string
-	blocks                 []*block
-	notes                  *ui.Signal[[]*note]
-	overall                *ui.Signal[string]
-	scroll                 *ui.ScrollState
-	active                 *ui.Signal[*draft]
-	openButton, busyButton ui.Element
-	expanded               *ui.Signal[bool]
-	manual                 bool
+	writing                    bool
+	nextID                     int
+	id, version, source        string
+	blocks                     []*block
+	notes                      *ui.Signal[[]*note]
+	overall                    *ui.Signal[string]
+	scroll                     *ui.ScrollState
+	active                     *ui.Signal[*draft]
+	openButton, busyButton     ui.Element
+	opener                     ui.Element
+	openerCardGen, openerPanel uint64
+	cardGen                    uint64
+	expanded                   *ui.Signal[bool]
+	manual                     bool
+}
+
+func (r *review) clearOpener() {
+	r.opener = ui.Element{}
+	r.openerCardGen = 0
+	r.openerPanel = 0
+}
+
+func (r *review) rememberOpener(st *State, el ui.Element, cardGen uint64) {
+	if !el.Valid() {
+		return
+	}
+	r.opener = el
+	r.openerCardGen = cardGen
+	r.openerPanel = 0
+	st.focusGen++
+}
+
+func (r *review) openFrom(c *ui.Context, st *State, el ui.Element, cardGen uint64, open func()) {
+	hadPanel := st.activePanel != 0
+	r.rememberOpener(st, el, cardGen)
+	gen := st.focusGen
+	open()
+	if c != nil {
+		// Let any panel mounted in the current reactive batch claim the new
+		// opener first; only bind to an existing in-place panel afterward.
+		c.Post(func() {
+			if st.current != r || st.focusGen != gen || r.opener != el || r.openerPanel != 0 {
+				return
+			}
+			if st.activePanel != 0 {
+				r.claimOpener(st.activePanel)
+			} else if hadPanel {
+				r.forgetOpener(el)
+			}
+		})
+	}
+}
+
+func (r *review) claimOpener(panelID uint64) {
+	if panelID != 0 && r.opener.Valid() && r.openerPanel == 0 {
+		r.openerPanel = panelID
+	}
+}
+
+func (r *review) releaseOpenerForPanel(panelID uint64) {
+	if panelID != 0 && r.openerPanel == panelID {
+		r.clearOpener()
+	}
+}
+
+func (r *review) forgetOpener(el ui.Element) {
+	if r.opener == el {
+		r.clearOpener()
+	}
+}
+
+func (r *review) clearCardOpener(cardGen uint64) {
+	if r.openerCardGen == cardGen {
+		r.clearOpener()
+	}
+}
+
+func (r *review) returnTarget() ui.Element {
+	if r.opener.Valid() {
+		return r.opener
+	}
+	if r.openButton.Valid() {
+		return r.openButton
+	}
+	return ui.Element{}
 }
 
 type note struct {
@@ -195,6 +272,7 @@ func (s *State) bind(p *Plan) *review {
 		if p.Phase == Writing {
 			r.writing = true
 			s.current = r
+			s.focusGen++
 			return r
 		}
 		d := parser.Parse(p.Markdown)
@@ -232,6 +310,7 @@ func (s *State) bind(p *Plan) *review {
 			r.blocks = append(r.blocks, &block{start: start, end: end, original: src, text: ui.NewSignal(src)})
 		}
 		s.current = r
+		s.focusGen++
 	}
 	if p.Phase != Ready && r.active.Peek() != nil {
 		// The old editor belongs to the outgoing view. Retire its signal

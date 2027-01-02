@@ -48,6 +48,27 @@ func Panel(st *State, o PanelOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
+	st.panelSeq++
+	panelID := st.panelSeq
+	st.activePanel = panelID
+	st.focusGen++
+	var panelReview *review
+	if st.current != nil {
+		panelReview = st.current
+		panelReview.claimOpener(panelID)
+	}
+	ui.OnCleanup(func() {
+		if st.activePanel == panelID {
+			st.activePanel = 0
+		}
+		if panelReview != nil {
+			panelReview.releaseOpenerForPanel(panelID)
+		}
+		if st.current != nil && st.current != panelReview {
+			st.current.releaseOpenerForPanel(panelID)
+		}
+	})
+	active, hidden := c.WindowActive(), c.WindowHidden()
 	root := ui.Column().Role(ui.RoleGroup).Label(func() string {
 		if p := o.Plan(); p != nil {
 			return p.Title
@@ -57,16 +78,33 @@ func Panel(st *State, o PanelOptions) ui.Element {
 	closePanel := func() {
 		if o.OnClose != nil {
 			r := st.current
-			if p := o.Plan(); p != nil && p.Phase == Ready && r != nil && !r.complete() {
+			p := o.Plan()
+			if p != nil && p.Phase == Ready && r != nil && !r.complete() {
 				return
 			}
+			var target ui.Element
+			if r != nil && p != nil && r.id == p.ID && r.version == p.Version {
+				target = r.returnTarget()
+			}
+			gen := st.focusGen
 			o.OnClose()
-			if r != nil {
+			if target.Valid() {
 				// Let the host restore input to the covered card first.
 				c.Post(func() {
-					if r.openButton.Valid() {
-						r.openButton.Focus(ui.FocusOptions{PreventScroll: true})
+					if st.current != r || st.focusGen != gen {
+						return
 					}
+					if root.Valid() && ui.Untrack(root.FocusWithin) {
+						return
+					}
+					r.releaseOpenerForPanel(panelID)
+					if !target.Valid() {
+						return
+					}
+					if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+						return
+					}
+					target.Focus(ui.FocusOptions{PreventScroll: true})
 				})
 			}
 		}
@@ -91,6 +129,8 @@ func Panel(st *State, o PanelOptions) ui.Element {
 					return
 				}
 				r := st.bind(p)
+				panelReview = r
+				r.claimOpener(panelID)
 				var close func()
 				if o.OnClose != nil {
 					close = closePanel
