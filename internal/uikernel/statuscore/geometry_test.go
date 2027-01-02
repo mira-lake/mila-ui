@@ -253,3 +253,85 @@ func TestPlaceBarTooltipSaturatesExtremeFiniteCoordinates(t *testing.T) {
 		})
 	}
 }
+
+func TestBarGeometryAndAnchorXGuardExtremeFiniteOverflow(t *testing.T) {
+	isFinite := func(v float32) bool {
+		f := float64(v)
+		return !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+
+	// Empty BarGeometry.AnchorX must not overflow intermediate plotW * (slot + 0.5).
+	var empty BarGeometry
+	for _, tc := range []struct {
+		plotW         float32
+		active, count int
+		rtl           bool
+	}{
+		{1e38, 50, 100, false},
+		{1e38, 5, 10, true},
+		{math.MaxFloat32, 4, 5, false},
+		{float32(math.NaN()), 0, 5, false},
+		{float32(math.Inf(1)), 0, 5, false},
+	} {
+		got := empty.AnchorX(tc.plotW, tc.active, tc.count, tc.rtl)
+		if !isFinite(got) {
+			t.Errorf("empty.AnchorX(%v, %d, %d, %v) = %v, want finite", tc.plotW, tc.active, tc.count, tc.rtl, got)
+		}
+	}
+
+	// Extreme finite Y + H must not produce +Inf barY in BarLayout.Geometry.
+	g := BarLayout{Count: 4, Scale: 1, VisualHeight: 0}.Geometry(Rect{X: 0, Y: 3e38, W: 100, H: 2e38})
+	if g.Count() > 0 {
+		box := g.Rect(0)
+		if !isFinite(box.X) || !isFinite(box.Y) || !isFinite(box.W) || !isFinite(box.H) {
+			t.Errorf("extreme Y+H Geometry.Rect(0) = %+v, want finite", box)
+		}
+	}
+
+	// Trailing-slot Rect must clip right edge even when x+w overflows float32.
+	for _, rtl := range []bool{false, true} {
+		gMax := BarLayout{Count: 10, Scale: 1, VisualHeight: 10, RTL: rtl}.Geometry(Rect{W: math.MaxFloat32, H: 20})
+		last := 9
+		if rtl {
+			last = 0
+		}
+		box := gMax.Rect(last)
+		if !isFinite(box.X+box.W) || float64(box.X)+float64(box.W) > float64(math.MaxFloat32) {
+			t.Errorf("rtl=%v last Rect(%d)=%+v overflowed right edge (x+w=%v)", rtl, last, box, box.X+box.W)
+		}
+	}
+
+	// At must not wrap or collapse on huge gap or MaxInt count.
+	for _, rtl := range []bool{false, true} {
+		gGap := BarLayout{Count: 2, Scale: 1, VisualHeight: 10, GapWidth: 2e38, RTL: rtl}.Geometry(Rect{W: math.MaxFloat32, H: 20})
+		for _, idx := range []int{0, 1} {
+			if got := gGap.At(gGap.CenterX(idx), 10); got != idx {
+				t.Errorf("huge gap rtl=%v At(CenterX(%d)=%v) = %d, want %d", rtl, idx, gGap.CenterX(idx), got, idx)
+			}
+		}
+		gHuge := BarLayout{Count: math.MaxInt, Scale: 1, VisualHeight: 10, RTL: rtl}.Geometry(Rect{W: 100, H: 20})
+		wantRight := math.MaxInt - 1
+		if rtl {
+			wantRight = 0
+		}
+		if got := gHuge.At(100, 10); got != wantRight {
+			t.Errorf("MaxInt count rtl=%v At(100, 10) = %d, want %d", rtl, got, wantRight)
+		}
+		gOffset := BarLayout{Count: math.MaxInt, Scale: .25, VisualHeight: 10, RTL: rtl}.Geometry(Rect{X: .01, W: 8, H: 20})
+		if got := gOffset.At(7.99, 10); got != wantRight {
+			t.Errorf("MaxInt fractional origin rtl=%v At(7.99, 10) = %d, want %d", rtl, got, wantRight)
+		}
+		gSubnormal := BarLayout{Count: math.MaxInt, Scale: 1e27, VisualHeight: 10, RTL: rtl}.Geometry(Rect{W: 1e-26, H: 20})
+		if got := gSubnormal.At(1e-26, 10); got != wantRight {
+			t.Errorf("MaxInt subnormal step rtl=%v At(1e-26, 10) = %d, want %d", rtl, got, wantRight)
+		}
+	}
+
+	// Normal fractional width AnchorX keeps exact float32 rounding while huge widths stay finite.
+	if got := empty.AnchorX(64.2, 2, 3, false); got != 53.5 {
+		t.Errorf("empty.AnchorX(64.2, 2, 3, false) = %.9g, want 53.5", got)
+	}
+	if got := empty.AnchorX(1e38, 50, 100, false); !isFinite(got) || math.Abs(float64(got)-5.05e37) > 1e33 {
+		t.Errorf("empty.AnchorX(1e38, 50, 100, false) = %v, want ~5.05e37", got)
+	}
+}

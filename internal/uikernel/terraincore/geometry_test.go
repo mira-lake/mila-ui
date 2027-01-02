@@ -196,3 +196,69 @@ func TestFitHeightsMixedNonFiniteMatchesZeroHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectionSceneAndPickGuardNonFiniteAndOverflow(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+	ninf := float32(math.Inf(-1))
+
+	for _, tc := range []struct {
+		name string
+		cam  terraincore.Camera
+		w, h float32
+	}{
+		{"all-nonfinite", terraincore.Camera{Yaw: nan, Pitch: inf, Zoom: nan, X: inf, Y: ninf, Z: nan}, nan, inf},
+		{"overflow-fit", terraincore.Camera{Yaw: 1, Pitch: 0.5, Zoom: math.MaxFloat32, X: math.MaxFloat32}, math.MaxFloat32, math.MaxFloat32},
+	} {
+		p := terraincore.NewProjection(tc.cam, tc.w, tc.h)
+		for name, v := range map[string]float32{"Width": p.Width, "Height": p.Height, "Fit": p.Fit, "CenterX": p.CenterX, "CenterY": p.CenterY} {
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+				t.Errorf("%s: NewProjection non-finite %s=%v", tc.name, name, v)
+			}
+		}
+		if p.Fit < 1 {
+			t.Errorf("%s: NewProjection Fit=%v < 1", tc.name, p.Fit)
+		}
+		if math.IsNaN(p.SinY) || math.IsNaN(p.CosY) || math.IsNaN(p.SinP) || math.IsNaN(p.CosP) {
+			t.Errorf("%s: NewProjection non-finite trig %+v", tc.name, p)
+		}
+	}
+
+	// Huge finite height must not leak Inf vertices into Scene faces.
+	var huge [168]float32
+	huge[0] = 1e37
+	p := terraincore.NewProjection(terraincore.Camera{Pitch: 0.78, Zoom: 1}, 800, 420)
+	for i, face := range terraincore.Scene(nil, p, &huge) {
+		for j, pt := range face.Points {
+			if math.IsNaN(float64(pt.X)) || math.IsInf(float64(pt.X), 0) ||
+				math.IsNaN(float64(pt.Y)) || math.IsInf(float64(pt.Y), 0) {
+				t.Fatalf("Scene face %d vertex %d non-finite: %+v", i, j, face)
+			}
+		}
+	}
+
+	// Pick must never match faces containing NaN or Inf vertices.
+	poison := []terraincore.Face{
+		{Cell: 7, Points: [4]terraincore.Point{{X: nan, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 10}, {X: 0, Y: 10}}},
+		{Cell: 8, Points: [4]terraincore.Point{{X: inf, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 10}, {X: 0, Y: 10}}},
+	}
+	if got := terraincore.Pick(poison, 5, 5); got != -1 {
+		t.Fatalf("Pick(non-finite face) = %d, want -1", got)
+	}
+}
+
+func TestLargeCoordinateTopViewPreservesVisibleFacesAndPick(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = 1
+	}
+	p := terraincore.NewProjection(terraincore.Camera{Pitch: math.Pi / 2, Zoom: 1}, 1e22, 1e22)
+	faces := terraincore.Scene(nil, p, &heights)
+	if len(faces) != 168 {
+		t.Fatalf("large-viewport Scene len = %d, want 168", len(faces))
+	}
+	pt := p.Point(terraincore.Vec{X: .5, Y: 1, Z: 0})
+	if got := terraincore.Pick(faces, pt.X, pt.Y); got != 84 {
+		t.Fatalf("large-viewport Pick(%+v) = %d, want 84", pt, got)
+	}
+}

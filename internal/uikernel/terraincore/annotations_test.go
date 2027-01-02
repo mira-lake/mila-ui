@@ -594,3 +594,95 @@ func TestLayoutAnnotationsIgnoresSiblingNonFiniteHeights(t *testing.T) {
 		t.Fatalf("overlap with NaN first rect = %v, want 0", got)
 	}
 }
+
+func TestLayoutAnnotationsSanitizesDegenerateMetricsAndProjection(t *testing.T) {
+	nan := float32(math.NaN())
+	inf := float32(math.Inf(1))
+	ninf := float32(math.Inf(-1))
+
+	var heights [168]float32
+	heights[50] = 1e37
+	badProj := NewProjection(Camera{Yaw: nan, Pitch: inf, Zoom: nan}, nan, inf)
+	badMetrics := AnnotationMetrics{
+		Day:     Size{nan, inf},
+		Hour:    Size{ninf, -10},
+		Readout: Size{0, nan},
+	}
+	for i := range badMetrics.Days {
+		badMetrics.Days[i] = Size{-5, 0}
+	}
+	for i := range badMetrics.Hours {
+		badMetrics.Hours[i] = Size{nan, 10}
+	}
+	got := LayoutAnnotations(badProj, &heights, badMetrics, 50)
+	checkFiniteNonNeg := func(name string, r Rect) {
+		for _, v := range []float32{r.X, r.Y, r.W, r.H} {
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+				t.Errorf("%s non-finite: %+v", name, r)
+			}
+		}
+		if r.W < 0 || r.H < 0 {
+			t.Errorf("%s negative dimension: %+v", name, r)
+		}
+	}
+	checkFiniteNonNeg("Day", got.Day)
+	checkFiniteNonNeg("Hour", got.Hour)
+	checkFiniteNonNeg("Readout", got.Readout)
+	for i, r := range got.Days {
+		checkFiniteNonNeg("Days", r)
+		if r != (Rect{}) {
+			t.Errorf("Days[%d] = %+v, want suppressed empty rect for non-positive size", i, r)
+		}
+	}
+	for i, r := range got.Hours {
+		checkFiniteNonNeg("Hours", r)
+		if r != (Rect{}) {
+			t.Errorf("Hours[%d] = %+v, want suppressed empty rect for NaN size", i, r)
+		}
+	}
+
+	// Zero-size tick metrics on a valid projection must suppress ticks to Rect{}.
+	p := NewProjection(Camera{Pitch: 0.78, Zoom: 1}, 800, 420)
+	var flat [168]float32
+	zeroLayout := LayoutAnnotations(p, &flat, AnnotationMetrics{}, -1)
+	for i, r := range zeroLayout.Days {
+		if r != (Rect{}) {
+			t.Errorf("zero metrics Days[%d] = %+v, want Rect{}", i, r)
+		}
+	}
+	for i, r := range zeroLayout.Hours {
+		if r != (Rect{}) {
+			t.Errorf("zero metrics Hours[%d] = %+v, want Rect{}", i, r)
+		}
+	}
+}
+
+func TestLayoutAnnotationsNormalOrderMatchesBaseline(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = .045 + float32((i*71+i*i)%101)/12
+	}
+	p := NewProjection(Camera{Yaw: -1.5, Pitch: .3, Zoom: 1}, 300, 340)
+	p.FitHeights(&heights)
+	got := LayoutAnnotations(p, &heights, terrainCaptionMetrics(45, 194), 67)
+	// Exact baseline Readout coordinates for cell 67 on 300x340 (Yaw=-1.5, Pitch=.3).
+	if math.Abs(float64(got.Readout.X-50.1559)) > 1e-3 || math.Abs(float64(got.Readout.Y-125.73609)) > 1e-3 {
+		t.Fatalf("cell 67 Readout drifted: got (%g, %g), want (50.1559, 125.73609)", got.Readout.X, got.Readout.Y)
+	}
+}
+
+func TestLayoutAnnotationsClampsHighZoomCancellationInsideStage(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = 2
+	}
+	p := NewProjection(Camera{Pitch: math.Pi / 2, Zoom: 1e8}, 800, 420)
+	p.FitHeights(&heights)
+	got := LayoutAnnotations(p, &heights, terrainCaptionMetrics(45, 194), 84)
+	const tol = 1e-2
+	for name, r := range map[string]Rect{"Day": got.Day, "Hour": got.Hour, "Readout": got.Readout} {
+		if r.X < 8-tol || r.Y < 8-tol || r.X+r.W > 792+tol || r.Y+r.H > 412+tol {
+			t.Fatalf("high-zoom %s=%+v escaped stage area [8..792]x[8..412]", name, r)
+		}
+	}
+}

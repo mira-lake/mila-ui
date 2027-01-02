@@ -294,3 +294,49 @@ func TestBorderTranslucentBackdropChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestNonFiniteAndDegenerateFloorGuards(t *testing.T) {
+	bases := AppendBackdrop(nil, RGBA{}, gray(128))
+	ink := RGBA{128, 128, 128, 128}
+
+	if MeetsContrast(ink, bases, math.NaN()) {
+		t.Error("MeetsContrast accepted NaN floor")
+	}
+	if MeetsContrast(ink, nil, math.NaN()) {
+		t.Error("MeetsContrast accepted NaN floor on empty backdrops")
+	}
+
+	for _, tc := range []struct {
+		name     string
+		lightInk bool
+		floor    float64
+		wantOK   bool
+	}{
+		{"zero-dark", false, 0, true},
+		{"zero-light", true, 0, true},
+		{"neg-dark", false, -5, true},
+		{"neg-inf-light", true, math.Inf(-1), true},
+		{"pos-inf-light", true, math.Inf(1), false},
+		{"pos-inf-dark", false, math.Inf(1), false},
+		{"nan-light", true, math.NaN(), false},
+		{"huge-light", true, 1e308, false},
+	} {
+		limit, ok := LuminanceLimit(bases, tc.lightInk, tc.floor)
+		if math.IsNaN(limit) || math.IsInf(limit, 0) {
+			t.Errorf("LuminanceLimit(%s) returned non-finite limit=%v", tc.name, limit)
+		}
+		if ok != tc.wantOK {
+			t.Errorf("LuminanceLimit(%s) ok=%v, want %v (limit=%v)", tc.name, ok, tc.wantOK, limit)
+		}
+	}
+
+	if got := srgb.FitInk(ink, bases, true, math.NaN()); got.A != 255 {
+		t.Errorf("FitInk(NaN floor) returned non-opaque %v", got)
+	}
+	if got := bestGrayInk(ink, bases, math.NaN()); got.A != 255 {
+		t.Errorf("bestGrayInk(NaN floor) returned non-opaque %v", got)
+	}
+	if got := bestGrayInk(ink, bases, -1); got.A != 255 {
+		t.Errorf("bestGrayInk(negative floor) returned non-opaque %v", got)
+	}
+}

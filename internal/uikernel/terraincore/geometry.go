@@ -43,10 +43,23 @@ type Projection struct {
 
 // NewProjection creates a stable initial envelope; FitHeights fits adopted data.
 func NewProjection(camera Camera, width, height float32) Projection {
+	camera = Camera{
+		Yaw:   kernelbase.FiniteOrZero32(camera.Yaw),
+		Pitch: kernelbase.FiniteOrZero32(camera.Pitch),
+		Zoom:  kernelbase.FiniteOrZero32(camera.Zoom),
+		X:     kernelbase.FiniteOrZero32(camera.X),
+		Y:     kernelbase.FiniteOrZero32(camera.Y),
+		Z:     kernelbase.FiniteOrZero32(camera.Z),
+	}
+	width = kernelbase.NonNegFinite32(width)
+	height = kernelbase.NonNegFinite32(height)
 	sy, cy := math.Sincos(float64(camera.Yaw))
 	sp, cp := math.Sincos(float64(camera.Pitch))
 	// A fixed envelope prevents the camera from pumping as the data or angle changes.
 	fit := min((width-56)/27, (height-72)/17) * camera.Zoom
+	if !kernelbase.IsFinite32(fit) {
+		fit = kernelbase.Saturate32(min((float64(width)-56)/27, (float64(height)-72)/17) * float64(camera.Zoom))
+	}
 	return Projection{Camera: camera, Width: width, Height: height, Fit: max(1, fit), CenterX: width / 2, CenterY: height * .57, SinY: sy, CosY: cy, SinP: sp, CosP: cp}
 }
 
@@ -93,24 +106,38 @@ func (p *Projection) FitHeights(heights *[168]float32) {
 
 // Point projects a world position through the camera and viewport envelope.
 func (p Projection) Point(v Vec) Point {
-	x, z := v.X-float64(p.Camera.X), v.Z-float64(p.Camera.Z)
+	vx, vy, vz := kernelbase.FiniteOrZero64(v.X), kernelbase.FiniteOrZero64(v.Y), kernelbase.FiniteOrZero64(v.Z)
+	x, z := vx-float64(kernelbase.FiniteOrZero32(p.Camera.X)), vz-float64(kernelbase.FiniteOrZero32(p.Camera.Z))
 	rx, rz := x*p.CosY-z*p.SinY, x*p.SinY+z*p.CosY
-	y := v.Y - float64(p.Camera.Y)
+	y := vy - float64(kernelbase.FiniteOrZero32(p.Camera.Y))
 	ry := rz*p.SinP - y*p.CosP
 	depth := rz*p.CosP + y*p.SinP
 	// A long focal length keeps the grid calm; it smoothly becomes orthographic
 	// at the Top, so the same surfaces become a legible flat heatmap.
 	perspective := 1 + .65*p.CosP
 	denom := perspective - depth/90*p.CosP
-	if denom < 1e-3 {
+	if !kernelbase.IsFinite64(denom) || denom < 1e-3 {
 		denom = 1e-3
 	}
 	factor := perspective / denom
-	return Point{p.CenterX + float32(rx*factor)*p.Fit, p.CenterY + float32(ry*factor)*p.Fit}
+	px := p.CenterX + float32(rx*factor)*p.Fit
+	if !kernelbase.IsFinite32(px) {
+		px = kernelbase.Saturate32(float64(kernelbase.FiniteOrZero32(p.CenterX)) + rx*factor*float64(kernelbase.FiniteOrZero32(p.Fit)))
+	}
+	py := p.CenterY + float32(ry*factor)*p.Fit
+	if !kernelbase.IsFinite32(py) {
+		py = kernelbase.Saturate32(float64(kernelbase.FiniteOrZero32(p.CenterY)) + ry*factor*float64(kernelbase.FiniteOrZero32(p.Fit)))
+	}
+	return Point{px, py}
 }
 
 func cross(a, b, c Point) float32 {
 	return (b.X-a.X)*(c.Y-a.Y) - (b.Y-a.Y)*(c.X-a.X)
+}
+
+func cross64(a, b, c Point) float64 {
+	return (float64(b.X)-float64(a.X))*(float64(c.Y)-float64(a.Y)) -
+		(float64(b.Y)-float64(a.Y))*(float64(c.X)-float64(a.X))
 }
 
 func (f Face) contains(x, y float32) bool {
@@ -119,16 +146,21 @@ func (f Face) contains(x, y float32) bool {
 		left, right = min(left, point.X), max(right, point.X)
 		Top, bottom = min(Top, point.Y), max(bottom, point.Y)
 	}
-	if x < left || x > right || y < Top || y > bottom || right-left < .001 || bottom-Top < .001 {
+	if !(x >= left && x <= right && y >= Top && y <= bottom && right-left >= .001 && bottom-Top >= .001) {
 		return false
 	}
-	point := Point{x, y}
+	for _, point := range f.Points {
+		if !kernelbase.IsFinite32(point.X) || !kernelbase.IsFinite32(point.Y) {
+			return false
+		}
+	}
+	pt := Point{x, y}
 	positive, negative := false, false
 	for i, a := range f.Points {
 		b := f.Points[(i+1)%4]
-		cross := cross(a, b, point)
-		positive = positive || cross > .00001
-		negative = negative || cross < -.00001
+		det := cross64(a, b, pt)
+		positive = positive || det > .00001
+		negative = negative || det < -.00001
 	}
 	return !(positive && negative)
 }
@@ -179,8 +211,16 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 			for j, v := range indices {
 				f.Points[j] = projected[v]
 			}
-			if cross(f.Points[0], f.Points[1], f.Points[2]) <= .001 {
-				continue
+			c := cross(f.Points[0], f.Points[1], f.Points[2])
+			if kernelbase.IsFinite32(c) {
+				if c <= .001 {
+					continue
+				}
+			} else {
+				det := cross64(f.Points[0], f.Points[1], f.Points[2])
+				if !kernelbase.IsFinite64(det) || det <= .001 {
+					continue
+				}
 			}
 			dst = append(dst, f)
 		}

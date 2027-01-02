@@ -31,10 +31,17 @@ type AnnotationLayout struct {
 	InsetHours [8]bool
 }
 
+func sanitizeSize(s Size) Size {
+	return Size{W: kernelbase.NonNegFinite32(s.W), H: kernelbase.NonNegFinite32(s.H)}
+}
+
 func clampBox(b, area Rect) Rect {
-	b.W, b.H = min(b.W, area.W), min(b.H, area.H)
-	b.X = max(area.X, min(area.X+area.W-b.W, b.X))
-	b.Y = max(area.Y, min(area.Y+area.H-b.H, b.Y))
+	b.W = min(b.W, area.W)
+	b.H = min(b.H, area.H)
+	maxX := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.X, area.W), b.W)
+	maxY := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.Y, area.H), b.H)
+	b.X = max(area.X, min(maxX, kernelbase.FiniteOrZero32(b.X)))
+	b.Y = max(area.Y, min(maxY, kernelbase.FiniteOrZero32(b.Y)))
 	return b
 }
 
@@ -44,10 +51,21 @@ func overlap(a, b Rect, gap float32) float32 {
 	}
 	w := min(a.X+a.W+gap, b.X+b.W) - max(a.X-gap, b.X)
 	h := min(a.Y+a.H+gap, b.Y+b.H) - max(a.Y-gap, b.Y)
-	if !(w > 0 && h > 0) {
+	if kernelbase.IsFinite32(w) && kernelbase.IsFinite32(h) {
+		if !(w > 0 && h > 0) {
+			return 0
+		}
+		if area := w * h; kernelbase.IsFinite32(area) {
+			return area
+		}
+		return kernelbase.Saturate32(float64(w) * float64(h))
+	}
+	w64 := min(float64(a.X)+float64(a.W)+float64(gap), float64(b.X)+float64(b.W)) - max(float64(a.X)-float64(gap), float64(b.X))
+	h64 := min(float64(a.Y)+float64(a.H)+float64(gap), float64(b.Y)+float64(b.H)) - max(float64(a.Y)-float64(gap), float64(b.Y))
+	if !(w64 > 0 && h64 > 0) {
 		return 0
 	}
-	return w * h
+	return kernelbase.Saturate32(w64 * h64)
 }
 
 func finiteHeight(h float32) float32 {
@@ -68,31 +86,49 @@ func capBox(p Projection, cell int, height float32) Rect {
 			top, bottom = min(top, v.Y), max(bottom, v.Y)
 		}
 	}
-	return Rect{X: left, Y: top, W: right - left, H: bottom - top}
+	return Rect{
+		X: left,
+		Y: top,
+		W: kernelbase.NonNegFinite32(kernelbase.FiniteSub32(right, left)),
+		H: kernelbase.NonNegFinite32(kernelbase.FiniteSub32(bottom, top)),
+	}
 }
 
 // Try any axis-aligned positions first, then either side of the active
 // column, above/below it and around the cap. Stay inside the stage.
 func annotationBox(area, cap, column, day, hour, size Rect, aligned ...Point) Rect {
-	right, left := column.X+column.W+10, column.X-size.W-10
-	if cap.X+cap.W/2 > area.X+area.W/2 {
+	right, left := kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(column.X, column.W), 10), kernelbase.FiniteSub32(kernelbase.FiniteSub32(column.X, size.W), 10)
+	if kernelbase.FiniteAdd32(cap.X, cap.W/2) > kernelbase.FiniteAdd32(area.X, area.W/2) {
 		right, left = left, right
 	}
-	x, y := cap.X+cap.W/2-size.W/2, cap.Y+cap.H/2-size.H/2
+	x := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(cap.X, cap.W/2), size.W/2)
+	y := kernelbase.FiniteSub32(kernelbase.FiniteAdd32(cap.Y, cap.H/2), size.H/2)
 	positions := [8][2]float32{
-		{right, y}, {left, y}, {x, column.Y - size.H - 10}, {x, column.Y + column.H + 10},
-		{x, cap.Y - size.H - 10}, {x, cap.Y + cap.H + 10}, {area.X, area.Y}, {area.X + area.W - size.W, area.Y + area.H - size.H},
+		{right, y}, {left, y},
+		{x, kernelbase.FiniteSub32(kernelbase.FiniteSub32(column.Y, size.H), 10)},
+		{x, kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(column.Y, column.H), 10)},
+		{x, kernelbase.FiniteSub32(kernelbase.FiniteSub32(cap.Y, size.H), 10)},
+		{x, kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(cap.Y, cap.H), 10)},
+		{area.X, area.Y},
+		{kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.X, area.W), size.W), kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.Y, area.H), size.H)},
 	}
-	controls := Rect{X: area.X + area.W - 92, Y: area.Y, W: 92, H: 28}
-	best := size
-	collision, score := float32(math.Inf(1)), float32(math.Inf(1))
+	controls := Rect{X: kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.X, area.W), 92), Y: area.Y, W: 92, H: 28}
+	var best Rect
+	collision, score := math.Inf(1), math.Inf(1)
 	consider := func(x, y float32) bool {
 		candidate := clampBox(Rect{X: x, Y: y, W: size.W, H: size.H}, area)
 		// Actual occlusion takes precedence over preferred gaps and column clearance.
-		hard := overlap(candidate, cap, 0) + overlap(candidate, day, 0) + overlap(candidate, hour, 0)
-		cost := overlap(candidate, cap, 8)*10000 +
+		hard32 := overlap(candidate, cap, 0) + overlap(candidate, day, 0) + overlap(candidate, hour, 0)
+		cost32 := overlap(candidate, cap, 8)*10000 +
 			(overlap(candidate, day, 4)+overlap(candidate, hour, 4)+overlap(candidate, controls, 4))*1000 +
 			overlap(candidate, column, 6)
+		hard, cost := float64(hard32), float64(cost32)
+		if !kernelbase.IsFinite32(hard32) || !kernelbase.IsFinite32(cost32) {
+			hard = float64(overlap(candidate, cap, 0)) + float64(overlap(candidate, day, 0)) + float64(overlap(candidate, hour, 0))
+			cost = float64(overlap(candidate, cap, 8))*10000 +
+				(float64(overlap(candidate, day, 4))+float64(overlap(candidate, hour, 4))+float64(overlap(candidate, controls, 4)))*1000 +
+				float64(overlap(candidate, column, 6))
+		}
 		if hard < collision || hard == collision && cost < score {
 			best, collision, score = candidate, hard, cost
 		}
@@ -135,10 +171,23 @@ func annotationBox(area, cap, column, day, hour, size Rect, aligned ...Point) Re
 // Intersect the segment's parameter interval with one side pair of the
 // usable area. Parallel segments must already lie within that strip.
 func clipAxis(start, end, low, high float32, enter, leave *float32) bool {
+	if !kernelbase.IsFinite32(start) || !kernelbase.IsFinite32(end) ||
+		!kernelbase.IsFinite32(low) || !kernelbase.IsFinite32(high) || low > high {
+		return false
+	}
 	if start == end {
 		return start >= low && start <= high
 	}
-	a, b := (low-start)/(end-start), (high-start)/(end-start)
+	span := end - start
+	a, b := (low-start)/span, (high-start)/span
+	if !kernelbase.IsFinite32(a) || !kernelbase.IsFinite32(b) {
+		denom := float64(end) - float64(start)
+		a = float32((float64(low) - float64(start)) / denom)
+		b = float32((float64(high) - float64(start)) / denom)
+		if !kernelbase.IsFinite32(a) || !kernelbase.IsFinite32(b) {
+			return false
+		}
+	}
 	*enter = max(*enter, min(a, b))
 	*leave = min(*leave, max(a, b))
 	return *enter <= *leave
@@ -154,9 +203,10 @@ func axisLabel(p Projection, area Rect, at Vec, size Size, day bool, gap float32
 		at.Z = -at.Z
 	}
 	a := p.Point(at)
-	box = Rect{X: a.X - size.W/2, Y: a.Y, W: size.W, H: size.H}
+	box = Rect{X: kernelbase.FiniteSub32(a.X, size.W/2), Y: a.Y, W: size.W, H: size.H}
 	if day {
-		box.X, box.Y = a.X-size.W-gap, a.Y-size.H/2
+		box.X = kernelbase.FiniteSub32(kernelbase.FiniteSub32(a.X, size.W), gap)
+		box.Y = kernelbase.FiniteSub32(a.Y, size.H/2)
 	}
 	fallback := clampBox(box, area)
 	if box == fallback {
@@ -173,28 +223,52 @@ func axisLabel(p Projection, area Rect, at Vec, size Size, day bool, gap float32
 	}
 	b := p.Point(to)
 	enter, leave := float32(0), float32(1)
-	if !clipAxis(a.X, b.X, area.X+size.W/2, area.X+area.W-size.W/2, &enter, &leave) ||
-		!clipAxis(a.Y, b.Y, area.Y+size.H/2, area.Y+area.H-size.H/2, &enter, &leave) {
+	if !clipAxis(a.X, b.X, kernelbase.FiniteAdd32(area.X, size.W/2), kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.X, area.W), size.W/2), &enter, &leave) ||
+		!clipAxis(a.Y, b.Y, kernelbase.FiniteAdd32(area.Y, size.H/2), kernelbase.FiniteSub32(kernelbase.FiniteAdd32(area.Y, area.H), size.H/2), &enter, &leave) {
 		return fallback, Point{}, false
 	}
-	box.X = a.X + enter*(b.X-a.X) - size.W/2
-	box.Y = a.Y + enter*(b.Y-a.Y) - size.H/2
-	return box, Point{(leave - enter) * (b.X - a.X), (leave - enter) * (b.Y - a.Y)}, true
+	bx := a.X + enter*(b.X-a.X) - size.W/2
+	by := a.Y + enter*(b.Y-a.Y) - size.H/2
+	tx := (leave - enter) * (b.X - a.X)
+	ty := (leave - enter) * (b.Y - a.Y)
+	if !kernelbase.IsFinite32(bx) || !kernelbase.IsFinite32(by) || !kernelbase.IsFinite32(tx) || !kernelbase.IsFinite32(ty) {
+		dx := float64(b.X) - float64(a.X)
+		dy := float64(b.Y) - float64(a.Y)
+		bx = kernelbase.Saturate32(float64(a.X) + float64(enter)*dx - float64(size.W)/2)
+		by = kernelbase.Saturate32(float64(a.Y) + float64(enter)*dy - float64(size.H)/2)
+		tx = kernelbase.Saturate32(float64(leave-enter) * dx)
+		ty = kernelbase.Saturate32(float64(leave-enter) * dy)
+		box.X, box.Y = bx, by
+		box = clampBox(box, area)
+	} else {
+		box.X, box.Y = bx, by
+		const clampTol = float64(1e-2)
+		if float64(box.X) < float64(area.X)-clampTol || float64(box.Y) < float64(area.Y)-clampTol ||
+			float64(box.X)+float64(box.W) > float64(area.X)+float64(area.W)+clampTol ||
+			float64(box.Y)+float64(box.H) > float64(area.Y)+float64(area.H)+clampTol {
+			box = clampBox(box, area)
+		}
+	}
+	return box, Point{tx, ty}, true
 }
 
 // When two badges meet at an edge, slide the cropped one just past the
 // other on its own line. A badge covering the cap is itself about to
 // move, so leave that case to the joint cap placement below.
 func slideBadge(box Rect, travel Point, other, cap Rect) (Rect, bool) {
-	if travel == (Point{}) || overlap(other, cap, 0) > 0 {
+	if travel == (Point{}) || !kernelbase.IsFiniteRect(box) || !kernelbase.IsFinite32(travel.X) || !kernelbase.IsFinite32(travel.Y) || overlap(other, cap, 0) > 0 {
 		return box, false
 	}
 	enter, leave := float32(0), float32(1)
-	clipAxis(box.X, box.X+travel.X, other.X-box.W-4, other.X+other.W+4, &enter, &leave)
-	clipAxis(box.Y, box.Y+travel.Y, other.Y-box.H-4, other.Y+other.H+4, &enter, &leave)
-	box.X += leave * travel.X
-	box.Y += leave * travel.Y
-	return box, overlap(box, other, 0) == 0 && overlap(box, cap, 0) == 0
+	clipAxis(box.X, kernelbase.FiniteAdd32(box.X, travel.X), other.X-box.W-4, other.X+other.W+4, &enter, &leave)
+	clipAxis(box.Y, kernelbase.FiniteAdd32(box.Y, travel.Y), other.Y-box.H-4, other.Y+other.H+4, &enter, &leave)
+	next := box
+	next.X += leave * travel.X
+	next.Y += leave * travel.Y
+	if !kernelbase.IsFiniteRect(next) {
+		return box, false
+	}
+	return next, overlap(next, other, 0) == 0 && overlap(next, cap, 0) == 0
 }
 
 // LayoutAnnotations fits measured labels around the original hour's column.
@@ -203,24 +277,29 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 	if heights == nil || cell < 0 || cell >= len(heights) {
 		cell = -1
 	}
-	area := Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
+	stageW := kernelbase.NonNegFinite32(p.Width)
+	stageH := kernelbase.NonNegFinite32(p.Height)
+	area := Rect{X: 8, Y: 8, W: max(1, stageW-16), H: max(1, stageH-16)}
 	var a AnnotationLayout
 	var cap Rect
 	if cell >= 0 {
+		daySize := sanitizeSize(metrics.Day)
+		hourSize := sanitizeSize(metrics.Hour)
+		readoutSize := sanitizeSize(metrics.Readout)
 		day, hour := cell/24, cell%24
 		var alongDay, alongHour Point
-		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, metrics.Day, true, 0)
-		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, metrics.Hour, false, 0)
+		a.Day, alongDay, _ = axisLabel(p, area, Vec{X: -12.9, Z: float64(day) - 3}, daySize, true, 0)
+		a.Hour, alongHour, _ = axisLabel(p, area, Vec{X: float64(hour) - 11.5, Z: 4.2}, hourSize, false, 0)
 		cap = capBox(p, cell, finiteHeight(heights[cell]))
 		if overlap(a.Day, a.Hour, 4) > 0 {
 			if h, ok := slideBadge(a.Hour, alongHour, a.Day, cap); ok {
-				a.Hour = h
+				a.Hour = clampBox(h, area)
 			} else if d, ok := slideBadge(a.Day, alongDay, a.Hour, cap); ok {
-				a.Day = d
+				a.Day = clampBox(d, area)
 			} else {
-				a.Hour.Y = a.Day.Y + a.Day.H + 4
-				if a.Hour.Y+a.Hour.H > area.Y+area.H {
-					a.Hour.Y = a.Day.Y - a.Hour.H - 4
+				a.Hour.Y = kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(a.Day.Y, a.Day.H), 4)
+				if kernelbase.FiniteAdd32(a.Hour.Y, a.Hour.H) > kernelbase.FiniteAdd32(area.Y, area.H) {
+					a.Hour.Y = kernelbase.FiniteSub32(kernelbase.FiniteSub32(a.Day.Y, a.Hour.H), 4)
 				}
 				a.Hour = clampBox(a.Hour, area)
 			}
@@ -253,11 +332,13 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 		column := cap
 		for day := range 7 {
 			box := capBox(p, day*24+hour, finiteHeight(heights[day*24+hour]))
-			right, bottom := max(column.X+column.W, box.X+box.W), max(column.Y+column.H, box.Y+box.H)
+			right := max(kernelbase.FiniteAdd32(column.X, column.W), kernelbase.FiniteAdd32(box.X, box.W))
+			bottom := max(kernelbase.FiniteAdd32(column.Y, column.H), kernelbase.FiniteAdd32(box.Y, box.H))
 			column.X, column.Y = min(column.X, box.X), min(column.Y, box.Y)
-			column.W, column.H = right-column.X, bottom-column.Y
+			column.W = kernelbase.NonNegFinite32(kernelbase.FiniteSub32(right, column.X))
+			column.H = kernelbase.NonNegFinite32(kernelbase.FiniteSub32(bottom, column.Y))
 		}
-		a.Readout = annotationBox(area, cap, column, a.Day, a.Hour, Rect{W: metrics.Readout.W, H: metrics.Readout.H})
+		a.Readout = annotationBox(area, cap, column, a.Day, a.Hour, Rect{W: readoutSize.W, H: readoutSize.H})
 	}
 	type occupiedTick struct {
 		footprint Rect
@@ -268,6 +349,9 @@ func LayoutAnnotations(p Projection, heights *[168]float32, metrics AnnotationMe
 	var occupied [15]occupiedTick
 	count := 0
 	addTick := func(size Size, at Vec, day bool) (Rect, bool) {
+		if !kernelbase.PosFinite32(size.W) || !kernelbase.PosFinite32(size.H) {
+			return Rect{}, false
+		}
 		box, travel, visible := axisLabel(p, area, at, size, day, 6)
 		if !visible {
 			return Rect{}, false

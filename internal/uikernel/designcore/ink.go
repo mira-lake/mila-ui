@@ -32,7 +32,11 @@ func AppendWash(dst, bases []Backdrop, wash RGBA) []Backdrop {
 }
 
 // MeetsContrast reports whether ink clears floor on every backing surface.
+// A NaN floor fails closed to false.
 func MeetsContrast(ink RGBA, backdrops []Backdrop, floor float64) bool {
+	if math.IsNaN(floor) {
+		return false
+	}
 	inkLuminance := Luminance(ink)
 	for _, backdrop := range backdrops {
 		luminance := inkLuminance
@@ -81,12 +85,24 @@ func (f Fitter[C]) FitInk(ink C, backdrops []Backdrop, lightInk bool, floor floa
 // LuminanceLimit solves the WCAG ratio for the most restrictive backdrop
 // and reports whether an ink of the requested polarity can reach it.
 func LuminanceLimit(backdrops []Backdrop, lightInk bool, floor float64) (float64, bool) {
+	if math.IsNaN(floor) || math.IsInf(floor, 1) {
+		return 0, false
+	}
+	if floor <= 1 {
+		if lightInk {
+			return 0, true
+		}
+		return 1, true
+	}
 	if lightInk {
 		brightest := 0.0
 		for _, bg := range backdrops {
 			brightest = max(brightest, bg.luminance)
 		}
 		limit := (brightest+.05)*floor - .05
+		if math.IsInf(limit, 0) || math.IsNaN(limit) {
+			return 0, false
+		}
 		return limit, limit <= 1
 	}
 	darkest := 1.0
@@ -124,11 +140,15 @@ func (f Fitter[C]) BlendAmount(ink C, limit float64, lightInk bool) float32 {
 
 func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 	inkLuminance := Luminance(ink)
-	var best RGBA
+	capRatio := floor
+	if math.IsNaN(capRatio) || capRatio <= 0 {
+		capRatio = math.Inf(1)
+	}
+	best := gray(0)
 	bestV := 0
-	bestRatio, bestDistance := 0.0, math.Inf(1)
+	bestRatio, bestDistance := -1.0, math.Inf(1)
 	for v, luminance := range srgbLuminance {
-		ratio := floor
+		ratio := capRatio
 		for _, bg := range backdrops {
 			ratio = min(ratio, luminanceContrast(luminance, bg.luminance))
 		}
@@ -137,7 +157,7 @@ func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 			best, bestV, bestRatio, bestDistance = gray(uint8(v)), v, ratio, distance
 		}
 	}
-	if bestRatio < floor {
+	if !math.IsNaN(floor) && bestRatio < floor {
 		if near, ok := nearGrayInk(bestV, backdrops, floor); ok {
 			return near
 		}

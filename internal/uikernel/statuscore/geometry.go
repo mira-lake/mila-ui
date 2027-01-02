@@ -49,6 +49,11 @@ func (l BarLayout) Geometry(r Rect) BarGeometry {
 
 	totalW := totalPx / scale
 	minPaintW := 1 / scale
+	x := left / scale
+	originX := kernelbase.FiniteSub32(x, r.X)
+	if !kernelbase.PosFinite32(totalW) || !kernelbase.PosFinite32(minPaintW) || !kernelbase.IsFinite32(x) {
+		return BarGeometry{}
+	}
 	gapPx := barGapPx(totalPx, scale, l.GapWidth, count)
 
 	var barW, gap, step float32
@@ -66,9 +71,12 @@ func (l BarLayout) Geometry(r Rect) BarGeometry {
 		gap = gapPx / scale
 		step = barW + gap
 	}
+	if !kernelbase.IsFinite32(barW) || !kernelbase.IsFinite32(gap) || !kernelbase.IsFinite32(step) {
+		return BarGeometry{}
+	}
 
 	effH := min(l.VisualHeight, r.H)
-	barY := r.Y + (r.H-effH)/2
+	barY := kernelbase.FiniteAdd32(r.Y, (r.H-effH)/2)
 	paintW := max(barW, minPaintW)
 	var radius float32
 	if totalPx >= float32(count) {
@@ -76,7 +84,7 @@ func (l BarLayout) Geometry(r Rect) BarGeometry {
 	}
 	return BarGeometry{
 		layout: l, raw: r,
-		x: left / scale, width: totalW, originX: left/scale - r.X,
+		x: x, width: totalW, originX: originX,
 		barY: barY, barH: effH, barW: barW, gap: gap, step: step,
 		Radius: radius, minPaintW: minPaintW,
 	}
@@ -115,12 +123,15 @@ func (g BarGeometry) Rect(i int) Rect {
 		return Rect{}
 	}
 	slot := g.visualSlot(i)
-	x := g.x + float32(slot)*g.step
+	x := kernelbase.FiniteAdd32(g.x, float32(slot)*g.step)
 	w := max(g.barW, g.minPaintW)
-	rightEdge := g.x + g.width
+	rightEdge := kernelbase.FiniteAdd32(g.x, g.width)
 	if x+w > rightEdge {
-		x = max(g.x, rightEdge-w)
-		w = min(w, rightEdge-x)
+		x = max(g.x, kernelbase.FiniteSub32(rightEdge, w))
+		w = min(w, kernelbase.NonNegFinite32(kernelbase.FiniteSub32(rightEdge, x)))
+		if (x+w > rightEdge || float64(x)+float64(w) > float64(rightEdge)) && w > 0 {
+			w = math.Nextafter32(w, 0)
+		}
 	}
 	return Rect{
 		X: x,
@@ -136,8 +147,8 @@ func (g BarGeometry) CenterX(i int) float32 {
 		return 0
 	}
 	slot := g.visualSlot(i)
-	cx := g.originX + float32(slot)*g.step + g.barW/2
-	return max(g.originX, min(g.originX+g.width, cx))
+	cx := kernelbase.FiniteAdd32(kernelbase.FiniteAdd32(g.originX, float32(slot)*g.step), g.barW/2)
+	return max(g.originX, min(kernelbase.FiniteAdd32(g.originX, g.width), cx))
 }
 
 // At maps a plot-local pointer position to the nearest segment index.
@@ -153,8 +164,23 @@ func (g BarGeometry) At(localX, localY float32) int {
 	if !kernelbase.IsFinite32(relX) || relX < 0 || relX > g.width {
 		return -1
 	}
-	slot := int((relX + g.gap/2) / g.step)
-	slot = max(0, min(g.layout.Count-1, slot))
+	if rightEdge := g.originX + g.width; kernelbase.IsFinite32(rightEdge) && rightEdge > g.originX && localX >= rightEdge {
+		return g.visualSlot(g.layout.Count - 1)
+	}
+	raw := (relX + g.gap/2) / g.step
+	q := float64(raw)
+	if !kernelbase.IsFinite32(raw) {
+		q = (float64(relX) + float64(g.gap)/2) / float64(g.step)
+	}
+	var slot int
+	switch {
+	case !(q > 0):
+		slot = 0
+	case q >= float64(math.MaxInt):
+		slot = g.layout.Count - 1
+	default:
+		slot = min(g.layout.Count-1, int(q))
+	}
 	return g.visualSlot(slot)
 }
 
@@ -184,7 +210,14 @@ func (g BarGeometry) AnchorX(plotW float32, active, count int, rtl bool) float32
 	if rtl {
 		slot = count - 1 - active
 	}
-	return plotW * (float32(slot) + .5) / float32(max(1, count))
+	if !kernelbase.IsFinite32(plotW) {
+		return 0
+	}
+	n := max(1, count)
+	if x := plotW * (float32(slot) + .5) / float32(n); kernelbase.IsFinite32(x) {
+		return x
+	}
+	return kernelbase.Saturate32(float64(plotW) * ((float64(slot) + .5) / float64(n)))
 }
 
 // BarTooltipPlacement holds the resolved window-space coordinates and width
