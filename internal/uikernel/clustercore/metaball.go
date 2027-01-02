@@ -135,6 +135,12 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	h2b := offsetPolar(p2b, a2b-math.Pi/2, len2)
 	h1b := offsetPolar(p1b, a1b+math.Pi/2, len1)
 
+	if !isFinite(tension) ||
+		!pointFinite(p1a) || !pointFinite(p1b) || !pointFinite(p2a) || !pointFinite(p2b) ||
+		!pointFinite(h1a) || !pointFinite(h2a) || !pointFinite(h2b) || !pointFinite(h1b) {
+		return Bridge{}
+	}
+
 	return Bridge{
 		Valid:   true,
 		P1A:     p1a,
@@ -147,6 +153,10 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 		H1B:     h1b,
 		Tension: tension,
 	}
+}
+
+func pointFinite(p Point) bool {
+	return isFinite(p.X) && isFinite(p.Y)
 }
 
 const settledBridgeGapFactor = 0.70

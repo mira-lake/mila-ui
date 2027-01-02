@@ -22,7 +22,7 @@ func (s *Store) HistoryItem(id string) (HistoryItem, bool) {
 	if i < 0 {
 		return HistoryItem{}, false
 	}
-	e := s.items[i]
+	e := s.items[i].Clone()
 	hadPreview := e.Preview != nil
 	e.Preview = nil
 	e.Fresh = false
@@ -30,7 +30,11 @@ func (s *Store) HistoryItem(id string) (HistoryItem, bool) {
 }
 
 func (s *Store) InsertHistoryItem(item HistoryItem) {
-	s.items = slices.Insert(s.items, min(item.Index, len(s.items)), item.Entry)
+	if s == nil || s.closed {
+		return
+	}
+	idx := min(max(item.Index, 0), len(s.items))
+	s.items = slices.Insert(s.items, idx, item.Entry.Clone())
 	s.positions = nil
 	s.itemsGen++
 }

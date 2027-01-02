@@ -219,7 +219,7 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 		return ActiveTrigger{}, false
 	}
 	caretByte, clampedRune := runeToByteOffset(text, caretRune)
-	if caretByte == 0 {
+	if caretByte == 0 || !isUTF8Boundary(text, caretByte) {
 		return ActiveTrigger{}, false
 	}
 
@@ -249,7 +249,7 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 		startByte := pos - size
 		startRune := curRune - 1
 
-		if spec, ok := p.byRune[r]; ok {
+		if spec, ok := p.byRune[r]; ok && isUTF8Boundary(text, startByte) && (r != utf8.RuneError || size > 1) {
 			if (!sawSpace || spec.AllowSpaceInQuery) && p.validTriggerAt(text, startByte, pos, spec) {
 				rawQuery := text[pos:caretByte]
 				// An earlier query would contain the same invalid whitespace.

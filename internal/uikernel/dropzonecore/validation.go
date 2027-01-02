@@ -163,6 +163,9 @@ func NewBatchAdmitter(policy ValidationPolicy, existingCount int, existingPathAt
 	room := maxFiles
 	var diskFiles map[PathIdentity]struct{}
 	if !policy.SingleFile {
+		if existingCount < 0 {
+			existingCount = 0
+		}
 		room = max(0, maxFiles-existingCount)
 		if existingPathAt != nil {
 			for i := range existingCount {

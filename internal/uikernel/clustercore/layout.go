@@ -192,32 +192,56 @@ func ResolveLayout(spec LayoutSpec) ResolvedLayout {
 
 	kind := pickLayout(req, n, r0, r1, baseOrbit, gap, anchor, vw, vh, margin)
 	orbit, orbitExact := effectiveOrbit(kind, n, r0, r1, baseOrbit, gap)
-	offsets := computeOffsets(kind, n, r0, r1, orbit, gap)
-	centers := offsetsToCenters(anchor, offsets)
-	placed := n
+	offsets, offsetValid := computeOffsets(kind, n, r0, r1, orbit, gap)
+	centers, centerValid := offsetsToCenters(anchor, offsets)
+	placed := min(offsetValid, centerValid)
+
+	exactGeom := orbitExact
+	if kind.IsLine() && n > 1 {
+		exactGeom = offsetValid == n && isFinite(r0+r1+gap+float64(n-1)*(2*r1+gap))
+	}
+	wellResolved := coordsWellResolved(kind, n, anchor, r0, r1, gap, orbit, vw, vh)
+	posTol := r1 * 1e-7
 
 	// When viewport bounds are active, try a rigid whole-shape translation first
 	// so minor edge clipping preserves circular arcs and lines; only clamp or
 	// reflow into a multi-lane grid when rigid translation cannot fit without
 	// colliding with the trigger or violating the declared minimum gap.
 	if n > 0 && vw > 0 && vh > 0 {
-		exactGeom := orbitExact
-		if kind.IsLine() && n > 1 {
-			exactGeom = isFinite(r0 + r1 + gap + float64(n-1)*(2*r1+gap))
-		}
-		changed, ok := fitCentersInViewport(centers, anchor, r0, r1, gap, vw, vh, margin, exactGeom)
+		changed, ok := fitCentersInViewport(centers, anchor, r0, r1, gap, vw, vh, margin, exactGeom && placed == n && wellResolved)
 		if !ok {
 			centers, placed = reflowGridInViewport(kind, n, r0, r1, gap, anchor, vw, vh, margin)
+			if placed > 0 && !wellResolved {
+				placed = validNonOverlappingPrefix(kind, anchor, r0, centers[:placed], r1, gap, true)
+			}
 			changed = true
 		}
 		if changed {
 			for i, c := range centers {
-				offsets[i] = Point{X: c.X - anchor.X, Y: c.Y - anchor.Y}
+				dx := c.X - anchor.X
+				dy := c.Y - anchor.Y
+				sumX := anchor.X + dx
+				sumY := anchor.Y + dy
+				if !isFinite(dx) || !isFinite(dy) || !isFinite(sumX) || !isFinite(sumY) ||
+					math.Abs(sumX-c.X) > posTol || math.Abs(sumY-c.Y) > posTol {
+					if i < placed {
+						placed = i
+					}
+					if !isFinite(dx) {
+						dx = 0
+					}
+					if !isFinite(dy) {
+						dy = 0
+					}
+				}
+				offsets[i] = Point{X: dx, Y: dy}
 			}
 		}
+	} else if placed > 0 && !(exactGeom && wellResolved) {
+		placed = validNonOverlappingPrefix(kind, anchor, r0, centers[:placed], r1, gap, false)
 	}
 
-	bounds := computeBounds(anchor, r0, centers[:placed], r1, overlayExtraPad)
+	placed, bounds := computeRepresentableBounds(anchor, r0, centers, offsets, placed, r1, overlayExtraPad, posTol)
 	return ResolvedLayout{
 		Kind:        kind,
 		Orbit:       orbit,
@@ -228,20 +252,83 @@ func ResolveLayout(spec LayoutSpec) ResolvedLayout {
 	}
 }
 
-func offsetsToCenters(anchor Point, offsets []Point) []Point {
+func offsetsToCenters(anchor Point, offsets []Point) ([]Point, int) {
 	centers := make([]Point, len(offsets))
+	valid := len(offsets)
 	for i, off := range offsets {
 		cx := anchor.X + off.X
 		cy := anchor.Y + off.Y
-		if !isFinite(cx) {
-			cx = anchor.X
-		}
-		if !isFinite(cy) {
-			cy = anchor.Y
+		if !isFinite(cx) || !isFinite(cy) {
+			if i < valid {
+				valid = i
+			}
+			centers[i] = anchor
+			continue
 		}
 		centers[i] = Point{X: cx, Y: cy}
 	}
-	return centers
+	return centers, valid
+}
+
+func coordsWellResolved(kind Layout, n int, anchor Point, r0, r1, gap, orbit, vw, vh float64) bool {
+	minSep := math.Min(r0+r1+gap, 2*r1+gap)
+	if !isFinite(minSep) || minSep <= 0 {
+		return false
+	}
+	reach := orbit
+	if kind.IsLine() && n > 0 {
+		reach = lineReach(n, r0, r1, gap)
+	}
+	if !isFinite(reach) {
+		return false
+	}
+	anchorMax := math.Max(math.Abs(anchor.X), math.Abs(anchor.Y))
+	scale := math.Max(1, math.Max(anchorMax+reach, math.Max(vw, vh)))
+	if !isFinite(scale) {
+		return false
+	}
+	return minSep > scale*1e-6
+}
+
+func lineDirection(kind Layout) (float64, float64) {
+	switch kind {
+	case LayoutLineUp:
+		return 0, -1
+	case LayoutLineDown:
+		return 0, 1
+	case LayoutLineLeft:
+		return -1, 0
+	default: // LayoutLineRight
+		return 1, 0
+	}
+}
+
+func validNonOverlappingPrefix(kind Layout, anchor Point, r0 float64, centers []Point, r1, gap float64, halfTriggerGap bool) int {
+	trigGap := gap
+	if halfTriggerGap {
+		trigGap = gap * 0.5
+	}
+	trigThresh := (r0 + r1 + trigGap) * (1 - 1e-9)
+	itemThresh := (2*r1 + gap) * (1 - 1e-9)
+	if !halfTriggerGap && kind.IsLine() {
+		dx, dy := lineDirection(kind)
+		for i, c := range centers {
+			if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigThresh {
+				return i
+			}
+			if i > 0 {
+				step := (c.X-centers[i-1].X)*dx + (c.Y-centers[i-1].Y)*dy
+				if step < itemThresh {
+					return i
+				}
+			}
+		}
+		return len(centers)
+	}
+	if idx := firstOverlapIndex(anchor, centers, trigThresh, itemThresh); idx >= 0 {
+		return idx
+	}
+	return len(centers)
 }
 
 func axisRange(view, radius, margin float64) (float64, float64) {
@@ -284,7 +371,8 @@ func fitCentersInViewport(
 
 	// Try shifting the whole shape rigidly into [loX, hiX] x [loY, hiY] so
 	// minor edge clipping preserves circular arcs and straight lines intact.
-	if maxX-minX <= hiX-loX+1e-9 && maxY-minY <= hiY-loY+1e-9 {
+	shiftSlack := math.Min(r0+r1+gap, 2*r1+gap) * 1e-9
+	if maxX-minX <= hiX-loX+shiftSlack && maxY-minY <= hiY-loY+shiftSlack {
 		var shiftX, shiftY float64
 		if minX < loX {
 			shiftX = loX - minX
@@ -307,13 +395,18 @@ func fitCentersInViewport(
 			}
 		}
 		if shiftClear {
+			compressed := false
 			for i, c := range centers {
-				centers[i] = Point{
-					X: clamp(c.X+shiftX, loX, hiX),
-					Y: clamp(c.Y+shiftY, loY, hiY),
+				rawX := c.X + shiftX
+				rawY := c.Y + shiftY
+				cx := clamp(rawX, loX, hiX)
+				cy := clamp(rawY, loY, hiY)
+				if cx != rawX || cy != rawY {
+					compressed = true
 				}
+				centers[i] = Point{X: cx, Y: cy}
 			}
-			if safeCoords {
+			if safeCoords && !compressed {
 				return true, true
 			}
 			return true, !centersOverlap(anchor, r0, centers, r1, gap)
@@ -357,20 +450,9 @@ func centersOverlapAt(anchor Point, centers []Point, trigThresh, itemThresh floa
 		return false
 	}
 	if n <= 64 {
-		return centersOverlapBrute(centers, itemThresh)
+		return firstOverlapBrute(Point{}, centers, 0, 0, itemThresh) >= 0
 	}
 	return centersOverlapBucketed(centers, itemThresh)
-}
-
-func centersOverlapBrute(centers []Point, thresh float64) bool {
-	for i := range centers {
-		for j := i + 2; j < len(centers); j++ {
-			if math.Hypot(centers[i].X-centers[j].X, centers[i].Y-centers[j].Y) < thresh {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type spatialCell struct {
@@ -383,20 +465,73 @@ type spatialBucket struct {
 }
 
 func centersOverlapBucketed(centers []Point, thresh float64) bool {
-	if thresh <= 0 || !isFinite(thresh) {
-		return false
+	return firstOverlapBucketed(Point{}, centers, 0, thresh) >= 0
+}
+
+// firstOverlapIndex returns the lowest index i in centers that collides with
+// anchor or with an earlier center j < i, or -1 if all centers are mutually clear.
+func firstOverlapIndex(anchor Point, centers []Point, trigThresh, itemThresh float64) int {
+	n := len(centers)
+	if n == 0 {
+		return -1
 	}
-	inv := 1.0 / thresh
+	if n <= 64 || itemThresh <= 0 || !isFinite(itemThresh) {
+		return firstOverlapBrute(anchor, centers, 0, trigThresh, itemThresh)
+	}
+	return firstOverlapBucketed(anchor, centers, trigThresh, itemThresh)
+}
+
+func firstOverlapBucketed(anchor Point, centers []Point, trigThresh, itemThresh float64) int {
+	n := len(centers)
+	if n == 0 || itemThresh <= 0 || !isFinite(itemThresh) {
+		return -1
+	}
+	// Check the first two items before allocating the spatial hash table so
+	// immediate collisions reject in O(1) with zero heap allocations.
+	if math.Hypot(centers[0].X-anchor.X, centers[0].Y-anchor.Y) < trigThresh {
+		return 0
+	}
+	if n == 1 {
+		return -1
+	}
+	if math.Hypot(centers[1].X-anchor.X, centers[1].Y-anchor.Y) < trigThresh ||
+		math.Hypot(centers[1].X-centers[0].X, centers[1].Y-centers[0].Y) < itemThresh {
+		return 1
+	}
+	inv := 1.0 / itemThresh
 	if !isFinite(inv) {
-		return centersOverlapBrute(centers, thresh)
+		return firstOverlapBrute(anchor, centers, 2, trigThresh, itemThresh)
 	}
 	const maxGridCoord = 1e15
-	buckets := make(map[spatialCell]spatialBucket, len(centers))
-	for i, c := range centers {
+	buckets := make(map[spatialCell]spatialBucket, n)
+	insertCell := func(idx int, c Point) bool {
 		fx := math.Floor(c.X * inv)
 		fy := math.Floor(c.Y * inv)
 		if !isFinite(fx) || !isFinite(fy) || math.Abs(fx) > maxGridCoord || math.Abs(fy) > maxGridCoord {
-			return centersOverlapBrute(centers, thresh)
+			return false
+		}
+		cell := spatialCell{cx: int64(fx), cy: int64(fy)}
+		b := buckets[cell]
+		if int(b.n) < len(b.ids) {
+			b.ids[b.n] = idx
+			b.n++
+			buckets[cell] = b
+		}
+		return true
+	}
+	if !insertCell(0, centers[0]) || !insertCell(1, centers[1]) {
+		return firstOverlapBrute(anchor, centers, 2, trigThresh, itemThresh)
+	}
+	for i := 2; i < n; i++ {
+		c := centers[i]
+		if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigThresh ||
+			math.Hypot(c.X-centers[i-1].X, c.Y-centers[i-1].Y) < itemThresh {
+			return i
+		}
+		fx := math.Floor(c.X * inv)
+		fy := math.Floor(c.Y * inv)
+		if !isFinite(fx) || !isFinite(fy) || math.Abs(fx) > maxGridCoord || math.Abs(fy) > maxGridCoord {
+			return firstOverlapBrute(anchor, centers, i, trigThresh, itemThresh)
 		}
 		cell := spatialCell{cx: int64(fx), cy: int64(fy)}
 		for dy := int64(-1); dy <= 1; dy++ {
@@ -404,8 +539,8 @@ func centersOverlapBucketed(centers []Point, thresh float64) bool {
 				b := buckets[spatialCell{cx: cell.cx + dx, cy: cell.cy + dy}]
 				for k := range int(b.n) {
 					j := b.ids[k]
-					if math.Hypot(c.X-centers[j].X, c.Y-centers[j].Y) < thresh {
-						return true
+					if math.Hypot(c.X-centers[j].X, c.Y-centers[j].Y) < itemThresh {
+						return i
 					}
 				}
 			}
@@ -417,7 +552,24 @@ func centersOverlapBucketed(centers []Point, thresh float64) bool {
 			buckets[cell] = b
 		}
 	}
-	return false
+	return -1
+}
+
+func firstOverlapBrute(anchor Point, centers []Point, start int, trigThresh, itemThresh float64) int {
+	for i := start; i < len(centers); i++ {
+		c := centers[i]
+		if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigThresh {
+			return i
+		}
+		if itemThresh > 0 {
+			for j := range i {
+				if math.Hypot(c.X-centers[j].X, c.Y-centers[j].Y) < itemThresh {
+					return i
+				}
+			}
+		}
+	}
+	return -1
 }
 
 func pickLayout(req Layout, n int, r0, r1, orbit, gap float64, anchor Point, vw, vh, margin float64) Layout {
@@ -590,9 +742,9 @@ func lineReach(n int, r0, r1, gap float64) float64 {
 	return first + float64(n-1)*step
 }
 
-func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) []Point {
+func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) ([]Point, int) {
 	if n <= 0 {
-		return nil
+		return nil, 0
 	}
 	out := make([]Point, n)
 
@@ -610,9 +762,13 @@ func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) []Point {
 		}
 		first := r0 + r1 + gap
 		step := 2*r1 + gap
+		valid := n
 		for i := range n {
 			dist := first + float64(i)*step
 			if !isFinite(dist) {
+				if i < valid {
+					valid = i
+				}
 				dist = first
 			}
 			var px, py float64
@@ -624,7 +780,7 @@ func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) []Point {
 			}
 			out[i] = Point{X: px, Y: py}
 		}
-		return out
+		return out, valid
 	}
 
 	if kind.IsCorner() {
@@ -650,7 +806,7 @@ func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) []Point {
 			rad := degToRad(deg)
 			out[i] = Point{X: math.Cos(rad) * orbit, Y: math.Sin(rad) * orbit}
 		}
-		return out
+		return out, n
 	}
 
 	var centerRad float64
@@ -680,21 +836,57 @@ func computeOffsets(kind Layout, n int, r0, r1, orbit, gap float64) []Point {
 		}
 		out[i] = Point{X: math.Cos(angle) * orbit, Y: math.Sin(angle) * orbit}
 	}
-	return out
+	return out, n
 }
 
-func computeBounds(anchor Point, r0 float64, centers []Point, r1, pad float64) Rect {
+// computeRepresentableBounds builds the overlay bounding box over the anchor
+// and the longest leading prefix of placed centers whose padded extents,
+// combined span, and actual far edges remain accurately representable. If the
+// anchor's own padded bounds overflow, Placed degrades to 0 and OverlayRect
+// degrades to the finite zero-area anchor point.
+func computeRepresentableBounds(anchor Point, r0 float64, centers, offsets []Point, placed int, r1, pad, posTol float64) (int, Rect) {
 	minX := anchor.X - r0 - pad
 	minY := anchor.Y - r0 - pad
 	maxX := anchor.X + r0 + pad
 	maxY := anchor.Y + r0 + pad
-	for _, c := range centers {
-		minX = math.Min(minX, c.X-r1-pad)
-		minY = math.Min(minY, c.Y-r1-pad)
-		maxX = math.Max(maxX, c.X+r1+pad)
-		maxY = math.Max(maxY, c.Y+r1+pad)
+	if !isFinite(minX) || !isFinite(minY) || !isFinite(maxX) || !isFinite(maxY) ||
+		!isFinite(maxX-minX) || !isFinite(maxY-minY) {
+		return 0, Rect{X: anchor.X, Y: anchor.Y}
 	}
-	return Rect{
+	anchorTol := r0 * 1e-7
+	padTol := math.Max(posTol, pad*1e-3)
+	finalPlaced := placed
+	for i := range placed {
+		c := centers[i]
+		dX, dY := anchor.X+offsets[i].X, anchor.Y+offsets[i].Y
+		cMinX := c.X - r1 - pad
+		cMinY := c.Y - r1 - pad
+		cMaxX := c.X + r1 + pad
+		cMaxY := c.Y + r1 + pad
+		nextMinX := math.Min(minX, cMinX)
+		nextMinY := math.Min(minY, cMinY)
+		nextMaxX := math.Max(maxX, cMaxX)
+		nextMaxY := math.Max(maxY, cMaxY)
+		w := nextMaxX - nextMinX
+		h := nextMaxY - nextMinY
+		right := nextMinX + w
+		bottom := nextMinY + h
+		if !isFinite(cMinX) || !isFinite(cMinY) || !isFinite(cMaxX) || !isFinite(cMaxY) ||
+			!isFinite(dX) || !isFinite(dY) ||
+			!isFinite(w) || !isFinite(h) || !isFinite(right) || !isFinite(bottom) ||
+			c.X-r1 < nextMinX-posTol || c.X+r1 > right+posTol ||
+			c.Y-r1 < nextMinY-posTol || c.Y+r1 > bottom+posTol ||
+			dX-r1 < nextMinX-posTol || dX+r1 > right+posTol ||
+			dY-r1 < nextMinY-posTol || dY+r1 > bottom+posTol ||
+			anchor.X-r0 < nextMinX-anchorTol || anchor.X+r0 > right+anchorTol ||
+			anchor.Y-r0 < nextMinY-anchorTol || anchor.Y+r0 > bottom+anchorTol ||
+			right < nextMaxX-padTol || bottom < nextMaxY-padTol {
+			finalPlaced = i
+			break
+		}
+		minX, minY, maxX, maxY = nextMinX, nextMinY, nextMaxX, nextMaxY
+	}
+	return finalPlaced, Rect{
 		X: minX,
 		Y: minY,
 		W: math.Max(0, maxX-minX),
