@@ -328,6 +328,160 @@ func TestPalettePendingKeys(t *testing.T) {
 	}
 }
 
+func TestPaletteAsyncPendingAfterResolveBlocksStaleEnter(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		hostFiltered bool
+		switchScope  bool
+	}{
+		{name: "local_query_pending"},
+		{name: "host_filtered_query_pending", hostFiltered: true},
+		{name: "scope_switch_pending", switchScope: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := commandpalette.NewState()
+			s.Open.Set(true)
+			var chosen []string
+			var initialSrc, nextSrc *ui.AsyncSource[[]commandpalette.Item]
+			var initialItems, nextItems ui.Reader[[]commandpalette.Item]
+
+			opts := commandpalette.Options{
+				Title:    prop.Str("Commands"),
+				OnChoose: func(id string) { chosen = append(chosen, id) },
+			}
+			if tc.hostFiltered {
+				opts.HostFiltered = prop.True
+			}
+			if tc.switchScope {
+				s.Scope.Set("files")
+				opts.Scopes = func() []commandpalette.Scope {
+					return []commandpalette.Scope{
+						{ID: "files", Label: "Files"},
+						{ID: "symbols", Label: "Symbols"},
+					}
+				}
+			}
+
+			tt := tester(t, func() {
+				initialItems, initialSrc = ui.NewAsyncSource[[]commandpalette.Item]()
+				nextItems, nextSrc = ui.NewAsyncSource[[]commandpalette.Item]()
+				items := func() []commandpalette.Item {
+					if tc.switchScope {
+						if s.Scope.Get() == "symbols" {
+							return nextItems.Get()
+						}
+						return initialItems.Get()
+					}
+					if s.Query.Get() != "" {
+						return nextItems.Get()
+					}
+					return initialItems.Get()
+				}
+				commandpalette.Palette(s, items, opts)
+			}, 680, 540)
+
+			initialSrc.Resolve([]commandpalette.Item{
+				{ID: "alpha", Label: "Alpha", Scope: "files"},
+			})
+			tt.Frame()
+			if !tt.HasText("Alpha") {
+				t.Fatalf("initial resolved item missing: texts=%v", tt.Texts())
+			}
+
+			// Transition to a pending query or scope after the first resolution.
+			if tc.switchScope {
+				tab, ok := tt.AccessByRole(ui.RoleTab, "Symbols")
+				if !ok {
+					t.Fatal("missing Symbols scope tab")
+				}
+				tt.ClickAt(testkit.AccessCenter(tab))
+				tt.Frame()
+			} else {
+				tt.Type("zzz")
+				tt.Frame()
+			}
+
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if len(chosen) != 0 || !s.Open.Peek() {
+				t.Fatalf("stale command invoked while pending: query=%q scope=%q chosen=%v open=%v",
+					s.Query.Peek(), s.Scope.Peek(), chosen, s.Open.Peek())
+			}
+
+			// Once the new async source resolves, Enter activates the fresh command.
+			nextSrc.Resolve([]commandpalette.Item{
+				{ID: "fresh", Label: "Zzz Fresh", Scope: "symbols"},
+			})
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if len(chosen) != 1 || chosen[0] != "fresh" || s.Open.Peek() {
+				t.Fatalf("resolved command did not activate: chosen=%v open=%v", chosen, s.Open.Peek())
+			}
+		})
+	}
+}
+
+func TestPaletteAsyncPendingArrowsPreserveHighlight(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var chosen []string
+	var cachedSrc *ui.AsyncSource[[]commandpalette.Item]
+	var cachedItems, pendingItems ui.Reader[[]commandpalette.Item]
+
+	tt := tester(t, func() {
+		cachedItems, cachedSrc = ui.NewAsyncSource[[]commandpalette.Item]()
+		pendingItems, _ = ui.NewAsyncSource[[]commandpalette.Item]()
+		items := func() []commandpalette.Item {
+			if s.Query.Get() != "" {
+				return pendingItems.Get()
+			}
+			return cachedItems.Get()
+		}
+		commandpalette.Palette(s, items, commandpalette.Options{
+			Title:    prop.Str("Commands"),
+			OnChoose: func(id string) { chosen = append(chosen, id) },
+		})
+	}, 680, 540)
+
+	cachedSrc.Resolve([]commandpalette.Item{
+		{ID: "alpha", Label: "Alpha"},
+		{ID: "beta", Label: "Beta"},
+		{ID: "gamma", Label: "Gamma"},
+	})
+	tt.Frame()
+
+	// Move highlight to the second item (Beta).
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if beta, ok := tt.AccessByRole(ui.RoleListItem, "Beta"); !ok || !beta.Selected {
+		t.Fatalf("expected Beta selected before pending switch, got ok=%v selected=%v", ok, beta.Selected)
+	}
+
+	// Switch to an unresolved async query and press Up and Down while pending.
+	tt.Type("zzz")
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !s.Open.Peek() || len(chosen) != 0 {
+		t.Fatalf("pending navigation dismissed or invoked: open=%v chosen=%v", s.Open.Peek(), chosen)
+	}
+
+	// Return to the original cached query: Beta must remain highlighted and Enter must choose Beta.
+	s.Query.Set("")
+	tt.Frame()
+	if beta, ok := tt.AccessByRole(ui.RoleListItem, "Beta"); !ok || !beta.Selected {
+		alpha, _ := tt.AccessByRole(ui.RoleListItem, "Alpha")
+		t.Fatalf("pending arrows clobbered highlight: betaSelected=%v alphaSelected=%v", beta.Selected, alpha.Selected)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(chosen) != 1 || chosen[0] != "beta" || s.Open.Peek() {
+		t.Fatalf("expected Beta chosen after returning to cached query, got chosen=%v open=%v", chosen, s.Open.Peek())
+	}
+}
+
 func TestFocusedResultEnterFollowsHighlight(t *testing.T) {
 	s := commandpalette.NewState()
 	s.Open.Set(true)

@@ -240,10 +240,14 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		}
 		return project(readItems(), p.Query.Get(), scope.Get(), prop.ReadBool(o.HostFiltered))
 	})
-	// Before the first asynchronous result there is no projection to navigate.
+	// While an asynchronous source is pending or failed there is no live projection to navigate.
 	currentResults := func() *projection {
-		if p := results.Peek(); p != nil {
-			return p
+		var cur *projection
+		readers.Untrack(func() {
+			_ = ui.IsPending(func() { cur = results.Get() })
+		})
+		if cur != nil {
+			return cur
 		}
 		return &projection{}
 	}
@@ -291,6 +295,10 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		}
 		switch key {
 		case ui.KeyDown, ui.KeyUp:
+			cur := currentResults()
+			if len(cur.rows) == 0 {
+				return true
+			}
 			if dialog.revealIfUnseen() {
 				return true
 			}
@@ -299,7 +307,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 				delta = -1
 			}
 			dialog.unseen = false
-			active.Set(currentResults().next(active.Peek(), delta))
+			active.Set(cur.next(active.Peek(), delta))
 		case ui.KeyEnter:
 			if !editor.Focused() {
 				return false

@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTabsPointerDragClickThresholdAndNeighborDisplacement(t *testing.T) {
@@ -829,5 +830,117 @@ func checkCanceledAutoScroll(t *testing.T, cancel string) {
 	h.Advance(time.Second)
 	if r := h.MustFind(items[0].Label); r.X < 0 || r.X+r.W > 320 {
 		t.Fatalf("selected tab outside viewport after cancel: %v", r)
+	}
+}
+
+func TestTabsDragCutoffRecoversActivationAndIndicator(t *testing.T) {
+	for _, cutoff := range []string{"window_hidden", "reduced_motion", "scroll_out"} {
+		t.Run(cutoff, func(t *testing.T) {
+			selected := ui.NewSignal("alpha")
+			reduced := ui.NewSignal(false)
+			scroll := ui.NewScrollState()
+			reorders := 0
+			h := testkit.New(t, func() {
+				ui.ScrollView().TrackScroll(scroll).Style(s.Width(420), s.Height(140)).Children(func() {
+					theme.WithReducedMotion(reduced, func() {
+						tabs.Tabs(selected, []tabs.Item{
+							{ID: "alpha", Label: "Alpha"},
+							{ID: "beta", Label: "Beta"},
+							{ID: "gamma", Label: "Gamma"},
+						}, tabs.Options{
+							Variant:   tabs.Line,
+							Accent:    s.Palette.Accent,
+							OnReorder: func(string, int) { reorders++ },
+						})
+					})
+					ui.Box().Style(s.Height(400), s.NoShrink(true))
+				})
+			}, testkit.WithSize(440, 160))
+			h.SettleFrames(3)
+
+			mark := h.Tokens().Peek().Native.Resolve(s.Palette.Accent)
+			triggerCutoff := func() {
+				switch cutoff {
+				case "window_hidden":
+					h.SetWindowHidden(true)
+					h.SettleFrames(2)
+					h.SetWindowHidden(false)
+					h.SettleFrames(2)
+				case "reduced_motion":
+					reduced.Set(true)
+					h.SettleFrames(2)
+					reduced.Set(false)
+					h.SettleFrames(2)
+				case "scroll_out":
+					scroll.ScrollTo(0, 320)
+					h.SettleFrames(3)
+					scroll.ScrollTo(0, 0)
+					h.SettleFrames(3)
+				}
+			}
+
+			// Drag Beta past the lift threshold, then interrupt via cutoff without pointer release.
+			bx, by, _ := tabCenter(t, h, "Beta")
+			h.Press(pt(bx, by), 0)
+			h.MoveTo(pt(bx+30, by))
+			h.Frame()
+			triggerCutoff()
+
+			// Keyboard Enter and Space must still activate the previously dragged tab.
+			h.MustFocus("Beta")
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if selected.Peek() != "beta" {
+				t.Fatalf("%s: Enter on previously dragged tab was swallowed, selected=%q", cutoff, selected.Peek())
+			}
+
+			selected.Set("alpha")
+			h.SettleMotion(time.Second)
+			h.MustFocus("Beta")
+			h.Key(0, ui.KeySpace)
+			h.Frame()
+			if selected.Peek() != "beta" {
+				t.Fatalf("%s: Space on previously dragged tab was swallowed, selected=%q", cutoff, selected.Peek())
+			}
+
+			// Sliding underline indicator animation must still run after cutoff recovery.
+			selected.Set("alpha")
+			h.SettleMotion(time.Second)
+			alphaTab := h.MustAccessByRole(ui.RoleTab, "Alpha")
+			gammaTab := h.MustAccessByRole(ui.RoleTab, "Gamma")
+			startSpan := indicatorSpan(t, h, alphaTab.Bounds, mark)
+
+			h.MustFocus("Alpha")
+			h.Key(0, ui.KeyEnd)
+			h.SettleFrames(2)
+			midSpan := indicatorSpan(t, h, gammaTab.Bounds, mark)
+			if !h.Animating() || midSpan.Min.X <= startSpan.Min.X || midSpan.Max.X >= int(gammaTab.Bounds.X+gammaTab.Bounds.W)-4 {
+				t.Fatalf("%s: indicator animation did not resume after cutoff: animating=%v start=%v mid=%v gamma=%v",
+					cutoff, h.Animating(), startSpan, midSpan, gammaTab.Bounds)
+			}
+			h.SettleMotion(time.Second)
+
+			// A late PointerRelease arriving on the tab after cutoff must not mis-activate or reorder.
+			selected.Set("alpha")
+			h.SettleMotion(time.Second)
+			bx, by, _ = tabCenter(t, h, "Beta")
+			h.Press(pt(bx, by), 0)
+			h.MoveTo(pt(bx+30, by))
+			h.Frame()
+			triggerCutoff()
+			h.Release(pt(bx, by))
+			h.SettleFrames(3)
+			if reorders != 0 || selected.Peek() != "alpha" {
+				t.Fatalf("%s: late release after cutoff mutated state: reorders=%d selected=%q", cutoff, reorders, selected.Peek())
+			}
+
+			// Subsequent keyboard activation after the rejected late release still works.
+			h.MustFocus("Beta")
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if selected.Peek() != "beta" {
+				t.Fatalf("%s: Enter after rejected late release failed, selected=%q", cutoff, selected.Peek())
+			}
+		})
 	}
 }

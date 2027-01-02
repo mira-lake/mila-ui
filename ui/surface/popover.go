@@ -172,10 +172,54 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	layoutSize := ui.NewSignal(winSize.Peek()).OwnedWrite()
 	ui.AfterFrame(func() { layoutSize.Set(winSize.Peek()) })
 
-	var focusPanel ui.Element
+	var (
+		focusPanel     ui.Element
+		returnSentinel ui.Element
+		returnHold     *ui.Signal[bool]
+		returnReady    *ui.Signal[bool]
+	)
+	returnFocus := func() {
+		hadFocus := focusPanel != (ui.Element{}) && (focusPanel.FocusWithin() || (!c.Root().FocusWithin() && !c.FocusInOverlay()))
+		focusPanel = ui.Element{}
+		if hadFocus && returnSentinel.Valid() {
+			returnSentinel.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
+	if hasAnchorReader {
+		returnHold = ui.NewSignal(false).OwnedWrite()
+		returnReady = ui.NewSignal(false).OwnedWrite()
+		readers.WatchBool(returnHold.Get, func(on, _ bool) {
+			if !on {
+				returnReady.Set(false)
+				return
+			}
+			// Keep a passive native overlay open from first presentation across
+			// anchor swaps, remounts, and temporary clears.
+			c.Root().Children(func() {
+				overlay.Owner(nil, func(ui.Element) {
+					returnSentinel = ui.Box().
+						Focusable().
+						TabStop(false).
+						AccessHidden(true).
+						Style(s.Position(s.Absolute), s.Size(0))
+					ui.OnCleanup(func() { returnSentinel = ui.Element{} })
+				})
+			})
+			returnReady.Set(true)
+			// Disposed before the overlay above in reverse child order, covering
+			// both open=false and declaring-owner unmount.
+			readers.WatchBool(returnHold.Get, func(bool, bool) {
+				ui.OnCleanup(returnFocus)
+			})
+		})
+	}
 	readers.WatchBool(open.Get, func(on, _ bool) {
 		if !on {
-			focusPanel = ui.Element{}
+			if returnHold != nil && returnHold.Peek() {
+				returnHold.Set(false)
+			} else {
+				focusPanel = ui.Element{}
+			}
 		}
 	})
 	first, preopen := true, open.Peek()
@@ -202,7 +246,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		if deferOpen {
 			c.Post(func() { blocked.Set(false) })
 		}
-		available := func() bool {
+		canShow := func() bool {
 			if !open.Get() || blocked.Get() {
 				return false
 			}
@@ -223,6 +267,17 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 				width = maxWidth
 			}
 			return room > 2*popoverBorder && width > 2*popoverBorder
+		}
+		available := canShow
+		if hasAnchorReader {
+			readers.WatchBool(canShow, func(ready, _ bool) {
+				if ready && !returnHold.Peek() {
+					returnHold.Set(true)
+				}
+			})
+			available = func() bool {
+				return canShow() && returnReady.Get()
+			}
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		// Decide before PopoverBase builds a new panel and runs AutoFocus.
@@ -353,9 +408,10 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	}
 
 	if hasAnchorReader {
-		// Blur before teardown so the native layer cannot restore its opener.
+		// Blur before anchor teardown or swap while open so the native layer
+		// does not restore focus to an external opener and trigger dismissal.
 		ui.Watch(anchorSrc.Get, func(next, prev ui.Element) {
-			if prev.Valid() && next.Valid() && focusPanel.FocusWithin() {
+			if open.Peek() && owner.Valid() && focusPanel.FocusWithin() {
 				c.Blur()
 			}
 		})

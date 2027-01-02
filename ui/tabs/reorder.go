@@ -138,8 +138,14 @@ func (d *tabDragHost) handleCutoff(st *tabsState) {
 		return
 	}
 	d.cancelTimers()
-	if d.core.PressID() != "" {
-		d.core.CancelPress()
+	if pressID := d.core.PressID(); pressID != "" {
+		if row := st.rowByID(pressID); row != nil {
+			row.pressGen++
+			row.setPressed(st, false, true)
+		}
+		d.core.ResetAll()
+		d.activeTick = 0
+		d.scrollRefreshTick = 0
 		d.needsLayout = false
 		d.setActiveDragID("")
 		d.activeIdx = -1
