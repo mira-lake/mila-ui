@@ -292,18 +292,20 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 						}
 					}, sameCollabListStruct)
 
+					focusReg := newCollabFocusRegistry(state)
 					mount.Keyed(structMemo.Get, func(st *collabListStruct) {
+						focusReg.syncSession(st.resetGeneration, st.currentID)
 						if len(st.contextRows) > 0 {
-							renderCollabContextSection(state, st, liveMemo, bumpSection, o)
+							renderCollabContextSection(state, st, liveMemo, focusReg, bumpSection, o)
 						}
 						if len(st.childGroups) > 0 {
-							renderCollabChildSessionsSection(state, st, liveMemo, reduced, bumpSection, o)
+							renderCollabChildSessionsSection(state, st, liveMemo, focusReg, reduced, bumpSection, o)
 						}
 						if len(st.subagentRows) > 0 {
-							renderCollabSubagentsSection(state, st, liveMemo, bumpSection, o)
+							renderCollabSubagentsSection(state, st, liveMemo, focusReg, bumpSection, o)
 						}
 						if st.showCompleted {
-							renderCollabCompletedSection(state, st, liveMemo, reduced, bumpSection, o)
+							renderCollabCompletedSection(state, st, liveMemo, focusReg, reduced, bumpSection, o)
 						}
 					})
 				})
@@ -472,7 +474,7 @@ func renderCollabSectionHeader(key, title string, count func() int) {
 		})
 }
 
-func renderCollabContextSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], bumpSection func(), o CollaborationOptions) {
+func renderCollabContextSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], focusReg *collabFocusRegistry, bumpSection func(), o CollaborationOptions) {
 	title := panelTextFor(st.locale, "threadPanelCollabSectionContext", nil)
 	ui.Column().Key("section-context").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 		renderCollabSectionHeader("context-header", title, func() int { return liveMemo.Get().contextTotal })
@@ -489,6 +491,7 @@ func renderCollabContextSection(state *CollaborationState, st *collabListStruct,
 					locale:    st.locale,
 					readLive:  readLive,
 					peekLive:  peekLive,
+					focusReg:  focusReg,
 				}, o)
 			}
 		})
@@ -514,7 +517,7 @@ func mountCollabRows(read func() []collabRowStructKey, render func([]collabRowSt
 	})
 }
 
-func renderCollabChildSessionsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
+func renderCollabChildSessionsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], focusReg *collabFocusRegistry, reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
 	title := panelTextFor(st.locale, "threadPanelCollabSectionChildSessions", nil)
 	ui.Column().Key("section-child-sessions").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 		renderCollabSectionHeader("child-sessions-header", title, func() int { return liveMemo.Get().childTotal })
@@ -557,6 +560,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 					locale:            st.locale,
 					readLive:          readParent,
 					peekLive:          peekParent,
+					focusReg:          focusReg,
 				}, o)
 
 				if open == nil {
@@ -581,6 +585,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 								locale:    st.locale,
 								readLive:  readChild,
 								peekLive:  peekChild,
+								focusReg:  focusReg,
 							}, o)
 						}
 					})
@@ -640,7 +645,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 	})
 }
 
-func renderCollabSubagentsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], bumpSection func(), o CollaborationOptions) {
+func renderCollabSubagentsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], focusReg *collabFocusRegistry, bumpSection func(), o CollaborationOptions) {
 	title := panelTextFor(st.locale, "threadPanelCollabSectionSubagents", nil)
 	ui.Column().Key("section-subagents").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 		renderCollabSectionHeader("subagents-header", title, func() int { return liveMemo.Get().subagentTotal })
@@ -657,6 +662,7 @@ func renderCollabSubagentsSection(state *CollaborationState, st *collabListStruc
 					locale:    st.locale,
 					readLive:  readLive,
 					peekLive:  peekLive,
+					focusReg:  focusReg,
 				}, o)
 			}
 		})
@@ -731,7 +737,7 @@ func applyCollabViewportFit(
 	state.autoSubagentLimit = limits.Subagent
 }
 
-func renderCollabCompletedSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
+func renderCollabCompletedSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], focusReg *collabFocusRegistry, reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
 	tokens := theme.TokensOf()
 	open := st.completedOpen
 	if open == nil {
@@ -792,6 +798,7 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 						locale:    st.locale,
 						readLive:  readLive,
 						peekLive:  peekLive,
+						focusReg:  focusReg,
 					}, o)
 				}
 			})

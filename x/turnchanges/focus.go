@@ -31,6 +31,10 @@ func (s *fileSnapshot) locate(f FileChange, key string) int {
 	return -1
 }
 
+func (t *turnCard) rowInteractive(f FileChange) bool {
+	return t.fallback != nil || (t.state != nil && (t.o.RenderPreview != nil || f.Diff != nil))
+}
+
 func (t *turnCard) watchFocus() {
 	t.rows = make(map[string]ui.Element)
 	var next, prev *fileSnapshot
@@ -42,7 +46,9 @@ func (t *turnCard) watchFocus() {
 		t.pending = ""
 		if prev != nil && vis.Expanded && t.body.FocusWithin() && !t.dis.isDisabled() {
 			if previous.HasOverflow && !vis.HasOverflow && t.toggle.Valid() && t.toggle.Focused() {
-				t.header.Focus()
+				if t.header.Valid() {
+					t.header.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			} else if i, ok := prev.index[t.focused]; ok {
 				t.recoverFocus(prev, next, vis, i)
 			}
@@ -53,6 +59,9 @@ func (t *turnCard) watchFocus() {
 
 func (t *turnCard) recoverFocus(prev, next *fileSnapshot, vis *diffviewercore.TurnVisibility, i int) {
 	target := next.locate(prev.files[i], t.focused)
+	if target >= 0 && !t.rowInteractive(next.files[target]) {
+		target = -1
+	}
 	if target < 0 {
 		target = t.neighbor(prev, next, vis.VisibleCount, i)
 	}
@@ -61,14 +70,18 @@ func (t *turnCard) recoverFocus(prev, next *fileSnapshot, vis *diffviewercore.Tu
 		if target >= 0 {
 			key = keys[target]
 		} else {
-			// The original key may already identify an unrelated file.
+			// The original key may already identify an unrelated or non-interactive file.
 			keys = nil
 		}
 		switch diffviewercore.ResolveTurnFocusRecovery(keys, vis.VisibleCount, key, vis.Expanded, false, true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
 		case diffviewercore.FocusRecoverHeader:
-			t.header.Focus()
+			if t.header.Valid() {
+				t.header.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 		case diffviewercore.FocusRecoverToggleMore:
-			t.toggle.Focus()
+			if t.toggle.Valid() {
+				t.toggle.Focus(ui.FocusOptions{PreventScroll: true})
+			}
 		}
 		return
 	}
@@ -77,7 +90,7 @@ func (t *turnCard) recoverFocus(prev, next *fileSnapshot, vis *diffviewercore.Tu
 		return
 	}
 	if row := t.rows[key]; row.Valid() {
-		row.Focus()
+		row.Focus(ui.FocusOptions{PreventScroll: true})
 	} else {
 		// The keyed list mounts a newly assigned occurrence after this watch.
 		t.pending = key
@@ -97,7 +110,7 @@ func (t *turnCard) neighbor(prev, next *fileSnapshot, visible, i int) int {
 				continue
 			}
 			old, current := prev.files[j], next.files[k]
-			if old.ID == current.ID && (old.ID != "" || old.Path == current.Path) && (t.fallback != nil || t.state != nil && (t.o.RenderPreview != nil || current.Diff != nil)) {
+			if old.ID == current.ID && (old.ID != "" || old.Path == current.Path) && t.rowInteractive(current) {
 				return k
 			}
 		}

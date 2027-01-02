@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -11,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/holdbutton"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -79,7 +81,6 @@ type collabRowStructKey struct {
 	leadingKind collabLeadingKind
 	showOpenTab bool
 	showToggle  bool
-	showStop    bool
 }
 
 type collabRowMountSpec struct {
@@ -94,6 +95,133 @@ type collabRowMountSpec struct {
 	locale            string
 	readLive          func() collabRowLive
 	peekLive          func() collabRowLive
+	focusReg          *collabFocusRegistry
+}
+
+type collabActionKind uint8
+
+const (
+	collabActionOpenTab collabActionKind = iota + 1
+	collabActionToggleSub
+	collabActionStop
+)
+
+type collabMountedRowTargets struct {
+	row       ui.Element
+	actions   ui.Element
+	reveal    func() bool
+	openBtn   ui.Element
+	toggleBtn ui.Element
+	stopBtn   ui.Element
+}
+
+type collabFocusRegistry struct {
+	alive     *bool
+	c         *ui.Context
+	active    ui.Reader[bool]
+	hidden    ui.Reader[bool]
+	state     *CollaborationState
+	resetGen  uint64
+	currentID string
+	targets   map[collabRowLookupKey]*collabMountedRowTargets
+	pending   uint64
+}
+
+func newCollabFocusRegistry(state *CollaborationState) *collabFocusRegistry {
+	c := ui.Current()
+	return &collabFocusRegistry{
+		alive:   mount.Alive(),
+		c:       c,
+		active:  c.WindowActive(),
+		hidden:  c.WindowHidden(),
+		state:   state,
+		targets: make(map[collabRowLookupKey]*collabMountedRowTargets),
+	}
+}
+
+func (r *collabFocusRegistry) syncSession(resetGen uint64, currentID string) {
+	if r == nil {
+		return
+	}
+	r.resetGen = resetGen
+	r.currentID = currentID
+}
+
+func (r *collabFocusRegistry) registerRow(lookup collabRowLookupKey, entry *collabMountedRowTargets) {
+	if r == nil {
+		return
+	}
+	r.targets[lookup] = entry
+	ui.OnCleanup(func() {
+		if r.targets[lookup] == entry {
+			delete(r.targets, lookup)
+		}
+	})
+}
+
+func (r *collabFocusRegistry) watchAction(lookup collabRowLookupKey, kind collabActionKind, btn ui.Element) {
+	if r == nil || !btn.Valid() {
+		return
+	}
+	focused := ui.Untrack(btn.Focused)
+	readers.WatchBool(btn.Focused, func(on, _ bool) { focused = on })
+	resetGen := r.resetGen
+	currentID := r.currentID
+	ui.OnCleanup(func() {
+		if focused {
+			r.schedule(lookup, kind, resetGen, currentID)
+		}
+	})
+}
+
+func (r *collabFocusRegistry) schedule(lookup collabRowLookupKey, kind collabActionKind, resetGen uint64, currentID string) {
+	if r == nil || !*r.alive || !r.active.Peek() || r.hidden.Peek() {
+		return
+	}
+	r.pending++
+	seq := r.pending
+	r.c.Post(func() {
+		if !*r.alive || r.pending != seq {
+			return
+		}
+		if r.state.resetGeneration != resetGen || r.resetGen != resetGen || r.currentID != currentID {
+			return
+		}
+		if !r.active.Peek() || r.hidden.Peek() || r.c.FocusInOverlay() || ui.Untrack(r.c.Root().FocusWithin) {
+			return
+		}
+		entry := r.targets[lookup]
+		if entry == nil {
+			return
+		}
+		var order []ui.Element
+		switch kind {
+		case collabActionOpenTab:
+			order = []ui.Element{entry.openBtn, entry.toggleBtn, entry.stopBtn}
+		case collabActionToggleSub:
+			order = []ui.Element{entry.toggleBtn, entry.openBtn, entry.stopBtn}
+		case collabActionStop:
+			order = []ui.Element{entry.stopBtn, entry.toggleBtn, entry.openBtn}
+		}
+		for _, target := range order {
+			if !target.Valid() {
+				continue
+			}
+			if entry.actions.Valid() {
+				entry.actions.IgnoreInput(false)
+			}
+			target.Focus(ui.FocusOptions{PreventScroll: true})
+			if ui.Untrack(target.Focused) {
+				return
+			}
+			if entry.actions.Valid() && entry.reveal != nil {
+				entry.actions.IgnoreInput(!ui.Untrack(entry.reveal))
+			}
+		}
+		if entry.row.Valid() {
+			entry.row.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	})
 }
 
 func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o CollaborationOptions) ui.Element {
@@ -189,6 +317,7 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 			state.SelectedID = id
 		}
 	})
+	mount.IgnoreInheritedRepeat(row)
 
 	hovered := hoverOf(row)
 	row.Children(func() {
@@ -304,9 +433,16 @@ func renderCollabRowTrailing(
 	peekLive := spec.peekLive
 	sk := spec.structKey
 	id := sk.id
-	hasActions := sk.showOpenTab || sk.showToggle || sk.showStop
+	canStop := ui.NewMemo(func() bool {
+		return canStopCollabMember(readLive().entry, o)
+	})
+	mayHaveStop := id != "" && o.OnStop != nil && threadcore.IsCollabDispatchedRelation(peekLive().entry.Relation)
+	mayHaveActions := sk.showOpenTab || sk.showToggle || mayHaveStop
+	hasActions := func() bool {
+		return sk.showOpenTab || sk.showToggle || canStop.Get()
+	}
 	reveal := func() bool {
-		return hasActions && (hovered.Get() || row.FocusVisible() || (row.FocusWithin() && !row.Focused()))
+		return hasActions() && (hovered.Get() || row.FocusVisible() || (row.FocusWithin() && !row.Focused()))
 	}
 
 	// Keep both sets of controls mounted for keyboard navigation. Only the
@@ -358,13 +494,32 @@ func renderCollabRowTrailing(
 			})
 		})
 	})
-	if hasActions {
+	lookup := collabRowLookupKey{section: spec.section, key: sk.key}
+	reg := spec.focusReg
+	rowTargets := &collabMountedRowTargets{row: row}
+	reg.registerRow(lookup, rowTargets)
+	if mayHaveActions {
 		actions := ui.Row().Key("actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), slot(reveal)).IgnoreInput(func() bool { return !reveal() })
-		var actionBtns []ui.Element
+		rowTargets.actions = actions
+		rowTargets.reveal = reveal
+		activeBtns := func() []ui.Element {
+			var btns []ui.Element
+			if rowTargets.openBtn.Valid() {
+				btns = append(btns, rowTargets.openBtn)
+			}
+			if rowTargets.toggleBtn.Valid() {
+				btns = append(btns, rowTargets.toggleBtn)
+			}
+			if rowTargets.stopBtn.Valid() {
+				btns = append(btns, rowTargets.stopBtn)
+			}
+			return btns
+		}
+		wireActionKey := wireCollabRowActionFocus(row, actions, activeBtns, reveal)
 		actions.Children(func() {
 			if sk.showOpenTab {
 				openLabel := panelTextFor(spec.locale, "threadPanelCollabOpenInTab", nil)
-				btn := bindPanelClick(button.IconButton(func() string {
+				rowTargets.openBtn = bindPanelClick(button.IconButton(func() string {
 					return openLabel + ": " + readTitle()
 				}, icons.SquareArrowOutUpLeft(), button.Style{
 					Variant: button.Quiet,
@@ -373,7 +528,9 @@ func renderCollabRowTrailing(
 					state.hoverScope.Dismiss()
 					o.OnOpenInTab(id)
 				})
-				actionBtns = append(actionBtns, btn)
+				wireActionKey(rowTargets.openBtn, false)
+				mount.IgnoreInheritedRepeat(rowTargets.openBtn)
+				reg.watchAction(lookup, collabActionOpenTab, rowTargets.openBtn)
 			}
 			if sk.showToggle {
 				subShortLabel := func() string {
@@ -388,7 +545,7 @@ func renderCollabRowTrailing(
 					}
 					return icons.Bell()
 				}
-				btn := bindGuardedPanelAction(button.Button(func() string {
+				rowTargets.toggleBtn = bindGuardedPanelAction(button.Button(func() string {
 					return subShortLabel() + ": " + readTitle()
 				}, button.Options{
 					Icon: subIcon,
@@ -402,37 +559,57 @@ func renderCollabRowTrailing(
 					nextSub := session.CollabSubscription(peekLive().entry.Subscription) != session.CollabSubscriptionSubscribed
 					o.OnToggleSubscription(id, nextSub)
 				})
-				actionBtns = append(actionBtns, btn)
+				wireActionKey(rowTargets.toggleBtn, true)
+				reg.watchAction(lookup, collabActionToggleSub, rowTargets.toggleBtn)
 			}
-			if sk.showStop {
-				stopLabel := panelTextFor(spec.locale, "threadPanelCollabStop", nil)
-				flag := state.stopHoldFlag(sk.key)
-				confirmed := fieldBool(flag)
-				target := func() string { return stopLabel + ": " + readTitle() }
-				btn := holdbutton.Button(confirmed, target, holdbutton.Options{
-					Icon: icons.Square,
-					Style: button.Style{
-						Variant:  button.Danger,
-						Size:     button.Compact,
-						IconOnly: true,
-					},
-					OnConfirm: func() {
-						confirmed.Set(false)
-						*flag = false
-						state.hoverScope.Dismiss()
-						if state.stopHolds[sk.key] == flag && o.OnStop != nil {
-							o.OnStop(id)
+			if mayHaveStop {
+				if peekLive().entry.Meta.CanStop {
+					state.markStopSeen(sk.key)
+				}
+				ui.Show(canStop.Get, func() {
+					state.markStopSeen(sk.key)
+					stopLabel := panelTextFor(spec.locale, "threadPanelCollabStop", nil)
+					flag := state.stopHoldFlag(sk.key)
+					confirmed := fieldBool(flag)
+					target := func() string { return stopLabel + ": " + readTitle() }
+					btn := holdbutton.Button(confirmed, target, holdbutton.Options{
+						Icon: icons.Square,
+						Style: button.Style{
+							Variant:  button.Danger,
+							Size:     button.Compact,
+							IconOnly: true,
+						},
+						OnConfirm: func() {
+							confirmed.Set(false)
+							*flag = false
+							state.hoverScope.Dismiss()
+							if state.stopHolds[sk.key] == flag && o.OnStop != nil {
+								o.OnStop(id)
+							}
+						},
+					}).Key("stop").Tooltip(target)
+					rowTargets.stopBtn = btn
+					wireActionKey(btn, false)
+					reg.watchAction(lookup, collabActionStop, btn)
+					ui.OnCleanup(func() {
+						if rowTargets.stopBtn == btn {
+							rowTargets.stopBtn = ui.Element{}
 						}
-					},
-				}).Key("stop").Tooltip(target)
-				actionBtns = append(actionBtns, btn)
-			} else if sk.showToggle && o.OnStop != nil && threadcore.IsCollabDispatchedRelation(peekLive().entry.Relation) {
-				// Unsubscribing hides Stop. Keep the subscription action in place.
-				ui.Box().Style(s.Width(button.Compact.Height()), s.NoShrink(true)).Hidden(func() bool { return !readLive().entry.Meta.CanStop }).AccessHidden(true)
+					})
+				}, func() {
+					if sk.showToggle {
+						// Unsubscribing or revoking stop hides Stop. Keep the subscription action in place.
+						ui.Box().Key("stop-spacer").Style(s.Width(button.Compact.Height()), s.NoShrink(true)).Hidden(func() bool {
+							if readLive().entry.Meta.CanStop {
+								state.markStopSeen(sk.key)
+								return false
+							}
+							return !state.sawStop(sk.key)
+						}).AccessHidden(true)
+					}
+				})
 			}
 		})
-
-		wireCollabRowActionFocus(row, actions, actionBtns, reveal)
 	}
 	completedMemo := ui.NewMemo(readCompletedCheck)
 	ui.Box().Key("status-slot").Style(s.Width(collabTailSlotWidth), s.Height(collabRowHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -450,10 +627,7 @@ func renderCollabRowTrailing(
 	})
 }
 
-func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element, reveal func() bool) {
-	if len(buttons) == 0 {
-		return
-	}
+func wireCollabRowActionFocus(row, actions ui.Element, activeBtns func() []ui.Element, reveal func() bool) func(ui.Element, bool) {
 	focus := func(target ui.Element) bool {
 		if !target.Valid() {
 			return false
@@ -465,27 +639,39 @@ func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element, rev
 		if k.Mods != 0 || k.Key != ui.KeyTab || !row.Focused() {
 			return false
 		}
+		btns := activeBtns()
+		if len(btns) == 0 {
+			return false
+		}
 		// A pointer-focused row can still have a hidden action group. Open its
 		// input gate synchronously. FocusWithin takes over on successful transfer.
 		actions.IgnoreInput(false)
-		if focus(buttons[0]) {
+		if focus(btns[0]) {
 			return true
 		}
 		actions.IgnoreInput(!ui.Untrack(reveal))
 		return false
 	})
-	for i, btn := range buttons {
+	return func(btn ui.Element, blockRepeat bool) {
 		btn.OnKey(func(k ui.KeyEvent) bool {
+			if blockRepeat && mount.RepeatActivation(k) {
+				return true
+			}
 			if k.Key != ui.KeyTab {
 				return false
 			}
+			btns := activeBtns()
+			idx := slices.Index(btns, btn)
+			if idx < 0 {
+				return false
+			}
 			if k.Mods == ui.Shift {
-				if i == 0 {
+				if idx == 0 {
 					return focus(row)
 				}
-				return focus(buttons[i-1])
+				return focus(btns[idx-1])
 			}
-			return k.Mods == 0 && i+1 < len(buttons) && focus(buttons[i+1])
+			return k.Mods == 0 && idx+1 < len(btns) && focus(btns[idx+1])
 		})
 	}
 }

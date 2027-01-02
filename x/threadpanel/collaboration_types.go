@@ -154,6 +154,7 @@ type CollaborationState struct {
 	stopHoldCurrentID    string
 	stopHoldCurrentIDSet bool
 	stopHolds            map[threadcore.CollabKey]*bool
+	stopSeen             map[threadcore.CollabKey]bool
 	searchInput          ui.Element
 	searchButton         ui.Element
 	hoverScope           hovercard.Scope
@@ -176,6 +177,7 @@ func (s *CollaborationState) Reset() {
 	s.stopHoldCurrentID = ""
 	s.stopHoldCurrentIDSet = false
 	s.stopHolds = nil
+	s.stopSeen = nil
 	s.planner.Reset()
 	s.orderHold.Reset()
 	s.hoverScope.Dismiss()
@@ -204,9 +206,24 @@ func (s *CollaborationState) stopHoldFlag(key threadcore.CollabKey) *bool {
 	return flag
 }
 
+func (s *CollaborationState) markStopSeen(key threadcore.CollabKey) {
+	if s == nil {
+		return
+	}
+	if s.stopSeen == nil {
+		s.stopSeen = make(map[threadcore.CollabKey]bool)
+	}
+	s.stopSeen[key] = true
+}
+
+func (s *CollaborationState) sawStop(key threadcore.CollabKey) bool {
+	return s != nil && s.stopSeen[key]
+}
+
 func (s *CollaborationState) pruneStopHolds(plan threadcore.CollabPlan) {
 	if s.stopHoldCurrentIDSet && s.stopHoldCurrentID != plan.CurrentID {
 		s.stopHolds = nil
+		s.stopSeen = nil
 		s.orderHold.Reset()
 		s.hoverScope.Dismiss()
 		s.stopHoldCurrentID = plan.CurrentID
@@ -217,7 +234,7 @@ func (s *CollaborationState) pruneStopHolds(plan threadcore.CollabPlan) {
 		s.stopHoldCurrentID = plan.CurrentID
 		return
 	}
-	if len(s.stopHolds) == 0 {
+	if len(s.stopHolds) == 0 && len(s.stopSeen) == 0 {
 		return
 	}
 	live := make(map[threadcore.CollabKey]bool, len(plan.Dispatched)*2)
@@ -230,6 +247,11 @@ func (s *CollaborationState) pruneStopHolds(plan threadcore.CollabPlan) {
 	for key := range s.stopHolds {
 		if !live[key] {
 			delete(s.stopHolds, key)
+		}
+	}
+	for key := range s.stopSeen {
+		if !live[key] {
+			delete(s.stopSeen, key)
 		}
 	}
 }

@@ -181,6 +181,8 @@ func Layout(o Options, slots Slots) ui.Element {
 	)
 	tokens := paintutil.ObserveTheme(root)
 	rtlSig := mount.WatchRTL(c, root)
+	alive := mount.Alive()
+	var a1Anchor, navAnchor, b1Anchor, toolAnchor ui.Element
 
 	// When Prefs is supplied, bridge its NavigationWidth and ToolWidth fields to
 	// two mount-local float32 signals consumed by seamdivider.Render. Field-level
@@ -476,7 +478,7 @@ func Layout(o Options, slots Slots) ui.Element {
 				s.Align(s.Stretch),
 			).
 			Children(func() {
-				a1 := ui.Column().
+				a1 := mount.FocusAnchor(ui.Column().
 					Key("A1").
 					Style(
 						s.Shrink(0),
@@ -491,9 +493,31 @@ func Layout(o Options, slots Slots) ui.Element {
 								s.BorderColor(shellSeamColor(tok)),
 							)
 						}),
-					)
+					))
+				a1Anchor = a1
 				if slots.NavigationRail != nil {
 					a1.Children(slots.NavigationRail)
+				}
+				migrateFocus := func() {
+					focusVisibleShellPane(c, alive, root, func() []ui.Element {
+						switch layoutMemo.Peek().pane {
+						case PaneNavigation:
+							if slots.Navigation != nil {
+								return []ui.Element{navAnchor, a1Anchor}
+							}
+							return []ui.Element{a1Anchor, navAnchor}
+						case PaneTool:
+							if slots.Tool != nil {
+								return []ui.Element{toolAnchor, a1Anchor}
+							}
+							return []ui.Element{a1Anchor, toolAnchor}
+						default:
+							if slots.Conversation != nil {
+								return []ui.Element{b1Anchor, a1Anchor}
+							}
+							return []ui.Element{a1Anchor, b1Anchor}
+						}
+					})
 				}
 
 				wsRoot := ui.Box().
@@ -768,6 +792,8 @@ func Layout(o Options, slots Slots) ui.Element {
 									})
 								},
 								slots.Navigation,
+								&navAnchor,
+								migrateFocus,
 							)
 							renderWorkbenchGap(
 								"A-gap",
@@ -805,7 +831,7 @@ func Layout(o Options, slots Slots) ui.Element {
 							return readPlacement().HideBC
 						}).
 						Children(func() {
-							ui.Column().
+							bPane := ui.Column().
 								Key("B").Disabled(func() bool { return readPlacement().HideB }).
 								Style(
 									s.MinWidth(0),
@@ -820,26 +846,32 @@ func Layout(o Options, slots Slots) ui.Element {
 								).
 								Hidden(func() bool {
 									return readPlacement().HideB
-								}).
-								Children(func() {
-									renderShellConversation(
-										func() shellCardsFrame {
-											lf := layoutMemo.Get()
-											pl := readPlacement()
-											bW := lf.plan.WorkspaceWidth
-											if lf.plan.All {
-												bW = pl.BWidth
-											}
-											return shellCardsFrame{
-												closed:   lf.cardsClosed,
-												maxWidth: lf.plan.CardsMaxWidth,
-												topInset: lf.plan.CardsTopInset,
-												bWidth:   bW,
-											}
-										},
-										slots,
-									)
 								})
+							watchPaneHideFocus(bPane, func() bool {
+								pl := readPlacement()
+								return pl.HideB || pl.HideBC
+							}, migrateFocus)
+							bPane.Children(func() {
+								renderShellConversation(
+									func() shellCardsFrame {
+										lf := layoutMemo.Get()
+										pl := readPlacement()
+										bW := lf.plan.WorkspaceWidth
+										if lf.plan.All {
+											bW = pl.BWidth
+										}
+										return shellCardsFrame{
+											closed:   lf.cardsClosed,
+											maxWidth: lf.plan.CardsMaxWidth,
+											topInset: lf.plan.CardsTopInset,
+											bWidth:   bW,
+										}
+									},
+									slots,
+									&b1Anchor,
+									migrateFocus,
+								)
+							})
 
 							renderWorkbenchGap(
 								"C-gap",
@@ -877,6 +909,8 @@ func Layout(o Options, slots Slots) ui.Element {
 									})
 								},
 								slots.Tool,
+								&toolAnchor,
+								migrateFocus,
 							)
 						})
 				})
@@ -889,72 +923,4 @@ func Layout(o Options, slots Slots) ui.Element {
 				})
 			})
 	})
-}
-
-type shellCardsFrame struct {
-	closed   bool
-	maxWidth float32
-	topInset float32
-	bWidth   float32
-}
-
-func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
-	ui.Box().
-		Key("conversation-surface").
-		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).
-		Children(func() {
-			b1 := ui.Column().
-				Key("B1").
-				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
-			if slots.Conversation != nil {
-				b1.Children(slots.Conversation)
-			}
-
-			// The floating host caps the usable height after the inset.
-			// Empty space around the cards still reaches B1.
-			ui.Box().
-				Key("cards-layer").
-				Style(
-					s.Position(s.Absolute),
-					s.Bottom(0),
-					s.Left(0),
-					s.Right(0),
-					s.MaxHeight(s.Percent(80)),
-					s.MinHeight(0),
-					s.ZIndex(2),
-					s.Dynamic(func() s.Attr {
-						// Clip at the height cap, leaving room above the cards for shadows.
-						inset := readCards().topInset
-						return s.Of(s.Top(inset), s.ClipInset(s.Inset{Top: -inset}))
-					}),
-				).
-				PassThrough(true).
-				Hidden(func() bool {
-					return readCards().closed
-				}).
-				Children(func() {
-					b2 := ui.Column().
-						Key("B2").Disabled(func() bool { return readCards().closed }).
-						Style(
-							s.Position(s.Absolute),
-							s.InsetStart(0),
-							s.InsetEnd(16),
-							s.MarginStart(s.AutoMargin),
-							s.MaxHeight(s.Percent(100)),
-							s.MinWidth(0),
-							s.MinHeight(0),
-							s.Dynamic(func() s.Attr {
-								cf := readCards()
-								effMaxW := cf.maxWidth
-								if pct := cf.bWidth * 0.9; pct >= 0 && pct < effMaxW {
-									effMaxW = pct
-								}
-								return s.MaxWidth(effMaxW)
-							}),
-						)
-					if slots.Cards != nil {
-						b2.Children(slots.Cards)
-					}
-				})
-		})
 }

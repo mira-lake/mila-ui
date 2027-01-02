@@ -313,7 +313,6 @@ func (tree *overviewFileTree) setSelectedPath(path string) {
 type overviewArtifactPopover struct {
 	open    bool
 	focus   bool
-	anchor  ui.Element
 	version overviewArtifactVersion
 	active  bool
 }

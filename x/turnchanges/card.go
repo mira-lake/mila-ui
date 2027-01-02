@@ -407,8 +407,8 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 			t.mountHeader(disclosable)
 		})
 		ui.Watch(func() bool { return t.expanded() }, func(on, was bool) {
-			if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.dis.isDisabled() {
-				t.header.Focus()
+			if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.dis.isDisabled() && t.header.Valid() {
+				t.header.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
 		ui.Show(func() bool { return t.expanded() }, func() { t.mountBody(&cardEscape) })

@@ -145,12 +145,57 @@ func renderWorkbenchGap(
 	})
 }
 
+func watchPaneHideFocus(pane ui.Element, inactive func() bool, onFocusLost func()) {
+	if onFocusLost == nil {
+		return
+	}
+	var hadFocus bool
+	readers.WatchBool(pane.FocusWithin, func(in, _ bool) {
+		if in {
+			hadFocus = true
+			return
+		}
+		if !ui.Untrack(inactive) {
+			hadFocus = false
+		}
+	})
+	readers.WatchBool(inactive, func(off, wasOff bool) {
+		if !off {
+			hadFocus = ui.Untrack(pane.FocusWithin)
+			return
+		}
+		if !wasOff && (hadFocus || ui.Untrack(pane.FocusWithin)) {
+			hadFocus = false
+			onFocusLost()
+		}
+	})
+}
+
+func focusVisibleShellPane(c *ui.Context, alive *bool, root ui.Element, candidates func() []ui.Element) {
+	c.Post(func() {
+		if !*alive || !root.Valid() || !c.WindowActive().Peek() || c.WindowHidden().Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+			return
+		}
+		for _, target := range candidates() {
+			if !target.Valid() {
+				continue
+			}
+			target.Focus(ui.FocusOptions{PreventScroll: true})
+			if ui.Untrack(target.Focused) {
+				return
+			}
+		}
+	})
+}
+
 func renderWorkbenchSidePane(
 	key string,
 	tokens ui.Reader[*theme.Tokens],
 	ctrl *motion.PanelRevealController,
 	readPlan func() splitcore.SidePanePlan,
 	contentFn func(),
+	anchorRef *ui.Element,
+	onFocusLost func(),
 ) {
 	if tokens == nil {
 		tokens = theme.TokensOf()
@@ -219,14 +264,21 @@ func renderWorkbenchSidePane(
 				mount.CancelPress(layer, probe)
 			}
 		})
+		watchPaneHideFocus(slot, func() bool {
+			p := currentPlan()
+			return p.Mode == splitcore.SidePaneHidden || p.HideContent || !ctrl.Frame().Get().Open
+		}, onFocusLost)
 
 		layer.Children(func() {
-			content := ui.Column().
+			content := mount.FocusAnchor(ui.Column().
 				Key("content").
 				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
 				Hidden(func() bool {
 					return currentPlan().HideContent
-				})
+				}))
+			if anchorRef != nil {
+				*anchorRef = content
+			}
 			if contentFn != nil {
 				content.Children(contentFn)
 			}
@@ -249,4 +301,78 @@ func renderWorkbenchSidePane(
 				})
 		})
 	})
+}
+
+type shellCardsFrame struct {
+	closed   bool
+	maxWidth float32
+	topInset float32
+	bWidth   float32
+}
+
+func renderShellConversation(readCards func() shellCardsFrame, slots Slots, b1Ref *ui.Element, onCardsFocusLost func()) {
+	ui.Box().
+		Key("conversation-surface").
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).
+		Children(func() {
+			b1 := mount.FocusAnchor(ui.Column().
+				Key("B1").
+				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)))
+			if b1Ref != nil {
+				*b1Ref = b1
+			}
+			if slots.Conversation != nil {
+				b1.Children(slots.Conversation)
+			}
+
+			// The floating host caps the usable height after the inset.
+			// Empty space around the cards still reaches B1.
+			cardsLayer := ui.Box().
+				Key("cards-layer").
+				Style(
+					s.Position(s.Absolute),
+					s.Bottom(0),
+					s.Left(0),
+					s.Right(0),
+					s.MaxHeight(s.Percent(80)),
+					s.MinHeight(0),
+					s.ZIndex(2),
+					s.Dynamic(func() s.Attr {
+						// Clip at the height cap, leaving room above the cards for shadows.
+						inset := readCards().topInset
+						return s.Of(s.Top(inset), s.ClipInset(s.Inset{Top: -inset}))
+					}),
+				).
+				PassThrough(true).
+				Hidden(func() bool {
+					return readCards().closed
+				})
+			watchPaneHideFocus(cardsLayer, func() bool {
+				return readCards().closed
+			}, onCardsFocusLost)
+			cardsLayer.Children(func() {
+				b2 := ui.Column().
+					Key("B2").Disabled(func() bool { return readCards().closed }).
+					Style(
+						s.Position(s.Absolute),
+						s.InsetStart(0),
+						s.InsetEnd(16),
+						s.MarginStart(s.AutoMargin),
+						s.MaxHeight(s.Percent(100)),
+						s.MinWidth(0),
+						s.MinHeight(0),
+						s.Dynamic(func() s.Attr {
+							cf := readCards()
+							effMaxW := cf.maxWidth
+							if pct := cf.bWidth * 0.9; pct >= 0 && pct < effMaxW {
+								effMaxW = pct
+							}
+							return s.MaxWidth(effMaxW)
+						}),
+					)
+				if slots.Cards != nil {
+					b2.Children(slots.Cards)
+				}
+			})
+		})
 }

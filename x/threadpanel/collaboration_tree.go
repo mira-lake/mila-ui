@@ -149,7 +149,6 @@ func makeCollabRowStructKey(entry threadcore.CollabEntry, id string, leading col
 		leadingKind: leading,
 		showOpenTab: id != "" && o.OnOpenInTab != nil,
 		showToggle:  canToggleCollabSubscription(entry, o),
-		showStop:    canStopCollabMember(entry, o),
 	}
 }
 

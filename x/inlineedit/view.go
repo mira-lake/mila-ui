@@ -329,7 +329,7 @@ func (v *documentView) mount(reading st.Attr) {
 		retireCheck.Start()
 	})
 
-	ui.Show(func() bool { return s.Phase() == Idle }, func() {
+	renderStatus := func() {
 		ui.Show(func() bool { s.revision().Get(); return s.conflict }, func() {
 			ui.Text(v.label(v.Labels.Conflict, "Conflict")).Role(ui.RoleAlert).Style(paintutil.DangerText(v.tokens))
 		}, func() {
@@ -337,7 +337,23 @@ func (v *documentView) mount(reading st.Attr) {
 				ui.Text(v.label(v.Labels.Hint, "Hint")).Style(paintutil.MutedCaption(v.tokens))
 			})
 		})
-	})
+	}
+	if v.Embedded {
+		ui.Show(func() bool { return s.Phase() == Idle }, renderStatus)
+	} else {
+		ui.Show(func() bool { s.revision().Get(); return !v.readOnly() || s.conflict }, func() {
+			hidden := func() bool { return s.Phase() != Idle }
+			ui.Box().Style(
+				full,
+				st.Dynamic(func() st.Attr {
+					if hidden() {
+						return st.Opacity(0)
+					}
+					return st.Opacity(1)
+				}),
+			).AccessHidden(hidden).IgnoreInput(hidden).Children(renderStatus)
+		})
+	}
 	ui.Show(func() bool { return active() && !unavailable() }, func() { v.bar() })
 	// The host goes away before the attachment disposes its panel.
 	ui.OnCleanup(func() {

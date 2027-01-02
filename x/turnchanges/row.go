@@ -119,7 +119,7 @@ func (t *turnCard) row(key string, previewEscape *mount.EscapePress) {
 		var preview ui.Element
 		ui.Watch(r.open.Get, func(open, prev bool) {
 			if prev && !open && preview.Valid() && preview.FocusWithin() && !t.dis.isDisabled() && r.trigger.Valid() {
-				r.trigger.Focus()
+				r.trigger.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
 		ui.Show(r.open, func() {
@@ -204,7 +204,9 @@ func (r *turnRow) bar(canExpand bool) {
 			r.rows[r.key] = r.trigger
 			if r.pending == r.key {
 				r.pending = ""
-				r.trigger.Focus()
+				if !r.dis.isDisabled() && (r.body.FocusWithin() || (!r.c.FocusInOverlay() && !ui.Untrack(r.c.Root().FocusWithin))) {
+					r.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+				}
 			}
 		} else {
 			delete(r.rows, r.key)

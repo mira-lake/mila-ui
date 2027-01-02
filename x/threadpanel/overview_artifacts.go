@@ -128,6 +128,7 @@ func renderOverviewArtifactDetailsLive(
 	artID string,
 	pop *overviewArtifactPopover,
 	open *ui.Signal[bool],
+	onClose func(),
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -215,8 +216,8 @@ func renderOverviewArtifactDetailsLive(
 				Size:    button.Small,
 			}).Key("close-details").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)), func() {
 				open.Set(false)
-				if pop.anchor.Valid() {
-					pop.anchor.Focus()
+				if onClose != nil {
+					onClose()
 				}
 			})
 		})
@@ -461,7 +462,7 @@ func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], pee
 									open := state.bindBool(&pop.open)
 									anchor := bindPanelClickWithEnter(button.Button(label, button.Options{
 										Style: button.Style{Variant: button.Quiet, Size: button.Small},
-									}).Ref(&pop.anchor).
+									}).
 										Label(detailsLabel+": "+artTitle).
 										Description(detailsLabel).
 										Style(
@@ -488,17 +489,39 @@ func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], pee
 												return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(edge), s.TextColor(ink), hover)
 											}),
 										), toggle)
-									ui.OnCleanup(func() {
-										if pop.anchor == anchor {
-											pop.anchor = ui.Element{}
-										}
-									})
 									anchor.Tooltip(func() string {
 										if open.Get() {
 											return ""
 										}
 										return detailsLabel
 									})
+									anchorAlive := mount.Alive()
+									active, winHidden := c.WindowActive(), c.WindowHidden()
+									openGen := uint64(1)
+									var postedGen uint64
+									hadOpenerFocus := open.Peek() && (ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay())
+									readers.WatchBool(open.Get, func(on, wasOn bool) {
+										if on && !wasOn {
+											openGen++
+											hadOpenerFocus = ui.Untrack(c.Root().FocusWithin) || c.FocusInOverlay()
+										}
+									})
+									scheduleAnchorFallback := func() {
+										if hadOpenerFocus || postedGen == openGen {
+											return
+										}
+										postedGen = openGen
+										gen := openGen
+										c.Post(func() {
+											if !*anchorAlive || openGen != gen || open.Peek() || !anchor.Valid() {
+												return
+											}
+											if !active.Peek() || winHidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+												return
+											}
+											anchor.Focus(ui.FocusOptions{PreventScroll: true})
+										})
+									}
 									surface.PopoverWith(anchor, open, surface.PopoverOptions{
 										Label: prop.Str(detailsLabel),
 										Configure: func(p ui.Element) {
@@ -508,16 +531,12 @@ func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], pee
 												pop.focus = false
 											}
 										},
-										OnDismiss: func() {
-											if pop.anchor.Valid() {
-												pop.anchor.Focus()
-											}
-										},
-										Width:   360,
-										Padding: theme.SpaceControl,
-										Gap:     theme.SpaceTight,
+										OnDismiss: scheduleAnchorFallback,
+										Width:     360,
+										Padding:   theme.SpaceControl,
+										Gap:       theme.SpaceTight,
 									}, func() {
-										renderOverviewArtifactDetailsLive(state, artLiveMemo, artID, pop, open)
+										renderOverviewArtifactDetailsLive(state, artLiveMemo, artID, pop, open, scheduleAnchorFallback)
 									})
 								}
 							}
