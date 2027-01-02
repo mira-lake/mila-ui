@@ -17,6 +17,7 @@ type stepEntry struct {
 
 // A row keeps its own copy of the entry and subscribes to changes by version.
 type stepBinding struct {
+	key     string
 	value   stepEntry
 	version *ui.Memo[uint64]
 }

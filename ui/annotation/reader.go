@@ -177,10 +177,12 @@ type readerMount struct {
 	pending           *ui.Signal[bool]
 	hasOpenSelMemo    *ui.Memo[bool]
 	releasePending    bool
+	escape            mount.EscapePress
 	releasePostGen    uint64
 	scope             ui.Element
 	embeddedBox       ui.Element
 	focusedMarker     ui.Element
+	markerEls         map[uint64]ui.Element
 	gesture           pointerGesture
 	readerSlot        handlepool.Slot
 	editorSlot        handlepool.Slot
@@ -499,10 +501,17 @@ func (r *readerMount) collectDraft() {
 	}
 }
 
-func (r *readerMount) cancelDraft() {
+func (r *readerMount) dismissDraft(fromEscape bool) {
+	if fromEscape {
+		r.escape.Take()
+	}
+	r.st.Cancel()
+	r.readerSlot.Focus()
+}
+
+func (r *readerMount) cancelDraft(fromEscape bool) {
 	if r.availableNow() {
-		r.st.Cancel()
-		r.readerSlot.Focus()
+		r.dismissDraft(fromEscape)
 	}
 }
 
@@ -512,6 +521,7 @@ func (r *readerMount) cleanup() {
 	r.scope = ui.Element{}
 	r.embeddedBox = ui.Element{}
 	r.focusedMarker = ui.Element{}
+	clear(r.markerEls)
 	r.setNoticeVis(false)
 	r.readerSlot.Release()
 	r.editorSlot.Release()
@@ -550,6 +560,7 @@ func (r *readerMount) mount() {
 	r.pending = ui.NewSignal(true).OwnedWrite()
 	r.mountID = st.mountReader(r)
 	r.readerIDs = make(map[uint64]string)
+	r.markerEls = make(map[uint64]ui.Element)
 	if !r.embedded {
 		r.draftAnchors = make(map[int]draftAnchorEntry)
 	}
@@ -650,6 +661,8 @@ func (r *readerMount) renderContent() {
 	r.st.watchMarkerScroll(scope)
 	r.scope = scope
 	r.readerSlot.Bind(scope)
+	r.escape.Bind(scope)
+	mount.IgnoreInheritedRepeat(scope)
 
 	// Scoped keyboard shortcuts on the reader container. When unavailable
 	// (changed source, read-only, disabled), when editing in a text field,
@@ -670,8 +683,10 @@ func (r *readerMount) renderContent() {
 				return r.enterInput()
 			}
 			if k.Key == ui.KeyEscape && k.Mods == 0 {
-				r.st.Cancel()
-				r.readerSlot.Focus()
+				if k.Repeat {
+					return true
+				}
+				r.dismissDraft(true)
 				return true
 			}
 		}
@@ -844,10 +859,14 @@ func (r *readerMount) renderContent() {
 					return s.Width(w)
 				}))
 				panel.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key == ui.KeyEscape && k.Mods == 0 && r.editorAvailableNow() && r.st.core.HasOpenSelection() {
-						r.st.Cancel()
-						r.readerSlot.Focus()
-						return true
+					if k.Key == ui.KeyEscape && k.Mods == 0 {
+						if k.Repeat {
+							return true
+						}
+						if r.editorAvailableNow() && r.st.core.HasOpenSelection() {
+							r.dismissDraft(true)
+							return true
+						}
 					}
 					return false
 				})

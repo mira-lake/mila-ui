@@ -215,6 +215,20 @@ func (f *flightHandle) jumpAll() {
 	f.panYAnim.Jump(f.panYAnim.Target())
 }
 
+func (f *flightHandle) stopAll() {
+	if f == nil {
+		return
+	}
+	f.scrimOpacity.Stop()
+	f.flightX.Stop()
+	f.flightY.Stop()
+	f.flightScale.Stop()
+	f.flightOpacity.Stop()
+	f.widthAnim.Stop()
+	f.panXAnim.Stop()
+	f.panYAnim.Stop()
+}
+
 func (f *flightHandle) updateOpen(layout imagecore.StageLayout, item Item, contentRev uint64, panX, panY float32, immediate, reduceMotion bool) {
 	if f == nil || !f.alive {
 		return
@@ -658,6 +672,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 	ui.OnCleanup(func() {
 		fh.alive = false
 		fh.cancelSVGSettle()
+		fh.stopAll()
 		fh.onSourceResized = nil
 		fh.svgRasterSrc = nil
 		fh.outerEl = ui.Element{}

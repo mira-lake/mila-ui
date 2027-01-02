@@ -33,7 +33,10 @@ type Request struct {
 // geometry and focus return on dismissal. Its zero value is ready to use on the
 // UI thread and clears automatically when the bound control unmounts.
 type Trigger struct {
-	slot handlepool.Slot
+	slot   handlepool.Slot
+	el     ui.Element
+	owners int
+	gen    uint64
 }
 
 // Bind attaches el to t for the active reactive owner's lifetime and returns el.
@@ -41,15 +44,35 @@ func (t *Trigger) Bind(el ui.Element) ui.Element {
 	if t == nil {
 		return el
 	}
-	return t.slot.Bind(el)
+	if !el.Valid() {
+		return t.slot.Bind(el)
+	}
+	if t.el != el {
+		t.gen++
+		t.el = el
+		t.owners = 0
+		t.slot.Release()
+	}
+	t.slot.Bind(el)
+	t.owners++
+	gen := t.gen
+	ui.OnCleanup(func() {
+		if t.gen != gen || t.el != el {
+			return
+		}
+		t.owners--
+		if t.owners <= 0 {
+			t.owners = 0
+			t.el = ui.Element{}
+			t.slot.Release()
+		}
+	})
+	return el
 }
 
 // Valid reports whether t currently holds a mounted element.
 func (t *Trigger) Valid() bool {
-	if t == nil {
-		return false
-	}
-	return t.slot.Valid()
+	return t.element().Valid()
 }
 
 // Bounds returns the visual window bounds of the bound element, or the zero
@@ -58,7 +81,13 @@ func (t *Trigger) Bounds() ui.Rect {
 	if t == nil {
 		return ui.Rect{}
 	}
-	return t.slot.Bounds()
+	if t.slot.Valid() {
+		return t.slot.Bounds()
+	}
+	if el := t.element(); el.Valid() {
+		return el.Bounds()
+	}
+	return ui.Rect{}
 }
 
 // Release detaches the bound element and cancels any pending focus request.
@@ -66,6 +95,9 @@ func (t *Trigger) Release() {
 	if t == nil {
 		return
 	}
+	t.gen++
+	t.owners = 0
+	t.el = ui.Element{}
 	t.slot.Release()
 }
 
@@ -73,8 +105,8 @@ func (t *Trigger) releaseIf(el ui.Element) {
 	if t == nil {
 		return
 	}
-	if t.slot.Element() == el {
-		t.slot.Release()
+	if t.element() == el {
+		t.Release()
 	}
 }
 
@@ -82,7 +114,17 @@ func (t *Trigger) element() ui.Element {
 	if t == nil {
 		return ui.Element{}
 	}
-	return t.slot.Element()
+	if el := t.slot.Element(); el.Valid() {
+		return el
+	}
+	if t.owners > 0 && t.el.Valid() {
+		return t.el
+	}
+	if t.el != (ui.Element{}) {
+		t.el = ui.Element{}
+		t.owners = 0
+	}
+	return ui.Element{}
 }
 
 func (t *Trigger) focusedNow() bool {
@@ -94,7 +136,15 @@ func (t *Trigger) focusLive() bool {
 	if t == nil {
 		return false
 	}
-	return t.slot.Focus(ui.FocusOptions{PreventScroll: true})
+	opts := ui.FocusOptions{PreventScroll: true}
+	if t.slot.Valid() {
+		return t.slot.Focus(opts)
+	}
+	if el := t.element(); el.Valid() {
+		el.Focus(opts)
+		return ui.Untrack(el.Focused) || ui.Untrack(el.FocusWithin)
+	}
+	return false
 }
 
 // Item describes caller-owned decoded image content and optional readable
@@ -136,6 +186,7 @@ func (item Item) stageInput(w, h float32) imagecore.StageInput {
 // The painted opening shares this target with Apply even when dismissal
 // clears the item before the next frame.
 type focusReturn struct {
+	openerEl           ui.Element
 	trigger            *Trigger
 	preservePriorFocus bool
 	triggerFocused     bool
@@ -227,13 +278,18 @@ func (s *State) Open(item Item) Request {
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
 	if !wasOpen || s.focus == nil {
-		preserve := overlay.PreservesPriorFocus(item.Trigger.element())
+		openerEl := item.Trigger.element()
+		preserve := overlay.PreservesPriorFocus(openerEl)
 		s.focus = &focusReturn{
+			openerEl:           openerEl,
 			trigger:            item.Trigger,
 			preservePriorFocus: preserve,
 			triggerFocused:     preserve && item.Trigger.focusedNow(),
 		}
 	} else {
+		if !s.focus.openerEl.Valid() {
+			s.focus.openerEl = item.Trigger.element()
+		}
 		s.focus.trigger = item.Trigger
 	}
 	s.committedW, s.committedH = ui.ImageSize(item.Image)

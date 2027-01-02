@@ -38,10 +38,14 @@ func (vc *viewerController) zoomForOpening(gen uint64, cmd imagecore.Command) {
 }
 
 func (vc *viewerController) dismissOpening(gen uint64) {
-	vc.runForOpening(gen, func() { vc.returnFocusAndDismiss(gen) })
+	vc.runForOpening(gen, func() { vc.returnFocusAndDismiss(gen, false) })
 }
 
-func (vc *viewerController) returnFocusAndDismiss(gen uint64) {
+func (vc *viewerController) dismissOpeningEscape(gen uint64) {
+	vc.runForOpening(gen, func() { vc.returnFocusAndDismiss(gen, true) })
+}
+
+func (vc *viewerController) returnFocusAndDismiss(gen uint64, fromEscape bool) {
 	// The dialog remembers its original opener; unless the opening opted into
 	// preserving a prior focused control, focus the live trigger before closing
 	// so DialogBase preserves it (and falls back to its original opener if the
@@ -52,10 +56,25 @@ func (vc *viewerController) returnFocusAndDismiss(gen uint64) {
 	if f == nil {
 		f = vc.focus
 	}
-	f.restoreLive()
+	var restoredEl ui.Element
+	if f != nil && f.returnToTrigger && f.trigger != nil {
+		el := f.trigger.element()
+		if el.Valid() && f.trigger.focusLive() && ui.Untrack(el.FocusWithin) {
+			restoredEl = el
+		}
+	}
+	if !restoredEl.Valid() && f != nil && f.openerEl.Valid() {
+		restoredEl = f.openerEl
+	}
+	if !restoredEl.Valid() && vc.openerEl.Valid() {
+		restoredEl = vc.openerEl
+	}
 	// Returning focus can synchronously open a different image.
 	if vc.state.core.IsCurrent(gen) {
 		vc.state.Dismiss()
+	}
+	if fromEscape && !vc.state.IsOpen() {
+		vc.armEscapeHold(restoredEl)
 	}
 }
 
@@ -76,6 +95,17 @@ func (vc *viewerController) allowViewerShortcuts() bool {
 	return true
 }
 
+func (vc *viewerController) armEscapeHold(target ui.Element) {
+	if vc.state != nil {
+		vc.state.escape.Take()
+	}
+	c := vc.ctx()
+	if vc.alive && c != nil && ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+		vc.escapeHoldTarget = target
+		vc.escapeHoldGen.Set(vc.escapeHoldGen.Peek() + 1)
+	}
+}
+
 func (vc *viewerController) bindModalKeys(panel ui.Element) {
 	panel.OnKey(func(k ui.KeyEvent) bool {
 		if !vc.alive {
@@ -91,8 +121,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 			if !ui.Untrack(panel.FocusWithin) {
 				return false
 			}
-			vc.state.escape.Take()
-			vc.dismissOpening(gen)
+			vc.dismissOpeningEscape(gen)
 			return true
 		}
 		if !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() || !vc.allowViewerShortcuts() {
@@ -305,6 +334,25 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 	inlineActions := ui.NewMemo(func() bool { return hasActions && !stacked.Get() })
 
+	// Preserve focus inside the modal panel when inline <-> stacked reflow
+	// unmounts the focused caller actions branch without stealing external
+	// focus or overriding a host blur.
+	watchActionsReflow := func(branch ui.Element) {
+		focused := ui.Untrack(branch.FocusWithin)
+		ui.Effect(func() { focused = branch.FocusWithin() })
+		branch.OnFocusLeave(func() { focused = false })
+		active, hidden := c.WindowActive(), c.WindowHidden()
+		ui.OnCleanup(func() {
+			if !focused || !tbAlive || !vc.alive || !vc.wantModalOpen || !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() {
+				return
+			}
+			if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+				return
+			}
+			closeSlot.Focus(ui.FocusOptions{PreventScroll: true})
+		})
+	}
+
 	var row ui.Element
 	bar.Children(func() {
 		// Shield the stage under the scale and gaps. KeepFocus applies to
@@ -383,6 +431,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 						s.Align(s.Center),
 					)
 					vc.inlineActionsSlot.Bind(actionsRow)
+					watchActionsReflow(actionsRow)
 					actionsRow.Children(vc.opts.Actions)
 				})
 			}
@@ -412,6 +461,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 						suppressCloseTip.Set(false)
 					}
 				})
+			mount.IgnoreInheritedRepeat(closeBtn)
 			closeSlot.Bind(closeBtn)
 			if vc.modalPanel.Valid() && !ui.Untrack(vc.modalPanel.FocusWithin) {
 				closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
@@ -430,6 +480,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 					s.Justify(s.End),
 				)
 				vc.stackedActionsSlot.Bind(stackedRow)
+				watchActionsReflow(stackedRow)
 				stackedRow.Children(vc.opts.Actions)
 			})
 		}
@@ -509,6 +560,7 @@ func (vc *viewerController) toolbarIconButton(c *ui.Context, icon *ui.SVG, label
 		Variant: button.Quiet,
 		Size:    button.Small,
 	}).Style(s.NoShrink(true))
+	mount.IgnoreInheritedRepeat(btn)
 	if disabledFn != nil {
 		btn.Disabled(disabledFn)
 	}
@@ -524,7 +576,7 @@ func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Sl
 			Variant: button.Quiet,
 			Size:    button.Small,
 		},
-	}).Key(key).Style(
+	}).Key(key).OnKey(mount.RepeatActivation).Style(
 		s.NoShrink(true),
 		s.FocusVisible(s.ZIndex(1)),
 		s.Dynamic(func() s.Attr {
@@ -539,6 +591,7 @@ func (vc *viewerController) toolbarModeButton(c *ui.Context, slot *handlepool.Sl
 			)
 		}),
 	).Label(i18n.Live(c, labelKey))
+	mount.IgnoreInheritedRepeat(btn)
 	if slot != nil {
 		slot.Bind(btn)
 	}

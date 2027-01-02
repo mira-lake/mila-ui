@@ -234,6 +234,9 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 					return keys
 				}, slices.Equal)
 
+				ctrl.gridAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+				ctrl.escape.Bind(ctrl.gridAnchor)
+				mount.IgnoreInheritedRepeat(ctrl.gridAnchor)
 				plot := chart.Plot(chart.Axes{}, func(area ui.Element) {
 					ctrl.areaEl = area
 					ctrl.escape.Bind(area)
@@ -304,8 +307,12 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 		if ctrl.ownDisabledMemo != nil {
 			cell.Disabled(ctrl.ownDisabledMemo)
 		}
+		mount.IgnoreInheritedRepeat(cell)
 
+		focused := ui.Untrack(cell.Focused)
+		cell.OnFocus(func(on bool) { focused = on })
 		ctrl.cellEls[date] = cell
+		active, hidden := ctrl.winActive, ctrl.winHidden
 		ui.OnCleanup(func() {
 			if cur, ok := ctrl.cellEls[date]; ok && cur == cell {
 				delete(ctrl.cellEls, date)
@@ -315,6 +322,18 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			}
 			if ctrl.focusedDateSig.Peek() == date {
 				ctrl.focusedDateSig.Set("")
+			}
+			if !focused || !ctrl.alive || !ctrl.areaEl.Valid() || ctrl.peekDisabled() {
+				return
+			}
+			if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+				return
+			}
+			if len(ctrl.st.current().days) == 0 {
+				return
+			}
+			if ctrl.gridAnchor.Valid() {
+				ctrl.gridAnchor.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
 

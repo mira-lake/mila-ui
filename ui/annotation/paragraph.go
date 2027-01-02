@@ -642,6 +642,28 @@ func mountReaderParagraph(r *readerMount, paraID string, index int) {
 	})
 }
 
+// walkNearestIndices visits indices in [0, n) starting at pos (clamped),
+// radiating outward with right before left at equal distance, stopping on the
+// first visit that returns true.
+func walkNearestIndices(n, pos int, visit func(idx int) bool) bool {
+	if n <= 0 {
+		return false
+	}
+	start := min(max(pos, 0), n-1)
+	if visit(start) {
+		return true
+	}
+	for d := 1; d < n; d++ {
+		if start+d < n && visit(start+d) {
+			return true
+		}
+		if start-d >= 0 && visit(start-d) {
+			return true
+		}
+	}
+	return false
+}
+
 func noteOrderNumber(st *State, noteID uint64) int {
 	if _, order, ok := st.noteLookup(noteID); ok {
 		return order
@@ -653,9 +675,14 @@ func mountParagraphMarker(r *readerMount, noteID uint64, revealText func()) {
 	c := r.c
 	st := r.st
 
+	lastIdx := 0
 	numMemo := ui.NewMemo(func() int {
 		_ = r.versionSig.Get()
-		return noteOrderNumber(st, noteID)
+		n := noteOrderNumber(st, noteID)
+		if n > 0 {
+			lastIdx = n - 1
+		}
+		return n
 	})
 	numText := func() string {
 		n := numMemo.Get()
@@ -699,11 +726,46 @@ func mountParagraphMarker(r *readerMount, noteID uint64, revealText func()) {
 			}),
 		)
 
+	mount.IgnoreInheritedRepeat(marker)
+	r.markerEls[noteID] = marker
+	focused := ui.Untrack(marker.Focused)
 	marker.OnFocus(func(on bool) {
+		focused = on
 		if on {
 			r.focusedMarker = marker
 		} else if r.focusedMarker == marker {
 			r.focusedMarker = ui.Element{}
+		}
+	})
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	ui.OnCleanup(func() {
+		if cur, ok := r.markerEls[noteID]; ok && cur == marker {
+			delete(r.markerEls, noteID)
+		}
+		if r.focusedMarker == marker {
+			r.focusedMarker = ui.Element{}
+		}
+		if !focused || !r.alive || !r.scope.Valid() || !r.currentMemo.Peek() || r.disabledNow() || !r.gate.Peek().CanAct() {
+			return
+		}
+		if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+			return
+		}
+		records := st.core.NoteRecords()
+		opts := ui.FocusOptions{PreventScroll: true}
+		handed := walkNearestIndices(len(records), lastIdx, func(idx int) bool {
+			id := records[idx].ID
+			if id == noteID {
+				return false
+			}
+			if el := r.markerEls[id]; el.Valid() {
+				el.Focus(opts)
+				return ui.Untrack(el.Focused)
+			}
+			return false
+		})
+		if !handed {
+			r.readerSlot.Focus(opts)
 		}
 	})
 	var down ui.Point

@@ -84,14 +84,22 @@ const (
 )
 
 type stepperEnv struct {
-	c         *ui.Context
-	tokens    ui.Reader[*theme.Tokens]
-	snap      *ui.Memo[*stepSnapshot]
-	keys      *ui.Memo[[]string]
-	currentID *ui.Selector[string]
-	style     Style
-	onSelect  func(string)
-	hostWidth *ui.Memo[float32]
+	c               *ui.Context
+	alive           *bool
+	root            ui.Element
+	rootProbe       ui.Element
+	listAnchor      ui.Element
+	actionEls       map[string]ui.Element
+	pendingFocusKey string
+	pendingFocusPos int
+	pendingFocusSeq uint64
+	tokens          ui.Reader[*theme.Tokens]
+	snap            *ui.Memo[*stepSnapshot]
+	keys            *ui.Memo[[]string]
+	currentID       *ui.Selector[string]
+	style           Style
+	onSelect        func(string)
+	hostWidth       *ui.Memo[float32]
 }
 
 // Stepper displays explicit step states with shared status symbols and native
@@ -144,6 +152,10 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 
 	env := &stepperEnv{
 		c:         c,
+		alive:     mount.Alive(),
+		root:      root,
+		rootProbe: paintutil.DisabledProbe(root),
+		actionEls: make(map[string]ui.Element),
 		tokens:    tokens,
 		snap:      snapMemo,
 		keys:      keysMemo,
@@ -152,6 +164,13 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 		onSelect:  o.OnSelect,
 		hostWidth: hostWidthMemo,
 	}
+	ui.OnCleanup(func() {
+		clear(env.actionEls)
+		env.pendingFocusKey = ""
+		env.listAnchor = ui.Element{}
+		env.rootProbe = ui.Element{}
+		env.root = ui.Element{}
+	})
 
 	mode := layoutHorizontalInline
 	if o.Vertical {
@@ -161,6 +180,10 @@ func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	}
 
 	root.Children(func() {
+		if o.OnSelect != nil {
+			env.listAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+			mount.IgnoreInheritedRepeat(env.listAnchor)
+		}
 		mount.KeyedBool(func() bool {
 			return len(snapMemo.Get().items) == 0
 		}, func(empty bool) {
@@ -240,7 +263,7 @@ func buildSteps(env *stepperEnv, mode stepperLayoutMode) {
 
 func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 	c := env.c
-	entryMemo := &stepBinding{}
+	entryMemo := &stepBinding{key: key}
 	entryMemo.version = readers.VersionMemo(func() bool {
 		next := env.snap.Get().entry(key)
 		if entryMemo.value == next {
@@ -793,13 +816,98 @@ func focusRingWidth(tok *theme.Tokens) float32 {
 	return tok.Focus.Width
 }
 
+func walkNearestIndices(n, pos int, visit func(idx int) bool) bool {
+	if n <= 0 {
+		return false
+	}
+	start := min(max(pos, 0), n-1)
+	if visit(start) {
+		return true
+	}
+	for d := 1; d < n; d++ {
+		if start+d < n && visit(start+d) {
+			return true
+		}
+		if start-d >= 0 && visit(start-d) {
+			return true
+		}
+	}
+	return false
+}
+
+func (env *stepperEnv) tryFocusNearest(pos int, excludeKey string) (focused bool, targetKey string) {
+	snap := env.snap.Peek()
+	if snap == nil || len(snap.keys) == 0 {
+		return false, ""
+	}
+	opts := ui.FocusOptions{PreventScroll: true}
+	focused = walkNearestIndices(len(snap.keys), pos, func(idx int) bool {
+		if idx < 0 || idx >= len(snap.items) || snap.items[idx].Disabled {
+			return false
+		}
+		k := snap.keys[idx]
+		if k == excludeKey {
+			return false
+		}
+		if targetKey == "" {
+			targetKey = k
+		}
+		if el := env.actionEls[k]; el.Valid() {
+			el.Focus(opts)
+			return ui.Untrack(el.Focused)
+		}
+		return false
+	})
+	return focused, targetKey
+}
+
+func (env *stepperEnv) handoffRemovedStep(key string, lastPos int, active, hidden ui.Reader[bool]) {
+	c := env.c
+	if !*env.alive || !env.root.Valid() || mount.DisabledSync(env.root, env.rootProbe) {
+		return
+	}
+	if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+		return
+	}
+	handed, targetKey := env.tryFocusNearest(lastPos, key)
+	if handed || !env.listAnchor.Valid() {
+		return
+	}
+	env.listAnchor.Focus(ui.FocusOptions{PreventScroll: true})
+	if targetKey == "" || !ui.Untrack(env.listAnchor.Focused) {
+		return
+	}
+	env.pendingFocusKey = targetKey
+	env.pendingFocusPos = lastPos
+	env.pendingFocusSeq++
+	seq := env.pendingFocusSeq
+	c.Post(func() {
+		if env.pendingFocusSeq != seq {
+			return
+		}
+		pos := env.pendingFocusPos
+		env.pendingFocusKey = ""
+		if !*env.alive || !env.root.Valid() || !env.listAnchor.Valid() || !ui.Untrack(env.listAnchor.Focused) {
+			return
+		}
+		if !active.Peek() || hidden.Peek() || mount.DisabledSync(env.root, env.rootProbe) {
+			return
+		}
+		env.tryFocusNearest(pos, "")
+	})
+}
+
 func stepAction(env *stepperEnv, b ui.Element, entryMemo *stepBinding, isCurrentMemo *ui.Memo[bool], stateNameMemo *ui.Memo[string], vertical bool) {
+	c := env.c
+	key := entryMemo.key
+	lastPos := entryMemo.peek().index
+	readers.WatchInt(func() int { return entryMemo.get().index }, func(index, previous int) {
+		lastPos = index
+		if !vertical && index != previous && b.Valid() && b.Focused() && !entryMemo.peek().item.Disabled {
+			b.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+		}
+	})
 	if !vertical {
-		readers.WatchInt(func() int { return entryMemo.get().index }, func(index, previous int) {
-			if index != previous && b.Valid() && b.Focused() && !entryMemo.peek().item.Disabled {
-				b.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
-			}
-		})
 		if b.Valid() {
 			b.FocusRingOffset(-focusRingWidth(env.tokens.Peek()))
 		}
@@ -814,6 +922,31 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *stepBinding, isCurrent
 
 	bindCurrent(b, isCurrentMemo.Get)
 	b.Description(stateNameMemo)
+	b.OnKey(mount.RepeatActivation)
+	mount.IgnoreInheritedRepeat(b)
+
+	focused := ui.Untrack(b.Focused)
+	b.OnFocus(func(on bool) { focused = on })
+	env.actionEls[key] = b
+	if env.pendingFocusKey != "" && env.pendingFocusKey == key {
+		if env.listAnchor.Valid() && ui.Untrack(env.listAnchor.Focused) && !entryMemo.peek().item.Disabled {
+			b.Focus(ui.FocusOptions{PreventScroll: true})
+			if ui.Untrack(b.Focused) {
+				env.pendingFocusKey = ""
+				env.pendingFocusSeq++
+			}
+		}
+	}
+
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	ui.OnCleanup(func() {
+		if cur, ok := env.actionEls[key]; ok && cur == b {
+			delete(env.actionEls, key)
+		}
+		if focused {
+			env.handoffRemovedStep(key, lastPos, active, hidden)
+		}
+	})
 
 	probe := paintutil.DisabledProbe(b)
 	mount.BindFocusedClick(b, nil, func() {

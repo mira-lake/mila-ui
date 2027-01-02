@@ -76,6 +76,9 @@ func attachCommentKeys(
 			}
 			return true
 		case k.Key == ui.KeyEscape && k.Mods == 0:
+			if k.Repeat {
+				return true
+			}
 			if available == nil || available() {
 				if cancel != nil {
 					cancel()
@@ -167,7 +170,8 @@ func renderSelectionInput(r *readerMount) {
 
 	avail := func() bool { return st.draftOwner.Peek() == r.mountID && r.availableNow() }
 	collect := func() { r.collectDraft() }
-	cancel := func() { r.cancelDraft() }
+	cancel := func() { r.cancelDraft(false) }
+	cancelByEscape := func() { r.cancelDraft(true) }
 
 	var curPreedit *overlay.PreeditTracker
 	mount.KeyedUint64(editorKey.Get, func(gen uint64) {
@@ -200,7 +204,7 @@ func renderSelectionInput(r *readerMount) {
 			}
 			preedit = overlay.TrackPreedit(ta, hub)
 			curPreedit = preedit
-			attachCommentKeys(ta, preedit, collect, cancel, avail)
+			attachCommentKeys(ta, preedit, collect, cancelByEscape, avail)
 			syncLocalStringSignal(localDraftSig, draftSig, func(next string) {
 				if next == draftSig.Peek() {
 					return

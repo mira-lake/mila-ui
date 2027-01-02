@@ -113,6 +113,11 @@ type reviewMount struct {
 	// Distinguish Done from the actions revealed beneath it, while allowing
 	// repeated removal of successive notes.
 	doneClicks mount.RowClicks[bool]
+
+	escape       mount.EscapePress
+	cardTargets  map[uint64]func() ui.Element
+	overallSlot  handlepool.Slot
+	reviewAnchor ui.Element
 }
 
 func (rv *reviewMount) disabledNow() bool {
@@ -134,8 +139,12 @@ func (rv *reviewMount) mount() {
 
 	st.reviewMount++
 	rv.mountID = st.reviewMount
+	rv.cardTargets = make(map[uint64]func() ui.Element)
 	ui.OnCleanup(func() {
 		rv.alive = false
+		clear(rv.cardTargets)
+		rv.overallSlot.Release()
+		rv.reviewAnchor = ui.Element{}
 		st.finishEditingFor(rv.mountID)
 	})
 
@@ -232,6 +241,9 @@ func (rv *reviewMount) mount() {
 	})
 
 	// Header row.
+	rv.reviewAnchor = mount.FocusAnchor(ui.Box().Style(s.Position(s.Absolute), s.Size(0)).AccessHidden(true))
+	rv.escape.Bind(rv.reviewAnchor)
+	mount.IgnoreInheritedRepeat(rv.reviewAnchor)
 	ui.Row().
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).
 		Children(func() {
@@ -293,6 +305,9 @@ func (rv *reviewMount) mount() {
 					MaxLines:    5,
 				})
 				overallTA.Element.Key("ann-overall")
+				rv.overallSlot.Bind(overallTA.Element)
+				rv.escape.Bind(overallTA.Element)
+				mount.IgnoreInheritedRepeat(overallTA.Element)
 				syncLocalStringSignal(localMsgSig, rv.messageSig, func(next string) { st.applyMessage(next) })
 			})
 		})
@@ -353,11 +368,55 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 	c := rv.c
 	st := rv.st
 	alive := true
-	var editorSlot, readingSlot handlepool.Slot
+	var editorSlot, readingSlot, quoteSlot, removeSlot handlepool.Slot
+	lastIdx := 0
+	cardFocused := false
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	rv.cardTargets[noteID] = func() ui.Element {
+		if el := readingSlot.Element(); el.Valid() {
+			return el
+		}
+		if el := quoteSlot.Element(); el.Valid() {
+			return el
+		}
+		if el := removeSlot.Element(); el.Valid() {
+			return el
+		}
+		return editorSlot.Element()
+	}
 	ui.OnCleanup(func() {
 		alive = false
+		delete(rv.cardTargets, noteID)
 		editorSlot.Release()
 		readingSlot.Release()
+		quoteSlot.Release()
+		removeSlot.Release()
+		if !cardFocused || !rv.alive || !rv.root.Valid() || rv.disabledNow() || !rv.gate.Peek().CanAct() {
+			return
+		}
+		if !active.Peek() || hidden.Peek() || c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin) {
+			return
+		}
+		records := st.core.NoteRecords()
+		opts := ui.FocusOptions{PreventScroll: true}
+		handed := walkNearestIndices(len(records), lastIdx, func(idx int) bool {
+			id := records[idx].ID
+			if id == noteID {
+				return false
+			}
+			if fn := rv.cardTargets[id]; fn != nil {
+				if el := fn(); el.Valid() {
+					el.Focus(opts)
+					return ui.Untrack(el.Focused)
+				}
+			}
+			return false
+		})
+		if !handed {
+			if !rv.overallSlot.Focus(opts) && rv.reviewAnchor.Valid() {
+				rv.reviewAnchor.Focus(opts)
+			}
+		}
 	})
 
 	var initialComment string
@@ -368,7 +427,11 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 
 	numMemo := ui.NewMemo(func() int {
 		_ = rv.versionSig.Get()
-		return noteOrderNumber(st, noteID)
+		n := noteOrderNumber(st, noteID)
+		if n > 0 {
+			lastIdx = n - 1
+		}
+		return n
 	})
 	numText := func() string {
 		n := numMemo.Get()
@@ -446,6 +509,10 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 
 	// A host may replace the public root's scroll handler.
 	st.watchMarkerScroll(card)
+	rv.escape.Bind(card)
+	cardFocused = ui.Untrack(card.FocusWithin)
+	ui.Effect(func() { cardFocused = card.FocusWithin() })
+	card.OnFocusLeave(func() { cardFocused = false })
 	var readOnlyBody, doneBtn ui.Element
 	revealCard := func() {
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -564,6 +631,8 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 						s.Justify(s.Start),
 						s.Align(s.Start),
 					)
+				quoteSlot.Bind(quoteBtn)
+				mount.IgnoreInheritedRepeat(quoteBtn)
 				rv.bindCardAction(quoteBtn, func() bool {
 					return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && st.core.SameDocument(rv.docMemo.Peek().coreDoc())
 				}, func() {
@@ -631,6 +700,9 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 					Size:    button.Small,
 					Variant: button.Quiet,
 				}).Key("remove")
+				removeSlot.Bind(removeBtn)
+				removeBtn.OnKey(mount.RepeatActivation)
+				mount.IgnoreInheritedRepeat(removeBtn)
 				repeat := rv.guardRemove(removeBtn)
 				rv.bindCardAction(removeBtn, func() bool {
 					return !repeat() && alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
@@ -659,6 +731,7 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 
 		if ta != nil && ta.Valid() {
 			editorSlot.Bind(ta.Element)
+			mount.IgnoreInheritedRepeat(ta.Element)
 			editSyncInit := false
 			ui.Watch(commentSig.Get, func(next, _ string) {
 				if !editSyncInit {
@@ -678,7 +751,8 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 				Variant: button.Quiet,
 			},
 			Icon: icons.Check,
-		}).Key("done").Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
+		}).Key("done").OnKey(mount.RepeatActivation).Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
+		mount.IgnoreInheritedRepeat(doneBtn)
 
 		editAvailable := func() bool {
 			return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly) && st.isEditingFor(noteID, rv.mountID)
@@ -692,7 +766,21 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 			}
 			return false
 		})
-		attachCommentActions(ta, hub, doneBtn, done, done, editAvailable, nil)
+		cancelEdit := func() {
+			rv.escape.Take()
+			done()
+		}
+		card.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Mods == 0 && editAvailable() {
+				if k.Repeat {
+					return true
+				}
+				cancelEdit()
+				return true
+			}
+			return false
+		})
+		attachCommentActions(ta, hub, doneBtn, done, cancelEdit, editAvailable, nil)
 
 		// Reading view shown when not editing this note.
 		commentStyle := s.Dynamic(func() s.Attr {
@@ -753,6 +841,8 @@ func (rv *reviewMount) mountCard(noteID uint64) {
 					s.Align(s.Start),
 				)
 			readingSlot.Bind(reading)
+			reading.OnKey(mount.RepeatActivation)
+			mount.IgnoreInheritedRepeat(reading)
 			rv.bindCardAction(reading, func() bool {
 				return alive && rv.gate.Peek().CanAct() && !rv.disabledNow() && !peekBool(rv.readOnly)
 			}, func() {

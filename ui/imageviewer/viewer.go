@@ -85,6 +85,8 @@ func packToolbarAvail(hasImg bool, a imagecore.ToolbarAvailability) toolbarAvail
 	return bits
 }
 
+type viewerEscapeGuardKey uint64
+
 type viewerController struct {
 	ctxWeak  weak.Pointer[ui.Context]
 	state    *State
@@ -126,6 +128,9 @@ type viewerController struct {
 	wantModalOpen bool
 
 	modalPanel         ui.Element
+	openerEl           ui.Element
+	escapeHoldTarget   ui.Element
+	escapeHoldGen      *ui.Signal[uint64]
 	inlineActionsSlot  handlepool.Slot
 	stackedActionsSlot handlepool.Slot
 	cancelStageDrag    func()
@@ -209,6 +214,13 @@ func (vc *viewerController) ownerAvailableNow() bool {
 	return vc.alive && vc.owner.Valid() && !a.Disabled && !a.Hidden && !paintutil.DisabledNow(vc.owner, vc.ownerDis)
 }
 
+func (vc *viewerController) clearEscapeHold() {
+	vc.escapeHoldTarget = ui.Element{}
+	if vc.escapeHoldGen != nil && vc.escapeHoldGen.Peek() != 0 {
+		vc.escapeHoldGen.Set(0)
+	}
+}
+
 func (vc *viewerController) setModalOpen(open bool) {
 	vc.wantModalOpen = open
 	if vc.modalOpenSig.Peek() != open {
@@ -231,6 +243,7 @@ func (vc *viewerController) restoreFocusIfModalFocused() {
 
 func (vc *viewerController) clearDisplaySnapshot() {
 	vc.focus = nil
+	vc.openerEl = ui.Element{}
 	if vc.item != (Item{}) {
 		vc.item = Item{}
 		vc.itemRev.Set(vc.itemRev.Peek() + 1)
@@ -334,6 +347,7 @@ func (vc *viewerController) sync(env viewerEnvSnap) {
 			vc.scrimVisible = false
 			if vc.activeFlight != nil {
 				vc.activeFlight.jumpAll()
+				vc.activeFlight.stopAll()
 			}
 			vc.setModalOpen(false)
 			vc.paintSessionSig.Set(0)
@@ -390,6 +404,15 @@ func (vc *viewerController) sync(env viewerEnvSnap) {
 	prevItem := vc.item
 	prevFocus := vc.focus
 	wasModalOpen := vc.modalOpenSig.Peek()
+	if !wasModalOpen {
+		ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) })
+		if vc.state.focus != nil && vc.state.focus.openerEl.Valid() {
+			vc.openerEl = vc.state.focus.openerEl
+		} else {
+			vc.openerEl = item.Trigger.element()
+		}
+		vc.clearEscapeHold()
+	}
 	vc.layout = layout
 	vc.item = item
 	vc.focus = vc.state.focus
@@ -513,14 +536,26 @@ func Viewer(state *State, o Options) ui.Element {
 		toolbarClearanceSig: ui.NewSignal[float32](0).OwnedWrite(),
 		effectiveReducedSig: ui.NewSignal(false).OwnedWrite(),
 		exitDoneSig:         ui.NewSignal[uint64](0).OwnedWrite(),
+		escapeHoldGen:       ui.NewSignal[uint64](0).OwnedWrite(),
 		alive:               true,
 	}
 
+	ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) })
+	readers.WatchBool(func() bool {
+		return vc.escapeHoldGen.Get() > 0 && (!c.KeyDown(ui.KeyEscape) || !c.WindowActive().Get() || c.WindowHidden().Get())
+	}, func(release, _ bool) {
+		if release {
+			vc.clearEscapeHold()
+		}
+	})
+
 	ui.OnCleanup(func() {
 		vc.alive = false
+		vc.clearEscapeHold()
 		vc.clearExitState()
 		if vc.activeFlight != nil {
 			vc.activeFlight.jumpAll()
+			vc.activeFlight.stopAll()
 			vc.activeFlight = nil
 		}
 		vc.item = Item{}
@@ -530,11 +565,37 @@ func Viewer(state *State, o Options) ui.Element {
 		vc.stackedActionsSlot.Release()
 		vc.cancelStageDrag = nil
 		vc.modalPanel = ui.Element{}
+		vc.openerEl = ui.Element{}
 		vc.ownerDis = ui.Element{}
 		vc.owner = ui.Element{}
 		if vc.state.core.SuspendPaint() {
 			vc.state.bumpAll()
 		}
+	})
+
+	mount.KeyedAny(func() any { return vc.escapeHoldGen.Get() }, func(raw any) {
+		gen, _ := raw.(uint64)
+		if gen == 0 {
+			return
+		}
+		if target := vc.escapeHoldTarget; target.Valid() {
+			overlay.RegisterKey(c, target, func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyEscape && k.Mods == 0 {
+					if k.Repeat && ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+						return true
+					}
+					vc.clearEscapeHold()
+				}
+				return false
+			})
+		}
+		overlay.Owner(viewerEscapeGuardKey(owner.ID()), func(layer ui.Element) {
+			layer.AccessHidden(true).OverlayShortcut(0, ui.KeyEscape, func() {
+				if !ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) || !c.ShortcutRepeated() {
+					vc.clearEscapeHold()
+				}
+			})
+		})
 	})
 
 	// Seed initial state synchronously before mounting overlays so callers that
@@ -603,7 +664,7 @@ func Viewer(state *State, o Options) ui.Element {
 			vc.modalOpenSig.Set(true)
 			return
 		}
-		vc.returnFocusAndDismiss(vc.state.core.Request().Generation)
+		vc.returnFocusAndDismiss(vc.state.core.Request().Generation, false)
 	})
 
 	return owner

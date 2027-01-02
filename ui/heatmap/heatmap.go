@@ -125,6 +125,7 @@ type heatmapController struct {
 	monthsEl        ui.Element
 	viewportEl      ui.Element
 	areaEl          ui.Element
+	gridAnchor      ui.Element
 	rootInView      ui.Reader[bool]
 	winHidden       ui.Reader[bool]
 	winActive       ui.Reader[bool]
@@ -490,6 +491,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		ctrl.monthsEl = ui.Element{}
 		ctrl.viewportEl = ui.Element{}
 		ctrl.areaEl = ui.Element{}
+		ctrl.gridAnchor = ui.Element{}
 	})
 	// Prime the window's held-key watcher so passive Escape observation in the
 	// floating readout works on the first Escape press without consuming window
