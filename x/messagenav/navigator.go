@@ -146,9 +146,11 @@ type entryProjection struct {
 
 // Navigator combines a top directory trigger, wave rail and one searchable,
 // numbered source panel. An unpinned selection closes it; a pinned selection
-// keeps it available beside the reader. Escape closes and returns trigger focus.
-// Native anchored overlay geometry handles window-edge flipping and clamping.
-// Passing a nil state returns an empty element.
+// keeps it available beside the reader. Escape dismisses an unpinned panel
+// anywhere, or a pinned panel when focus is within the navigator, restoring
+// prior focus (or the trigger when none remains). Native anchored overlay
+// geometry handles window-edge flipping and clamping. Passing a nil state
+// returns an empty element.
 func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -308,14 +310,30 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		st.retire()
 	}
 
+	scheduleAnchorFocus := func() {
+		c.Post(func() {
+			if alive && !openSig.Peek() && !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() &&
+				!ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay() && !c.FocusTakesText() {
+				anchor.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
+
 	dismiss := func() {
+		panelFocused := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
+		rootFocused := root.Valid() && ui.Untrack(root.FocusWithin)
+		noFocus := !ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay() && !c.FocusTakesText()
 		open := openSig.Peek()
 		st.core.Dismiss(&open)
 		openSig.Set(open)
-		if !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() {
-			anchor.Focus()
-		}
 		st.core.ReturnFocus = false
+		if !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() {
+			if rootFocused && !panelFocused {
+				anchor.Focus(ui.FocusOptions{PreventScroll: true})
+			} else if panelFocused || noFocus {
+				scheduleAnchorFocus()
+			}
+		}
 	}
 
 	checkAvailable := func() bool {
@@ -330,10 +348,22 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		return true
 	}
 
-	var escape mount.EscapePress
+	escapeHeld := ui.NewSignal(false).OwnedWrite()
+	ui.Watch(func() bool {
+		return c.KeyDown(ui.KeyEscape)
+	}, func(down, _ bool) {
+		if !down {
+			escapeHeld.Set(false)
+		}
+	})
 	closePanel := func() {
+		if escapeHeld.Peek() {
+			return
+		}
 		if checkAvailable() {
-			escape.Take()
+			if ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+				escapeHeld.Set(true)
+			}
 			dismiss()
 		}
 	}
@@ -408,8 +438,15 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				return s.Of(attrs...)
 			}))
 
-		escape.Bind(anchor)
-		anchor.OnKey(mount.RepeatActivation)
+		anchor.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key == ui.KeyEscape && ev.Mods == 0 && openSig.Peek() {
+				if !ev.Repeat {
+					closePanel()
+				}
+				return true
+			}
+			return mount.RepeatActivation(ev)
+		})
 		mount.BindGuardedClick(anchor, func() bool {
 			return alive && !isDisabledNow() && !gate.Peek().Hidden
 		}, func() {
@@ -430,6 +467,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			indexed:  indexed,
 		}, railOpts, openSig, func() bool {
 			if openSig.Peek() {
+				if escapeHeld.Peek() {
+					return true
+				}
 				closePanel()
 				return !openSig.Peek()
 			}
@@ -452,20 +492,36 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		if prev {
 			panelHadFocus := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
 			if st.core.SyncClosed(gate.Peek().Hidden, panelHadFocus) {
-				if !isDisabledNow() && anchor.Valid() {
-					anchor.Focus()
-				}
+				scheduleAnchorFocus()
 			}
 			st.Directory.core.Directory.Reset()
 			st.Directory.core.TextScratch.Reset()
 		}
 	})
 
-	// Also retire immediately if the window hides while open.
+	// Also retire immediately if the window hides while open, and clear any
+	// held-Escape repeat guard when the window hides or becomes inactive.
 	ui.Watch(func() bool { return gate.Get().Hidden }, func(hid, _ bool) {
 		if alive && hid && openSig.Peek() {
 			retirePanel()
 		}
+	})
+	ui.Watch(func() bool {
+		a := gate.Get()
+		return a.Hidden || a.Inactive
+	}, func(off, _ bool) {
+		if off {
+			escapeHeld.Set(false)
+		}
+	})
+	ui.Show(escapeHeld, func() {
+		overlay.Owner(nil, func(layer ui.Element) {
+			layer.AccessHidden(true).OverlayShortcut(0, ui.KeyEscape, func() {
+				if !c.ShortcutRepeated() {
+					escapeHeld.Set(false)
+				}
+			})
+		})
 	})
 
 	// Seed initial open state when Navigator starts mounted with Open == true.
@@ -618,11 +674,21 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 					}
 				})
 
-				panel.OverlayShortcut(0, ui.KeyEscape, func() {
-					if !panelAlive {
-						return
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if !panelAlive || k.Mods != 0 || k.Key != ui.KeyEscape {
+						return false
 					}
 					closePanel()
+					return true
+				})
+
+				ui.Show(func() bool { return readPrefBits()&1 == 0 }, func() {
+					panel.OverlayShortcut(0, ui.KeyEscape, func() {
+						if !panelAlive {
+							return
+						}
+						closePanel()
+					})
 				})
 
 				// Synchronize local toggle signals for Pin and IncludeReverted so
@@ -763,7 +829,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 							panelFocus := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
 							focusLost := !ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay()
 							if panelFocus || focusLost {
-								anchor.Focus()
+								anchor.Focus(ui.FocusOptions{PreventScroll: true})
 							}
 						}
 					}
@@ -877,6 +943,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 	ui.OnCleanup(func() {
 		alive = false
+		escapeHeld.Set(false)
 		// Retire while the attachment still owns a live panel and input.
 		retirePanel()
 		rootDis = ui.Element{}

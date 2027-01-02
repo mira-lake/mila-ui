@@ -585,8 +585,8 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 						if !trigger.Valid() || st.changes != mounted || st.open == nil || st.open.Peek() || gate.Blocked() {
 							return
 						}
-						if !c.Root().FocusWithin() && !c.FocusTakesText() {
-							trigger.Focus()
+						if !c.Root().FocusWithin() && !c.FocusInOverlay() && !c.FocusTakesText() {
+							trigger.Focus(ui.FocusOptions{PreventScroll: true})
 						}
 					})
 				}

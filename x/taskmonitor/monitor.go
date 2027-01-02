@@ -74,12 +74,25 @@ func (m *monitor) mountPopoverTrigger(face ui.Reader[*taskCounts]) ui.Element {
 	} else {
 		m.bindClick(trigger, true, func() bool { return !blocked() }, toggle)
 	}
-	win := ui.Current().Size()
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	win := c.Size()
 	const edge, gap, minAboveH, maxH = 12, 6, 220, 340
 	place := ui.Placement{Side: ui.SideTop, Align: s.End, Offset: gap, EdgeMargin: edge}
 	valid := overlay.WatchAnchor(trigger, st.open, nil)
 	available := func() bool {
 		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !blocked() && valid()
+	}
+	closeWithFocus := func() {
+		st.Dismiss()
+		c.Post(func() {
+			if alive && !st.open.Peek() && (!m.HideWhenEmpty || m.counts.Peek().total > 0) &&
+				!blocked() && trigger.Valid() &&
+				!c.Root().FocusWithin() && !c.FocusInOverlay() && !c.FocusTakesText() {
+				trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
 	}
 	// The same six-DIP gap applies on both sides, including native flips.
 	ui.PopoverBase(trigger, st.open, func(panel ui.Element) {
@@ -172,8 +185,7 @@ func (m *monitor) mountPopoverTrigger(face ui.Reader[*taskCounts]) ui.Element {
 			if k.Key != ui.KeyEscape || k.Mods != 0 || !available() {
 				return false
 			}
-			st.Dismiss()
-			trigger.Focus()
+			closeWithFocus()
 			return true
 		})
 		mount.ObserveInput(panel, func(ui.InputEvent) {
@@ -181,14 +193,14 @@ func (m *monitor) mountPopoverTrigger(face ui.Reader[*taskCounts]) ui.Element {
 				st.Dismiss()
 			}
 		})
-		m.popupHeader(st, trigger, headerDesc, available)
+		m.popupHeader(st, headerDesc, available, closeWithFocus)
 		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(panel, true, available) })
 		m.footer(true, available)
 	}, place)
 	return trigger
 }
 
-func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string, available func() bool) {
+func (m *monitor) popupHeader(st *State, desc func() string, available func() bool, onClose func()) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(m.tokens)).Children(func() {
 		ui.Text(m.title.Get).Style(paintutil.BodySize(m.tokens), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens))
@@ -203,7 +215,7 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 				m.OnExpandAll()
 			})
 		}
-		closeButton := add(func() string { return m.closeLabel() }, icons.X(), func() { st.Dismiss(); trigger.Focus() })
+		closeButton := add(func() string { return m.closeLabel() }, icons.X(), onClose)
 		m.focusFallback.Bind(closeButton)
 	})
 }

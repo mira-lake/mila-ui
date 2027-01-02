@@ -250,6 +250,14 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 	})
 	available := composerface.WatchPickerAnchor(trigger, state.open, func() { state.Dismiss() })
 	guard := func() bool { return enabled() && available() }
+	restoreTriggerFocus := func(open *ui.Signal[bool]) {
+		c.Post(func() {
+			if state.open == open && !state.Open && enabled() && state.trigger.Valid() &&
+				!c.FocusInOverlay() && !c.Root().FocusWithin() && !c.FocusTakesText() {
+				state.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
 
 	panelWidthFor := func(w float32) float32 {
 		return min(float32(344), max(float32(220), w-24))
@@ -272,8 +280,9 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
 		dismiss := func() {
 			if guard() {
+				open := state.open
 				state.Dismiss()
-				state.trigger.Focus()
+				restoreTriggerFocus(open)
 			}
 		}
 		root.OnShortcut(0, ui.KeyEscape, dismiss)
@@ -374,13 +383,13 @@ func renderGoal(state *State, o Options, status *ui.Memo[Status], tokens ui.Read
 						return ui.IsPending(func() { matches = readGoalStatus(o.Status) == status })
 					})
 					return matches && !pending
-				}, border, &clicks)
+				}, border, &clicks, restoreTriggerFocus)
 			})
 		})
 	})
 }
 
-func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr, clicks *mount.RowClicks[ui.Element]) {
+func renderGoalActions(root ui.Element, state *State, o Options, status Status, guard func() bool, border style.Attr, clicks *mount.RowClicks[ui.Element], restoreTriggerFocus func(*ui.Signal[bool])) {
 	resumable := status == Paused || status == Blocked
 	cancel := (status == Active || resumable) && o.OnCancel != nil
 	pause := status == Active && o.OnPause != nil
@@ -421,11 +430,7 @@ func renderGoalActions(root ui.Element, state *State, o Options, status Status, 
 					state.Dismiss()
 					o.OnCancel()
 					// Return focus only if the host left this goal mounted.
-					c.Post(func() {
-						if state.open == open && !state.Open && !c.FocusInOverlay() && !c.Root().FocusWithin() {
-							state.trigger.Focus(ui.FocusOptions{PreventScroll: true})
-						}
-					})
+					restoreTriggerFocus(open)
 				})
 			}
 			if pause {

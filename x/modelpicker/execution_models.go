@@ -280,9 +280,10 @@ func (s *State) collapseSearch() {
 	s.clearSearch()
 	s.Refresh()
 	panel := s.panelRoot
-	ui.Current().Post(func() {
-		if panel.Valid() {
-			panel.Focus()
+	c := ui.Current()
+	c.Post(func() {
+		if panel.Valid() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+			panel.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	})
 }
@@ -648,8 +649,11 @@ func renderExecutionModelList(
 								return
 							}
 							// Only fill a focus vacancy left by list rebuild; never steal focus the host moved elsewhere.
-							if !eb.ctx.Root().FocusWithin() && !panel.FocusWithin() && !eb.ctx.FocusTakesText() {
-								starBtn.Focus(ui.FocusOptions{FocusVisible: true})
+							if !eb.ctx.Root().FocusWithin() && !panel.FocusWithin() && !eb.ctx.FocusInOverlay() && !eb.ctx.FocusTakesText() {
+								starBtn.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
+								if ui.Untrack(starBtn.Focused) && rowWrap.Valid() {
+									rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+								}
 							}
 						})
 					}
