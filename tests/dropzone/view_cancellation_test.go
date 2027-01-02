@@ -323,11 +323,12 @@ func TestViewElementScrollToCancelsSynchronouslyOnFlushAsync(t *testing.T) {
 			scrollEl.ScrollTo(0, 0)
 			tt.SettleFrames(2)
 			dropPreparation(t, tt, freshPath)
-			if !st.FlushAsync() {
-				t.Fatalf("%s: fresh drop after scroll back did not commit synchronously", input)
-			}
-			if items := st.Summaries(); len(items) != 1 || items[0].Name != "fresh.txt" || changes != 1 || uploads != 1 {
-				t.Fatalf("%s: fresh drop after scroll back failed: items=%+v changes=%d uploads=%d", input, items, changes, uploads)
+			// DropFiles renders a frame that can already commit an unblocked file;
+			// FlushAsync finishes any still-in-flight batch synchronously.
+			st.FlushAsync()
+			if items := st.Summaries(); len(items) != 1 || items[0].Name != "fresh.txt" || changes != 1 || uploads != 1 || st.PendingAsync() {
+				t.Fatalf("%s: fresh drop after scroll back failed: items=%+v changes=%d uploads=%d pending=%t",
+					input, items, changes, uploads, st.PendingAsync())
 			}
 		})
 	}
@@ -514,14 +515,14 @@ func TestViewDropAndPasteCancelBeforeLayoutAfterHideOrScroll(t *testing.T) {
 					}
 					tt.SettleFrames(2)
 					dropPreparation(t, tt, freshPath)
-					if !st.FlushAsync() {
-						t.Fatalf("%s/%s/%s fresh drop did not commit synchronously", input, mode, delivery)
+					// DropFiles renders a frame that can already commit an unblocked file;
+					// FlushAsync finishes any still-in-flight batch synchronously.
+					st.FlushAsync()
+					if items := st.Summaries(); len(items) != 1 || items[0].Name != "fresh.txt" || changes != 1 || uploads != 1 || st.PendingAsync() {
+						t.Fatalf("%s/%s/%s fresh drop after restore failed: items=%+v changes=%d uploads=%d pending=%t",
+							input, mode, delivery, items, changes, uploads, st.PendingAsync())
 					}
 					tt.Frame()
-					if items := st.Summaries(); len(items) != 1 || items[0].Name != "fresh.txt" || changes != 1 || uploads != 1 {
-						t.Fatalf("%s/%s/%s fresh drop after restore failed: items=%+v changes=%d uploads=%d",
-							input, mode, delivery, items, changes, uploads)
-					}
 				})
 			}
 		}
