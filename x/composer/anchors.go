@@ -138,18 +138,30 @@ func (s *State) insertAnchors(batch []pendingTextAnchor, selStart, selEnd int) [
 	bStart := runeByteOffset(s.Text, start)
 	bEnd := runeByteOffset(s.Text, end)
 	oldText := s.Text
-	leadSpace, trailSpace := adjacentAnchorSpacing(oldText, bStart, bEnd, s.ed.refs)
+	anchors := make([]attachmentAnchor, len(batch))
+	for i, req := range batch {
+		anchors[i] = s.bindAnchor(req)
+	}
+	var leadSpace, trailSpace bool
+	if len(anchors) > 0 {
+		leadSpace, trailSpace = adjacentAnchorSpacing(oldText, bStart, bEnd, s.ed.refs, anchors[0].Category, anchors[len(anchors)-1].Category)
+	}
 	var draft strings.Builder
 	draft.Grow(len(oldText))
 	draft.WriteString(oldText[:bStart])
 	caret := start
 	added := make([]composercore.TrackedRef, 0, len(batch))
 	for i, req := range batch {
-		if leadSpace || i > 0 {
+		anchor := anchors[i]
+		if i == 0 {
+			if leadSpace {
+				draft.WriteByte(' ')
+				caret++
+			}
+		} else if !(anchors[i-1].Category == "paste" && anchor.Category == "paste") {
 			draft.WriteByte(' ')
 			caret++
 		}
-		anchor := s.bindAnchor(req)
 		meta := map[string]string{"anchor_kind": anchor.Category, "anchor_seq": strconv.Itoa(anchor.Seq)}
 		if anchor.Category == "paste" {
 			meta["snippet_id"] = req.id
@@ -181,16 +193,18 @@ func (s *State) insertAnchors(batch []pendingTextAnchor, selStart, selEnd int) [
 	return dropped
 }
 
-// adjacentAnchorSpacing reports whether inserting an anchor token at [bStart, bEnd]
+// adjacentAnchorSpacing reports whether inserting an anchor batch at [bStart, bEnd]
 // requires a separating ASCII space on its leading or trailing edge so adjacent
 // tracked references stay distinct and wrap cleanly between tokens without
-// altering ordinary bracketed prose.
-func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.TrackedRef) (lead, trail bool) {
+// altering ordinary bracketed prose. Adjacent paste anchors omit this canonical
+// space to preserve verbatim expansion fidelity, relying on display projection
+// for visual separation and line wrapping.
+func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.TrackedRef, firstCategory, lastCategory string) (lead, trail bool) {
 	if bStart > 0 {
 		if prevR, _ := utf8.DecodeLastRuneInString(text[:bStart]); !unicode.IsSpace(prevR) {
 			for _, ref := range refs {
 				if ref.ByteEnd == bStart {
-					lead = true
+					lead = !(firstCategory == "paste" && isPasteAnchorRef(ref))
 					break
 				}
 			}
@@ -200,13 +214,17 @@ func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.Tr
 		if nextR, _ := utf8.DecodeRuneInString(text[bEnd:]); !unicode.IsSpace(nextR) {
 			for _, ref := range refs {
 				if ref.ByteStart == bEnd {
-					trail = true
+					trail = !(lastCategory == "paste" && isPasteAnchorRef(ref))
 					break
 				}
 			}
 		}
 	}
 	return lead, trail
+}
+
+func isPasteAnchorRef(ref composercore.TrackedRef) bool {
+	return ref.Trigger == composercore.TriggerAttachment && anchorFromRef(ref).Category == "paste"
 }
 
 func (s *State) bindAnchor(req pendingTextAnchor) attachmentAnchor {
@@ -576,8 +594,20 @@ func reconcileTextAndPruneDroppedAnchors(
 	caret int,
 	redo bool,
 ) bool {
+	ok, _ := reconcileTextAndPruneDroppedAnchorsForEdit(state, files, onChange, caret, redo, false, nil)
+	return ok
+}
+
+func reconcileTextAndPruneDroppedAnchorsForEdit(
+	state *State,
+	files *dropzone.State,
+	onChange func(),
+	caret int,
+	redo, coalesced bool,
+	burst *editBurst,
+) (ok, archived bool) {
 	if state == nil {
-		return false
+		return false, false
 	}
 	prevText := state.ed.lastText
 	var beforeRefs []composercore.TrackedRef
@@ -595,17 +625,17 @@ func reconcileTextAndPruneDroppedAnchors(
 	}
 	state.reconcileRefsWithCaret(caret)
 	if len(beforeRefs) > len(state.ed.refs) {
-		state.archiveRefsSnapshot(prevText, state.ed.pillProj.Display, beforeRefs, redo)
+		archived = state.archiveDroppedRefs(prevText, state.ed.pillProj.Display, beforeRefs, redo, coalesced, burst)
 	}
 	if state.Text != prevText {
 		state.restoreArchivedRefsIfMatched()
 	}
 	if hasAttachments && len(beforeRefs) > 0 {
 		if dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs); len(dropped) > 0 {
-			return removeBackingAttachmentsForDroppedAnchors(state, files, onChange, dropped)
+			return removeBackingAttachmentsForDroppedAnchors(state, files, onChange, dropped), archived
 		}
 	}
-	return true
+	return true, archived
 }
 
 func ensureAttachmentAnchorsFromRefs(state *State, refs []composercore.TrackedRef) {

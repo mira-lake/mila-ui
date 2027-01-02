@@ -169,6 +169,7 @@ type composerBinding struct {
 	display       *ui.Signal[string]
 	nativeText    string
 	syncSelection func()
+	onBurstBreak  func()
 	hovered       *ui.Signal[bool]
 	edge          *ui.Signal[editorEdge]
 	hintWidth     *ui.Memo[float32]

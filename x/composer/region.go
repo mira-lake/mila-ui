@@ -124,6 +124,9 @@ func (b *composerBinding) editorRegion(shell ui.Element, face ui.Reader[*sendFac
 				minL, maxL := b.liveLineBounds()
 				b.editor.Lines(0, 0)
 				b.editor.SetTextSelection(lo, hi)
+				if b.onBurstBreak != nil {
+					b.onBurstBreak()
+				}
 				b.editor.Lines(minL, maxL)
 			}
 		}

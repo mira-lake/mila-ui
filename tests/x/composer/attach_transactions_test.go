@@ -284,7 +284,7 @@ func TestAttachPendingAnchorIdentity(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	refs := st.References()
-	if len(refs) != 3 || refs[0].RuneStart != 2 || refs[1].RuneStart != refs[0].RuneEnd+1 || refs[2].RuneStart != refs[1].RuneEnd+1 {
+	if len(refs) != 3 || refs[0].RuneStart != 2 || refs[1].RuneStart != refs[0].RuneEnd || refs[2].RuneStart != refs[1].RuneEnd {
 		t.Fatalf("batch %q refs %v", st.Text, refs)
 	}
 	if a, b := st.TextSelection(); a != b || b != refs[2].RuneEnd {

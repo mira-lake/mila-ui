@@ -110,6 +110,9 @@ func TestDecodePillEdgeInsertionsAndCuts(t *testing.T) {
 func FuzzPillProjectionEdit(f *testing.F) {
 	f.Add("甲", "@x", "\u00a0乙", -1, 30)
 	f.Add("a\r\n", "", "👩‍💻", -1, -2)
+	f.Add("[Paste 1]", "[Paste 2]", "[Paste 3]", 9, 18)
+	f.Add("[粘贴1]", "[粘贴2]", "[粘贴3]", 5, 10)
+	f.Add("前[Paste 1]", "[Paste 2]", "后", 0, 20)
 	f.Fuzz(func(t *testing.T, left, token, right string, a, b int) {
 		draft := left + token + right
 		if len(draft) > 512 || !utf8.ValidString(draft) {
@@ -539,5 +542,87 @@ func TestAttachmentBatchEdit(t *testing.T) {
 		if got, _, _ := p.DecodeDisplayEdit(tc.display, -1, -1); got != tc.want {
 			t.Errorf("decoded %q as %q, want %q", tc.display, got, tc.want)
 		}
+	}
+}
+
+func FuzzAdjacentTouchingPillsProjection(f *testing.F) {
+	f.Add("", "[Paste 1]", "[Paste 2]", "", " ")
+	f.Add("", "[粘贴1]", "[粘贴2]", "", "中")
+	f.Add("甲", "[Paste 1]", "[Paste 2]", "乙", "z")
+	f.Add("a ", "[Paste 1]", "[Paste 2]", " b", " ")
+	f.Add("[Paste 1]", "[Paste 2]", "[Paste 3]", "\n", "\u00a0")
+	f.Fuzz(func(t *testing.T, left, tok1, tok2, right, ins string) {
+		draft := left + tok1 + tok2 + right
+		if tok1 == "" || tok2 == "" || len(draft) > 512 || len(ins) > 32 ||
+			!utf8.ValidString(left) || !utf8.ValidString(tok1) || !utf8.ValidString(tok2) || !utf8.ValidString(right) || !utf8.ValidString(ins) {
+			return
+		}
+		b1 := len(left)
+		b2 := b1 + len(tok1)
+		b3 := b2 + len(tok2)
+		r1 := utf8.RuneCountInString(left)
+		r2 := r1 + utf8.RuneCountInString(tok1)
+		r3 := r2 + utf8.RuneCountInString(tok2)
+		refs := []TrackedRef{
+			{ID: "p1", Trigger: TriggerAttachment, Category: "paste", Token: tok1, ByteStart: b1, ByteEnd: b2, RuneStart: r1, RuneEnd: r2},
+			{ID: "p2", Trigger: TriggerAttachment, Category: "paste", Token: tok2, ByteStart: b2, ByteEnd: b3, RuneStart: r2, RuneEnd: r3},
+		}
+		p := ProjectInlinePills(draft, ComputeHighlights(draft, refs, nil))
+		canon := []rune(draft)
+		for c := 0; c <= len(canon); c++ {
+			if d := p.CanonToDisplay(c); p.DisplayToCanon(d) != c {
+				t.Fatalf("canonical boundary %d failed to round-trip via %d (display=%q)", c, d, p.Display)
+			}
+		}
+		disp := []rune(p.Display)
+		for d := 1; d <= len(disp); d++ {
+			if p.DisplayToCanon(d) < p.DisplayToCanon(d-1) {
+				t.Fatalf("displayToCanon decreased at %d in %q", d, p.Display)
+			}
+		}
+		if got := p.SliceCanonical(0, len(disp)); got != draft {
+			t.Fatalf("SliceCanonical(all) = %q, want %q", got, draft)
+		}
+		// Insert at the touching boundary between tok1 and tok2.
+		dMid := p.CanonToDisplay(r2)
+		insRunes := []rune(ins)
+		edited := string(disp[:dMid]) + ins + string(disp[dMid:])
+		want := left + tok1 + ins + tok2 + right
+		got, cs, ce := p.DecodeDisplayEditWithSelection(edited, dMid, dMid, dMid+len(insRunes), dMid+len(insRunes))
+		if got != want || cs != r2+len(insRunes) || ce != r2+len(insRunes) {
+			t.Fatalf("insert %q at touching boundary %d: got %q [%d,%d], want %q at %d", ins, dMid, got, cs, ce, want, r2+len(insRunes))
+		}
+	})
+}
+
+func TestAdjacentPasteSameDisplayProjectionAndDecode(t *testing.T) {
+	tight := "[Paste 1][Paste 2]"
+	tightRefs := ValidateRefs(tight, []TrackedRef{
+		{ID: "p1", Trigger: TriggerAttachment, Category: "paste", Token: "[Paste 1]", ByteStart: 0, ByteEnd: 9},
+		{ID: "p2", Trigger: TriggerAttachment, Category: "paste", Token: "[Paste 2]", ByteStart: 9, ByteEnd: 18},
+	})
+	tightProj := ProjectInlinePills(tight, ComputeHighlights(tight, tightRefs, nil))
+
+	spaced := "[Paste 1] [Paste 2]"
+	spacedRefs := ValidateRefs(spaced, []TrackedRef{
+		{ID: "p1", Trigger: TriggerAttachment, Category: "paste", Token: "[Paste 1]", ByteStart: 0, ByteEnd: 9},
+		{ID: "p2", Trigger: TriggerAttachment, Category: "paste", Token: "[Paste 2]", ByteStart: 10, ByteEnd: 19},
+	})
+	spacedProj := ProjectInlinePills(spaced, ComputeHighlights(spaced, spacedRefs, nil))
+
+	wantDisplay := "\u00A0[Paste\u00A01]\u00A0 \u00A0[Paste\u00A02]\u00A0"
+	if tightProj.Display != wantDisplay || spacedProj.Display != wantDisplay {
+		t.Fatalf("displays tight=%q spaced=%q want=%q", tightProj.Display, spacedProj.Display, wantDisplay)
+	}
+	if !tightProj.IsPadAt(11) || spacedProj.IsPadAt(11) {
+		t.Fatalf("outer gap pad flag mismatch: tight=%v spaced=%v", tightProj.IsPadAt(11), spacedProj.IsPadAt(11))
+	}
+
+	// Typing a literal space at the touching boundary decodes to the canonical spaced form.
+	dMid := tightProj.CanonToDisplay(9)
+	edited := string([]rune(tightProj.Display)[:dMid]) + " " + string([]rune(tightProj.Display)[dMid:])
+	got, cs, ce := tightProj.DecodeDisplayEditWithSelection(edited, dMid, dMid, dMid+1, dMid+1)
+	if got != spaced || cs != 10 || ce != 10 {
+		t.Fatalf("decode space at boundary: got %q [%d,%d], want %q [10,10]", got, cs, ce, spaced)
 	}
 }

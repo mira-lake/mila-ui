@@ -3,7 +3,6 @@ package composer
 import (
 	"hash/fnv"
 	"math"
-	"slices"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -94,31 +93,41 @@ type editorSelection struct {
 	start, end    int
 	known         bool
 	history, redo bool
+	sameDisplay   bool
+	burstKind     uint8
+	burstStart    int
+	burstEnd      int
+	burstSelKnown bool
 }
 
 func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOptions) {
-	syncCanonicalEdit(state, files, o, editorSelection{history: true}, -1, -1)
+	syncCanonicalEdit(state, files, o, editorSelection{history: true}, false, nil, -1, -1)
 }
 
-func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, before editorSelection, start, end int) {
+func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, before editorSelection, coalesced bool, burst *editBurst, start, end int) (archived, trackBurst bool) {
 	if state == nil {
-		return
+		return false, false
 	}
 	// If the caller mutated state.Text directly, canonical text wins.
 	if state.Text != state.ed.lastText {
 		state.comp.escapedTrigger = triggerPosition{}
 		if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, -1, false) {
 			state.invalidateDisplaySync()
-			return
+			return false, false
 		}
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.lastSelStart, state.ed.lastSelEnd)
 		state.invalidateDisplaySync()
-		return
+		return false, false
 	}
 	// Otherwise check whether the native editor mutated state.editorText.
 	if state.ed.editorText == state.ed.lastEditorText {
-		return
+		if before.sameDisplay {
+			state.disarmSameDisplayHistory()
+			state.applySameDisplayHistory(files, o, before.redo)
+		}
+		return false, false
 	}
+	state.disarmSameDisplayHistory()
 	state.att.editSequence++
 	state.att.editStart, state.att.editEnd = -1, -1
 	if before.known {
@@ -142,33 +151,14 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	if restored {
 		if prevText != state.Text || prevDisplay != rawDisplay {
 			state.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, !before.redo, materials.labelOnlyIDs...)
-			if card := materials.card; card != nil {
-				a := card.value
-				i := state.draftCardIndex(a.ID)
-				switch {
-				case !before.redo && i < 0:
-					state.observeAttachmentID(a.ID)
-					state.tray.draftBox.cardRevision++
-					state.att.draftAttachments = slices.Insert(state.att.draftAttachments, min(card.index, len(state.att.draftAttachments)), a)
-					if card.excluded {
-						state.toggleDraftCard(a.ID)
-					}
-				case before.redo && i >= 0 && state.att.draftAttachments[i].Kind == a.Kind && state.att.draftAttachments[i].Name == a.Name:
-					card = &cardUndo{state.att.draftAttachments[i], i, state.att.draftExcludedIDs[a.ID]}
-					state.removeDraftAttachment(a.ID)
-				default:
-					card = nil
-				}
-				materials.card = card
-				state.ed.refArchive[len(state.ed.refArchive)-1].materials.card = card
-			}
+			state.restoreHistoryCard(&materials, before.redo)
 		}
 		dropped := collectDroppedAttachmentRefs(beforeRefs, state.ed.refs)
 		if !state.restoreMaterials(materials, files, o, dropped...) {
-			return
+			return false, false
 		}
 		state.notifyCurrentTextChange(prevText)
-		return
+		return false, false
 	}
 	var decoded string
 	var caretStart int
@@ -195,7 +185,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	}
 	state.comp.escapedTrigger.trackEdit(prevText, state.Text, state.att.editStart, state.att.editEnd)
 	revision, text, changes := state.ed.draftRevision, state.Text, state.changes
-	reconciled := reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo)
+	reconciled, droppedArchived := reconcileTextAndPruneDroppedAnchorsForEdit(state, files, o.Attachments.OnAttachmentsChange, caretStart, before.history && !before.redo, coalesced, burst)
 	if !reconciled || changes != state.changes {
 		if !state.closed && changes == state.changes {
 			state.ed.interceptAction = true
@@ -205,8 +195,9 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		if revision == state.ed.draftRevision && text == state.Text {
 			state.notifyCurrentTextChange(prevText)
 		}
-		return
+		return false, false
 	}
+	archived = droppedArchived
 	shrinkShortRefsIfNeeded(state, o.Options, caretStart, caretStart)
 	if autoPaired {
 		state.invalidateDisplaySync()
@@ -215,52 +206,18 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	// removes synthetic pill padding (e.g. settling a manual /command after a
 	// space, dissolving a broken pill back to plain text, or shrinking a
 	// surviving short ref), the caret stays aligned with the edited canonical rune.
-	if prevProj.HasPads || !state.ed.hasPendingSel && caretStart >= 0 {
+	if prevProj.HasPads || coalesced && burst != nil && burst.proj.HasPads || !state.ed.hasPendingSel && caretStart >= 0 {
 		nextProj := displayProjection(state, o)
 		// Reconciliation already captured any dropped references.
-		if prevProj.HasPads && len(beforeRefs) <= len(state.ed.refs) {
-			state.archiveChangedPills(prevProj, nextProj, beforeRefs, before.history && !before.redo)
+		if (prevProj.HasPads || coalesced && burst != nil && burst.proj.HasPads) && len(beforeRefs) <= len(state.ed.refs) {
+			archived = state.archiveCoalescedPills(prevProj, nextProj, beforeRefs, before.history && !before.redo, coalesced, burst) || archived
 		}
 		if !state.ed.hasPendingSel && caretStart >= 0 && nextProj.Display != rawDisplay {
 			state.setPendingCaret(caretStart)
 		}
 	}
 	state.notifyCurrentTextChange(prevText)
-}
-
-func (s *State) archiveChangedPills(prev, next composercore.PillProjection, refs []composercore.TrackedRef, redo bool) {
-	if prev.HasPads && paddedSpansChanged(prev, next) {
-		s.archiveRefsSnapshot(prev.Canonical, prev.Display, refs, redo)
-	}
-}
-
-// Prose edits can shift every pill without changing any display padding.
-func paddedSpansChanged(prev, next composercore.PillProjection) bool {
-	j := 0
-	for _, a := range prev.Spans {
-		if !a.Padded {
-			continue
-		}
-		for j < len(next.Spans) && !next.Spans[j].Padded {
-			j++
-		}
-		if j == len(next.Spans) {
-			return true
-		}
-		b := next.Spans[j]
-		if a.Kind != b.Kind || prev.Canonical[a.ByteStart:a.ByteEnd] != next.Canonical[b.ByteStart:b.ByteEnd] ||
-			prev.IsPadAt(a.PillDisplayRuneStart-1) != next.IsPadAt(b.PillDisplayRuneStart-1) ||
-			prev.IsPadAt(a.PillDisplayRuneEnd) != next.IsPadAt(b.PillDisplayRuneEnd) {
-			return true
-		}
-		j++
-	}
-	for ; j < len(next.Spans); j++ {
-		if next.Spans[j].Padded {
-			return true
-		}
-	}
-	return false
+	return archived, !before.history
 }
 
 func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillProjection {
@@ -346,6 +303,9 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	state, files, o := b.state, f.files, f.o
 	editor := b.editor
 	if editor != nil && editor.Valid() {
+		if applied, redo := state.flushPendingSameDisplayHistory(files, o); applied && !redo {
+			state.disarmRestoredAttachment(editor)
+		}
 		state.ed.wasComposing = editor.Composing()
 	}
 	syncInlineAttachmentAnchors(state, files, o, b.holdAnchors || state.ed.wasComposing, state.ed.lastSelStart, state.ed.lastSelEnd)
@@ -398,7 +358,12 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 	if state.ed.hasPendingSel {
 		start, end = proj.CanonSelectionToDisplay(state.ed.pendingSelStart, state.ed.pendingSelEnd, state.ed.refs)
 		lo, hi := start, end
-		selectText := func() { editor.SetTextSelection(lo, hi) }
+		selectText := func() {
+			editor.SetTextSelection(lo, hi)
+			if b.editor == editor && b.onBurstBreak != nil {
+				b.onBurstBreak()
+			}
+		}
 		selectText()
 		if a, z := editor.TextSelection(); a != min(lo, hi) || z != max(lo, hi) {
 			b.syncSelection = selectText
@@ -442,6 +407,9 @@ func (b *composerBinding) readEditor(f *composerFrame) bool {
 		// Writing an unchanged selection resets the native vertical goal.
 		if min(start, end) != lo || max(start, end) != hi {
 			editor.SetTextSelection(start, end)
+			if b.editor == editor && b.onBurstBreak != nil {
+				b.onBurstBreak()
+			}
 		}
 	}
 	state.ed.selecting = false
@@ -575,19 +543,52 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			b.editor = nil
 			b.display = nil
 			b.syncSelection = nil
+			b.onBurstBreak = nil
 		}
 	})
 	// MyGo runs OnChange synchronously after moving the caret. Capture the
 	// selection first so a replacement cannot look like a shorter insertion.
 	var before editorSelection
 	var pending folderEdit
+	var burst editBurst
 	var suppressPillHover func()
 	var restoreCopySelection func()
+	b.onBurstBreak = func() { burst = editBurst{} }
+	flushSameDisplayHistory := func() {
+		if !ownsDraft() || !editor.Valid() {
+			state.disarmSameDisplayHistory()
+			return
+		}
+		if before.sameDisplay {
+			before = editorSelection{}
+		}
+		o := b.peekOptions()
+		applied, redo := state.flushPendingSameDisplayHistory(resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o)
+		if !applied {
+			return
+		}
+		burst = editBurst{}
+		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {
+			proj := syncDisplayProjection(state, o)
+			if proj.Display != b.nativeText {
+				state.clearRedoRefArchive()
+				b.nativeText = proj.Display
+				display.Set(b.nativeText)
+				state.ed.keyTextPending = true
+			}
+			state.applyPendingSelection(editor)
+		}
+		if !redo && editor.Valid() {
+			state.disarmRestoredAttachment(editor)
+		}
+		state.Refresh()
+	}
 	hub := overlay.NewInputHub()
 	mount.ObserveInput(wrap, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
+		flushSameDisplayHistory()
 		// Flushing a pending draft below can move this key to a new editor.
 		if ev.Kind == ui.InputKeyDown {
 			b.keyRepeated = ev.Repeat
@@ -625,17 +626,30 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		case ui.InputText:
 			before.start, before.end = editor.TextSelection()
 			before.known = true
+			before.burstStart, before.burstEnd, before.burstSelKnown = before.start, before.end, true
+			if !editor.Composing() && before.start == before.end &&
+				len(ev.Text) > 0 && len(ev.Text) <= utf8.UTFMax && utf8.RuneCountInString(ev.Text) == 1 {
+				before.burstKind = burstTyping
+			}
 			pending = folderEdit{}
 			if direct {
 				pending = b.frame.Peek().session.folderEditForTyping(state, b.o.Completion.DisableFolderDrillDown)
 			}
 		case ui.InputCompose, ui.InputCommand:
 			if ev.Kind == ui.InputCommand {
+				if ev.Text == "selectAll" && b.nativeText != "" {
+					burst = editBurst{}
+				}
 				before.redo = ev.Text == "redo"
 				before.history = ev.Text == "undo" || before.redo
+				before.sameDisplay = before.history && live() && editor.Focused() && !readers.PeekBool(b.o.ReadOnly) && state.armSameDisplayHistory(b.nativeText, before.redo)
+				if before.sameDisplay {
+					svc.Post(flushSameDisplayHistory)
+				}
 				at, end := editor.TextSelection()
 				editor.ReplaceText(at, at, "")
 				if live() && at < end && selectionHasPads(state.ed.pillProj, at, end) && (ev.Text == "copy" || ev.Text == "cut") {
+					burst = editBurst{}
 					restoreCopySelection = b.menuClipboard(editor, ev.Text, at, end)
 					if restoreCopySelection != nil {
 						svc.Post(func() {
@@ -649,17 +663,32 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			}
 			pending = folderEdit{}
 		case ui.InputKeyDown:
-			before.redo = ev.Key == ui.KeyZ && ev.Mods == ui.Cmd|ui.Shift || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
-			before.history = before.redo || ev.Key == ui.KeyZ && ev.Mods == ui.Cmd
+			before.redo = isRedoKey(ev)
+			before.history = before.redo || isUndoKey(ev)
+			before.sameDisplay = before.history && live() && editor.Focused() && !readers.PeekBool(b.o.ReadOnly) && state.armSameDisplayHistory(b.nativeText, before.redo)
+			if before.sameDisplay {
+				svc.Post(flushSameDisplayHistory)
+			}
+			selStart, selEnd := editor.TextSelection()
+			if !before.history && isDeleteBurstKey(ev, selStart, selEnd) {
+				before.burstKind = burstDeleting
+				before.burstStart, before.burstEnd, before.burstSelKnown = selStart, selEnd, true
+			} else if editor.Composing() && isMoveBurstBreakKey(ev.Key, ev.Mods, b.nativeText) {
+				burst = editBurst{}
+			}
 			if suppressPillHover != nil {
 				suppressPillHover()
 			} else {
 				state.ed.inlinePills.suppressHover()
 			}
+		case ui.InputPointerDown:
+			if primaryPointerHitsEditor(wrap, editor, ev) {
+				burst = editBurst{}
+			}
 		case ui.InputPointerUp:
 			state.Refresh()
 		}
-		if ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand {
+		if ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand && !before.sameDisplay {
 			state.Refresh()
 		}
 	})
@@ -672,8 +701,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 		o := b.peekOptions()
 		state.clearDraftPreviewImmediate()
-		state.ed.editorText = display.Peek()
-		b.nativeText = display.Peek()
+		prevProj, beforeRefs := state.ed.pillProj, state.ed.refs
+		rawDisplay := display.Peek()
+		state.ed.editorText = rawDisplay
+		b.nativeText = rawDisplay
 		selection := before
 		before = editorSelection{}
 		edit := pending
@@ -685,10 +716,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if selection.history {
 			start, end = -1, -1
 		}
-		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection, start, end)
+		now := svc.Now()
+		coalesced := burst.continues(prevProj.Display, selection, now)
+		archived, trackBurst := syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection, coalesced, &burst, start, end)
 		if !b.current() || editor != b.editor || slot != state.editorSlotKey() {
+			burst = editBurst{}
 			return
 		}
+		rewroteDisplay := false
 		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {
 			proj := syncDisplayProjection(state, o)
 			if proj.Display != b.nativeText {
@@ -696,8 +731,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				b.nativeText = proj.Display
 				display.Set(b.nativeText)
 				state.ed.keyTextPending = true
+				rewroteDisplay = true
 			}
 			state.applyPendingSelection(editor)
+		}
+		if !trackBurst || rewroteDisplay || len(state.ed.refs) == 0 && !state.ed.pillProj.HasPads {
+			burst = editBurst{}
+		} else {
+			burst.record(coalesced, archived, prevProj, beforeRefs, selection, rawDisplay, start, end, now)
 		}
 		if selection.history && !selection.redo && editor.Valid() {
 			state.disarmRestoredAttachment(editor)
@@ -712,7 +753,21 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		return b.pasteAttachments(svc, files, start, end)
 	}
 	submitText := func(text string, mode *SendMode) bool { return b.submit(text, mode) }
-	editor.OnTextKey(func(k ui.TextKey) bool {
+	editor.OnTextKey(func(k ui.TextKey) (handled bool) {
+		prevText, prevDisp, prevRev := state.Text, display.Peek(), state.ed.draftRevision
+		prevPendingSel, prevKeyPending := state.ed.hasPendingSel, state.ed.keyTextPending
+		defer func() {
+			if handled {
+				before.sameDisplay = false
+				state.disarmSameDisplayHistory()
+				if state.Text != prevText || display.Peek() != prevDisp || state.ed.draftRevision != prevRev ||
+					state.ed.hasPendingSel && !prevPendingSel || state.ed.keyTextPending && !prevKeyPending {
+					burst = editBurst{}
+				}
+			} else if isMoveBurstBreakKey(k.Key, k.Mods, b.nativeText) {
+				burst = editBurst{}
+			}
+		}()
 		if !b.enabled() {
 			return true
 		}
@@ -724,7 +779,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				return true
 			}
 		}
-		defer state.Refresh()
+		defer func() {
+			if !before.sameDisplay {
+				state.Refresh()
+			}
+		}()
 		o := b.peekOptions()
 		if o.readOnly && k.Key == ui.KeyEnter {
 			return true
@@ -780,7 +839,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleSyntheticOuterPadDeleteKey(k, editor, state, files, o, lo, hi, start, end) {
 			return true
 		}
-		handled := handleTextKey(k, b.keyRepeated, now, state, o, files, start, end, submitText)
+		handled = handleTextKey(k, b.keyRepeated, now, state, o, files, start, end, submitText)
 		if !handled && k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
 			before = editorSelection{start: lo, end: hi, known: true}
 		}
@@ -793,9 +852,17 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		o := b.peekOptions()
 		lo, hi := editor.TextSelection()
 		start, end := state.ed.pillProj.DisplaySelectionToCanon(lo, hi)
-		defer state.Refresh()
+		defer func() {
+			if !before.sameDisplay {
+				state.Refresh()
+			}
+		}()
 		if handleEditorPaste(text, state, o, start, end, pasteFiles) {
+			burst = editBurst{}
 			return true
+		}
+		if text != "" {
+			burst = editBurst{}
 		}
 		before = editorSelection{start: lo, end: hi, known: true}
 		return false
@@ -823,6 +890,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				if lo >= hi {
 					return
 				}
+				burst = editBurst{}
 				svc.WriteClipboard(state.ed.pillProj.SliceCanonical(lo, hi))
 				b.cut(editor, lo, hi)
 			})
@@ -849,12 +917,15 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				clip := svc.Clipboard().Text()
 				if !o.attEnabled || !handleEditorPaste(clip, state, o, selStart, selEnd, pasteFiles) {
 					if clip != "" {
+						burst = editBurst{}
 						before = editorSelection{start: lo, end: hi, known: true}
 						editor.ReplaceText(lo, hi, clip)
 						before = editorSelection{}
 						syncCanonicalFromEditor(state, files, o)
 						state.Refresh()
 					}
+				} else {
+					burst = editBurst{}
 				}
 			})
 		}
@@ -863,6 +934,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			if !sameSession() || state.ed.editorText == "" {
 				return
 			}
+			burst = editBurst{}
 			editor.SetTextSelection(0, utf8.RuneCountInString(state.ed.editorText))
 		})
 	})

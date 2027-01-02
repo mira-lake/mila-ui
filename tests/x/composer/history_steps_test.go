@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -274,6 +275,45 @@ func TestHistoryReentry(t *testing.T) {
 	}
 }
 
+func expectedProjectedDisplay(text string, refs []composer.Reference) string {
+	runes := []rune(text)
+	var b strings.Builder
+	pos := 0
+	lastOuter := false
+	needsGap := func(r rune) bool { return !unicode.IsSpace(r) && r != '\n' && r != '\r' }
+	for _, r := range refs {
+		if r.RuneStart < pos || r.RuneEnd > len(runes) || r.RuneStart >= r.RuneEnd {
+			continue
+		}
+		if pos < r.RuneStart {
+			b.WriteString(string(runes[pos:r.RuneStart]))
+			pos = r.RuneStart
+			lastOuter = false
+		}
+		if pos > 0 && !lastOuter && needsGap(runes[pos-1]) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune('\u00a0')
+		for _, ch := range runes[pos:r.RuneEnd] {
+			if r.Trigger == composer.TriggerAttachment && ch == ' ' {
+				b.WriteRune('\u00a0')
+			} else {
+				b.WriteRune(ch)
+			}
+		}
+		b.WriteRune('\u00a0')
+		pos = r.RuneEnd
+		lastOuter = pos < len(runes) && needsGap(runes[pos])
+		if lastOuter {
+			b.WriteByte(' ')
+		}
+	}
+	if pos < len(runes) {
+		b.WriteString(string(runes[pos:]))
+	}
+	return b.String()
+}
+
 func TestHistorySequence(t *testing.T) {
 	f := newCompletionInputTest(t)
 	files := mountAttachmentFiles(t, f)
@@ -315,9 +355,8 @@ func TestHistorySequence(t *testing.T) {
 		text, refs := f.state.Text, f.state.References()
 		rows = f.state.PastedSnippets()
 		field := f.MustAccessByRole(ui.RoleTextField, "Message composer")
-		screen := strings.NewReplacer("[File\u00a0", "[File ", "[Paste\u00a0", "[Paste ", "\u00a0", "").Replace(field.Value)
-		if screen != text {
-			t.Fatalf("step %d: screen %q draft %q", step, field.Value, text)
+		if wantDisplay := expectedProjectedDisplay(text, refs); field.Value != wantDisplay {
+			t.Fatalf("step %d: screen %q want %q draft %q", step, field.Value, wantDisplay, text)
 		}
 		runes := []rune(text)
 		tokens := 0

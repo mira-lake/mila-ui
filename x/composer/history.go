@@ -3,6 +3,7 @@ package composer
 import (
 	"slices"
 	"sort"
+	"time"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
@@ -15,12 +16,158 @@ import (
 // Match the native editor history depth.
 const maxRefArchiveEntries = 200
 
+const (
+	burstNone uint8 = iota
+	burstTyping
+	burstDeleting
+)
+
 type refArchiveEntry struct {
-	materials materialHistory
-	redo      bool
-	text      string
-	display   string
-	refs      []composercore.TrackedRef
+	materials   materialHistory
+	redo        bool
+	sameDisplay bool
+	pendingSync bool
+	text        string
+	display     string
+	refs        []composercore.TrackedRef
+}
+
+// editBurst mirrors the native editor's active coalescing run so edits that
+// merge into one native undo step archive at most one entry—always pointing to
+// the reachable start of that native undo step—never an unreachable intermediate.
+type editBurst struct {
+	active      bool
+	archived    bool
+	kind        uint8
+	at          int
+	when        time.Time
+	text        string
+	display     string
+	lastDisplay string
+	proj        composercore.PillProjection
+	refs        []composercore.TrackedRef
+}
+
+func (b editBurst) continues(prevDisplay string, before editorSelection, now time.Time) bool {
+	if !b.active || before.history || before.burstKind == burstNone || before.burstKind != b.kind {
+		return false
+	}
+	if !before.burstSelKnown || before.burstStart != before.burstEnd || before.burstStart != b.at {
+		return false
+	}
+	return b.lastDisplay == prevDisplay && now.Sub(b.when) < time.Second
+}
+
+func (b *editBurst) record(
+	coalesced, archived bool,
+	prevProj composercore.PillProjection,
+	beforeRefs []composercore.TrackedRef,
+	before editorSelection,
+	rawDisplay string,
+	start, end int,
+	now time.Time,
+) {
+	if before.history || before.burstKind == burstNone || start != end {
+		*b = editBurst{}
+		return
+	}
+	if coalesced {
+		b.archived = b.archived || archived
+		b.at = end
+		b.when = now
+		b.lastDisplay = rawDisplay
+		return
+	}
+	*b = editBurst{
+		active:      true,
+		archived:    archived,
+		kind:        before.burstKind,
+		at:          end,
+		when:        now,
+		text:        prevProj.Canonical,
+		display:     prevProj.Display,
+		lastDisplay: rawDisplay,
+		proj:        prevProj,
+		refs:        composercore.CloneTrackedRefs(beforeRefs),
+	}
+}
+
+func isMoveBurstBreakKey(key ui.Key, mods ui.Modifiers, nativeText string) bool {
+	mac := ui.Cmd == ui.Super
+	base := mods &^ ui.Shift
+	if mac && base == ui.Ctrl {
+		switch key {
+		case ui.KeyB, ui.KeyF, ui.KeyP, ui.KeyN, ui.KeyA, ui.KeyE:
+			return true
+		}
+		return false
+	}
+	word := ui.Ctrl
+	if mac {
+		word = ui.Alt
+	}
+	switch key {
+	case ui.KeyLeft, ui.KeyRight:
+		return base == 0 || base == word || mac && base == ui.Super
+	case ui.KeyHome, ui.KeyEnd:
+		return base == 0 || base == ui.Ctrl
+	case ui.KeyUp, ui.KeyDown:
+		return base == 0 || base == word || mac && base == ui.Super
+	case ui.KeyPageUp, ui.KeyPageDown:
+		return base == 0 || mac && base == ui.Alt
+	case ui.KeyA:
+		return mods == ui.Cmd && nativeText != ""
+	}
+	return false
+}
+
+func primaryPointerHitsEditor(wrap ui.Element, editor *ui.TextAreaElement, ev ui.InputEvent) bool {
+	if ev.Button != 0 || !wrap.Valid() || editor == nil || !editor.Valid() {
+		return false
+	}
+	edBox := editor.LayoutBounds()
+	if edBox.W <= 0 || edBox.H <= 0 {
+		return true
+	}
+	wrapBox := wrap.LayoutBounds()
+	wx, wy := wrapBox.X+ev.X, wrapBox.Y+ev.Y
+	return wx >= edBox.X && wx < edBox.X+edBox.W && wy >= edBox.Y && wy < edBox.Y+edBox.H
+}
+
+func isDeleteBurstKey(ev ui.InputEvent, selStart, selEnd int) bool {
+	mac := ui.Cmd == ui.Super
+	shift := ev.Mods&ui.Shift != 0
+	mods := ev.Mods &^ ui.Shift
+	if mac && mods == ui.Ctrl {
+		switch ev.Key {
+		case ui.KeyH, ui.KeyD, ui.KeyK:
+			return true
+		}
+		return false
+	}
+	word := ui.Ctrl
+	if mac {
+		word = ui.Alt
+	}
+	switch ev.Key {
+	case ui.KeyBackspace:
+		return mods == 0 || mods == word || mac && mods == ui.Super
+	case ui.KeyDelete:
+		if !mac && shift && ev.Mods == ui.Shift && selStart != selEnd {
+			return false
+		}
+		return mods == 0 || mods == word
+	}
+	return false
+}
+
+func isUndoKey(ev ui.InputEvent) bool {
+	return ev.Key == ui.KeyZ && ev.Mods == ui.Cmd
+}
+
+func isRedoKey(ev ui.InputEvent) bool {
+	return ev.Key == ui.KeyZ && ev.Mods == ui.Cmd|ui.Shift ||
+		ui.Cmd != ui.Super && ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
 }
 
 type snippetUndo struct {
@@ -217,6 +364,14 @@ func (s *State) restoreMaterials(h materialHistory, files *dropzone.State, o res
 }
 
 func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.TrackedRef, redo bool, labelOnlyIDs ...string) {
+	s.archiveSnapshot(text, display, refs, redo, false, labelOnlyIDs...)
+}
+
+func (s *State) archiveSameDisplaySnapshot(text, display string, refs []composercore.TrackedRef, redo bool, labelOnlyIDs ...string) {
+	s.archiveSnapshot(text, display, refs, redo, true, labelOnlyIDs...)
+}
+
+func (s *State) archiveSnapshot(text, display string, refs []composercore.TrackedRef, redo, sameDisplay bool, labelOnlyIDs ...string) {
 	if s == nil {
 		return
 	}
@@ -224,10 +379,11 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 		display = text
 	}
 	entry := refArchiveEntry{
-		redo:    redo,
-		text:    text,
-		display: display,
-		refs:    composercore.CloneTrackedRefs(refs),
+		redo:        redo,
+		sameDisplay: sameDisplay,
+		text:        text,
+		display:     display,
+		refs:        composercore.CloneTrackedRefs(refs),
 	}
 	entry.materials.labelOnlyIDs = labelOnlyIDs
 	entry.materials.capture(s, refs)
@@ -238,6 +394,250 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 		s.ed.refArchive = append(s.ed.refArchive, entry)
 	}
 	s.trimHistoryData()
+}
+
+func (s *State) archiveChangedPills(prev, next composercore.PillProjection, refs []composercore.TrackedRef, redo bool) bool {
+	if !prev.HasPads {
+		return false
+	}
+	if prev.Display == next.Display && prev.Canonical != next.Canonical {
+		s.archiveSameDisplaySnapshot(prev.Canonical, prev.Display, refs, redo)
+		return true
+	}
+	if paddedSpansChanged(prev, next) || (prev.Display != next.Display && s.hasSameDisplayHistory(prev.Display, redo)) {
+		s.archiveRefsSnapshot(prev.Canonical, prev.Display, refs, redo)
+		return true
+	}
+	return false
+}
+
+func (s *State) archiveCoalescedPills(
+	prevProj, nextProj composercore.PillProjection,
+	beforeRefs []composercore.TrackedRef,
+	redo, coalesced bool,
+	burst *editBurst,
+) bool {
+	if !coalesced || burst == nil {
+		return s.archiveChangedPills(prevProj, nextProj, beforeRefs, redo)
+	}
+	if burst.archived {
+		s.syncBurstSameDisplay(burst, nextProj)
+		return true
+	}
+	burst.archived = s.archiveChangedPills(burst.proj, nextProj, burst.refs, false)
+	return burst.archived
+}
+
+func (s *State) syncBurstSameDisplay(burst *editBurst, nextProj composercore.PillProjection) {
+	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+		entry := &s.ed.refArchive[i]
+		if entry.redo {
+			continue
+		}
+		if entry.display == burst.display && entry.text == burst.text {
+			entry.sameDisplay = burst.display == nextProj.Display && burst.text != nextProj.Canonical
+		}
+		return
+	}
+}
+
+func (s *State) archiveDroppedRefs(
+	prevText, prevDisplay string,
+	beforeRefs []composercore.TrackedRef,
+	redo, coalesced bool,
+	burst *editBurst,
+) bool {
+	if coalesced && burst != nil {
+		if burst.archived {
+			for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+				entry := &s.ed.refArchive[i]
+				if entry.redo {
+					continue
+				}
+				if entry.display == burst.display && entry.text == burst.text {
+					entry.materials.capture(s, entry.refs)
+					s.trimHistoryData()
+					return true
+				}
+				break
+			}
+		}
+		s.archiveRefsSnapshot(burst.text, burst.display, burst.refs, false)
+		burst.archived = true
+		return true
+	}
+	s.archiveRefsSnapshot(prevText, prevDisplay, beforeRefs, redo)
+	return true
+}
+
+func sharedOuterPad(proj composercore.PillProjection, left, right composercore.ProjectedSpan) bool {
+	return left.PillDisplayRuneEnd+1 == right.PillDisplayRuneStart && proj.IsPadAt(left.PillDisplayRuneEnd)
+}
+
+// Prose edits can shift every pill without changing any display padding.
+func paddedSpansChanged(prev, next composercore.PillProjection) bool {
+	j := 0
+	var prevA, prevB composercore.ProjectedSpan
+	hasPrev := false
+	for _, a := range prev.Spans {
+		if !a.Padded {
+			continue
+		}
+		for j < len(next.Spans) && !next.Spans[j].Padded {
+			j++
+		}
+		if j == len(next.Spans) {
+			return true
+		}
+		b := next.Spans[j]
+		if a.Kind != b.Kind || prev.Canonical[a.ByteStart:a.ByteEnd] != next.Canonical[b.ByteStart:b.ByteEnd] ||
+			prev.IsPadAt(a.PillDisplayRuneStart-1) != next.IsPadAt(b.PillDisplayRuneStart-1) ||
+			prev.IsPadAt(a.PillDisplayRuneEnd) != next.IsPadAt(b.PillDisplayRuneEnd) ||
+			hasPrev && sharedOuterPad(prev, prevA, a) != sharedOuterPad(next, prevB, b) {
+			return true
+		}
+		prevA, prevB, hasPrev = a, b, true
+		j++
+	}
+	for ; j < len(next.Spans); j++ {
+		if next.Spans[j].Padded {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) restoreHistoryCard(materials *materialHistory, redo bool) {
+	card := materials.card
+	if card == nil || len(s.ed.refArchive) == 0 {
+		return
+	}
+	a := card.value
+	i := s.draftCardIndex(a.ID)
+	switch {
+	case !redo && i < 0:
+		s.observeAttachmentID(a.ID)
+		s.tray.draftBox.cardRevision++
+		s.att.draftAttachments = slices.Insert(s.att.draftAttachments, min(card.index, len(s.att.draftAttachments)), a)
+		if card.excluded {
+			s.toggleDraftCard(a.ID)
+		}
+	case redo && i >= 0 && s.att.draftAttachments[i].Kind == a.Kind && s.att.draftAttachments[i].Name == a.Name:
+		card = &cardUndo{s.att.draftAttachments[i], i, s.att.draftExcludedIDs[a.ID]}
+		s.removeDraftAttachment(a.ID)
+	default:
+		card = nil
+	}
+	materials.card = card
+	s.ed.refArchive[len(s.ed.refArchive)-1].materials.card = card
+}
+
+func (s *State) armSameDisplayHistory(display string, redo bool) bool {
+	if s == nil || len(s.ed.refArchive) == 0 {
+		return false
+	}
+	s.disarmSameDisplayHistory()
+	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+		entry := &s.ed.refArchive[i]
+		if entry.redo != redo {
+			continue
+		}
+		if entry.sameDisplay && entry.display == display {
+			entry.pendingSync = true
+			return true
+		}
+		return false
+	}
+	return false
+}
+
+func (s *State) disarmSameDisplayHistory() {
+	if s == nil {
+		return
+	}
+	for i := range s.ed.refArchive {
+		s.ed.refArchive[i].pendingSync = false
+	}
+}
+
+func (s *State) flushPendingSameDisplayHistory(files *dropzone.State, o resolvedOptions) (applied, redo bool) {
+	if s == nil || s.closed || o.disabled || o.readOnly {
+		return false, false
+	}
+	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+		if s.ed.refArchive[i].pendingSync {
+			redo = s.ed.refArchive[i].redo
+			s.disarmSameDisplayHistory()
+			return s.applySameDisplayHistory(files, o, redo), redo
+		}
+	}
+	return false, false
+}
+
+func (s *State) hasSameDisplayHistory(display string, redo bool) bool {
+	if s == nil || len(s.ed.refArchive) == 0 {
+		return false
+	}
+	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+		entry := s.ed.refArchive[i]
+		if entry.redo != redo {
+			continue
+		}
+		return entry.sameDisplay && entry.display == display
+	}
+	return false
+}
+
+func (s *State) restoreSameDisplaySnapshot(rawDisplay string, redo bool) (materialHistory, bool) {
+	if s == nil || len(s.ed.refArchive) == 0 {
+		return materialHistory{}, false
+	}
+	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
+		entry := s.ed.refArchive[i]
+		if entry.redo != redo {
+			continue
+		}
+		if !entry.sameDisplay || entry.display != rawDisplay || entry.conflictsWithSurvivors(s.Text, s.ed.refs) {
+			break
+		}
+		s.ed.refArchive = slices.Delete(s.ed.refArchive, i, i+1)
+		s.Text = entry.text
+		s.ed.lastText = entry.text
+		s.ed.refs = entry.refs
+		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
+		s.ed.pillProjValid = false
+		return entry.materials, true
+	}
+	return materialHistory{}, false
+}
+
+func (s *State) applySameDisplayHistory(files *dropzone.State, o resolvedOptions, redo bool) bool {
+	if s == nil || s.closed || s.Text != s.ed.lastText {
+		return false
+	}
+	prevText := s.Text
+	beforeRefs := s.ed.refs
+	prevProj := s.ed.pillProj
+	if !s.ed.pillProjValid || prevProj.Canonical != prevText {
+		prevProj = displayProjection(s, o)
+	}
+	rawDisplay := prevProj.Display
+	if s.ed.lastEditorText != rawDisplay {
+		return false
+	}
+	materials, restored := s.restoreSameDisplaySnapshot(rawDisplay, redo)
+	if !restored {
+		return false
+	}
+	s.comp.escapedTrigger = triggerPosition{}
+	s.archiveSameDisplaySnapshot(prevText, rawDisplay, beforeRefs, !redo, materials.labelOnlyIDs...)
+	s.restoreHistoryCard(&materials, redo)
+	dropped := collectDroppedAttachmentRefs(beforeRefs, s.ed.refs)
+	if !s.restoreMaterials(materials, files, o, dropped...) {
+		return true
+	}
+	s.notifyCurrentTextChange(prevText)
+	return true
 }
 
 // Keep reference history aligned with native redo when an edit replaces the buffer.
@@ -290,10 +690,20 @@ func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string, redo bool) (ma
 	if s == nil || len(s.ed.refArchive) == 0 {
 		return materialHistory{}, false
 	}
+	prevDisplay := s.ed.pillProj.Display
 	for i := len(s.ed.refArchive) - 1; i >= 0; i-- {
 		entry := s.ed.refArchive[i]
 		if entry.redo != redo {
 			continue
+		}
+		if entry.sameDisplay {
+			// A same-display edit that coalesced into the preceding native burst
+			// is bypassed when native history jumps straight to an earlier display.
+			if !redo && entry.display == prevDisplay && rawDisplay != prevDisplay {
+				s.ed.refArchive = slices.Delete(s.ed.refArchive, i, i+1)
+				continue
+			}
+			break
 		}
 		// Native typing may coalesce. A prose step must never consume a
 		// deeper edit with the same short label but a different identity.
