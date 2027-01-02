@@ -551,6 +551,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	var before editorSelection
 	var pending folderEdit
 	var burst editBurst
+	var clipboardPaste bool
 	var suppressPillHover func()
 	var restoreCopySelection func()
 	b.onBurstBreak = func() { burst = editBurst{} }
@@ -584,7 +585,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		state.Refresh()
 	}
 	hub := overlay.NewInputHub()
-	mount.ObserveInput(wrap, func(ev ui.InputEvent) { hub.Dispatch(ev) })
+	mount.ObserveInput(wrap, func(ev ui.InputEvent) {
+		clipboardPaste = editor.Focused() && !readers.PeekBool(b.o.ReadOnly) && isClipboardPasteCommand(ev)
+		hub.Dispatch(ev)
+	})
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
@@ -745,12 +749,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 		state.Refresh()
 	})
-	pasteFiles := func(o resolvedOptions, start, end int) bool {
+	pasteFiles := func(o resolvedOptions, start, end int, allowWithText bool) bool {
 		if !o.attEnabled || o.disabled || o.readOnly {
 			return false
 		}
 		files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
-		return b.pasteAttachments(svc, files, start, end)
+		return b.pasteAttachments(svc, files, start, end, allowWithText)
 	}
 	submitText := func(text string, mode *SendMode) bool { return b.submit(text, mode) }
 	editor.OnTextKey(func(k ui.TextKey) (handled bool) {
@@ -758,6 +762,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		prevPendingSel, prevKeyPending := state.ed.hasPendingSel, state.ed.keyTextPending
 		defer func() {
 			if handled {
+				clipboardPaste = false
 				before.sameDisplay = false
 				state.disarmSameDisplayHistory()
 				if state.Text != prevText || display.Peek() != prevDisp || state.ed.draftRevision != prevRev ||
@@ -815,7 +820,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if b.copyPillSelection(k, svc.WriteClipboard, editor, lo, hi) {
 			return true
 		}
-		if isPasteKey(k) && pasteFiles(o, start, end) {
+		if isPasteKey(k) && pasteFiles(o, start, end, false) {
 			return true
 		}
 		var tab folderEdit
@@ -846,6 +851,8 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		return handled
 	})
 	editor.OnPaste(func(text string) bool {
+		fromClipboard := clipboardPaste
+		clipboardPaste = false
 		if !live() {
 			return true
 		}
@@ -857,7 +864,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				state.Refresh()
 			}
 		}()
-		if handleEditorPaste(text, state, o, start, end, pasteFiles) {
+		var filesPaste func(resolvedOptions, int, int, bool) bool
+		if fromClipboard {
+			filesPaste = pasteFiles
+		}
+		if handleEditorPaste(text, state, o, start, end, filesPaste) {
 			burst = editBurst{}
 			return true
 		}
@@ -910,11 +921,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				if !sameSession() || readers.PeekBool(b.o.ReadOnly) {
 					return
 				}
+				clip := svc.Clipboard().Text()
+				if !sameSession() || readers.PeekBool(b.o.ReadOnly) {
+					return
+				}
 				o := b.peekOptions()
 				files := resolveAttachmentFiles(state, o.Attachments, o.attEnabled)
 				lo, hi := editor.TextSelection()
 				selStart, selEnd := state.ed.pillProj.DisplaySelectionToCanon(lo, hi)
-				clip := svc.Clipboard().Text()
 				if !o.attEnabled || !handleEditorPaste(clip, state, o, selStart, selEnd, pasteFiles) {
 					if clip != "" {
 						burst = editBurst{}
@@ -941,11 +955,20 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 
 	suppressPillHover = b.pills(wrap, editor, lines)
 	state.applyPendingSelection(editor)
+	editor.Element.OnKey(func(k ui.KeyEvent) bool {
+		if editor.Focused() && !readers.PeekBool(b.o.ReadOnly) && isClipboardPasteKey(k) {
+			clipboardPaste = true
+		}
+		return false
+	})
 	if fn := b.o.OnEditor; fn != nil {
 		fn(editor)
 	}
 	b.focusPendingEditor(editor)
-	editor.OnFocus(func(bool) {
+	editor.OnFocus(func(focused bool) {
+		if !focused {
+			clipboardPaste = false
+		}
 		if b.current() && editor == b.editor {
 			state.Refresh()
 		}

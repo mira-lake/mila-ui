@@ -425,6 +425,9 @@ func schedulePostRemoveFocus(state *State, chipOrder []string, idx int) {
 }
 
 func isPasteKey(k ui.TextKey) bool {
+	if ui.Cmd == ui.Ctrl && k.Key == ui.KeyInsert && k.Mods == ui.Shift {
+		return true
+	}
 	if k.Key != ui.KeyV {
 		return false
 	}
@@ -433,17 +436,26 @@ func isPasteKey(k ui.TextKey) bool {
 	return hasMod && noOther
 }
 
+func isClipboardPasteCommand(ev ui.InputEvent) bool {
+	return ev.Kind == ui.InputCommand && (ev.Text == "paste" || ev.Text == "pasteAndMatchStyle")
+}
+
+func isClipboardPasteKey(k ui.KeyEvent) bool {
+	return k.Key == ui.KeyV && k.Mods == ui.Cmd ||
+		ui.Cmd == ui.Ctrl && k.Key == ui.KeyInsert && k.Mods == ui.Shift
+}
+
 func handleEditorPaste(
 	pasted string,
 	state *State,
 	o resolvedOptions,
 	selStart, selEnd int,
-	pasteFiles func(resolvedOptions, int, int) bool,
+	pasteFiles func(resolvedOptions, int, int, bool) bool,
 ) bool {
 	if !o.attEnabled || o.disabled || o.readOnly {
 		return false
 	}
-	if pasteFiles(o, selStart, selEnd) {
+	if pasteFiles != nil && pasteFiles(o, selStart, selEnd, pasted == "") {
 		return true
 	}
 	if shouldCollapseLongPaste(pasted, o.Attachments, o.attDisableLongPaste) {
@@ -746,13 +758,13 @@ func (b *composerBinding) enqueueAttachments(files *dropzone.State, start, end i
 	}
 }
 
-func (b *composerBinding) pasteAttachments(c *ui.Context, files *dropzone.State, start, end int) bool {
-	if files == nil || !files.HasClipboardAttachment(c, false) {
+func (b *composerBinding) pasteAttachments(c *ui.Context, files *dropzone.State, start, end int, allowWithText bool) bool {
+	if files == nil || !files.HasClipboardAttachment(c, allowWithText) {
 		return false
 	}
 	var result dropzone.PasteOutcome
 	b.enqueueAttachments(files, start, end, func(o dropzone.BatchOptions) bool {
-		result = files.PasteClipboard(c, false, o)
+		result = files.PasteClipboard(c, allowWithText, o)
 		return result == dropzone.PasteAdmitted
 	})
 	return result != dropzone.PasteNone
@@ -793,7 +805,7 @@ func handleDrops(card ui.Element, b *composerBinding, over *ui.Signal[bool]) {
 		o := b.o
 		files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		start, end := st.TextSelection()
-		if b.pasteAttachments(c, files, start, end) {
+		if b.pasteAttachments(c, files, start, end, false) {
 			st.Refresh()
 			return true
 		}
