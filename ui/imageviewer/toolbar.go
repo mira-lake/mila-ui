@@ -42,14 +42,17 @@ func (vc *viewerController) dismissOpening(gen uint64) {
 }
 
 func (vc *viewerController) returnFocusAndDismiss(gen uint64) {
-	// The dialog remembers its original opener; the live occurrence may have
-	// changed. Focus the live replacement trigger before closing so
-	// DialogBase preserves it (and falls back to its original opener if
-	// trigger is missing, hidden, or disabled).
+	// The dialog remembers its original opener; unless the opening opted into
+	// preserving a prior focused control, focus the live trigger before closing
+	// so DialogBase preserves it (and falls back to its original opener if the
+	// trigger is missing, hidden, or disabled). Otherwise let DialogBase restore
+	// focus to the control that held it before opening.
 	vc.wantModalOpen = false
-	if trigger := vc.state.item.Trigger; trigger != nil {
-		trigger.focusLive()
+	f := vc.state.focus
+	if f == nil {
+		f = vc.focus
 	}
+	f.restoreLive()
 	// Returning focus can synchronously open a different image.
 	if vc.state.core.IsCurrent(gen) {
 		vc.state.Dismiss()

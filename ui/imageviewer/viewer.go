@@ -216,11 +216,16 @@ func (vc *viewerController) setModalOpen(open bool) {
 	}
 }
 
+func hasWindowFocus(c *ui.Context) bool {
+	if c == nil {
+		return false
+	}
+	return c.FocusInOverlay() || ui.Untrack(c.Root().FocusWithin)
+}
+
 func (vc *viewerController) restoreFocusIfModalFocused() {
 	if vc.modalOpenSig.Peek() && vc.modalPanel.Valid() && ui.Untrack(vc.modalPanel.FocusWithin) {
-		if vc.focus != nil && vc.focus.trigger != nil {
-			vc.focus.trigger.focusLive()
-		}
+		vc.focus.restoreLive()
 	}
 }
 
@@ -383,9 +388,21 @@ func (vc *viewerController) sync(env viewerEnvSnap) {
 
 	prevLayout := vc.layout
 	prevItem := vc.item
+	prevFocus := vc.focus
+	wasModalOpen := vc.modalOpenSig.Peek()
 	vc.layout = layout
 	vc.item = item
 	vc.focus = vc.state.focus
+	if vc.focus != nil && !vc.focus.resolved {
+		if wasModalOpen && prevFocus != nil && prevFocus.resolved {
+			vc.focus.returnToTrigger = prevFocus.returnToTrigger
+		} else if vc.focus.preservePriorFocus {
+			vc.focus.returnToTrigger = vc.focus.triggerFocused || item.Trigger.focusedNow() || !hasWindowFocus(c)
+		} else {
+			vc.focus.returnToTrigger = true
+		}
+		vc.focus.resolved = true
+	}
 
 	vc.effectiveReducedSig.Set(step.ReduceMotion)
 	if !stageGeomEqual(prevLayout, layout) {
@@ -404,7 +421,6 @@ func (vc *viewerController) sync(env viewerEnvSnap) {
 	vc.canPanSig.Set(layout.CanPan)
 
 	vc.flightGenSig.Set(step.Generation)
-	wasModalOpen := vc.modalOpenSig.Peek()
 	vc.setModalOpen(true)
 	if vc.paintSessionSig.Peek() == 0 || !wasModalOpen {
 		vc.paintSessionSig.Set(step.Generation)

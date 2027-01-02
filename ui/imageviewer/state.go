@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 // Origin identifies one original image occurrence in a specific window
@@ -77,6 +78,18 @@ func (t *Trigger) releaseIf(el ui.Element) {
 	}
 }
 
+func (t *Trigger) element() ui.Element {
+	if t == nil {
+		return ui.Element{}
+	}
+	return t.slot.Element()
+}
+
+func (t *Trigger) focusedNow() bool {
+	el := t.element()
+	return el.Valid() && ui.Untrack(el.FocusWithin)
+}
+
 func (t *Trigger) focusLive() bool {
 	if t == nil {
 		return false
@@ -123,7 +136,17 @@ func (item Item) stageInput(w, h float32) imagecore.StageInput {
 // The painted opening shares this target with Apply even when dismissal
 // clears the item before the next frame.
 type focusReturn struct {
-	trigger *Trigger
+	trigger            *Trigger
+	preservePriorFocus bool
+	triggerFocused     bool
+	returnToTrigger    bool
+	resolved           bool
+}
+
+func (f *focusReturn) restoreLive() {
+	if f != nil && f.returnToTrigger && f.trigger != nil {
+		f.trigger.focusLive()
+	}
 }
 
 // State owns single-image viewer presentation and viewport state for one
@@ -200,12 +223,19 @@ func (s *State) Open(item Item) Request {
 	if s == nil {
 		return Request{}
 	}
+	wasOpen := s.core.IsOpen()
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
-	if s.focus == nil {
-		s.focus = &focusReturn{}
+	if !wasOpen || s.focus == nil {
+		preserve := overlay.PreservesPriorFocus(item.Trigger.element())
+		s.focus = &focusReturn{
+			trigger:            item.Trigger,
+			preservePriorFocus: preserve,
+			triggerFocused:     preserve && item.Trigger.focusedNow(),
+		}
+	} else {
+		s.focus.trigger = item.Trigger
 	}
-	s.focus.trigger = item.Trigger
 	s.committedW, s.committedH = ui.ImageSize(item.Image)
 	s.contentRev++
 	s.bumpAll()
@@ -263,7 +293,9 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
-	s.focus.trigger = item.Trigger
+	if s.focus != nil {
+		s.focus.trigger = item.Trigger
+	}
 	s.committedW, s.committedH = newW, newH
 	s.contentRev++
 	s.bumpAll()

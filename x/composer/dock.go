@@ -381,7 +381,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				Size: button.Mini, Variant: button.Quiet,
 			}).Style(s.MinWidth(0)).Style(s.Shrink(1)).Style(s.Padding(0, 2)).Style(s.BorderWidth(0), s.BorderColor(s.Transparent)).
 				Style(s.Gap(4)).Style(s.Align(s.Center)).Label(spec.label).Tooltip(spec.tooltip).
-				Style(s.Cursor(spec.cursor))
+				Style(s.Cursor(spec.cursor)).KeepFocus()
 			handle.Bind(body)
 			if spec.popup != 0 {
 				if spec.expanded != nil {
@@ -396,7 +396,9 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 			body.FocusRing(themerecipe.ChipFocus(&tok).NativeRing).Style(bodyFocus)
 			body.Children(content)
 			state.bindDockClick(body, func() {
-				spec.bodyAction(handle)
+				overlay.WithPreservePriorFocus(body, func() {
+					spec.bodyAction(handle)
+				})
 				state.Refresh()
 			})
 		} else {
