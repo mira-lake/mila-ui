@@ -322,6 +322,8 @@ type cardController struct {
 	pendingGen      uint64
 
 	suppressNextFocusPreview bool
+	returningPanelFocus      bool
+	returnFocusGen           uint64
 	dismissByEscape          func()
 
 	openPoint  ui.Point
@@ -516,10 +518,86 @@ func (st *cardController) close(clearWarm, instantExit bool) {
 }
 
 func (st *cardController) dismiss(instantExit bool) {
+	st.dismissWithFocus(instantExit, false)
+}
+
+func (st *cardController) dismissWithFocus(instantExit, fallbackToAnchor bool) {
 	focusVis, focused := st.anchorFocus()
 	st.dismissed = true
 	st.dismissedFocus = focusVis || (st.openedByFocus && focused)
+	if st.panelFocused() {
+		instantExit = true
+	}
 	st.close(true, instantExit)
+	if !st.alive {
+		return
+	}
+
+	if st.panelFocused() {
+		st.killExit()
+		st.focusSuppressed = true
+		st.suppressNextFocusPreview = true
+		st.returningPanelFocus = true
+		st.returnFocusGen++
+		gen := st.returnFocusGen
+
+		c := st.cWeak.Value()
+
+		// When focus lives in an attached child layer (such as a nested picker
+		// or helptip), move it onto the mounted panel first so native layer
+		// teardown sees focus within this layer and restores the prior focus.
+		// Only retry when the child blur handler temporarily parked focus on
+		// the window root; if a blur handler moved focus to another control,
+		// leave that target intact.
+		if st.mountedPanel.Valid() && !ui.Untrack(st.mountedPanel.FocusWithin) {
+			st.mountedPanel.Focus(ui.FocusOptions{PreventScroll: true})
+			if c != nil && st.mountedPanel.Valid() && ui.Untrack(c.Root().Focused) {
+				st.mountedPanel.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		}
+
+		if c != nil {
+			c.Post(func() {
+				if !st.alive || st.returnFocusGen != gen {
+					return
+				}
+				st.returningPanelFocus = false
+				if st.openSig.Peek() {
+					return
+				}
+				didFallback := false
+				if fallbackToAnchor && st.anchor.Valid() && !st.effectiveDisabled() {
+					root := c.Root()
+					hasFocus := c.FocusInOverlay() || (root.Valid() && ui.Untrack(root.FocusWithin))
+					if !hasFocus {
+						didFallback = true
+						st.focusSuppressed = true
+						st.suppressNextFocusPreview = true
+						c.Post(func() {
+							if st.alive {
+								st.suppressNextFocusPreview = false
+							}
+						})
+						st.anchor.Focus()
+					}
+				}
+				vis, foc := st.anchorFocus()
+				if !vis && !foc {
+					st.focusSuppressed = false
+				}
+				if !didFallback {
+					st.suppressNextFocusPreview = false
+				}
+				heldByFocus := vis || (st.dismissedFocus && foc)
+				if !st.rawAnchorHovered() && !heldByFocus && !st.anchorPressed {
+					st.dismissed = false
+				}
+			})
+			return
+		}
+		st.returningPanelFocus = false
+	}
+
 	focusVis, focused = st.anchorFocus()
 	dismissHeldByFocus := focusVis || (st.dismissedFocus && focused)
 	if !st.rawAnchorHovered() && !dismissHeldByFocus && !st.anchorPressed {
@@ -841,11 +919,7 @@ func (st *cardController) mount() {
 			// Let the host read child input before focus leave clears it.
 			st.closing = true
 			defer func() { st.closing = false }()
-			st.dismiss(true)
-			if st.alive && st.panelFocused() && !st.effectiveDisabled() {
-				st.focusSuppressed = true
-				st.anchor.Focus()
-			}
+			st.dismissWithFocus(true, true)
 		},
 		onCancelPending: func() {
 			if !st.alive {

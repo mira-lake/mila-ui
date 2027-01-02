@@ -235,7 +235,7 @@ func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 			// periods remain consistent once availability recovers.
 			rawFocus := next.focusVis || next.focused
 			rawHover := st.rawAnchorHovered()
-			if !rawFocus {
+			if !rawFocus && !st.returningPanelFocus {
 				st.focusSuppressed = false
 				st.dismissedFocus = false
 			}
@@ -246,7 +246,7 @@ func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 				st.scope.clearPending(st.token)
 			}
 			dismissHeldByFocus := next.focusVis || (st.dismissedFocus && next.focused)
-			if !rawHover && !dismissHeldByFocus && !st.anchorPressed {
+			if !rawHover && !dismissHeldByFocus && !st.anchorPressed && !st.returningPanelFocus {
 				st.dismissed = false
 			}
 
@@ -442,7 +442,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 
 		// While exiting, remove the panel from input and assistive technology
 		// immediately so it never intercepts clicks or exposes stale roles.
-		panel.IgnoreInput(func() bool { return !st.openSig.Get() || !st.opts.Interactive && layoutMemo.Get().overlap })
+		panel.IgnoreInput(func() bool { return st.exitingSig.Get() || !st.opts.Interactive && layoutMemo.Get().overlap })
 		panel.AccessHidden(func() bool { return !st.openSig.Get() })
 
 		if st.opts.Interactive {
@@ -483,16 +483,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 			if !st.alive || !st.openSig.Peek() {
 				return
 			}
-			hadFocus := st.opts.Interactive && ui.Untrack(panel.FocusWithin)
-			st.dismiss(false)
-			if hadFocus && st.alive && anchor.Valid() && !st.effectiveDisabled() {
-				st.focusSuppressed = true
-				st.suppressNextFocusPreview = true
-				if c := st.cWeak.Value(); c != nil {
-					c.Post(func() { st.suppressNextFocusPreview = false })
-				}
-				anchor.Focus()
-			}
+			st.dismissWithFocus(false, true)
 		}
 		st.dismissByEscape = panelEscape
 		panel.OverlayShortcut(0, ui.KeyEscape, panelEscape)
@@ -501,7 +492,7 @@ func (st *cardController) mountOverlay(anchor ui.Element) {
 			if !st.alive || !st.openSig.Peek() {
 				return
 			}
-			st.dismiss(false)
+			st.dismissWithFocus(false, true)
 		})
 
 		if st.opts.Interactive {
