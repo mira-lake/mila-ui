@@ -109,6 +109,9 @@ func mountAnchorTracker(
 func mountPanelOverlay(
 	d panelStateDeps,
 	session overlaySessionKey,
+	handles *panelOverlayHandles,
+	flushedRelaySig *ui.Signal[bool],
+	onLayerFocusLeave func(),
 	openMemo *ui.Memo[bool],
 	epochMemo *ui.Memo[uint64],
 	anchorMemo *ui.Memo[*Anchor],
@@ -131,6 +134,9 @@ func mountPanelOverlay(
 	})
 	closedForSession := ui.NewMemo(func() bool {
 		return !openForSession.Get()
+	})
+	inertExit := ui.NewMemo(func() bool {
+		return closedForSession.Get() && !flushedRelaySig.Get()
 	})
 
 	layoutMemo := ui.NewMemoFunc(func() *floatingpanelcore.PanelLayout {
@@ -188,7 +194,7 @@ func mountPanelOverlay(
 		if openForSession.Get() {
 			bits |= 1
 		}
-		if d.reducedMemo.Get() || !winActive.Get() {
+		if d.reducedMemo.Get() || !winActive.Get() || flushedRelaySig.Get() {
 			bits |= 2
 		}
 		return bits
@@ -258,6 +264,25 @@ func mountPanelOverlay(
 
 	overlayKey := "fp-overlay-" + strconv.FormatUint(session.keyToken, 10) + "-" + strconv.FormatUint(session.openGen, 10)
 	overlay.Owner(overlayKey, func(layer ui.Element) {
+		layer.PassThrough(flushedRelaySig.Get).
+			AccessHidden(flushedRelaySig.Get).
+			Style(s.Dynamic(func() s.Attr {
+				if flushedRelaySig.Get() {
+					return s.Of(s.Width(0), s.Height(0), s.Overflow(s.Clip), s.Opacity(0))
+				}
+				return s.Attr{}
+			}))
+		if onLayerFocusLeave != nil {
+			layer.OnFocusLeave(onLayerFocusLeave)
+		}
+		if handles != nil {
+			handles.layer = layer
+			ui.OnCleanup(func() {
+				if handles.layer == layer {
+					handles.layer = ui.Element{}
+				}
+			})
+		}
 		// Re-verify owner, active anchor zero-frame availability, and session
 		// before any overlay input reaches built-in or host-supplied controls.
 		// Snapshot the active session on primary InputPointerDown before focus
@@ -265,6 +290,9 @@ func mountPanelOverlay(
 		var backdropPress backdropPressSnap
 		var backdropPressSeq uint64
 		mount.ObserveInput(layer, func(ev ui.InputEvent) {
+			if flushedRelaySig.Peek() {
+				return
+			}
 			switch ev.Kind {
 			case ui.InputKeyDown:
 				// Let layer.OnKey handle Escape so it consumes the key and
@@ -320,13 +348,21 @@ func mountPanelOverlay(
 		theme.WithTokens(d.tokens, func() {
 			// Separate modal marker whose Hidden binding flips layerModal off the
 			// exact instant close begins, keeping dlg mounted for its inert exit.
-			ui.Box().
+			modalBox := ui.Box().
 				Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
 				Hidden(closedForSession.Get).
 				Modal()
+			if handles != nil {
+				handles.modalBox = modalBox
+				ui.OnCleanup(func() {
+					if handles.modalBox == modalBox {
+						handles.modalBox = ui.Element{}
+					}
+				})
+			}
 
 			back := ui.Box().
 				Style(
@@ -344,9 +380,16 @@ func mountPanelOverlay(
 						}
 						return tok.Surface.Scrim
 					}),
+					s.Dynamic(func() s.Attr {
+						if flushedRelaySig.Get() {
+							return s.Of(s.Width(0), s.Height(0), s.Overflow(s.Clip))
+						}
+						return s.Attr{}
+					}),
 					ui.LiveOpacity(backAnim),
 				).
-				IgnoreInput(closedForSession.Get).
+				PassThrough(flushedRelaySig.Get).
+				IgnoreInput(inertExit.Get).
 				AccessHidden(closedForSession.Get)
 
 			if d.opts.Backdrop == BackdropBlur {
@@ -395,7 +438,7 @@ func mountPanelOverlay(
 				return true
 			})
 
-			dlg := buildPanelDialog(c, d, session, &alive, closedForSession, layoutMemo, cardAnim, exitingSig, panelHeightSig, epochMemo, paintedGen, paintedEpoch, back)
+			dlg := buildPanelDialog(c, d, session, &alive, closedForSession, inertExit, flushedRelaySig, layoutMemo, cardAnim, exitingSig, panelHeightSig, epochMemo, paintedGen, paintedEpoch, back)
 			if !dlg.Valid() {
 				return
 			}
@@ -456,7 +499,17 @@ func mountPanelOverlay(
 					).Key("fp-footer")
 				}
 			})
-		}).Style(s.Position(s.Absolute), s.Insets(0), s.Background(s.Transparent))
+		}).PassThrough(flushedRelaySig.Get).Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.Background(s.Transparent),
+			s.Dynamic(func() s.Attr {
+				if flushedRelaySig.Get() {
+					return s.Of(s.Width(0), s.Height(0), s.Overflow(s.Clip))
+				}
+				return s.Attr{}
+			}),
+		)
 	})
 }
 
@@ -466,6 +519,8 @@ func buildPanelDialog(
 	session overlaySessionKey,
 	alive *bool,
 	closedForSession *ui.Memo[bool],
+	inertExit *ui.Memo[bool],
+	flushedRelaySig *ui.Signal[bool],
 	layoutMemo *ui.Memo[*floatingpanelcore.PanelLayout],
 	cardAnim *ui.Animated,
 	exitingSig *ui.Signal[bool],
@@ -481,7 +536,7 @@ func buildPanelDialog(
 		slot := ui.Column().
 			Key("fp-position").
 			PassThrough(true).
-			IgnoreInput(closedForSession.Get).
+			IgnoreInput(inertExit.Get).
 			AccessHidden(closedForSession.Get).
 			Style(
 				// ResolveLayout already places the panel in window coordinates.
@@ -518,7 +573,8 @@ func buildPanelDialog(
 
 			dlg = ui.Column().
 				Role(ui.RoleDialog).
-				IgnoreInput(closedForSession.Get).
+				PassThrough(flushedRelaySig.Get).
+				IgnoreInput(inertExit.Get).
 				AccessHidden(closedForSession.Get).
 				MaterialFunc(func() ui.Material {
 					return d.tokens.Get().FloatingMaterial()

@@ -188,13 +188,27 @@ func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func(
 		return
 	}
 	st.syncSignals()
+	hadPanelFocus := false
+	if st.confirmStart != nil {
+		hadPanelFocus = st.confirmStart()
+	}
 	err := onConfirm(Change{ID: change.ID, Revision: change.Revision, Value: change.Value})
 	wasOpenAfter := st.core.IsOpen()
 	closed := st.core.FinishConfirm(generation, epoch, err)
 	if closed && wasOpenAfter && !st.core.IsOpen() {
 		st.closeSeq++
 	}
+	// Coordinate focus handoff only after validation succeeds and closes this
+	// generation, so OnFocusLeave never fires before OnConfirm and any overlay
+	// opened synchronously inside OnConfirm (batched or flushed) retains a live
+	// focus-return relay.
+	if st.confirmHandoff != nil {
+		st.confirmHandoff(hadPanelFocus, !st.core.IsOpen() && st.core.MatchesGeneration(generation))
+	}
 	if err != nil && st.core.MatchesSession(generation, epoch) && st.core.HasFocusInput() {
+		if t.editorEl.Valid() {
+			t.editorEl.Focus()
+		}
 		st.focusReqSeq++
 	}
 	st.syncSignals()

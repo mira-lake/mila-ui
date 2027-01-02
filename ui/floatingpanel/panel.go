@@ -244,60 +244,6 @@ func (k overlaySessionKey) String() string {
 	return "fp-session-" + strconv.FormatUint(k.keyToken, 10) + "-" + strconv.FormatUint(k.openGen, 10)
 }
 
-func deliverCloses(st *State, onClose func()) {
-	if st == nil {
-		return
-	}
-	n := st.core.DrainPendingCloses()
-	for range n {
-		if onClose != nil {
-			onClose()
-		}
-	}
-}
-
-func requestCloseFocus(st *State, fallback *Anchor, first int) {
-	if st == nil {
-		return
-	}
-	anchors := [3]*Anchor{st.activeAnchor, fallback, &st.anchor}
-	var candidates [3]floatingpanelcore.FocusCandidate
-	for i, a := range anchors {
-		if a == nil {
-			continue
-		}
-		dup := false
-		for j := range i {
-			if anchors[j] == a {
-				dup = true
-				break
-			}
-		}
-		cand := floatingpanelcore.FocusCandidate{Present: true, Duplicate: dup}
-		if !dup {
-			if el := a.Element(); el.Valid() {
-				cand.Resolved = true
-				cand.Disabled = a.disabledNow()
-			} else {
-				cand.Bounds = toCoreRect(a.Bounds())
-			}
-		}
-		candidates[i] = cand
-	}
-	if idx, ok := st.core.SelectFocusCandidate(candidates, first); ok {
-		a := anchors[idx]
-		if a.Focus() {
-			st.pendingFocus = nil
-			return
-		}
-		// Focus did not take immediately (for example target disabled or not
-		// focusable); try remaining fallback candidates right away.
-		if nextIdx, ok2 := st.core.SelectFocusCandidate(candidates, st.core.FocusReturnNext()); ok2 {
-			anchors[nextIdx].Focus()
-		}
-	}
-}
-
 func mountPanelState(d panelStateDeps) {
 	c := d.c
 	st := d.st
@@ -319,10 +265,6 @@ func mountPanelState(d panelStateDeps) {
 	anchorMemo := ui.NewMemo(func() *Anchor {
 		_ = verSig.Get()
 		return st.activeAnchor
-	})
-	closeSeqMemo := ui.NewMemo(func() uint64 {
-		_ = verSig.Get()
-		return st.closeSeq
 	})
 	bodyScroll := st.scrollState()
 	winSize := c.Size()
@@ -361,18 +303,16 @@ func mountPanelState(d panelStateDeps) {
 		})
 	}
 
-	// Deliver OnClose notifications once per open-to-close transition, including
-	// close+reopen pairs that occurred before mount or between frames.
-	ui.Watch(closeSeqMemo.Get, func(_, _ uint64) {
-		if !alive {
-			return
-		}
-		deliverCloses(st, d.opts.OnClose)
-	})
-
-	// Track whether the overlay is currently mounted (either open or gliding out).
+	// Track whether the modal focus scope and visual overlay are currently mounted.
 	initOpen := st.core.IsOpen() && !winHidden.Peek() && !d.ownerDisabledNow()
-	presentSig := ui.NewSignal(initOpen)
+	presentSig := ui.NewSignal(initOpen).OwnedWrite()
+	fc := newPanelFocusCoordinator(c, st, d.opts, &alive, keyToken, initOpen, func() {
+		if alive && !st.core.IsOpen() && presentSig.Peek() {
+			stopExitTimer()
+			presentSig.Set(false)
+		}
+	})
+	ui.OnCleanup(fc.cleanup)
 	if !initOpen && st.core.IsOpen() {
 		if winHidden.Peek() {
 			st.core.SuspendHidden()
@@ -418,7 +358,7 @@ func mountPanelState(d panelStateDeps) {
 		}
 		if !st.core.IsOpen() && st.core.OpenGeneration() == gen {
 			st.core.ClosingRemaining(true, c.Now())
-			if presentSig.Peek() {
+			if presentSig.Peek() && !fc.flushedRelay {
 				presentSig.Set(false)
 			}
 		}
@@ -427,6 +367,7 @@ func mountPanelState(d panelStateDeps) {
 	type lifeEnv struct {
 		open      bool
 		gen       uint64
+		closeSeq  uint64
 		reduced   bool
 		hidden    bool
 		active    bool
@@ -464,6 +405,7 @@ func mountPanelState(d panelStateDeps) {
 		return &lifeEnv{
 			open:      st.core.IsOpen(),
 			gen:       st.core.OpenGeneration(),
+			closeSeq:  st.closeSeq,
 			reduced:   d.reducedMemo.Get(),
 			hidden:    availability.Hidden,
 			active:    !availability.Inactive,
@@ -646,6 +588,7 @@ func mountPanelState(d panelStateDeps) {
 			stopExitTimer()
 			st.core.SuspendHidden()
 			st.cancelFocusSlots()
+			fc.suspendHidden(next.closeSeq)
 			if presentSig.Peek() {
 				presentSig.Set(false)
 			}
@@ -668,6 +611,7 @@ func mountPanelState(d panelStateDeps) {
 			ownerSeenInView = next.ownerIV
 			anchorSeenValid = next.anchorEl.Valid()
 			anchorSeenInView = next.anchorIV
+			fc.onGenerationChange(next.open, next.gen, next.anchor)
 			if next.open && d.text != nil {
 				if source := d.text.source.Peek(); source != nil {
 					st.syncSource(*source)
@@ -679,13 +623,16 @@ func mountPanelState(d panelStateDeps) {
 				anchorRectSig.Set(ui.Rect{})
 			}
 			panelHeightSig.Set(st.core.LastPanelHeight())
-			openGenSig.Set(next.gen)
 		}
 
 		if next.open {
 			stopExitTimer()
 			if !checkAvailability(next, false) {
 				return
+			}
+			fc.beginOpen(next.anchorEl)
+			if openGenSig.Peek() != next.gen {
+				openGenSig.Set(next.gen)
 			}
 			if !presentSig.Peek() {
 				presentSig.Set(true)
@@ -695,20 +642,37 @@ func mountPanelState(d panelStateDeps) {
 			} else if availCheckEnforce {
 				cancelAvailCheck()
 			}
+			fc.scheduleCloseDelivery(next.closeSeq, false)
 			return
 		}
 
-		// Closed path: release modal layer / unmount (when no exit glide) BEFORE
-		// restoring focus so an active modal layer never blocks FallbackFocus or
-		// overwrites it on popLayer.
+		// Closed path: coordinate modal focus-scope teardown / relay and start
+		// or settle the visual exit glide.
 		d.text.clearSuspendedFocus()
 		cancelAvailCheck()
-		noMotion := next.reduced || !next.active
-		needFocus := st.core.NeedsReturnFocus()
-		firstFocus := 0
-		if needFocus {
-			firstFocus = st.core.BeginClose(noMotion, c.Now(), exitMotionDuration)
+		if next.ownerIV {
+			ownerSeenInView = true
 		}
+		if fc.relayWaiting || fc.flushedRelay {
+			_, oOK := evalAnchorElement(winSize.Peek(), d.owner, false, next.ownerIV, next.ownerIVM, false, st.core.LastOwner())
+			if !d.owner.Valid() || (ownerSeenInView && !oOK) {
+				stopExitTimer()
+				fc.suspendHidden(next.closeSeq)
+				if presentSig.Peek() {
+					presentSig.Set(false)
+				}
+				return
+			}
+		}
+		noMotion := next.reduced || !next.active
+		fc.beginClose(noMotion, next.gen)
+
+		if fc.flushedRelay {
+			stopExitTimer()
+			st.core.ClosingRemaining(true, c.Now())
+			return
+		}
+
 		if remaining, closing := st.core.ClosingRemaining(noMotion, c.Now()); closing && presentSig.Peek() {
 			stopExitTimer()
 			closingGen := next.gen
@@ -716,21 +680,19 @@ func mountPanelState(d panelStateDeps) {
 				cancelExitTimer = nil
 				finishExit(closingGen)
 			})
-			if needFocus {
-				requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
+		} else {
+			stopExitTimer()
+			if presentSig.Peek() {
+				presentSig.Set(false)
 			}
-			return
-		}
-		stopExitTimer()
-		if presentSig.Peek() {
-			presentSig.Set(false)
-		}
-		if needFocus {
-			requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
 		}
 	})
 
+	fc.mountScopeCheck()
+
 	mountAnchorTracker(c, st, &alive, openMemo, winHidden, anchorMemo, anchorRectSig)
+
+	fc.mountScope()
 
 	// Mount the overlay keyed by (keyToken, openGen) whenever presentSig is true.
 	var curSession overlaySessionKey
@@ -745,6 +707,8 @@ func mountPanelState(d panelStateDeps) {
 		if key == "" {
 			return
 		}
-		mountPanelOverlay(d, curSession, openMemo, epochMemo, anchorMemo, anchorRectSig, panelHeightSig, winSize, winActive, dirReader, bodyScroll, &paintedGen, &paintedEpoch, finishExit)
+		mountPanelOverlay(d, curSession, &fc.handles, fc.flushedRelaySig, fc.onLayerFocusLeave, openMemo, epochMemo, anchorMemo, anchorRectSig, panelHeightSig, winSize, winActive, dirReader, bodyScroll, &paintedGen, &paintedEpoch, finishExit)
 	})
+
+	fc.mountCloseDelivery()
 }

@@ -103,14 +103,17 @@ type stateSnapshot struct {
 // on their first tracked read. Retain State at a stable address per panel and
 // window; never copy a State after its first use.
 type State struct {
-	core         floatingpanelcore.State
-	anchor       Anchor
-	activeAnchor *Anchor
-	panelSlot    handlepool.Slot
-	inputSlot    handlepool.Slot
-	bodyScroll   *ui.ScrollState
-	pendingFocus *Anchor
-	cancelFocus  *Anchor
+	core           floatingpanelcore.State
+	anchor         Anchor
+	activeAnchor   *Anchor
+	panelSlot      handlepool.Slot
+	inputSlot      handlepool.Slot
+	bodyScroll     *ui.ScrollState
+	pendingFocus   *Anchor
+	cancelFocus    *Anchor
+	confirmStart   func() bool
+	confirmHandoff func(hadPanelFocus, closedSameGen bool)
+	handoffOwnerID uint64
 
 	// Lazily initialized revision signal paired with lastSnap (off-window safe).
 	verSig   *ui.Signal[uint64]
