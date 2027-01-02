@@ -167,8 +167,10 @@ func Card(state *State, options Options) ui.Element {
 			}
 			state.bindActionFocus(group)
 			mount.IgnoreInheritedRepeat(group)
+			repeats := newConfirmRepeatGuard(c)
+			repeats.attach(group)
 			group.Children(func() {
-				mountActions(group, &options, readOnly, state.Open, ime)
+				mountActions(group, &options, readOnly, state.Open, ime, repeats)
 			})
 		}
 	}

@@ -13,7 +13,83 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func mountActions(group ui.Element, o *Options, readOnly, expanded func() bool, ime *imeTracker) {
+// confirmRepeatGuard tracks the exact modified Enter combination accepted by
+// decisionGuard on a real press and consumes inherited repeats of that
+// combination on focused action groups and split-menu triggers without
+// re-invoking Options.OnConfirmKey or altering unrelated modifier keys.
+type confirmRepeatGuard struct {
+	c       *ui.Context
+	pending *ui.Signal[ui.Modifiers]
+}
+
+func newConfirmRepeatGuard(c *ui.Context) *confirmRepeatGuard {
+	g := &confirmRepeatGuard{
+		c:       c,
+		pending: ui.NewSignal(ui.Modifiers(0)).OwnedWrite(),
+	}
+	if c != nil {
+		readers.WatchBool(func() bool {
+			return g.pending.Get() != 0 && (!c.KeyDown(ui.KeyEnter) || !c.WindowActive().Get() || c.WindowHidden().Get())
+		}, func(release, _ bool) {
+			if release {
+				g.pending.Set(0)
+			}
+		})
+	}
+	return g
+}
+
+func (g *confirmRepeatGuard) arm(mods ui.Modifiers) {
+	if g == nil {
+		return
+	}
+	g.pending.Set(mods)
+}
+
+func (g *confirmRepeatGuard) currentMods() ui.Modifiers {
+	if g == nil {
+		return 0
+	}
+	mods := g.pending.Peek()
+	if mods == 0 {
+		return 0
+	}
+	if g.c != nil && !ui.Untrack(func() bool { return g.c.KeyDown(ui.KeyEnter) }) {
+		g.pending.Set(0)
+		return 0
+	}
+	return mods
+}
+
+func (g *confirmRepeatGuard) clear(mods ui.Modifiers) {
+	if g != nil && mods != 0 && g.pending.Peek() == mods {
+		g.pending.Set(0)
+	}
+}
+
+func (g *confirmRepeatGuard) attach(target ui.Element) {
+	var blocked ui.Modifiers
+	target.OnFocus(func(on bool) {
+		if !on {
+			blocked = 0
+			return
+		}
+		blocked = g.currentMods()
+	})
+	target.OnKey(func(k ui.KeyEvent) bool {
+		if blocked == 0 || k.Key != ui.KeyEnter || k.Mods != blocked {
+			return false
+		}
+		if k.Repeat {
+			return true
+		}
+		g.clear(blocked)
+		blocked = 0
+		return false
+	})
+}
+
+func mountActions(group ui.Element, o *Options, readOnly, expanded func() bool, ime *imeTracker, repeats *confirmRepeatGuard) {
 	actions := o.Actions
 	// Reserve existing button keys before assigning any trigger or item keys.
 	seen := make(keyutil.Occurrences, len(actions))
@@ -22,7 +98,7 @@ func mountActions(group ui.Element, o *Options, readOnly, expanded func() bool, 
 		keys[i] = decisionKey(seen, act.Key, i)
 	}
 	for i, act := range actions {
-		guard := decisionGuard{ime: ime, confirm: o.OnConfirmKey, expanded: expanded}
+		guard := decisionGuard{ime: ime, repeats: repeats, confirm: o.OnConfirmKey, expanded: expanded}
 		if act.OnClick != nil && (act.Disabled != nil || o.ReadOnly != nil) {
 			restricted := approvalRestriction(act.Disabled)
 			guard.disabled = func() bool { return readOnly() || restricted() }
@@ -60,6 +136,7 @@ func isExplicitActionKey(key string) bool {
 
 type decisionGuard struct {
 	ime                *imeTracker
+	repeats            *confirmRepeatGuard
 	confirm            func(ui.KeyEvent) bool
 	expanded, disabled func() bool
 }
@@ -129,6 +206,7 @@ func (g decisionGuard) mountMenu(parts *ui.MenuParts, items []MenuItem, seen key
 	var escape mount.EscapePress
 	escape.Bind(parts.Trigger)
 	mount.IgnoreInheritedRepeat(parts.Trigger)
+	g.repeats.attach(parts.Trigger)
 	parts.Trigger.OnKey(func(ev ui.KeyEvent) bool {
 		switch ev.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyEnter, ui.KeySpace:
@@ -218,6 +296,7 @@ func (g decisionGuard) bind(b ui.Element, consumeEscape func() bool, run func())
 			}
 			// Apply any request switch from the host before checking the original button.
 			if !ev.Repeat && mount.FocusedEnabled(b, nil) && g.enabled(true) {
+				g.repeats.arm(ev.Mods)
 				run()
 			}
 			return true
