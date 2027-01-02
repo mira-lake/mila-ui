@@ -294,9 +294,7 @@ func buildTreeTable(
 	ui.OnCleanup(func() { alive = false })
 	if st.hasPreparedDirty() {
 		c.Post(func() {
-			if alive {
-				st.flushPrepared()
-			}
+			st.flushPrepared()
 		})
 	}
 

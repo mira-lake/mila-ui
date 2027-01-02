@@ -1,6 +1,7 @@
 package table
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -103,9 +104,118 @@ func makeEntranceHostKey(c *ui.Context, host ui.Element, o ValueBarEntranceOptio
 	}
 }
 
+// entranceHostEntry holds shared timing, progress, and active-driver handoff
+// state for all mounted subscribers referencing the same host and options.
+type entranceHostEntry struct {
+	key           entranceHostKey
+	cacheable     bool
+	settledConst  bool
+	c             *ui.Context
+	host          ui.Element
+	clock         *tableEntranceClock
+	shared        bool
+	cell          *tablecore.EntranceCellState
+	origin        entranceOrigin
+	progSig       *ui.Signal[float32]
+	curProgress   float32
+	curDisabled   bool
+	settledStatic bool
+	seenInView    bool
+	reader        *entranceProgressReader
+
+	subs   []*entranceSub
+	active *entranceSub
+}
+
+// entranceSub binds one caller's reactive owner (probes, availability gate,
+// watcher, frame loop, and timer) to a shared entranceHostEntry. Only the
+// entry's active subscriber drives animation; when it unmounts, ownership
+// transfers to the next live subscriber without freezing progress.
+type entranceSub struct {
+	alive       bool
+	disSentinel ui.Element
+	probeBox    ui.Element
+	onActivate  func()
+}
+
+func (e *entranceHostEntry) addSub(sub *entranceSub) {
+	e.subs = append(e.subs, sub)
+	if e.active == nil {
+		e.active = sub
+	}
+}
+
+func (e *entranceHostEntry) isDisabledNow() bool {
+	var sentinel ui.Element
+	if e.active != nil && e.active.alive && e.active.disSentinel.Valid() {
+		sentinel = e.active.disSentinel
+	} else {
+		for _, sub := range e.subs {
+			if sub.alive && sub.disSentinel.Valid() {
+				sentinel = sub.disSentinel
+				break
+			}
+		}
+	}
+	if sentinel.Valid() {
+		e.curDisabled = paintutil.DisabledNow(e.host, sentinel)
+	}
+	return e.curDisabled
+}
+
+func (e *entranceHostEntry) removeSub(sub *entranceSub) {
+	sub.alive = false
+	if sub.probeBox.Valid() {
+		sub.probeBox.Remove()
+	}
+	if sub.disSentinel.Valid() {
+		sub.disSentinel.Remove()
+	}
+	for i, candidate := range e.subs {
+		if candidate == sub {
+			e.subs = slices.Delete(e.subs, i, i+1)
+			break
+		}
+	}
+	if len(e.subs) == 0 {
+		e.active = nil
+		if e.cacheable {
+			entranceHostsMu.Lock()
+			if entranceHosts[e.key] == e {
+				delete(entranceHosts, e.key)
+			}
+			entranceHostsMu.Unlock()
+		}
+		return
+	}
+	if e.active != sub {
+		return
+	}
+	var next *entranceSub
+	for _, candidate := range e.subs {
+		if candidate.alive {
+			next = candidate
+			break
+		}
+	}
+	e.active = next
+	if next == nil || next.onActivate == nil {
+		return
+	}
+	needsSync := e.origin.needStamp || e.curProgress < 1 || (e.progSig != nil && e.progSig.Peek() != e.curProgress)
+	if !needsSync {
+		return
+	}
+	e.c.Post(func() {
+		if next.alive && e.active == next {
+			next.onActivate()
+		}
+	})
+}
+
 var (
 	entranceHostsMu sync.Mutex
-	entranceHosts   map[entranceHostKey]*entranceProgressReader
+	entranceHosts   map[entranceHostKey]*entranceHostEntry
 )
 
 // ValueBarEntranceProgress returns a reactive reader yielding the eased
@@ -127,21 +237,24 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 
 	var hostKey entranceHostKey
 	cacheable := !keyDyn && host.Valid()
+	var entry *entranceHostEntry
 	if cacheable {
 		hostKey = makeEntranceHostKey(c, host, o)
 		entranceHostsMu.Lock()
-		existing := entranceHosts[hostKey]
+		entry = entranceHosts[hostKey]
 		entranceHostsMu.Unlock()
-		if existing != nil {
-			return existing
-		}
 	}
 
-	clock, shared := activeTableEntranceClock(c)
-	if clock == nil {
-		clock = &tableEntranceClock{}
+	var clock *tableEntranceClock
+	var shared bool
+	if entry != nil {
+		clock, shared = entry.clock, entry.shared
+	} else {
+		clock, shared = activeTableEntranceClock(c)
+		if clock == nil {
+			clock = &tableEntranceClock{}
+		}
 	}
-	cell := &tablecore.EntranceCellState{}
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -153,57 +266,70 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	}
 
 	initKey := readers.PeekText(o.EntranceKey)
-	initWinInst := windowInstantNow(peekWinRed(), winHidden.Peek(), winActive.Peek())
-	initCellInst := !initWinInst && peekCellRed()
+	if entry == nil {
+		cell := &tablecore.EntranceCellState{}
+		initWinInst := windowInstantNow(peekWinRed(), winHidden.Peek(), winActive.Peek())
+		initCellInst := !initWinInst && peekCellRed()
 
-	var origin entranceOrigin
-	initP := origin.init(
-		c, clock, shared, cell,
-		o.RowIndex, initKey, o.Duration, o.Stagger,
-		initCellInst, initWinInst,
-	)
-
-	cacheReader := func(reader *entranceProgressReader, onCleanup func()) *entranceProgressReader {
+		entry = &entranceHostEntry{
+			key:       hostKey,
+			cacheable: cacheable,
+			c:         c,
+			host:      host,
+			clock:     clock,
+			shared:    shared,
+			cell:      cell,
+		}
+		initP := entry.origin.init(
+			c, clock, shared, cell,
+			o.RowIndex, initKey, o.Duration, o.Stagger,
+			initCellInst, initWinInst,
+		)
+		entry.curProgress = initP
+		if o.Static {
+			entry.settledStatic = !keyDyn && initP >= 1
+		} else if !keyDyn && initP >= 1 {
+			entry.settledConst = true
+			entry.reader = &entranceProgressReader{peek: func() float32 { return 1 }}
+		} else {
+			entry.progSig = ui.NewSignal(initP).OwnedWrite()
+			entry.reader = &entranceProgressReader{
+				sig: entry.progSig,
+				peek: func() float32 {
+					return entry.curProgress
+				},
+			}
+		}
 		if cacheable {
 			entranceHostsMu.Lock()
 			if entranceHosts == nil {
-				entranceHosts = make(map[entranceHostKey]*entranceProgressReader)
+				entranceHosts = make(map[entranceHostKey]*entranceHostEntry)
 			}
-			entranceHosts[hostKey] = reader
+			entranceHosts[hostKey] = entry
 			entranceHostsMu.Unlock()
-			ui.OnCleanup(func() {
-				if onCleanup != nil {
-					onCleanup()
-				}
-				entranceHostsMu.Lock()
-				if entranceHosts[hostKey] == reader {
-					delete(entranceHosts, hostKey)
-				}
-				entranceHostsMu.Unlock()
-			})
-		} else if onCleanup != nil {
-			ui.OnCleanup(onCleanup)
 		}
-		return reader
+	} else if entry.shared {
+		// Balance origin.init's join/leave so the shared table clock stays live
+		// until the final subscriber on this host unmounts.
+		joinedKey := entry.origin.key
+		entry.clock.join(joinedKey, false)
+		ui.OnCleanup(func() { entry.clock.leave(joinedKey) })
 	}
 
-	var curDisabled bool
-	var disSentinel ui.Element
-	isDisabledNow := func() bool {
-		if disSentinel.Valid() {
-			curDisabled = paintutil.DisabledNow(host, disSentinel)
-		}
-		return curDisabled
+	sub := &entranceSub{
+		alive: true,
 	}
+	entry.addSub(sub)
 
 	// Static cells join the clock generation and sample on demand without
-	// registering InView watchers, frame loops, or timers.
+	// registering InView watchers, frame loops, or timers. Each caller gets a
+	// lightweight reader bound to its own reactive reduced-motion scope while
+	// sharing the host entry's clock, origin, and live disabled probes.
 	if o.Static {
 		if host.Valid() {
-			disSentinel = paintutil.DisabledProbe(host)
+			sub.disSentinel = paintutil.DisabledProbe(host)
 		}
 		lastKey := initKey
-		settledStatic := !keyDyn && initP >= 1
 		sampleStatic := func(track bool) float32 {
 			var key string
 			var winRed, cellRed, hidden, active bool
@@ -222,22 +348,22 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 			}
 			if key != lastKey {
 				lastKey = key
-				clock.skipInitial = false
-				settledStatic = false
-				origin.reset(c.Now())
+				entry.clock.skipInitial = false
+				entry.settledStatic = false
+				entry.origin.reset(c.Now())
 			}
-			if settledStatic || clock.skipInitial {
+			if entry.settledStatic || entry.clock.skipInitial {
 				return 1
 			}
 			winInst := windowInstantNow(winRed, hidden, active)
-			cellInst := (!winInst && cellRed) || isDisabledNow()
-			p, _ := origin.sample(
-				clock, shared, cell, c.Now(),
+			cellInst := (!winInst && cellRed) || entry.isDisabledNow()
+			p, _ := entry.origin.sample(
+				entry.clock, entry.shared, entry.cell, c.Now(),
 				o.RowIndex, key, o.Duration, o.Stagger,
 				cellInst, winInst,
 			)
 			if !keyDyn && p >= 1 {
-				settledStatic = true
+				entry.settledStatic = true
 			}
 			return p
 		}
@@ -245,20 +371,33 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 			get:  func() float32 { return sampleStatic(true) },
 			peek: func() float32 { return sampleStatic(false) },
 		}
-		return cacheReader(reader, nil)
+		ui.OnCleanup(func() {
+			entry.removeSub(sub)
+		})
+		return reader
 	}
 
 	// Non-dynamic already-settled host needs zero InView watchers or frames.
-	if !keyDyn && initP >= 1 {
-		return cacheReader(&entranceProgressReader{peek: func() float32 { return 1 }}, nil)
+	if entry.settledConst {
+		ui.OnCleanup(func() {
+			entry.removeSub(sub)
+		})
+		return entry.reader
 	}
 
-	progSig := ui.NewSignal(initP).OwnedWrite()
-	curProgress := initP
-	alive := true
+	isActive := func() bool {
+		return sub.alive && entry.active == sub
+	}
+
 	var gate *overlay.AvailabilityGate
 	if host.Valid() {
 		gate = overlay.TrackAvailability(host, nil, nil)
+	}
+	peekAvailability := func() overlay.Availability {
+		if gate == nil {
+			return overlay.Availability{}
+		}
+		return gate.Peek()
 	}
 	peekInView := func() bool { return gate != nil && gate.Peek().InView }
 	var cancelTimer func()
@@ -296,8 +435,8 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	}
 
 	sampleClock := func(now time.Time, cellInst, winInst bool) (float32, time.Duration) {
-		return origin.sample(
-			clock, shared, cell, now,
+		return entry.origin.sample(
+			entry.clock, entry.shared, entry.cell, now,
 			o.RowIndex, curSnap.key, o.Duration, o.Stagger,
 			cellInst, winInst,
 		)
@@ -314,7 +453,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		}
 		cancelTimer = c.After(d, func() {
 			cancelTimer = nil
-			if alive {
+			if isActive() {
 				step(c.Now(), false)
 			}
 		})
@@ -323,16 +462,19 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	// Allocate one mount-scoped FrameLoop (initially stopped) so Watch and
 	// c.After callbacks only start/stop it without appending cleanup closures.
 	loop = ui.OnFrame(func(f ui.Frame) bool {
-		if !alive {
+		if !isActive() {
 			return false
 		}
 		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
 		inView := peekInView()
+		if inView {
+			entry.seenInView = true
+		}
 		leftView := curSnap.inView && !inView
-		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || leftView
+		cellInst := (!winInst && curSnap.cellRed) || entry.isDisabledNow() || leftView
 		p, d := sampleClock(f.Now, cellInst, winInst)
-		curProgress = p
-		progSig.Set(p)
+		entry.curProgress = p
+		entry.progSig.Set(p)
 		if p >= 1 || winInst || cellInst || !inView {
 			return false
 		}
@@ -345,14 +487,14 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	loop.Stop()
 
 	startLoop := func() {
-		if !alive || loop == nil || loop.Running() {
+		if !isActive() || loop == nil || loop.Running() {
 			return
 		}
 		loop.Start()
 	}
 
 	step = func(now time.Time, leftView bool) {
-		if !alive {
+		if !isActive() {
 			stopScheduling()
 			return
 		}
@@ -360,11 +502,14 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		postStartLoop = false
 		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
 		inView := peekInView()
+		if inView {
+			entry.seenInView = true
+		}
 		leftView = leftView || (curSnap.inView && !inView)
-		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || leftView
+		cellInst := (!winInst && curSnap.cellRed) || entry.isDisabledNow() || leftView
 		p, delay := sampleClock(now, cellInst, winInst)
-		curProgress = p
-		progSig.Set(p)
+		entry.curProgress = p
+		entry.progSig.Set(p)
 
 		moving := p < 1 && !winInst && !cellInst && inView
 		if !moving {
@@ -393,77 +538,76 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		gen := publishGen
 		c.Post(func() {
 			postPending = false
-			if !alive || gen != publishGen {
+			if !isActive() || gen != publishGen {
 				return
 			}
-			if progSig.Peek() != curProgress {
-				progSig.Set(curProgress)
+			if entry.progSig.Peek() != entry.curProgress {
+				entry.progSig.Set(entry.curProgress)
 			}
 			if postStartLoop {
 				postStartLoop = false
 				winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
 				leftView := curSnap.inView && !peekInView()
-				cellInst := (!winInst && curSnap.cellRed) || curDisabled || leftView
-				if curProgress < 1 && !winInst && !cellInst {
+				cellInst := (!winInst && curSnap.cellRed) || entry.curDisabled || leftView
+				if entry.curProgress < 1 && !winInst && !cellInst {
 					startLoop()
 				}
 			}
 		})
 	}
 
-	var probeBox ui.Element
 	if host.Valid() {
-		disSentinel = paintutil.DisabledProbe(host)
+		sub.disSentinel = paintutil.DisabledProbe(host)
 		// Attach a passive paint probe to observe inherited/late Disabled(true),
 		// Context.Instant(), and first-paint origin stamping without mutating
 		// reactive signals or starting frame loops synchronously inside Draw.
 		var ok bool
-		probeBox, ok = paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
+		sub.probeBox, ok = paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 		if ok {
-			probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-				if !alive {
+			sub.probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
+				if !isActive() {
 					return
 				}
 				d := painter.Disabled()
 				inst := c.Instant()
-				if d != curDisabled {
-					curDisabled = d
+				if d != entry.curDisabled {
+					entry.curDisabled = d
 				}
 				if d {
-					if origin.needStamp || curProgress < 1 {
+					if entry.origin.needStamp || entry.curProgress < 1 {
 						winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
 						p, _ := sampleClock(painter.Now(), true, winInst)
-						curProgress = p
+						entry.curProgress = p
 						stopScheduling()
-						if progSig.Peek() != curProgress {
+						if entry.progSig.Peek() != entry.curProgress {
 							schedulePostPublish(false)
 						}
 					}
 					return
 				}
 				if inst {
-					p, _ := sampleClock(painter.Now(), curSnap.cellRed || curDisabled, true)
-					curProgress = p
+					p, _ := sampleClock(painter.Now(), curSnap.cellRed || entry.curDisabled, true)
+					entry.curProgress = p
 					stopScheduling()
-					if progSig.Peek() != curProgress {
+					if entry.progSig.Peek() != entry.curProgress {
 						schedulePostPublish(false)
 					}
 					return
 				}
-				if origin.needStamp && !curSnap.cellRed && !curDisabled {
+				if entry.origin.needStamp && !curSnap.cellRed && !entry.curDisabled {
 					winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
 					p, delay := sampleClock(painter.Now(), false, winInst)
-					curProgress = p
+					entry.curProgress = p
 					if p < 1 && !winInst {
 						if delay > 0 {
 							scheduleDelay(delay)
-							if progSig.Peek() != curProgress {
+							if entry.progSig.Peek() != entry.curProgress {
 								schedulePostPublish(false)
 							}
 						} else {
 							schedulePostPublish(true)
 						}
-					} else if progSig.Peek() != curProgress {
+					} else if entry.progSig.Peek() != entry.curProgress {
 						schedulePostPublish(false)
 					}
 				}
@@ -488,6 +632,9 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		// An unpainted or zero-width host may never have entered the view.
 		// Only an actual exit settles its pending generation.
 		leftView := curSnap.inView && !next.inView
+		if next.inView {
+			entry.seenInView = true
+		}
 		curSnap = next
 		if first {
 			first = false
@@ -495,19 +642,24 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 				return
 			}
 		}
+		if !isActive() {
+			prevKey = next.key
+			return
+		}
 		winInst := windowInstantNow(next.winRed, next.winHidden, next.winActive)
-		disNow := isDisabledNow()
+		disNow := entry.isDisabledNow()
 		cellInst := (!winInst && next.cellRed) || disNow || leftView
 
 		keyChanged := next.key != prevKey
 		prevKey = next.key
 		if keyChanged {
-			clock.skipInitial = false
+			entry.clock.skipInitial = false
+			entry.seenInView = next.inView
 		}
-		if keyChanged && probeBox.Valid() {
+		if keyChanged && sub.probeBox.Valid() {
 			// Ensure the probe paints on the upcoming frame so Context.Instant()
 			// and any same-batch Disabled changes are observed cleanly.
-			probeBox.Repaint()
+			sub.probeBox.Repaint()
 		}
 
 		// When a live generation key changes between frames while visible and
@@ -517,37 +669,65 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		if keyChanged && !winInst && !next.cellRed && next.inView {
 			publishGen++
 			postStartLoop = false
-			origin.reset(c.Now())
+			entry.origin.reset(c.Now())
 			if cancelTimer != nil {
 				cancelTimer()
 				cancelTimer = nil
 			}
 			if !disNow {
-				curProgress = 0
-				progSig.Set(0)
+				entry.curProgress = 0
+				entry.progSig.Set(0)
 				startLoop()
-			} else if !probeBox.Valid() {
+			} else if !sub.probeBox.Valid() {
 				step(c.Now(), false)
 			}
 			return
 		}
 
 		// Do not sample before first paint if still waiting for initial frame.
-		if origin.needStamp && !winInst && !cellInst && !next.inView {
+		if entry.origin.needStamp && !winInst && !cellInst && !next.inView {
 			return
 		}
 		step(c.Now(), leftView)
 	})
 
-	reader := &entranceProgressReader{
-		sig: progSig,
-		peek: func() float32 {
-			return curProgress
-		},
+	sub.onActivate = func() {
+		if !isActive() {
+			return
+		}
+		curSnap.winRed = peekWinRed()
+		curSnap.cellRed = peekCellRed()
+		curSnap.winHidden = winHidden.Peek()
+		curSnap.winActive = winActive.Peek()
+		avail := peekAvailability()
+		inView := avail.InView
+		if inView {
+			entry.seenInView = true
+			curSnap.inView = true
+		}
+		if !inView && avail.BeforeLayout {
+			return
+		}
+		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
+		leftView := entry.seenInView && !inView
+		disNow := entry.isDisabledNow()
+		cellInst := (!winInst && curSnap.cellRed) || disNow || leftView
+		if entry.origin.needStamp && !winInst && !cellInst {
+			if !inView {
+				return
+			}
+			if sub.probeBox.Valid() {
+				sub.probeBox.Repaint()
+				return
+			}
+		}
+		step(c.Now(), leftView)
 	}
 
-	return cacheReader(reader, func() {
-		alive = false
+	ui.OnCleanup(func() {
 		stopScheduling()
+		entry.removeSub(sub)
 	})
+
+	return entry.reader
 }
