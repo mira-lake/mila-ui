@@ -284,11 +284,28 @@ func (p *popup) act() bool {
 	return true
 }
 
+func (f *field) windowHasFocus() bool {
+	if f.c == nil {
+		return false
+	}
+	root := f.c.Root()
+	return (root.Valid() && ui.Untrack(root.FocusWithin)) || f.c.FocusInOverlay() || f.c.FocusTakesText()
+}
+
+func (f *field) restoreTriggerFocus() {
+	if !f.alive || f.state.Open.Peek() || !f.trigger.Valid() || !f.enabled() {
+		return
+	}
+	if !f.windowHasFocus() {
+		f.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
 func (p *popup) cancel() {
 	if p.act() {
 		p.escape.Take()
 		p.state.dismiss()
-		p.trigger.Focus()
+		p.restoreTriggerFocus()
 	}
 }
 
@@ -296,18 +313,33 @@ func (p *popup) confirm(name string) {
 	if !p.act() {
 		return
 	}
+	prevVal := p.value.Peek()
 	if name == "" {
-		if p.value.Peek() == "" || !p.opts.Clearable {
+		if prevVal == "" || !p.opts.Clearable {
 			return
 		}
 	} else if p.data.Peek().index(name) < 0 {
 		return
 	}
-	p.state.active = name
 	p.state.dismiss()
-	p.trigger.Focus()
-	if p.value.Peek() != name {
-		if name != "" {
+	if !p.enabled() || !p.alive || !p.trigger.Valid() {
+		return
+	}
+	if !p.windowHasFocus() {
+		p.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+		if !p.enabled() || !p.alive || !p.trigger.Valid() {
+			return
+		}
+	}
+	if !p.windowHasFocus() || p.state.Open.Peek() || p.value.Peek() != prevVal {
+		return
+	}
+	if name != "" && !p.catalogContains(name) {
+		return
+	}
+	p.state.active = name
+	if prevVal != name {
+		if name != "" && p.trigger.Valid() {
 			p.confirmPulse()
 		}
 		p.value.Set(name)

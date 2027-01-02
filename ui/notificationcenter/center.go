@@ -114,6 +114,8 @@ func Center(state *State, o Options) ui.Element {
 	state.init()
 	mount.Bind(state, func(st *State) { st.Open.Set(false) })
 	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 	words := ui.NewMemoFunc(func() *resolvedLabels {
 		value := resolveLabels(i18n.ResolveLocaleIn(c), o.Labels)
 		return &value
@@ -141,6 +143,18 @@ func Center(state *State, o Options) ui.Element {
 		}
 		return true
 	}
+	restoreAnchor := func() {
+		anchor := tr.anchor
+		c.Post(func() {
+			if !alive || state.Open.Peek() || !anchor.Valid() || tr.disabled() || anchor.Shown().Empty() {
+				return
+			}
+			root := c.Root()
+			if !(root.Valid() && ui.Untrack(root.FocusWithin)) && !c.FocusInOverlay() && !c.FocusTakesText() {
+				anchor.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
 	var escape mount.EscapePress
 	escape.Trigger(tr.anchor, state.Open.Peek)
 	ui.PopoverBase(tr.anchor, state.Open, func(panel ui.Element) {
@@ -164,15 +178,16 @@ func Center(state *State, o Options) ui.Element {
 			o.Configure(panel)
 		}
 		v := inbox{
-			state:   state,
-			opts:    o,
-			labels:  words,
-			anchor:  tr.anchor,
-			scroll:  ui.NewScrollState(),
-			live:    live,
-			reduced: tr.reduced,
-			tokens:  theme.TokensOf(),
-			rows:    make(map[*rowState]*rowView),
+			state:         state,
+			opts:          o,
+			labels:        words,
+			anchor:        tr.anchor,
+			scroll:        ui.NewScrollState(),
+			live:          live,
+			restoreAnchor: restoreAnchor,
+			reduced:       tr.reduced,
+			tokens:        theme.TokensOf(),
+			rows:          make(map[*rowState]*rowView),
 		}
 		v.render(laidOut)
 	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})
@@ -191,6 +206,7 @@ type inbox struct {
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
 	live                     func() bool
+	restoreAnchor            func()
 	anchor, filter, viewport ui.Element
 	rows                     map[*rowState]*rowView
 	clicks                   mount.RowClicks[rowActionKey]
@@ -261,7 +277,10 @@ func (v *inbox) render(panelSize ui.Reader[ui.Size]) {
 			})
 			closeBtn := button.IconButton(func() string { return l.Get().close }, icons.X(), v.quiet()).
 				Style(s.Size(26), paintutil.ControlRadius(v.tokens), paintutil.MutedText(v.tokens))
-			bindActivate(closeBtn, false, nil, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+			bindActivate(closeBtn, false, nil, v.live, func() {
+				st.Open.Set(false)
+				v.restoreAnchor()
+			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.MinWidth(126), s.Shrink(1), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {

@@ -127,6 +127,7 @@ type menuBarState struct {
 	quietPointer   *ui.Signal[bool]
 	keyboardReturn *ui.Signal[string]
 	slots          triggerSlots
+	reconcile      func()
 
 	alive bool
 
@@ -173,8 +174,9 @@ func (b *menuBarState) retireOpen() {
 	}
 }
 
-// Open targetID cleanly: close any other open menu, focus & reveal target
-// trigger so Escape returns to it, then open its native popup.
+// Open targetID cleanly: close any other open menu, preserve external focus
+// return when pointer-switching out of a KeepFocus bar, or focus & reveal the
+// target trigger so Escape returns to it, then open its native popup.
 func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	if !b.alive || b.syncUnavailable() {
 		return
@@ -184,19 +186,61 @@ func (b *menuBarState) switchToMenu(targetID string, keyboard bool) {
 	if !entry.valid() {
 		return
 	}
+	startID := b.openID.Peek()
+	reconcileAfter := false
 	b.syncing = true
-	defer func() { b.syncing = false }()
+	defer func() {
+		b.syncing = false
+		if reconcileAfter && b.alive && b.reconcile != nil {
+			b.reconcile()
+		}
+	}()
 
 	b.hoverSwitchGen++
 	if keyboard {
 		b.quietPointer.Set(true)
 	}
 	b.keyboardReturn.Set("")
-	b.slots.closeExcept(targetKey)
-	entry.focusAndReveal()
-	if !ui.Untrack(entry.parts.Trigger.Focused) {
-		b.retireOpen()
-		return
+	if b.slots.closeExcept(targetKey) {
+		if b.syncUnavailable() || b.slots[targetKey] != entry || !entry.valid() {
+			if b.openID.Peek() != startID {
+				reconcileAfter = true
+			} else {
+				b.retireOpen()
+			}
+			return
+		}
+		if b.openID.Peek() != startID {
+			reconcileAfter = true
+			return
+		}
+	}
+	c := b.c.Value()
+	if !keyboard && c != nil && !ui.Untrack(b.bar.FocusWithin) &&
+		((c.Root().Valid() && ui.Untrack(c.Root().FocusWithin)) || c.FocusInOverlay()) {
+		entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		if b.blockedSync() || !entry.valid() {
+			if b.openID.Peek() != startID {
+				reconcileAfter = true
+			} else {
+				b.retireOpen()
+			}
+			return
+		}
+		if b.openID.Peek() != startID {
+			reconcileAfter = true
+			return
+		}
+	} else {
+		entry.focusAndReveal()
+		if b.openID.Peek() != startID {
+			reconcileAfter = true
+			return
+		}
+		if !ui.Untrack(entry.parts.Trigger.Focused) {
+			b.retireOpen()
+			return
+		}
 	}
 	b.setHostOpen(targetID)
 	if !entry.openSig.Peek() {
@@ -288,6 +332,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		b.retireOpen()
 		b.bar = ui.Element{}
 		b.disProbe = ui.Element{}
+		b.reconcile = nil
 		clear(b.slots)
 	})
 
@@ -297,13 +342,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		unavail bool
 		active  string
 	}
-	readers.WatchChange(func() any {
-		return reconcileKey{
-			raw:     openID.Get(),
-			unavail: unavailable.Get(),
-			active:  b.activeOpenID.Get(),
-		}
-	}, func() {
+	b.reconcile = func() {
 		if !b.alive || b.syncing {
 			return
 		}
@@ -345,7 +384,14 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 			b.hoverSwitchGen++
 		}
 		b.syncing = false
-	})
+	}
+	readers.WatchChange(func() any {
+		return reconcileKey{
+			raw:     openID.Get(),
+			unavail: unavailable.Get(),
+			active:  b.activeOpenID.Get(),
+		}
+	}, b.reconcile)
 
 	bar.Children(func() {
 		itemsRow := ui.Row().Style(s.Gap(2), s.MinWidth(s.Fill))

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -324,8 +325,32 @@ func statsContent(data ui.Reader[*statsReading], isOpen func() bool, colors func
 	})
 }
 
+type statsEscapeGuardKey uint64
+
 func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[bool]) {
 	c := ui.Current()
+	alive := true
+	escHold := ui.NewSignal(false).OwnedWrite()
+	ui.OnCleanup(func() {
+		alive = false
+		escHold.Set(false)
+	})
+	readers.WatchBool(func() bool {
+		return escHold.Get() && (!c.KeyDown(ui.KeyEscape) || !c.WindowActive().Get() || c.WindowHidden().Get())
+	}, func(release, _ bool) {
+		if release {
+			escHold.Set(false)
+		}
+	})
+	ui.Show(escHold, func() {
+		overlay.Owner(statsEscapeGuardKey(root.ID()), func(layer ui.Element) {
+			layer.AccessHidden(true).OverlayShortcut(0, ui.KeyEscape, func() {
+				if !ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+					escHold.Set(false)
+				}
+			})
+		})
+	})
 	dis := trackDisabled(root)
 	avail := overlay.TrackAvailability(root, dis.eff, nil)
 	// Hidden subtrees suspend the disclosure. Scrolling it off screen
@@ -352,22 +377,50 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 			toggle()
 		}
 	})
+	var escape mount.EscapePress
+	var panelEl ui.Element
+	restoreRootFocus := func() {
+		c.Post(func() {
+			if !alive || open.Peek() || !allowRoot() {
+				return
+			}
+			winRoot := c.Root()
+			if !(winRoot.Valid() && ui.Untrack(winRoot.FocusWithin)) && !c.FocusInOverlay() && !c.FocusTakesText() {
+				root.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
 	closeDetail := func() {
 		if open.Peek() && !dis.now() {
+			escape.Take()
+			if ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
+				escHold.Set(true)
+			}
 			open.Set(false)
-			root.Focus(ui.FocusOptions{PreventScroll: true})
+			restoreRootFocus()
 		}
 	}
 	root.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() {
-			closeDetail()
+		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() && !dis.now() {
+			if !k.Repeat {
+				closeDetail()
+			}
 			return true
 		}
-		return false
+		return escape.Handle(k)
 	})
 	surface.PopoverWith(root, open, surface.PopoverOptions{
 		AutoWidth: true, MaxWidth: 280, Padding: 10, Gap: 6,
-		Configure: func(panel ui.Element) { panel.OnShortcut(0, ui.KeyEscape, closeDetail) },
+		Configure: func(panel ui.Element) {
+			panelEl = panel
+			ui.OnCleanup(func() {
+				if panelEl == panel {
+					panelEl = ui.Element{}
+				}
+			})
+			escape.Panel(panel)
+			panel.OnShortcut(0, ui.KeyEscape, closeDetail).OverlayShortcut(0, ui.KeyEscape, closeDetail)
+		},
 	}, func() {
 		ui.Text(func() string { return data.Get().label }).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
@@ -392,7 +445,18 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 			}
 			return i18n.TextFor(r.locale, "inlineStatsCopy", nil)
 		}
-		copyBtn := buttonface.LiveButton(copyLabel, buttonface.ContentOptions{
+		var copyBtn ui.Element
+		ui.OnCleanup(func() { copyBtn = ui.Element{} })
+		readers.WatchBool(blocked.Get, func(off, _ bool) {
+			if off && copyBtn.Valid() && ui.Untrack(copyBtn.Focused) && open.Peek() && !dis.now() {
+				if panelEl.Valid() {
+					panelEl.Focusable().TabStop(false).FocusRing(false).Focus(ui.FocusOptions{PreventScroll: true})
+				} else if allowRoot() {
+					root.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+		})
+		copyBtn = buttonface.LiveButton(copyLabel, buttonface.ContentOptions{
 			Icon:  icons.Copy,
 			Style: buttonface.Style{Variant: buttonface.Neutral, Size: buttonface.Small},
 		}, buttonface.StyleOpts{InsetFocusRing: true}).Disabled(blocked.Get).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))

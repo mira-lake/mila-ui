@@ -72,19 +72,24 @@ func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 		state = NewState()
 	}
 	state.bind(value)
-	ui.OnCleanup(func() { state.dismiss() })
 	writable := value != nil
 	if !writable {
 		value = ui.NewSignal("")
 	}
 	c := ui.Current()
 	f := &field{
+		c:        c,
+		alive:    true,
 		state:    state,
 		value:    value,
 		writable: writable,
 		opts:     o,
 		title:    labelProp(o.Label, "iconPickerLabel"),
 	}
+	ui.OnCleanup(func() {
+		f.alive = false
+		state.dismiss()
+	})
 	f.trigger = f.mountTrigger()
 	f.attachTriggerStyling()
 	f.observeAnchor(c)
@@ -98,6 +103,8 @@ func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 }
 
 type field struct {
+	c            *ui.Context
+	alive        bool
 	escape       mount.EscapePress
 	confirmPulse func()
 	state        *State
@@ -278,12 +285,34 @@ func (f *field) attachTriggerStyling() {
 }
 
 func (f *field) enabled() bool {
-	return !f.disabledNowSync() && f.gate.Peek().CanAct()
+	return !f.disabledNowSync() && f.alive && f.gate.Peek().CanAct()
+}
+
+func (f *field) currentCatalog() *Catalog {
+	if f.opts.Catalog != nil {
+		if cat := ui.Untrack(f.opts.Catalog); cat != nil {
+			return cat
+		}
+	}
+	return DefaultCatalog()
+}
+
+func (f *field) catalogContains(name string) bool {
+	canon := canonicalName(name)
+	if canon == "" {
+		return false
+	}
+	_, ok := f.currentCatalog().index[canon]
+	return ok
 }
 
 func (f *field) releaseFocus() {
 	if ui.Untrack(f.panel.FocusWithin) || ui.Untrack(f.trigger.FocusWithin) {
-		ui.Current().Root().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+		if f.c != nil {
+			if root := f.c.Root(); root.Valid() {
+				root.Focusable().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		}
 	}
 }
 
